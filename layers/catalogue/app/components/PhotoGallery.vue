@@ -24,6 +24,20 @@ const onScroll = () => {
   const first = el?.firstElementChild as HTMLElement | null
   if (el && first) at.value = Math.min(props.photos.length - 1, Math.round(el.scrollLeft / Math.max(1, first.offsetWidth + parseFloat(getComputedStyle(first).marginRight || '0'))))
 }
+/** One hint for both layouts: each layout's first photo is fetched even where the other shows, so they must ask for the same file */
+const COVER_SIZES = '(min-width: 768px) 32rem, calc(100vw - 2rem)'
+/**
+ * The slides after the first wait until the page has loaded, or the strip is
+ * touched: the browser counts them as nearly in view and fetched them beside
+ * the cover, which then painted late on a slow phone (#744)
+ */
+const rest = ref(false)
+onMounted(() => {
+  const go = () => { rest.value = true }
+  if (document.readyState === 'complete') go()
+  else window.addEventListener('load', go, { once: true })
+  onBeforeUnmount(() => window.removeEventListener('load', go))
+})
 /** Laptop grid: how many small photos beside the large one */
 const side = computed(() => props.photos.slice(1, 5))
 </script>
@@ -34,7 +48,7 @@ const side = computed(() => props.photos.slice(1, 5))
       <!-- Laptops: one large, up to four small (listing only) -->
       <div v-if="variant === 'listing'" class="grid-wide" :class="`has-${Math.min(photos.length, 5)}`">
         <button type="button" class="tile is-main" :aria-label="`Open photo 1 of ${photos.length}: ${photos[0]!.alt}`" @click="open = 0">
-          <ProductPhoto :always="showAnyway" :photo="photos[0]" sizes="(min-width: 768px) 32rem, 100vw" eager decorative />
+          <ProductPhoto :always="showAnyway" :photo="photos[0]" :sizes="COVER_SIZES" eager decorative />
         </button>
         <button v-for="(p, i) in side" :key="p.src + i" type="button" class="tile" :aria-label="`Open photo ${i + 2} of ${photos.length}: ${p.alt}`" @click="open = i + 1">
           <ProductPhoto :always="showAnyway" :photo="p" sizes="16rem" decorative />
@@ -46,9 +60,9 @@ const side = computed(() => props.photos.slice(1, 5))
       </div>
       <!-- Phones, and the planner's sheet: a swipe strip -->
       <div class="strip-wrap">
-        <div ref="strip" class="strip" @scroll.passive="onScroll">
+        <div ref="strip" class="strip" @scroll.passive="onScroll" @pointerdown.passive="rest = true" @focusin="rest = true">
           <button v-for="(p, i) in photos" :key="p.src + i" type="button" class="slide" :aria-label="`Open photo ${i + 1} of ${photos.length}: ${p.alt}`" @click="open = i">
-            <ProductPhoto :always="showAnyway" :photo="p" :sizes="variant === 'sheet' ? '(min-width: 640px) 36rem, 100vw' : '100vw'" :eager="i === 0" decorative />
+            <ProductPhoto v-if="i === 0 || rest" :always="showAnyway" :photo="p" :sizes="variant === 'sheet' ? '(min-width: 640px) 36rem, 100vw' : COVER_SIZES" :eager="i === 0" decorative />
           </button>
         </div>
         <span v-if="photos.length > 1" class="count" aria-hidden="true">{{ at + 1 }} / {{ photos.length }}</span>

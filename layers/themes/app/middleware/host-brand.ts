@@ -1,4 +1,4 @@
-import type { PublicBrand } from '../../shared/utils/hostBrand'
+import type { PublicBrand } from '../../shared/utils/hostBrandStyle'
 
 /**
  * Loads which storefront pages show a host's brand before one is drawn, so

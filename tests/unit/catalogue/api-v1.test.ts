@@ -4,10 +4,12 @@
  * leave the server even when the record carries them; every path in the
  * OpenAPI description has a route file; and the description is well formed.
  */
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { openApiSpec, v1AvailabilityDay, v1Booking, v1Experience, v1ExperienceDetail, v1Partner, v1Quote, v1ThemeDetail, v1ThemeSummary, V1_PATHS } from '../../../layers/catalogue/shared/utils/apiV1'
+import { openApiSpec, v1AvailabilityDay, v1Booking, v1Experience, v1ExperienceDetail, v1Partner, v1Quote, v1ThemeDetail, v1ThemeSummary, v1Trip, V1_PATHS } from '../../../layers/catalogue/shared/utils/apiV1'
+
+const BRAND = { name: 'Show Up And Go', short: 'ShowUpGo', tagline: '' }
 
 const origin = 'https://example.test/'
 const PRIVATE = ['contactName', 'agentName', 'createdVia', 'hostSlug', 'payments', 'reference', 'netRatePesewas', 'markupPercent', 'markup', 'draft', 'id', 'organizationId', 'supplierOrganizationId', 'contactPhone', 'contactEmail', 'email', 'phone', 'estimateNote', 'showPlaces', 'needsLicence', 'licenceOnFile', 'policyPresetSlug', 'testedOn']
@@ -38,7 +40,7 @@ describe('v1 mappers', () => {
     expectNoPrivate(e)
     expect('status' in e).toBe(false)
     expect(e).toMatchObject({ slug: 'dodi-island-cruise', guestPricePesewas: 41100, currency: 'GHS', url: 'https://example.test/experiences/dodi-island-cruise', partner: { slug: 'dodi-world', url: 'https://example.test/partners/dodi-world' } })
-    expect(e.photos[0]).toEqual({ src: '/p.jpg', alt: 'The boat', credit: 'Dodi' })
+    expect(e.photos[0]).toEqual({ src: 'https://example.test/p.jpg', alt: 'The boat', credit: 'Dodi' })
     expect('minNights' in e).toBe(false)
   })
 
@@ -108,7 +110,19 @@ describe('v1 mappers', () => {
 
   it('a partner is a name, a type and an address', () => {
     const p = v1Partner({ slug: 'dodi-world', name: 'Dodi World', partnerType: 'cruise', contactPhone: '+233…' } as never, origin)
-    expect(p).toEqual({ slug: 'dodi-world', name: 'Dodi World', type: 'cruise', url: 'https://example.test/partners/dodi-world' })
+    expect(p).toEqual({ slug: 'dodi-world', name: 'Dodi World', type: 'cruise', rating: null, url: 'https://example.test/partners/dodi-world' })
+  })
+
+  it('a trip is what its organiser\'s page shows, and nothing about who is going (#1066, D416)', () => {
+    const t = { code: 'abcdefghjkmn', title: 'Class of 2004', theme: 'lake-day-out', occasion: 'Lake day-out', date: '2027-03-13', nights: null, stops: ['Guided gorge walk'], places: 8, left: 5, until: '2027-03-06', state: 'open', price: { perPersonPesewas: 23500, toConfirm: [], hostPrices: false, people: 8 }, organiser: { name: 'Kofi Test', slug: 'kofi-test', phone: '+233240000000' }, taken: 3, listed: true, tokens: {}, roster: [{ firstName: 'Efua' }], place: 'Dodi jetty' }
+    expect(v1Trip(t as never, origin)).toEqual({
+      title: 'Class of 2004', url: 'https://example.test/g/abcdefghjkmn', occasion: { slug: 'lake-day-out', name: 'Lake day-out', url: 'https://example.test/lake-day-out' }, date: '2027-03-13', nights: null, stops: ['Guided gorge walk'],
+      organiser: { slug: 'kofi-test', name: 'Kofi Test', url: 'https://example.test/o/kofi-test' }, status: 'open', places: 8, placesLeft: 5, joinBy: '2027-03-06', perPersonPesewas: 23500, currency: 'GHS', stopsToPrice: 0, hostConfirms: false, priceComplete: true
+    })
+    const part = v1Trip({ ...t, state: 'full', left: 0, price: { ...t.price, toConfirm: ['Lunch'] } } as never, origin)
+    expect([part.status, part.stopsToPrice, part.hostConfirms, part.priceComplete]).toEqual(['full', 1, false, false])
+    const large = v1Trip({ ...t, price: { ...t.price, hostPrices: true } } as never, origin)
+    expect([large.stopsToPrice, large.hostConfirms, large.priceComplete]).toEqual([0, true, false])
   })
 
   it('an availability day keeps the engine line without its label or unit price', () => {
@@ -118,7 +132,7 @@ describe('v1 mappers', () => {
 })
 
 describe('OpenAPI description', () => {
-  const spec = openApiSpec(origin)
+  const spec = openApiSpec(origin, BRAND)
   it('is OpenAPI 3.1 with the API under /api/v1 on the site', () => {
     expect(spec.openapi).toBe('3.1.0')
     expect(spec.servers).toEqual([{ url: 'https://example.test/api/v1' }])
@@ -150,7 +164,8 @@ describe('OpenAPI description', () => {
   it('every path has a route file', () => {
     const root = resolve(__dirname, '../../../layers/catalogue/server/api/v1')
     // The agent path (#119) lives with the bookings
-    const roots = [root, resolve(__dirname, '../../../layers/booking/server/api/v1')]
+    // and the trips with the organisers (#1066)
+    const roots = [root, resolve(__dirname, '../../../layers/booking/server/api/v1'), resolve(__dirname, '../../../layers/organisers/server/api/v1')]
     for (const p of V1_PATHS) {
       const file = p.replace('{slug}', '[slug]').replace('{code}', '[code]')
       for (const method of Object.keys((spec.paths as Record<string, object>)[p]!)) {
@@ -205,4 +220,18 @@ describe('the agent path (#119, D85)', () => {
     expect(q.policy?.cancellation).toBe('Cancel 14 or more days before for a full refund.')
     expect(q.planUrl).toBe('https://example.test/plan/lake-day-out')
   })
+})
+
+describe('ratings (#774, 1.7.0)', () => {
+  it('gives the average and the number, never a guest\'s words, and null while too few have rated it', () => {
+    const e = { slug: 'cruise', name: 'Cruise', partnerName: 'Dodi World', partnerSlug: 'dodi-world', guestPricePesewas: 1000, priceBasis: 'per_person', durationMinutes: 60, minGuests: 1, maxGuests: null, bookingMode: 'instant', included: [], excluded: [], photos: [] }
+    expect(v1Experience({ ...e, rating: { average: 4.6, count: 5, words: ['Secret'] } } as never, 'https://x.test').rating).toEqual({ average: 4.6, count: 5 })
+    expect(v1Experience(e as never, 'https://x.test').rating).toBeNull()
+    expect(v1Partner({ slug: 'dodi-world', name: 'Dodi World', partnerType: 'cruise', rating: { average: 4.8, count: 45 } }, 'https://x.test').rating).toEqual({ average: 4.8, count: 45 })
+  })
+})
+
+it('the smoke test expects as many paths as v1 serves: its number is written by hand (#1238)', () => {
+  const said = [...readFileSync(resolve(__dirname, '../../../.github/workflows/smoke.yml'), 'utf8').matchAll(/\(\.paths \| length\) == (\d+)/g)].map(m => Number(m[1]))
+  expect(said, 'the number in .github/workflows/smoke.yml').toEqual([V1_PATHS.length])
 })

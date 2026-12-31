@@ -2,6 +2,7 @@ import {
   boolean,
   check,
   date,
+  doublePrecision,
   foreignKey,
   index,
   integer,
@@ -62,8 +63,21 @@ export const organization = pgTable('organization', {
   /** When it became a host (null if never) */
   hostSince: timestamp('host_since'),
   /** When it became a partner (null if never) */
-  partnerSince: timestamp('partner_since')
-})
+  partnerSince: timestamp('partner_since'),
+  /**
+   * Where a host or partner is (#1270, D467): its own pin, both or neither, and its place in words, as on a product.
+   * Set by the business or by 82Brands, never by a map company
+   */
+  placeLat: doublePrecision('place_lat'),
+  placeLng: doublePrecision('place_lng'),
+  placeTown: text('place_town'),
+  placeRegion: text('place_region'),
+  placeCountry: text('place_country'),
+  placeLabel: text('place_label')
+}, t => [
+  check('organization_place_check', sql`(${t.placeLat} is null) = (${t.placeLng} is null) and (${t.placeLat} is null or (${t.placeLat} between -90 and 90 and ${t.placeLng} between -180 and 180))`),
+  check('organization_place_words_check', sql`char_length(${t.placeTown}) between 1 and 80 and char_length(${t.placeRegion}) between 1 and 80 and char_length(${t.placeLabel}) between 1 and 120 and ${t.placeCountry} ~ '^[A-Z]{2}$'`)
+])
 
 /**
  * Member table
@@ -154,6 +168,8 @@ export const partnership = pgTable('partnership', {
   confirmationWindowHours: integer('confirmation_window_hours').notNull().default(4),
   /** Hours this partner has to answer an ask made in the day, when its agreement says so (#677, D280); null follows the host's window (D271) */
   answerHours: integer('answer_hours'),
+  /** Its instant booking is paused since then: its stops are sold on request, whatever each says (#1089, D450). Only `pauseInstant()` and `resumeInstant()` set it */
+  instantPausedAt: timestamp('instant_paused_at', { withTimezone: true }),
   /**
    * What the partner keeps when a guest cancels (D9), longest notice first:
    * [{ minDaysBefore, partnerKeepsPercent }]. Guest terms may never refund
@@ -208,7 +224,7 @@ export const orgApplication = pgTable('org_application', {
     .notNull()
     .unique()
     .references(() => organization.id, { onDelete: 'cascade' }),
-  /** What it applied to be: host */
+  /** What it applied to be: host, creator (#138) or organiser (#892), who becomes neither a host nor a partner */
   kind: text('kind').notNull().default('host'),
   /** draft (being filled in) | submitted | changes (sent back with a note) | approved | declined */
   status: text('status').notNull().default('draft'),
@@ -246,4 +262,33 @@ export const orgApplication = pgTable('org_application', {
   check('org_application_status_check', sql`${t.status} in ('draft', 'submitted', 'changes', 'approved', 'declined')`),
   check('org_application_business_check', sql`${t.businessType} is null or ${t.businessType} in ('person', 'registered')`),
   check('org_application_licence_check', sql`${t.licence} is null or ${t.licence} in ('have', 'applied', 'none')`)
+])
+
+/**
+ * A tour organiser (#892, D415): the public side of someone whose application
+ * of kind `organiser` was approved. They stay neither host nor partner, so
+ * every back-office route refuses them. Name and address are the
+ * organisation's; what else their page `/o/<slug>` shows is here. RLS is on
+ * with no policy: only the server reads and writes.
+ */
+export const organiserProfile = pgTable('organiser_profile', {
+  organizationId: uuid('organization_id').primaryKey().references(() => organization.id, { onDelete: 'cascade' }),
+  /** Their photo as we drew it (D323's rule), kept as `organisers/<org>/<photo>.webp`; served to others only while their page is live */
+  photoId: uuid('photo_id'),
+  /** What they do, in a line: no links or numbers */
+  line: text('line'),
+  /** Keys of ORGANISER_GROUPS: who they take out */
+  takes: jsonb('takes').$type<string[]>().notNull().default([]),
+  /** The organiser agreement they agreed to when they sent the application, and when */
+  agreedVersion: text('agreed_version'),
+  agreedAt: timestamp('agreed_at', { withTimezone: true }),
+  /** 82Brands paused them: nobody new joins, their page is closed, people already in keep their plan */
+  pausedAt: timestamp('paused_at', { withTimezone: true }),
+  /** Why, as they were told; System shows it too */
+  pausedReason: text('paused_reason'),
+  pausedBy: uuid('paused_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  check('organiser_profile_line_check', sql`${t.line} is null or char_length(${t.line}) <= 160`)
 ])

@@ -24,6 +24,11 @@ describe('the page\'s signature over its sign-up sentence (#493)', () => {
     // Another version written into the token breaks its signature
     expect(checkConsentToken('wellness-reset', OLD, tok.replace(V, 'privacy-2027-01-01-00000000'), now)).toBeNull()
   })
+  it('takes the longest version there is: periods changed, and a map company named (D468)', () => {
+    const long = `${V}-0123abcd-geoapify`
+    expect(checkConsentToken('wellness-reset', OLD, consentToken('wellness-reset', OLD, long, now), now)).toBe(long)
+    expect(consentToken('wellness-reset', OLD, `${V}-nobody`, now)).toBeNull()
+  })
   it('lasts 8 days, and none comes from the future', () => {
     const tok = consentToken('wellness-reset', OLD, V, now)!
     expect(checkConsentToken('wellness-reset', OLD, tok, now + 7.9 * 86_400_000)).toBe(V)

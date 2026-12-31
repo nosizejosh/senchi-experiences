@@ -2,11 +2,16 @@ import { and, asc, eq, gte, inArray, lte, ne } from 'drizzle-orm'
 import { organization, product, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { addDaysIso, minNightsOn, quoteDay, roomsFree, type PriceBasis, type QuoteStop } from '../../shared/utils/quote'
-import { suggestStays, type StayCandidate, type StayFit, type SuggestWeights } from '../../shared/utils/staySuggest'
+import { sameRooms, suggestStays, type StayCandidate, type StayFit, type SuggestWeights } from '../../shared/utils/staySuggest'
+import { takesChildren } from '../../shared/utils/stayFit'
 import { nightGroups, nightsTotal, stayRatesOf } from '../../shared/utils/stayRates'
 import { stayRateColumns } from './stayRateColumns'
+import { bookingModeNow } from './instantPause'
 import { readStaySpace } from '../../../booking/server/utils/staySpace'
 import { takenByNight } from '../../../booking/shared/utils/staySpace'
+import { rulesNow } from '~~/server/utils/ruleSettings'
+import { ROAD_RULES } from '../../shared/utils/plannerRules'
+import { townOf } from './townOf'
 
 const DAY_MS = 86_400_000
 
@@ -14,9 +19,13 @@ export interface StayAskInput {
   date: string
   nights: number
   guests: number
+  /** How many of the guests are children (#866, D375): stays for adults only are left out */
+  children?: number
   occasion?: string
   spend?: 'light' | 'middle' | 'treat'
   feel?: 'quiet' | 'lively'
+  /** The stays the guest has already, joined by + (#867) */
+  keep?: string
 }
 
 /**
@@ -45,9 +54,11 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
     maxGuests: product.maxGuests,
     minNights: product.minNights,
     ...stayRateColumns,
-    bookingMode: product.bookingMode,
+    bookingMode: bookingModeNow,
     photos: product.photos,
     stayFit: product.stayFit,
+    lat: product.lat,
+    lng: product.lng,
     partnerName: organization.name
   }).from(product)
     .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
@@ -59,7 +70,10 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
   for (const r of rows) r.guestPricePesewas = agreedPrice(r) ?? r.guestPricePesewas
   const bySlug = new Map<string, (typeof rows)[number]>()
   for (const r of rows) if (!bySlug.has(r.slug)) bySlug.set(r.slug, r)
-  const chosen = [...bySlug.values()].filter(p => p.guestPricePesewas != null && p.maxGuests)
+  const priced = [...bySlug.values()].filter(p => p.guestPricePesewas != null && p.maxGuests)
+  const chosen = priced.filter(p => takesChildren(p.stayFit, input.children ?? 0))
+  // The planner says why a guest's own pick went (#866)
+  const adultsOnly = priced.filter(p => !chosen.includes(p)).map(p => p.slug)
   const prefer = t?.bundle?.map(b => b.product).find(s => bySlug.has(s)) ?? null
 
   const leaving = new Date(Date.parse(`${date}T00:00:00Z`) + nights * DAY_MS).toISOString().slice(0, 10)
@@ -106,8 +120,13 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
     minNights: minNightsOn(stopOf(p), date).nights
   }))
   // Up to 12 by default, so a stay the guest picked is still recognised as fitting when it isn't in the top few
-  const ranked = suggestStays(candidates, { occasion: occasion ?? null, guests, nights, spend: spend ?? null, feel: feel ?? null, prefer }, limit, weights)
+  const all = suggestStays(candidates, { occasion: occasion ?? null, guests, nights, spend: spend ?? null, feel: feel ?? null, prefer }, Infinity, weights)
+  const ranked = all.slice(0, limit)
+  // And the rooms the guest has, wherever they rank, so a plan from the Stays door or a link keeps them while they fit (#867)
+  const kept = input.keep && all.find(o => sameRooms(o.key) === sameRooms(input.keep!))
+  if (kept && !ranked.includes(kept)) ranked.push(kept)
 
+  const road = await rulesNow(ROAD_RULES)
   // Each option priced by the quote engine, every unit for its own share of the group
   const options = ranked.map((o) => {
     const q = quoteDay(o.picks.map(pk => ({ ...stopOf(bySlug.get(pk.slug)!), guests: o.picks.length > 1 ? pk.guests : undefined })), { date, guests, nights, depositPercent: 100 })
@@ -128,6 +147,9 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
           slug: p.slug,
           name: p.name,
           partnerName: p.partnerName,
+          // Where it is, for how near it is to the day's stops, worked out on the phone (#1270, D470)
+          place: p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : null,
+          town: townOf(p, road),
           photo: p.photos?.[0] ?? null,
           sleeps: p.maxGuests,
           rooms: pk.rooms,
@@ -156,5 +178,5 @@ export async function stayOptions(input: StayAskInput, weights: SuggestWeights, 
     const stop = stopOf(p)
     return rooms > roomsFree(stop, date, nights) && rooms <= roomsFree({ ...stop, taken: undefined }, date, nights)
   }).map(p => p.slug)
-  return { date, nights, guests, options: withRoomier, tooShort, taken }
+  return { date, nights, guests, options: withRoomier, tooShort, taken, adultsOnly }
 }

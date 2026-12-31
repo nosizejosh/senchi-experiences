@@ -6,7 +6,7 @@ Companies that book team days, the prices agreed with them for a year, and invoi
 
 | What | Value |
 | --- | --- |
-| Host | **Senchi Retreat**, signed in as its owner; a second account that is a **member** of it |
+| Host | **Senchi Retreat**, signed in as its owner, with two-step sign-in on; a second account that is a **member** of it |
 | Company | **Test Company Ltd**, address "12 Ring Road, Accra", TIN **C0012345678**, billing email your own test address |
 | Products | The seeds' team-day stops, all drafts priced by quote: **Group transfer from Accra** (a group), **Resort day pass with lunch** (a person) and **Island cruise on the Volta** (a person, net rate GH₵350). On a booking they read Group transfer from Accra, Resort day pass with lunch and Volta cruise for the group |
 | Rate card | From today for a year: transfer **GH₵2,500**, day pass **GH₵300**, cruise **GH₵367** |
@@ -60,12 +60,12 @@ Companies that book team days, the prices agreed with them for a year, and invoi
 **Expected:** The field says "A year at most: to …" with the last allowed day, and **Save the card** stays off.
 
 ### B3. Save it · 2 min · backoffice
-**Steps:** Prices from the test data (2500, 300, 367), the dates back to a year, the note "Agreed with HR". **Save the card**.
+**Steps:** Prices from the test data (2500, 300, 367), the dates back to a year, the note "Agreed with HR". **Save the card**. Then type "Agreed for the year" under **Why these prices?** and save again.
 
-**Expected:** "Rate card saved". The card shows today to a year on, **In force**, the note, and each product with **Their price** (GH₵2,500.00, GH₵300.00, GH₵367.00), the guest price, and **Lowest** (GH₵357.00 for the cruise). **Companies** shows "Rate card to" its last day.
+**Expected:** The first save says "Say why, in a few words" and nothing is saved. The second: "Rate card saved". The card shows today to a year on, **In force**, the note, and each product with **Their price** (GH₵2,500.00, GH₵300.00, GH₵367.00), the guest price, and **Lowest** (GH₵357.00 for the cruise). **Companies** shows "Rate card to" its last day.
 
 ### B4. One card at a time · 2 min · backoffice
-**Steps:** **Add a card** starting on the first card's last day, ending six months later, with any one price.
+**Steps:** **Add a card** starting on the first card's last day, ending six months later, with any one price and a reason.
 
 **Expected:** Not saved: "It overlaps the card from … to …; one card at a time".
 
@@ -73,6 +73,41 @@ Companies that book team days, the prices agreed with them for a year, and invoi
 **Steps:** In System → Taxes switch on VAT, NHIL, GETFund and the tourism levy with TIN C0012345678 (a reason "test round"). Wait 15 seconds, then reload the test company. Switch them off again afterwards.
 
 **Expected:** With taxes on, the cruise's **Lowest** is higher than GH₵357.00, since prices include taxes, and shows in red: the card's GH₵367 is now below it. Off again, it's GH₵357.00 and not red.
+
+### B6. A new price asks why · 3 min · backoffice
+**Steps:**
+1. On the test company's card, **Change**. Change only the note to "Agreed with HR and Finance" and look for a reason box. **Save the card**.
+2. **Change** again: the cruise from 367 to **370**. **Save the card** with the reason empty, then type "Test B6" and save.
+3. Open **Price history** under the cards. Then put the cruise back to 367 with the reason "Back again".
+
+**Expected:** 1: no box asks why, and it saves. 2: a box **Why do these prices change?** appears as soon as the price differs. The first save says "Say why these prices change" and saves nothing; the second saves. 3: the newest line has today's date and time, your name, “Test B6” and the card's days, and "Island cruise on the Volta: GH₵367 a person → GH₵370 a person"; the oldest starts "New card". The note isn't in it.
+
+### B7. Without two-step sign-in · 2 min · backoffice
+**Steps:** Turn two-step sign-in off in **Settings → Security**. On the card, change the cruise to **371** with a reason and save. Cancel, and turn two-step sign-in on again.
+
+**Expected:** "Rate card not saved: Two-step sign-in required". The card still says GH₵367.00 and the price history has nothing new.
+
+### B8. Two people at once · 3 min · backoffice
+**Steps:** Open the test company in two browser tabs and press **Change** on the card in both. In the first, change the day pass to **301**, with a reason, and save. In the second, change it to **302**, with a reason, and save.
+
+**Expected:** The first saves. The second says "Someone changed this card since you opened it. Reload the page and look again." After a reload the card says GH₵301.00. Put it back to 300.
+
+### B9. A draft priced by something else · 5 min · backoffice
+**Steps:**
+1. In the Catalogue open **Group transfer from Accra**, a draft on the test company's card at GH₵2,500 a group. Change **Priced** to **Per person** and read what appears under Price. **Save** with the reason empty.
+2. Type "Test B9" and **Save**.
+3. Open the test company and its **Price history**.
+4. Back on the product, change **Priced** to **Per group** with the reason "Back again" and save.
+
+**Expected:** 1: "This also changes agreed prices with companies." and "`<test company>`: GH₵2,500 a group becomes GH₵2,500 a person". The save says "Say why the price changes" and saves nothing. 2: it saves. 3: the newest line has “Test B9”, the card's days and "Group transfer from Accra: GH₵2,500 a group → GH₵2,500 a person".
+
+### B10. The unit changes while the page is open · 4 min · backoffice
+**Steps:**
+1. In Catalogue, use a draft product priced a group that is on no company's card. Open a company's page in one tab.
+2. In another tab, change the draft's **Priced** to a person and save.
+3. In the first tab, **Add a card**, add the draft at GH₵2,500 with dates and a reason, and save. Then reload the page and add it again.
+
+**Expected:** 3: "Rate card not saved": "<the product> is now priced for a person, not a group. Reload the page and look at its price again.", and no card is added. After the reload the box says "GH₵ a person", and it saves
 
 ## C. A booking for a company
 
@@ -95,6 +130,11 @@ Companies that book team days, the prices agreed with them for a year, and invoi
 **Steps:** Open any cancelled booking.
 
 **Expected:** Its Company card offers no **Name one**.
+
+### C5. The price you type stays · 3 min · backoffice
+**Steps:** On a new Team day-out request for 20 people (test 0 again; no company), type **2500** for the transfer, **6000** for the day pass and **7345.50** for the cruise, pressing Tab after each. Don't save. Then press **+** once beside the cruise.
+
+**Expected:** The boxes read 2,500, 6,000 and **7,345.5**, never 7,350. The total is **GH₵15,845.50** and the deposit **GH₵7,922.75**. **+** adds 10: 7,355.5.
 
 ## D. Invoices
 
@@ -292,6 +332,16 @@ Paying after the trip on credit terms (#583, D254). Signed in as Josh (a sys-adm
 
 **Expected:** "Reminder before the due day emailed <today>": less than a week was left, so the first goes as soon as it can, up to the day before the due day.
 
+### F14. A refund on its way counts as owed · 6 min · sysadmin
+**Steps:** On a booking on credit of GH₵15,840.00, pay GH₵5,000 by card: record a transfer of GH₵10,840.00, pay the rest by the invoice's link with Paystack's test card, then **Reverse** the transfer. In System → Payments, card 3, refund GH₵1,000 of the card payment. Before Paystack says it is paid back, open the booking, its invoice, the pay link and the company.
+
+**Expected:** Each says the same: the Company card and the invoice GH₵11,840.00 left, the PDF "Received so far: GHS 4,000.00", the booking page's Pay asks for GH₵11,840.00, and the company's Trips says GH₵4,000.00 paid.
+
+### F15. A refund on a Paid booking is owed again · 8 min · sysadmin
+**Steps:** On a booking on credit that is **Paid**, with GH₵5,000 of it paid by card, refund GH₵1,000 of the card payment in System → Payments, card 3. Open the booking and its pay link. Pay what it asks with Paystack's test card.
+
+**Expected:** The booking goes from Paid to confirmed at once, and the pay link asks for GH₵1,000.00. Once that is paid it is Paid again, and nothing is sent back.
+
 ## G. Emailing an invoice
 
 Sending the invoice in force to the company's billing email (#584, D255), as Senchi Retreat's owner on staging, where messages aren't live: only the team's addresses (the allowlist and the super-admins) get mail. Expected results were worked out by running the code (`scripts/corporate-check.mjs`, `tests/unit/booking/corporate.test.ts` and the production build, 19 Dec 2026).
@@ -371,9 +421,18 @@ A company's own people booking at its prices through its link (#585, D256). The 
 **Expected:** In the card's dates the cruise says "GH₵367 a person (your company's price)" in both places; a stop not on the card has its usual price and no mark. After the card's last day, and once the link is no longer used: the usual price, no mark. The total agrees with the list each time.
 
 ### H9. A stay on the card · 5 min · sysadmin
-**Steps:** On the test company's page, add **F2** (GH₵704 a night) to the rate card at GH₵654. On the phone with the link, plan a trip of 2 nights for 2 with another stay, and tap the stay.
+**Steps:** On the test company's page, add **F2** (GH₵704 a night) to the rate card at GH₵654, with a reason. On the phone with the link, plan a trip of 2 nights for 2 with another stay, and tap the stay.
 
 **Expected:** Under "Other places that sleep all of you", F2 says "GH₵1,308 in all (with your company's prices)"; F3, not on the card, says "GH₵1,408 in all" with no mark. Choosing F2 puts GH₵1,308 in the total.
+
+### H10. The weather changes a company's day · 15 min · sysadmin
+**Steps:**
+1. Do the weather plan's section 0 (steps 1 and 2) with the test cruise. On the test company's rate card add that cruise at the lowest price the page allows, with a reason. Note its **agreed price** and its **usual price** a person.
+2. On the phone with the company's link, plan 2 nights for 2 with the cruise on the second day, and book it. Pay in full.
+3. Make the cruise's weather bad, then the next day's good (weather plan, test 01, steps 3 and 4), and open **Keep <day> dry** on the booking page.
+4. Take the cruise off the rate card, with a reason, and reload the booking page. Then put it back.
+
+**Expected:** 2: the cruise is twice the agreed price. 3: the next day has no difference to pay. 4: the next day is dearer by twice the difference between the usual price and the agreed one. An indoor swap that isn't on the card is at its usual price both times.
 
 ## I. The bounds of companies and credit
 
@@ -401,7 +460,7 @@ The bounds of what each company and team trip can be given are settings in Syste
 
 ### I5. A shorter rate card · 4 min · backoffice
 **Steps:**
-1. On the test company, open its rate card from section 0 (a year), change one price by a cedi and save.
+1. On the test company, open its rate card from section 0 (a year), change one price by a cedi, with a reason, and save.
 2. Add a company **Bounds Test Ltd** (no allowance) and open it. Read the Rate cards card, then **Add a card** from today and look at the last day it fills in.
 3. Change that last day to a year on less a day.
 
@@ -423,7 +482,7 @@ The bounds of what each company and team trip can be given are settings in Syste
 **Expected:** Saved, with the history showing both changes. A company's allowance of GH₵10 saves again after 15 seconds.
 
 ### I9. Raise them · 6 min · sysadmin
-**Steps:** On the card set: allowance and budget up to **GH₵10,000,000**, rate card **24** months, credit **120** days, credit limit up to **GH₵10,000,000**; save with the reason "Test I9". Wait 15 seconds. Add a new company, **Two Year Test Ltd** (the test company's own card would overlap), and on it set credit of **120** days and **1500000**, a team allowance of **2000000**, and add a rate card from 1 March 2027 to 28 February 2029.
+**Steps:** On the card set: allowance and budget up to **GH₵10,000,000**, rate card **24** months, credit **120** days, credit limit up to **GH₵10,000,000**; save with the reason "Test I9". Wait 15 seconds. Add a new company, **Two Year Test Ltd** (the test company's own card would overlap), and on it set credit of **120** days and **1500000**, a team allowance of **2000000**, and add a rate card from 1 March 2027 to 28 February 2029, with a reason.
 
 **Expected:** The review lists the four changes. Everything saves: 120 days after the trip, up to GH₵1,500,000.00; GH₵2,000,000 a person; the two-year card. The credit hint says "1 to 120".
 
@@ -485,3 +544,18 @@ What a company owes when a booking on credit is cancelled (#632, D287). As Josh,
 **Steps:** With the setting on, cancel a fresh booking as the guest asked, with nothing recorded. Then record a transfer of GH₵15,840 that reached the account the day before.
 
 **Expected:** Recorded. The charge's invoice is **Paid**, and GH₵7,920.00 is to pay back by bank.
+
+### J11. What Finance did by hand · 8 min · sysadmin
+**Steps:** With the setting on **Finance invoices the charge and pays transfers back by hand**, record a transfer of GH₵10,000 on a fresh booking, note this month's **Takings** and **Refunds** in Reports, and cancel it as the guest asked. On its Company card, under **Paid back to the company**, record GH₵10,001; then GH₵2,080, today, "GCB OUT 2", ticked. Under **Received from the company** record GH₵7,921, then GH₵100, today, "GCB CHG 1", ticked. Open Reports.
+
+**Expected:** The card says "On credit, settled by hand" and "Test Company Ltd has GH₵10,000.00 in by bank.", and never how much is owed. The first: "That is more than the company has in by bank (GH₵10,000.00)." The second is listed with −GH₵2,080.00. The third: "That is more than the trip had left to pay (GH₵7,920.00)."; the fourth is listed. Reports: Takings GH₵100.00 more than before the cancellation, Refunds GH₵2,080.00 more, and no Paystack fee on either. As Senchi Retreat's owner there are no forms.
+
+### J12. The shares of a charge paid by bank · 8 min · sysadmin
+**Steps:** With **When a booking on credit is cancelled** set to by hand, start from a fresh booking. The seeds' cruise has no supplier yet, so in staging's Supabase table editor give the booking's cruise line a `supplier_organization_id` (Dodi World's), `unit_net_pesewas` 35000 and `units` 20. Cancel the booking as the guest asked. On the Company card, under **Received from the company**, type GH₵7,920, today, "GCB CHG 2", and tick that you have seen it. Read the tick under it, leave it on, and record. Build the payout list on the Payouts page, and open the booking again. Tap **Take them off** and look at Payouts. Then **Put the shares on the payout list**, confirm, and build again.
+
+**Expected:** **Put the partners' and host's shares on the payout list** is ticked, with "Dodi World: GH₵3,500.00" under it. Recorded: "The partners' and host's shares join the payout list when it is next built." After the build: Dodi World's payout has the cruise, "cancelled late, keeps 50%", GH₵3,500.00, and the card says "Shares of the charge: on PO-…". Taken off: it leaves the payout at once, and the card says these shares aren't on the list, with the button. In Reports, **Partners owed** is GH₵3,500.00 more in the trip's month once it is back
+
+### J13. The tick starts off · 3 min · sysadmin
+**Steps:** System → Bookings, **Companies and credit**: set the tick to **Off: tick it each time**, with a reason. Do J12 up to recording the transfer on a fresh booking, without touching the tick. Build the payout list. Set it back to **On**.
+
+**Expected:** The tick starts empty. Recorded without it, no stop of the booking joins the list, and the card says these shares of the charge aren't on the payout list

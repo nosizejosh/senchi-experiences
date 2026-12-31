@@ -6,11 +6,14 @@
  * env and payments say which environment this is and what kind of Paystack
  * key it holds (D132): `test`, `live`, `refused` (a live key outside
  * production, never used) or `none`. Never the key.
+ * brand says where the platform's name comes from (D355): `set` (NUXT_PUBLIC_BRAND_NAME),
+ * `retired` (still an old app-name setting) or `missing` (the default; receipts wait for it).
  * seller says whether NUXT_PUBLIC_SELLER_NAME is set (`set` or `missing`, D141):
  * unset, the guest pages and footer name no seller. Never the name's value.
  */
 import { isPgBossRunning } from '../plugins/pgboss'
 import { buildInfo } from '../utils/buildInfo'
+import { brandSource } from '../../layers/themes/shared/utils/siteBrand'
 import { paystackKeyMode, siteEnv } from '../../layers/payments/server/utils/liveKeys'
 
 export default defineEventHandler(async () => {
@@ -37,6 +40,7 @@ export default defineEventHandler(async () => {
     env: siteEnv(),
     payments: paystackKeyMode(config.paystackSecretKey as string | undefined),
     seller: config.public.sellerName ? 'set' : 'missing',
+    brand: brandSource(),
     ...buildInfo()
   }
 })

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 /**
  * The sender, the seller and the links come from settings, never from code
  * (#41, D101): until the brand and domain are settled they live in
- * NUXT_APP_NOTIFY_EMAIL, NUXT_APP_NAME, NUXT_PUBLIC_SELLER_NAME and
+ * NUXT_APP_NOTIFY_EMAIL, NUXT_PUBLIC_BRAND_NAME, NUXT_PUBLIC_SELLER_NAME and
  * NUXT_APP_URL. This fails if server code (or code it shares) writes an
  * email address or one of our own hosts into a file.
  */
@@ -33,8 +33,8 @@ function files(dir: string): string[] {
 const EXAMPLE = /@(example\.(com|org|net|test)|[a-z0-9.-]+\.test|b\.c)$/i
 // Other people's services the code may name. Anything else is ours (our domain isn't settled, #40) and belongs in settings
 const THIRD_PARTY = new Set(['api.paystack.co', 'api.flutterwave.com', 'api.sandbox.pawapay.io', 'api.pawapay.io', 'docs.pawapay.io', 'sms.arkesel.com', 'graph.facebook.com',
-  'api.github.com', 'open.er-api.com', 'api.met.no', 'api.anthropic.com', 'api.openai.com', 'generativelanguage.googleapis.com', 's3.amazonaws.com', 'ipx.nuxt.com', 'i.pravatar.cc', 'schema.org', 'www.sitemaps.org', 'wa.me',
-  'nuxt.com', 'www.google.com', 'zoom.us', 'www.better-auth.com', 'www.cloudflare.com', 'localhost', '127.0.0.1', 'staging.example.com', 'example.com'])
+  'api.github.com', 'github.com', 'open.er-api.com', 'api.met.no', 'api.anthropic.com', 'api.openai.com', 'generativelanguage.googleapis.com', 's3.amazonaws.com', 'ipx.nuxt.com', 'i.pravatar.cc', 'schema.org', 'www.sitemaps.org', 'wa.me',
+  'nuxt.com', 'www.google.com', 'zoom.us', 'www.better-auth.com', 'www.cloudflare.com', 'api.mapbox.com', 'placesgh.dev', 'api.placesgh.dev', 'opendatacommons.org', 'docs.mapbox.com', 'places.googleapis.com', 'routes.googleapis.com', 'maps.googleapis.com', 'developers.google.com', 'api.geoapify.com', 'apidocs.geoapify.com', 'project-osrm.org', 'localhost', '127.0.0.1', 'staging.example.com', 'example.com'])
 
 describe('no sender, seller or domain written into code (#41, D101)', () => {
   const all = [...dirs.flatMap(files), ...configs]

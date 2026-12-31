@@ -64,7 +64,8 @@ export const generateRuntimeConfig = () => ({
   // Public config (exposed to client)
   public: {
     baseURL: process.env.NUXT_APP_URL,
-    appName: process.env.NUXT_APP_NAME,
+    // The brand's settings too: read them through siteBrand() and useSiteBrand() (D355)
+    brandName: process.env.NUXT_PUBLIC_BRAND_NAME,
     appEnv: process.env.NODE_ENV,
     appRepo: process.env.NUXT_APP_REPO,
     appNotifyEmail: process.env.NUXT_APP_NOTIFY_EMAIL,
@@ -88,7 +89,7 @@ import { runtimeConfig } from '~~/server/utils/runtimeConfig'
 const dbUrl = runtimeConfig.databaseUrl
 
 // Access public config
-const appName = runtimeConfig.public.appName
+const { name } = siteBrand()
 ```
 
 **Client-side:**
@@ -96,7 +97,7 @@ const appName = runtimeConfig.public.appName
 const config = useRuntimeConfig()
 
 // Only public config is available
-const appName = config.public.appName
+const { name } = useSiteBrand()
 ```
 
 ---
@@ -108,7 +109,7 @@ const appName = config.public.appName
 ```env
 # Application
 NUXT_APP_URL=http://localhost:3000
-NUXT_APP_NAME=LayersStarter
+NUXT_PUBLIC_BRAND_NAME="Your brand"
 NODE_ENV=development
 
 # Authentication

@@ -21,7 +21,8 @@ Tests for weather-aware plans (#135, D181): forecasts for outdoor stops, the gue
    - **W3**, 2 to 4 days ahead: a day trip with the cruise only.
    - **W4**, 2 to 4 days ahead: a day trip with the cruise only, after setting the cruise's **Own cancellation terms** to the partner keeping 0% from 0 days (so its terms give it all back). Set the terms back after booking.
 3. Wait for the next hour's run (17 minutes past) so each booking's cruise shows its forecast over the 1 km/h line.
-4. Then set the cruise's **Warn guests at wind of (km/h)** to `200` and save, so the next day counts as under the line until the next run re-checks it (real forecasts can't be ordered). Each booking keeps the warning it was given.
+   For E8 only: add a second outdoor product of the partner's, "the walk", with a 10:00 departure every day, the same **Where on the map**, **Happens outdoors** on and the wind line at `1`. Book **W5**, 2 to 4 days ahead: one night at a Senchi room, and the cruise and the walk on the second day.
+4. Then set the cruise's (and the walk's) **Warn guests at wind of (km/h)** to `200` and save, so the next day counts as under the line until the next run re-checks it (real forecasts can't be ordered). Each booking keeps the warning it was given.
 
 ## A. The warning
 
@@ -195,6 +196,24 @@ The button says **Pick one to ask** until one is picked.
 
 **Expected:** while the move waits, there's no **Keep <weekday> dry**. After the no, the card says "They can't move it: <cruise> stays at <old>." and under it **Keep <weekday> dry** with the next day and the swap.
 
+### E8. Two stops on the last day, one more night · 15 min · sysadmin
+**Steps:** On W5's booking page:
+1. On the cruise pick the next day and tap **Ask**. Look at the walk's card.
+2. Record every yes (F3, F4). Before paying, look at the walk's card again.
+3. Pay the difference, then reload.
+4. On the walk pick the next day, ask, and record the yes.
+
+**Expected:** after 1 and 2: the walk's card says "One more night is already asked for with <cruise>. Once that's settled, I can ask to move this one too, if there's still time.", and offers at most swaps. After 3: two nights, and the walk is offered the next day with no word of another night. After 4: both stops are on the new day, the trip still has two nights, and the total went up by one night, not two (and by whatever the walk costs more that day).
+
+### E9. Both stops on the last day at once · 15 min · sysadmin
+**Steps:** On W5's booking page, before asking for anything (book W5 again if E8 has used it):
+1. On the cruise's card look at the choices under **Keep <weekday> dry**.
+2. Pick the one with both names and tap **Ask**. Look at the walk's card.
+3. Record every yes (F3, F4), pay the difference, then reload.
+4. Book W5 again, ask for both, and record the partner's **No**.
+
+**Expected:** after 1: a choice "<cruise> and <walk> on <next weekday>", with each one's time, "with the same one more night. They move together or not at all.", and the price of one night (plus whatever the stops cost more that day). After 2: the walk's card says "<walk> moves with <cruise>, to <next day and time>. They move together or not at all." and offers nothing else. The partner is asked once, for both stops. After 3: both stops are on the new day at their own times, the trip has two nights, and the total went up by one night. After 4: both stops stay, nothing is charged, and each can be asked for again.
+
 ## F. The answers (#590, D261)
 Partners with a login answer on their Home; for a partner with no login, or Senchi's own room or stop, Senchi's owners and admins record the answer on the booking's page.
 
@@ -238,6 +257,44 @@ Partners with a login answer on their Home; for a partner with no login, or Senc
 1. Sign in as a member (not owner or admin) of Senchi and open a booking with a change waiting.
 
 **Expected:** the **Weather changes** card shows the change and its answers without **Yes** and **No**.
+
+### F7. A car that now takes fewer people · 12 min · sysadmin
+**Steps:**
+1. In Catalogue, add a published product of a partner's, kind **Experience**, priced **per car** at GH₵400, **Max guests** 4, outdoors, with the cruise's place and a wind line of 1 km/h, at 14:00 every day with room for 3. Call it "Test open car".
+2. Book it for 4 people on the second day of a two-night trip 2 to 4 days ahead, and pay in full. Wait for the next hour's run, then set its wind line to `200`.
+3. Change **Max guests** on the product to 2, and open the booking page.
+4. Pick the next day and ask. Open the booking in the back office, and record the partner's yes.
+5. Pay on the booking page.
+
+**Expected:** 3: under "Test open car on <the next weekday> at 14:00" it says "Dry, wind … km/h · now 2 cars (1 car booked)" and "GH₵400 more · you pay it once they say yes". 4: the **Weather changes** card says "Test open car moved to <date> 14:00, now 2 cars (1 car booked)" and GH₵400.00 more. 5: under Stops it says "2 cars" at GH₵800.00, and the next day has room for one car.
+
+### F8. A paid stay with a goodwill refund and orders from the flat · 15 min · sysadmin
+**Steps:**
+1. Book a flat with a card for 2 nights from today, with the cruise tomorrow, and pay in full. From the flat's card order two things and pay for them.
+2. In System → Payments, refund GH₵50 of the stay's own payment.
+3. Once the cruise shows its forecast over the line (0, 01), ask for the next day, and record the partner's yes.
+4. Open the booking page, then the booking in the back office.
+5. In the host's app mark one thing seen, then say you can't do it.
+
+**Expected:** 3: it applies at once, at the same price. 4: the booking is still **Paid**; the page has no **Left to pay**, and the back office says **Left to pay** GH₵0.00. 5: both work; with two-step sign-in on, exactly what was paid for it goes back.
+
+### F9. A swap says how many it is for · 6 min · backoffice
+**Steps:**
+1. Book the cruise as W3, for 4 people, and wait for its warning (section 0, test 01). On its booking page pick **Swap for Test cooking class** and ask.
+2. As Senchi's owner, open the booking and read its **Weather changes** card. Tap **No** on Senchi Retreat's row.
+3. In Catalogue set the class's **Priced** to **Per group**, ask for the swap again, and read the card. Put **Per person** back.
+
+**Expected:** 2: "<cruise> swapped for Test cooking class for 4 people, <day> <time>". 3: "… for 1 group (4 people), <day> <time>". The guest's own card says "Test cooking class, <day> <time>", with no number.
+
+### F10. One more night in two flats · 20 min · sysadmin
+**Steps:**
+1. Signed in as an 82Brands sys-admin, open `/plan/anniversary-or-birthday` and tap **+** until Who is **9**. Tap **Stay the night**, take the other stops off and add the cruise on the last day, at its later departure. Pick a day 2 to 4 days ahead when F1 and F2 are free, that night and the next. Book it and pay in full.
+2. Set the cruise's wind line to `1`, wait for the next hour's run, then set it to `200` (section 0, test 01, steps 3 and 4).
+3. On the booking page read the next-day choice, and ask for it.
+4. As Senchi's owner, open the booking, read the **Weather changes** card and say **Yes** on each row.
+5. As the guest, pay.
+
+**Expected:** 3: "F1, the big flat and F2, a flat for two: one more night each, <weekday>", at one night in both, with the button **Ask <partner> and Senchi Retreat**: Senchi once, for both flats. 4: "… with one more night at F1, the big flat and F2, a flat for two", then **Held: the guest pays**. 5: the trip is a night longer, with "F1, the big flat · one more night" and "F2, a flat for two · one more night" on the booking. Had F2 been taken that night, step 3 would offer no next day.
 
 ## G. Paying, the deadline and money back (#590, D261)
 
@@ -298,7 +355,7 @@ Worked out with `scripts/weather-change-check.mjs` (section H) on the production
 1. With two-step sign-in off, set **Time to pay** to 6 and tap **Review and save**, write "Test" as the reason and tap **Save**.
 2. Turn two-step sign-in on and save again, with an empty reason, then with "Testing H2".
 
-**Expected:** 1: "Not saved" and "Two-step sign-in required". 2: the review lists "Time to pay a dearer change after the last yes: 24 hours → **6 hours**"; **Save** stays greyed out until the reason has 3 letters; after it, "Weather changes saved" and History shows the time, your name, "Testing H2" and "Time to pay a dearer change after the last yes: 24 hours → 6 hours". The audit log has **rules.settings_changed** for rules.weather.
+**Expected:** 1: "Not saved" and "Two-step sign-in required". 2: the review lists "Time to pay a dearer change after the last yes: 24 hours → **6 hours**"; **Save** stays greyed out until the reason has 3 letters; after it, "Weather changes saved" and History shows the time, your name, "Testing H2" and "Time to pay a dearer change after the last yes: 24 hours → 6 hours". System → Activity has **rules.settings_changed** for rules.weather.
 
 ### H3. Bounds, and a choice that shows a field · 3 min · sysadmin
 **Steps:**

@@ -54,6 +54,8 @@ export const COVERED = [
   'host/[slug]/guests/index.get.ts',
   'host/[slug]/bookings/[code]/index.get.ts',
   'host/[slug]/payouts/index.get.ts',
+  'host/[slug]/payouts/account.get.ts',
+  'host/[slug]/payouts/account.put.ts',
   'partner/[slug]/home.get.ts',
   'partner/[slug]/trips.get.ts',
   'partner/[slug]/money.get.ts',
@@ -63,6 +65,8 @@ export const COVERED = [
   'partner/[slug]/weather-changes/[id].post.ts',
   'partner/[slug]/lines/[id]/status.post.ts',
   'partner/[slug]/lines/[id]/contact.get.ts',
+  'partner/[slug]/drivers/index.get.ts',
+  'partner/[slug]/drivers/[id].put.ts',
   'partner/[slug]/photo-sets/index.get.ts',
   'partner/[slug]/photo-sets/[line].get.ts',
   'partner/[slug]/photo-sets/[line]/items.post.ts',
@@ -102,7 +106,7 @@ export const COVERED = [
   'host/[slug]/companies/[id]/link.delete.ts',
   'host/[slug]/companies/[id]/credit.put.ts',
   'host/[slug]/bookings/[code]/credit.post.ts',
-  'host/[slug]/bookings/[code]/transfers.post.ts', 'host/[slug]/bookings/[code]/paybacks.post.ts',
+  'host/[slug]/bookings/[code]/transfers.post.ts', 'host/[slug]/bookings/[code]/paybacks.post.ts', 'host/[slug]/bookings/[code]/charge-shares.post.ts',
   'host/[slug]/transfers/[id]/reverse.post.ts',
   'host/[slug]/in-stay/day.get.ts',
   'host/[slug]/in-stay/taps.post.ts',
@@ -122,6 +126,7 @@ export const COVERED = [
   'host/[slug]/brand/invoices/[number]/paid.post.ts',
   'host/[slug]/brand/invoices/[number]/void.post.ts',
   'org/profile.get.ts',
+  'org/activity.get.ts',
   'org/host-request.post.ts',
   'org/members.get.ts',
   'org/current.get.ts',
@@ -145,8 +150,17 @@ export const COVERED = [
   'partner/[slug]/listings/[id].delete.ts',
   'partner/[slug]/listings/[id]/submit.post.ts',
   'partner/[slug]/listings/[id]/withdraw.post.ts',
+  'partner/[slug]/listings/[id]/photos/index.post.ts',
+  // A partner's own days and closed dates (#745)
+  'partner/[slug]/products/[id]/schedule.get.ts',
+  'partner/[slug]/products/[id]/schedule.put.ts',
+  'partner/[slug]/products/[id]/closed/index.post.ts',
+  'partner/[slug]/products/[id]/closed/[exId].delete.ts',
   'host/[slug]/listings/index.get.ts',
-  'host/[slug]/listings/[id].post.ts'
+  'host/[slug]/listings/[id].post.ts',
+  // Ratings from guests (#742)
+  'host/[slug]/ratings/index.get.ts',
+  'host/[slug]/ratings/[id].post.ts'
 ]
 
 /**
@@ -160,6 +174,7 @@ export const EXEMPT = {
   'org/check-email.get.ts': 'off (404) unless self sign-up is open (D27); no tenant data',
   'org/roles.get.ts': 'lists role names; no tenant data',
   'org/update.patch.ts': 'own active organisation, owner role checked (checkOrgRole)',
+  'org/logo.post.ts': 'own active organisation, owner role checked (checkOrgRole); scripts/org-logo-check.mjs',
   'org/delete.delete.ts': 'own active organisation, owner role checked (checkOrgRole)',
   'org/transfer.post.ts': 'own active organisation, owner role checked (checkOrgRole)',
   'org/invite.post.ts': 'own active organisation, hasPermission checked',

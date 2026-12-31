@@ -15,20 +15,23 @@ Decisions: D6 (82Brands is the seller), D12 (payouts ported, off by default), D2
 3. **The webhook arrives:** `POST /api/payments/webhooks/paystack`.
    - **Read first:** the raw body, before anything parses it.
    - **Signature:** the dual-signature check (`Paystack-Signature` with the `whsec_` secret, 300 s window; otherwise the legacy `X-Paystack-Signature` with the secret key).
-   - **Stored, then a job (#37, D71):** the notice goes into `payment_event` with the unique key `${event}:${data.id}` (a repeat is stored once and still answered 200), the answer is 200 at once, and the `payments.event` job processes it. Only ids, references, amounts and statuses are kept (`noticeData()`), never customer data.
+   - **Stored, then a job (#37, D71):** the notice goes into `payment_event` with the unique key `${event}:${data.id}` (a repeat is stored once and still answered 200; a refund notice with no id is keyed by our own refund reference, or stored each time, #777, D341), the answer is 200 at once, and the `payments.event` job processes it. Only ids, references, amounts and statuses are kept (`noticeData()`), never customer data.
    - **`charge.success`:** re-verified with Paystack, then checked against our `payment` row and applied to the booking (`settleCharge()`, `docs/code/34-bookings.md`).
+   - **`charge.dispute.create`** (#1126, D478): a chargeback. Kept by its payment and the amount disputed, and moves nothing here: the dispute is answered in Paystack, and it opens a corrective action ([83](83-corrective-actions.md)).
    - **Refund events:** settle the `payment_refund` row they name.
 
 ## Refunds
 
-`POST /api/payments/refunds` (sys-admin) takes `{reference, amountPesewas?}`. A booking's payment goes through `refundPayment()` (D70); a console test charge follows the steps below:
+`POST /api/payments/refunds` (sys-admin) takes `{reference, amountPesewas?, madeFor?}` (`goodwill` or `cheaper_day`, D395; left out, as `rules.refunds` `byHand` says). A booking's payment goes through `refundPayment()` (D70); a console test charge follows the steps below:
 
 1. Validates the reference format.
 2. Verifies that the payment succeeded.
-3. Calls `createRefund(transactionId, …)`.
+3. Writes its item for card 8, then sends through `refundOnce()` with the item's id as the reference; the item goes once Paystack answers.
 4. Writes an audit entry.
 
-Paystack confirms with `refund.processed` / `refund.failed`. For refund events the stored reference is the **payment's** (`transaction_reference`), not the refund's own.
+It sends through `refundOnce()` (`paystack.ts`, #778, D368): with no clear answer it asks `findRefund()` (`GET /refund?reference=`) for our own reference, takes the refund if it is there, and sends once more with the same reference only if Paystack answers with an empty list. Still unclear (`RefundUnclear`, #752, D318), it answers 502 "may have gone" and raises it (`refund_unsent:<refund id>`, or `console_refund_unclear:<reference>:<time>` for a payment with no booking; that item is written before Paystack is asked, its id is the refund's reference, and it is deleted once Paystack answers, #847). After any trouble with the second send Paystack is asked again, and a no counts as one only if nothing was sent moments before. Every five minutes the sweep looks for those still unclear, once an hour each for 30 days: `closeUnansweredRefunds()`, `closeConsoleRefunds()`, `closeUnansweredBuyerRefunds()`. Another refund of the same reference is refused (409) until a person marks it resolved: for a booking's payment, `prepareRefund({ byHand })` looks under the payment's lock for a pending refund with no Paystack id and no resolved item, so one still being sent counts too; for the rest, an open item.
+
+Paystack confirms with `refund.processed` / `refund.failed`. For refund events the stored reference is the **payment's** (`transaction_reference`), not the refund's own. Paystack's documented refund notice has **no `id`**, `amount` as text and `refund_reference` null, so each refund is sent with our own `reference` (the refund row's id, a gift card's ledger entry, or for a payment with no booking its item's id) and a notice is matched without an id (`settleRefund()`, `34-bookings.md`). In checks, send refund notices with `refundNotice()` (`scripts/lib/money-test.mjs`): it has the documented shape.
 
 ## Payouts
 

@@ -34,6 +34,7 @@ import { dirname, join } from 'node:path'
 import pg from 'pg'
 import { checker, fakePaystack, handled, inDays, notify, person } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 // The wording versions the server stores (#439, D133), read from their one home
 const WORDING = Object.fromEntries([...readFileSync(new URL('../layers/themes/shared/utils/wording.ts', import.meta.url), 'utf8')
@@ -55,6 +56,9 @@ const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
+// Rows are read back from this moment, not by their age: the run before this one made the same kinds (#1238)
+const started = (await db.query('SELECT now()::text AS t')).rows[0].t
 const admin = person(H)
 const suffix = randomUUID().slice(0, 6)
 const PHONE = '024 000 0011'
@@ -122,13 +126,13 @@ try {
   check(after.status === 200 && row.takingsPesewas - before.takingsPesewas === paid1 + paid2 && row.bookings - before.bookings === 2 && row.guests - before.guests === 5, `takings +${paid1 + paid2}, bookings +2, guests +5 (${row.takingsPesewas - before.takingsPesewas}, ${row.bookings - before.bookings}, ${row.guests - before.guests})`)
   const themes = after.json.rows.filter(x => x.month === month && x.theme !== 'all')
   // Fees and kept are worked out on each row from its own takings, so they may differ from the sum by a pesewa of rounding
-  check(['bookings', 'guests', 'takingsPesewas', 'refundsPesewas', 'partnersOwedPesewas', 'partnersPaidPesewas', 'taxesPesewas', 'affiliatesOwedPesewas', 'affiliatesPaidPesewas'].every(k => themes.reduce((n, x) => n + x[k], 0) === row[k]), 'the all row adds up its occasions')
+  check(['bookings', 'guests', 'takingsPesewas', 'refundsPesewas', 'partnersOwedPesewas', 'partnersPaidPesewas', 'taxesPesewas', 'affiliatesOwedPesewas', 'affiliatesPaidPesewas', 'hostOwedPesewas', 'hostPaidPesewas', 'commissionPesewas', 'transfersPesewas', 'giftCardsPesewas'].every(k => themes.reduce((n, x) => n + x[k], 0) === row[k]), 'the all row adds up its occasions')
   // Paystack's fee as System → Payments has it (#659): 1.95% unless someone changed it
   const fee = ((await admin('GET', '/api/admin/rules/paystack')).json?.settings?.feeBp ?? 195) / 10_000
-  check(row.feesPesewas === Math.round(row.takingsPesewas * fee) && row.keptPesewas === row.takingsPesewas - row.refundsPesewas - row.feesPesewas - row.partnersOwedPesewas - (row.taxesPesewas ?? 0) - (row.affiliatesOwedPesewas ?? 0), `fees ${fee * 100}% of takings; kept = takings − refunds − fees − partners owed − affiliates owed − taxes (#549, #609) (${row.feesPesewas}, ${row.keptPesewas})`)
+  check(row.feesPesewas === Math.round((row.takingsPesewas - row.transfersPesewas - row.giftCardsPesewas) * fee) && row.keptPesewas === row.takingsPesewas - row.refundsPesewas - row.feesPesewas - row.partnersOwedPesewas - (row.taxesPesewas ?? 0) - (row.affiliatesOwedPesewas ?? 0) - row.hostOwedPesewas + row.subscriptionPesewas, `fees ${fee * 100}% of takings less bank transfers and gift cards (#802); kept = takings − refunds − fees − partners owed − affiliates owed − the host owed − taxes (#549, #609, #730) (${row.feesPesewas}, ${row.keptPesewas})`)
   r = await report(admin, 'senchi', 'csv')
   const line = r.text.split('\r\n').find(l => l.startsWith(`${month},all,`))
-  check(r.status === 200 && /^month,occasion,bookings,guests,takings_ghs/.test(r.text) && line === `${month},all,${row.bookings},${row.guests},${(row.takingsPesewas / 100).toFixed(2)},${(row.refundsPesewas / 100).toFixed(2)},${(row.feesPesewas / 100).toFixed(2)},${(row.partnersOwedPesewas / 100).toFixed(2)},${(row.keptPesewas / 100).toFixed(2)},${(row.partnersPaidPesewas / 100).toFixed(2)},${((row.taxesPesewas ?? 0) / 100).toFixed(2)},${((row.affiliatesOwedPesewas ?? 0) / 100).toFixed(2)},${((row.affiliatesPaidPesewas ?? 0) / 100).toFixed(2)}`, `the CSV's all row matches, taxes then the affiliates' two last (#549, #609) (${line})`)
+  check(r.status === 200 && /^month,occasion,bookings,guests,takings_ghs/.test(r.text) && line === `${month},all,${row.bookings},${row.guests},${(row.takingsPesewas / 100).toFixed(2)},${(row.refundsPesewas / 100).toFixed(2)},${(row.feesPesewas / 100).toFixed(2)},${(row.partnersOwedPesewas / 100).toFixed(2)},${(row.keptPesewas / 100).toFixed(2)},${(row.partnersPaidPesewas / 100).toFixed(2)},${((row.taxesPesewas ?? 0) / 100).toFixed(2)},${((row.affiliatesOwedPesewas ?? 0) / 100).toFixed(2)},${((row.affiliatesPaidPesewas ?? 0) / 100).toFixed(2)},${(row.transfersPesewas / 100).toFixed(2)},${(row.hostOwedPesewas / 100).toFixed(2)},${(row.hostPaidPesewas / 100).toFixed(2)},${(row.commissionPesewas / 100).toFixed(2)},${(row.subscriptionPesewas / 100).toFixed(2)},${(row.giftCardsPesewas / 100).toFixed(2)}`, `the CSV's all row matches: taxes, the affiliates' two, bank transfers, the host's four, then gift cards last (#549, #609, #726, #730, #731, #802) (${line})`)
   check(!r.text.includes('Forget Me') && !r.text.includes('0000011') && !r.text.includes(EMAIL), 'the totals carry no guest details')
   // #609, D228: an affiliate's earnings on this host's bookings — one owed on a trip day this month, one paid today — rise the totals and come off kept
   const affSlug = `gd-aff-${suffix}`
@@ -240,8 +244,8 @@ try {
   const c3 = r.json?.bookings?.find(b => b.code === b3.code)
   check(c3 && c3.role !== 'organiser' && c3.contactPhone === undefined && c3.payers.length === 1 && c3.payers[0].phone === '+233240000011' && c3.payments.length === 0 && !JSON.stringify(r.json).includes('Their Friend') && !JSON.stringify(r.json).includes('240000012'), `on the friend's booking their copy holds only their own payer row (${JSON.stringify(c3)?.slice(0, 160)})`)
   check(!JSON.stringify(r.json).includes('Co Payer') || JSON.stringify(r.json.bookings.find(b => b.code === b1.code)?.payers).includes('Co Payer'), 'a co-payer on their own booking shows only as one of its payers')
-  let audit = (await db.query(`SELECT action, target_id, details FROM audit_log WHERE action IN ('guest.exported', 'guest.forgotten') AND created_at > now() - interval '10 minutes'`)).rows
-  check(audit.some(a => a.action === 'guest.exported' && a.details.includes(b1.code)) && !JSON.stringify(audit).includes(EMAIL) && !JSON.stringify(audit).includes('240000011'), 'audited with the booking codes, never the contact')
+  let audit = (await db.query(`SELECT action, target_id, details FROM audit_log WHERE action IN ('guest.exported', 'guest.forgotten') AND created_at >= $1::timestamptz`, [started])).rows
+  check(audit.some(a => a.action === 'guest.exported' && a.target_id === b1.code) && !JSON.stringify(audit).includes(EMAIL) && !JSON.stringify(audit).includes('240000011'), 'audited with the booking codes, never the contact')
 
   console.log('== forgetting: not while a trip is still to come, not if what matches changed')
   r = await admin('POST', '/api/admin/guests/forget', { q: PHONE, expect: { bookings: 2, signups: 1 } })
@@ -301,7 +305,7 @@ try {
   check(note.length === 1 && note[0].body === 'Cleared when the guest asked to be forgotten.' && note[0].author_id && note[0].created_at, `the note's words cleared, who wrote it and when kept (${note[0]?.body})`)
   r = await admin('POST', `/api/host/senchi/bookings/${b1.code}/notes`, { body: 'One more note' })
   check(r.status === 409, `no new notes on a forgotten guest's booking (${r.status})`)
-  const su = (await db.query(`SELECT name, phone, email, forgotten_at, consent_at FROM interest_signup WHERE theme_id = $1 AND forgotten_at > now() - interval '5 minutes'`, [theme.id])).rows
+  const su = (await db.query(`SELECT name, phone, email, forgotten_at, consent_at FROM interest_signup WHERE theme_id = $1 AND forgotten_at >= $2::timestamptz`, [theme.id, started])).rows
   check(su.length === 1 && su[0].phone === null && su[0].name === null && su[0].consent_at, 'their sign-up: cleared, kept for the count, consent date kept')
   const paymentsAfter = (await db.query(`SELECT count(*)::int AS n, sum(amount_pesewas)::int AS s FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [[b1.code, b2.code, b3.code]])).rows[0]
   check(paymentsAfter.n === paymentsBefore.n && paymentsAfter.s === paymentsBefore.s && rows.length === 3, 'every booking and payment is still there')
@@ -314,8 +318,8 @@ try {
   check(r.status === 200 && f2.contact_email === null && f2.forgotten_at, 'forgotten by email too')
   after = allRow(await report())
   check(after.takingsPesewas - before.takingsPesewas === paid1 + paid2 && after.bookings - before.bookings === 2, 'the monthly totals are unchanged by forgetting')
-  audit = (await db.query(`SELECT details FROM audit_log WHERE action = 'guest.forgotten' AND created_at > now() - interval '10 minutes'`)).rows.map(a => a.details).join(' ')
-  check(audit.includes(b1.code) && audit.includes('booking.contact_phone') && !audit.includes(EMAIL) && !audit.includes('240000011') && !audit.includes('Forget Me'), 'the audit names the codes and the fields cleared, never the contact')
+  audit = (await db.query(`SELECT target_id, details FROM audit_log WHERE action = 'guest.forgotten' AND created_at >= $1::timestamptz`, [started])).rows.map(a => `${a.target_id} ${a.details}`).join(' ')
+  check(audit.includes(b1.code) && !audit.includes(EMAIL) && !audit.includes('240000011') && !audit.includes('Forget Me'), 'the log names the codes, never the contact')
 
   console.log('== shared trip plans: found by phone, in their copy, forgotten after the trip (#515, D231)')
   const GPHONE = '+233240000031'
@@ -326,14 +330,15 @@ try {
   const other = (await db.query(`INSERT INTO group_member (id, group_id, first_name, phone, role) VALUES (gen_random_uuid(), $1, 'Kwesi', '+233240000032', 'member') RETURNING id`, [gp])).rows[0].id
   await db.query(`INSERT INTO group_comment (id, group_id, member_id, target, body) VALUES (gen_random_uuid(), $1, $2, 'stop:x', 'Abena says lunch at noon'), (gen_random_uuid(), $1, $3, 'stop:x', 'Kwesi agrees')`, [gp, mine, other])
   await db.query(`INSERT INTO group_traveller (id, group_id, member_id, added_by, first_name, skips, note) VALUES (gen_random_uuid(), $1, $2, $2, 'Abena', '["x"]', 'no fish'), (gen_random_uuid(), $1, $3, $3, 'Kwesi', '[]', null)`, [gp, mine, other])
+  await db.query(`UPDATE group_plan SET wishes = $2 WHERE id = $1`, [gp, JSON.stringify([{ at: '', text: 'A cot for Abena', by: mine }, { at: '15:00', text: 'Drums', by: other }])])
   check((await anon('POST', '/api/admin/guests/find', { q: GPHONE })).status === 401, 'signed out: find is 401')
   r = await admin('POST', '/api/admin/guests/find', { q: '024 000 0031' })
   const gPlan = r.json?.plans?.[0]
   check(r.status === 200 && r.json?.plans?.length === 1 && gPlan?.firstName === 'Abena' && gPlan.role === 'organiser' && gPlan.comments === 1 && gPlan.live === true, `found by phone: the plan, as Abena, an organiser, 1 comment, still to come (${JSON.stringify(gPlan)})`)
-  check(!r.text.includes(gpCode) && !r.text.includes('KL 589') && !r.text.includes('Kwesi') && !r.text.includes('240000032'), 'no link code, flight or other member in what staff see')
+  check(!r.text.includes(gpCode) && !r.text.includes('KL 589') && !r.text.includes('A cot for Abena') && !r.text.includes('Kwesi') && !r.text.includes('240000032'), 'no link code, flight, wish or other member in what staff see')
   r = await admin('POST', '/api/admin/guests/export', { q: GPHONE })
   const sp = r.json?.sharedPlans?.[0]
-  check(r.status === 200 && sp?.firstName === 'Abena' && sp.comments?.length === 1 && sp.comments[0].body === 'Abena says lunch at noon' && sp.onTheList?.note === 'no fish' && sp.flights?.in?.flight === 'KL 589' && !r.text.includes(gpCode) && !r.text.includes('Kwesi') && !r.text.includes('240000032'), `their copy: their name, their comment and their place on the list, nobody else's, no link (${JSON.stringify(sp)?.slice(0, 160)})`)
+  check(r.status === 200 && sp?.firstName === 'Abena' && sp.comments?.length === 1 && sp.comments[0].body === 'Abena says lunch at noon' && sp.onTheList?.note === 'no fish' && sp.flights?.in?.flight === 'KL 589' && sp.askedTheHost?.join() === 'A cot for Abena' && !r.text.includes('Drums') && !r.text.includes(gpCode) && !r.text.includes('Kwesi') && !r.text.includes('240000032'), `their copy: their name, their comment, what they asked the host for (#868) and their place on the list, nobody else's, no link (${JSON.stringify(sp)?.slice(0, 160)})`)
   r = await admin('POST', '/api/admin/guests/forget', { q: GPHONE, expect: { bookings: 0, signups: 0, plans: 1 } })
   check(r.status === 409 && /Leave this plan/.test(r.text), `a plan still to come: refused, they can leave it themselves (${r.status})`)
   const untouched = (await db.query(`SELECT first_name, phone FROM group_member WHERE id = $1`, [mine])).rows[0]
@@ -370,6 +375,8 @@ try {
   const me = gm.find(x => x.id === mine) ?? {}
   check(r.status === 200 && r.json?.plans === 1 && me.first_name === 'Guest' && me.phone === null && me.token_hash === null && me.flights === null, `forgotten: their name is Guest, no number, no link key, no flight (${r.status} ${JSON.stringify(me)})`)
   check(gc.find(c => c.member_id === mine)?.body === '' && gc.find(c => c.member_id === mine)?.deleted_at && gc.find(c => c.member_id === other)?.body === 'Kwesi agrees', 'their comment emptied; the other member\'s stays')
+  const wl = (await db.query(`SELECT wishes FROM group_plan WHERE id = $1`, [gp])).rows[0].wishes
+  check(wl?.length === 1 && wl[0].text === 'Drums', `what they asked the host for on the plan is gone; the other member's stays (#868) (${JSON.stringify(wl)})`)
   const myPlace = gt.find(t => t.member_id === mine) ?? {}
   check(myPlace.first_name === 'Guest' && myPlace.note === null && JSON.stringify(myPlace.skips) === '["x"]' && gt.find(t => t.member_id === other)?.first_name === 'Kwesi', 'their place on the list: Guest, no note, what they skip kept; the other member untouched')
   check(gm.find(x => x.id === other)?.phone === '+233240000032', 'the other member keeps their number')
@@ -380,8 +387,8 @@ try {
   check(ma.length === 2 && ma.every(x => x.user_id && !/240000031|Abena/.test(x.details)), `each destroyed item is audited with its id and the sys-admin, no contact or name (${ma.length})`)
   r = await admin('POST', '/api/admin/guests/find', { q: GPHONE })
   check(r.status === 200 && r.json?.plans?.length === 0, 'searching the phone again finds no plan')
-  const ga = (await db.query(`SELECT target_id, details FROM audit_log WHERE action = 'guest.forgotten' AND details LIKE '%"plans":1,%' AND created_at > now() - interval '10 minutes'`)).rows
-  check(ga.length === 1 && ga[0].target_id === 'shared plans only' && ga[0].details.includes('group_member') && ga[0].details.includes('"albumItems":2') && !/240000031|Abena|GD/.test(ga[0].details + ga[0].target_id), `audited with the fields cleared and how many album items, no contact, name or link (${ga[0]?.target_id})`)
+  const ga = (await db.query(`SELECT target_id, details FROM audit_log WHERE action = 'guest.forgotten' AND details LIKE '%"plans":1,%' AND created_at >= $1::timestamptz`, [started])).rows
+  check(ga.length === 1 && ga[0].target_id === null && ga[0].details.includes('"bookings":0') && ga[0].details.includes('"photos":2') && !/240000031|Abena|GD/.test(ga[0].details + ga[0].target_id), `audited with how many plans and album items, no contact, name or link (${ga[0]?.details})`)
   await db.query(`DELETE FROM memory_item WHERE id = $1`, [albumK.id])
 
   console.log('== a surprise\'s guest of honour, found by their number\'s keyed hash (#604, D266)')
@@ -420,8 +427,8 @@ try {
   check((await db.query(`SELECT phone FROM group_member WHERE id = $1`, [yaa])).rows[0].phone === '+233240000034', 'the organiser keeps their number')
   r = await admin('POST', '/api/admin/guests/find', { q: HPHONE })
   check(r.status === 200 && r.json?.surprises?.length === 0, 'searching the number again finds no surprise')
-  const ha = (await db.query(`SELECT details FROM audit_log WHERE action = 'guest.forgotten' AND details LIKE '%"surprises":1,%' AND created_at > now() - interval '10 minutes'`)).rows
-  check(ha.length === 1 && ha[0].details.includes('surprise_phone_key') && !/240000033|Kojo|Keep Saturday|Water"/.test(ha[0].details), `audited with the fields cleared, no number, name or words (${ha.length})`)
+  const ha = (await db.query(`SELECT details FROM audit_log WHERE action = 'guest.forgotten' AND details ~ '"surprises":1[,}]' AND created_at >= $1::timestamptz`, [started])).rows
+  check(ha.length === 1 && !/240000033|Kojo|Keep Saturday|Water"/.test(ha[0].details), `audited, no number, name or words (${ha.length})`)
 }
 catch (err) {
   console.error(err)

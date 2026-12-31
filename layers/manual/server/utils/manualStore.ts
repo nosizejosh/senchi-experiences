@@ -4,10 +4,12 @@ import { member, organization, orgApplication, tester } from '~~/server/database
 import { requireAuth } from '~~/server/utils/auth'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
+import { onTheTeam } from '~~/server/utils/teamGate'
 import { canRead, renderManualPage, type Audience, type ManualPage } from '../lib/manualDoc'
 import { parseReleases, type Release } from '../lib/releases'
 import { fillHelpFacts } from '../lib/guestHelp'
 import { refreshHelpFacts } from './guestHelpStore'
+import { unreleasedNotes } from '../../../shared/shared/utils/unreleased'
 
 let cache: { pages: ManualPage[], featureMap: string, releases: Release[] } | null = null
 let builtWith = ''
@@ -30,8 +32,8 @@ export async function loadManual() {
   pages.sort((a, b) => a.order - b.order || a.slug.localeCompare(b.slug))
   const docs = useStorage('assets:docs')
   const featureMap = String(await docs.getItem('feature-map.md') ?? '')
-  // What's on the test site first, then the releases (D93)
-  const releases = [...parseReleases(String(await docs.getItem('unreleased.md') ?? '')), ...parseReleases(String(await docs.getItem('releases.md') ?? ''))]
+  // What's on the test site first, one file per pull request (D379), then the releases (D93)
+  const releases = [...parseReleases(await unreleasedNotes(docs)), ...parseReleases(String(await docs.getItem('releases.md') ?? ''))]
   cache = { pages, featureMap, releases }
   return cache
 }
@@ -54,7 +56,7 @@ export async function manualReaders(event: H3Event): Promise<Set<Audience>> {
     const orgs = await db.select({ isHost: organization.isHost, isPartner: organization.isPartner, applied: orgApplication.id })
       .from(member).innerJoin(organization, eq(organization.id, member.organizationId))
       .leftJoin(orgApplication, eq(orgApplication.organizationId, organization.id))
-      .where(and(eq(member.userId, user.id), or(eq(organization.isHost, true), eq(organization.isPartner, true), isNotNull(orgApplication.id))))
+      .where(and(eq(member.userId, user.id), onTheTeam, or(eq(organization.isHost, true), eq(organization.isPartner, true), isNotNull(orgApplication.id))))
     for (const o of orgs) {
       if (o.isHost) readers.add('host')
       if (o.isPartner) readers.add('partner')

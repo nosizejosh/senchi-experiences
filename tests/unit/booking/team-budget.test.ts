@@ -8,6 +8,8 @@ import { allowanceOf, allowanceShares } from '../../../layers/booking/shared/uti
 import { checkBudget } from '../../../layers/groups/shared/utils/groupMoney'
 import { receiptMessage, receiptSms, type ReceiptInput } from '../../../layers/booking/shared/utils/receipt'
 
+const BRAND = { name: 'Show Up And Go', short: 'ShowUpGo', tagline: '' }
+
 const lines = [{ product: 'cruise', amountPesewas: 123_300 }, { product: 'dinner', amountPesewas: 60_000 }]
 // Ama (the company's organiser, payer 0), Kwame (payer 1), Esi (payer 2) skips dinner
 const people = [{ id: 'ama', skips: [], payer: 0 }, { id: 'kwame', skips: [], payer: 1 }, { id: 'esi', skips: ['dinner'], payer: 2 }]
@@ -63,7 +65,7 @@ describe('allowanceOf and checkBudget', () => {
 })
 
 describe('the receipts', () => {
-  const r: ReceiptInput = { kind: 'payment', appName: 'Senchi Experiences', sellerName: '82Brands', link: 'https://x.example/b', code: 'SNCH-1', tripDate: '2027-01-09', amountPesewas: 162_200, reference: 'SNCH-1-1', at: '2027-01-01T10:00:00Z', channel: 'card', paidPesewas: 183_300, refundedPesewas: 0, totalPesewas: 183_300 }
+  const r: ReceiptInput = { kind: 'payment', brand: BRAND, sellerName: '82Brands', link: 'https://x.example/b', code: 'SNCH-1', tripDate: '2027-01-09', amountPesewas: 162_200, reference: 'SNCH-1-1', at: '2027-01-01T10:00:00Z', channel: 'card', paidPesewas: 183_300, refundedPesewas: 0, totalPesewas: 183_300 }
   it('the company\'s says what of it is the allowances and what goes beyond them', () => {
     const team = { company: 'Axmed Ghana', people: 3, allowancePesewas: 50_000, payer: 'company' as const, allowancesInThisPesewas: 141_100 }
     const m = receiptMessage({ ...r, team })

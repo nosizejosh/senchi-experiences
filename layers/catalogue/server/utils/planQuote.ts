@@ -1,13 +1,15 @@
-import { and, asc, eq, gte, inArray, lte, ne, sql, type SQL } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, isNull, lte, ne, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { affiliate, partnership, policyPreset, product, promoCode, scheduleException, scheduleRule, theme } from '~~/server/database/schema'
 import { getCodeSettings } from '../../../booking/server/utils/codeSettings'
 import { foundingOff, foundingUntil } from '../../../booking/shared/utils/codes'
 import { getTaxSettings } from './taxSettings'
 import { stayRateColumns } from './stayRateColumns'
+import { bookingModeNow, instantPaused } from './instantPause'
+import { modeNow } from '../../shared/utils/instantPause'
 import { taxBreakdown } from '../../shared/utils/tax'
 import type { CancellationTier, RefundTier } from '~~/server/database/schema'
-import { readStaySpace, type SpaceIgnore } from '../../../booking/server/utils/staySpace'
+import { readDepartures, readStaySpace, type SpaceIgnore } from '../../../booking/server/utils/staySpace'
 import { takeNights, takenByNight } from '../../../booking/shared/utils/staySpace'
 import { nightsNet, partnerUnitPesewas } from '../../../booking/shared/utils/payouts'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -17,13 +19,14 @@ import { normaliseCode, promoAtTotal, promoMessage, promoOutcome, type PromoOutc
 import { startingStatus } from '../../../booking/shared/utils/holds'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { stayRatesOf } from '../../shared/utils/stayRates'
-import { aheadWords, BOOKING_RULES, latestBookable } from '../../../booking/shared/utils/bookingRules'
+import { vehicleOf } from '../../shared/utils/vehicles'
+import { aheadWords, BOOKING_RULES, earliestBookable, latestBookable, tooSoonWords } from '../../../booking/shared/utils/bookingRules'
 import { HOST_BOOKING_RULES } from '../../../booking/shared/utils/hostBookingRules'
-import { childSeatsProblem, departureProblem, isClock, normaliseFlight, type Arrival } from '../../shared/utils/pickup'
+import { childSeatsProblem, departureProblem, isClock, normaliseFlight, type Arrival, type Ride } from '../../shared/utils/pickup'
 import { DAY_RULES, PICKUP_RULES, ROAD_RULES } from '../../shared/utils/plannerRules'
 import { carHome, type LayoutStop, type StopKind } from '../../shared/utils/dayLayout'
 import { COMPANY_TOKEN } from '../../../booking/shared/utils/companyLink'
-import { linkPrices, resolveLink, type LinkedCompany } from '../../../booking/server/utils/companyLinks'
+import { linkPrices, resolveLink, type AgreedTrip, type LinkedCompany } from '../../../booking/server/utils/companyLinks'
 
 /** Why a good code doesn't come off a day the host prices (#408) */
 export const HOST_PRICES_CODE = 'Your host prices this day for your group, so a code can\'t come off it.'
@@ -43,7 +46,9 @@ const arrivalBody = z.object({
   people: z.number().int().min(1).max(200),
   childSeats: z.number().int().min(0).max(200).default(0),
   // System → Planner's limit is checked in planDay; this is its highest bound
-  bags: z.number().int().min(0).max(100).default(0)
+  bags: z.number().int().min(0).max(100).default(0),
+  // May share cars with flights landing close by (#737, D333); a flight home never does
+  share: z.literal(true).optional()
 })
 
 export const planRequest = z.object({
@@ -79,6 +84,10 @@ export interface PlannedProduct {
   supplierOrganizationId: string
   slug: string
   name: string
+  kind: string
+  /** Where it happens, for the drive a booking keeps (#1270, D470) */
+  lat: number | null
+  lng: number | null
   priceBasis: PriceBasis
   guestPricePesewas: number | null
   maxGuests: number | null
@@ -98,6 +107,8 @@ export interface PlannedProduct {
   airportPickup: boolean
   /** Drops off at the airport (#644, D298): booked on the guest site only with its departures */
   airportDropoff: boolean
+  /** The ride it is one vehicle for (#1083, D419) */
+  ride: string | null
 }
 
 export interface PolicySnapshot {
@@ -154,13 +165,14 @@ export async function groupSizeOf(slugs: string[]): Promise<number> {
   return (await rulesNow(HOST_BOOKING_RULES, await hostOfDay(slugs, bySlug))).quoteAboveGuests
 }
 
-/** `bookedCars`: a booking being moved keeps the cars it was booked with (D267): by product, each departure's day and time */
-export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts: { bookedCars?: Map<string, Array<{ day: number, at: string }>> } = {}): Promise<PlannedDay> {
+/** `rides`: and the flights that share its cars, which may each carry their `ride` (#737), and `bagsPerCar` where the product doesn't say. `bookedCars`: a booking being moved keeps the cars it was booked with (D267): by product, each departure's day and time. `exists`: the day belongs to a booking already made, so the first day people can book from doesn't stop it (#916); a booking or a group's plan named in `ignore` says the same. `agreed`: the company a booking is for, priced from the card in force on its trip's first day (#1013, D414); from the booking on the server only, never a request */
+export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts: { bookedCars?: Map<string, Array<{ day: number, at: string }>>, rides?: Map<string, Array<Ride | null>>, bagsPerCar?: number, exists?: boolean, agreed?: AgreedTrip | null } = {}): Promise<PlannedDay> {
   // Ghana is UTC all year: today in Accra is today in UTC
   const today = new Date().toISOString().slice(0, 10)
   // System → Bookings (#657): how far ahead
   const bookingNow = await rulesNow(BOOKING_RULES)
   if (input.date < today) throw createError({ statusCode: 400, statusMessage: 'That date has passed.' })
+  if (!opts.exists && !ignore.bookingId && !ignore.groupPlanId && input.date < earliestBookable(bookingNow)) throw createError({ statusCode: 400, statusMessage: tooSoonWords(bookingNow) }) // #858, D350; #863, D374
   if (input.date > latestBookable(bookingNow)) throw createError({ statusCode: 400, statusMessage: `Plans open up to ${aheadWords(bookingNow.horizonDays)} ahead.` })
 
   // A company's link (#585, D256): one that has ended is refused, so the phone forgets it rather than show the wrong prices
@@ -216,7 +228,11 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
         lng: product.lng,
         bagsPerCar: product.bagsPerCar,
         childSeats: product.childSeats,
-        bookingMode: product.bookingMode,
+        vehicle: product.vehicle,
+        ride: product.ride,
+        bookingMode: bookingModeNow,
+        // An occasion names its own way of booking a stop: a paused partner's is on request there too (#1089, D450)
+        instantPaused,
         dailyInstantAllotment: product.dailyInstantAllotment,
         partnerCancellation: product.partnerCancellation,
         netRatePesewas: product.netRatePesewas,
@@ -252,12 +268,14 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
   if (unknown.length) throw createError({ statusCode: 400, statusMessage: 'One of those stops is not open for planning.', data: { unavailable: unknown } })
 
   // The company's card prices on the day (D256): the card's price per unit is the guest price of its host's stops on it
-  const cardPrices = company ? await linkPrices(company, input.date) : new Map<string, number>()
-  const priceOf = (p: { id: string, organizationId: string, guestPricePesewas: number | null }) => company && p.organizationId === company.organizationId && cardPrices.has(p.id) ? cardPrices.get(p.id)! : p.guestPricePesewas
+  const agreedWith = company ? { ...company, onDate: input.date } : opts.agreed ?? null
+  const cardPrices = agreedWith ? await linkPrices(agreedWith, agreedWith.onDate) : new Map<string, number>()
+  const onCard = (p: { id: string, organizationId: string }) => p.organizationId === agreedWith?.organizationId && cardPrices.has(p.id)
+  const priceOf = (p: { id: string, organizationId: string, guestPricePesewas: number | null }) => onCard(p) ? cardPrices.get(p.id)! : p.guestPricePesewas
   // A company's agreed price is for any night (D256, D313): its card price replaces the weekend and peak prices too
   const ratesOf = (p: Parameters<typeof stayRatesOf>[0] & { id: string, organizationId: string }) => {
     const rates = stayRatesOf(p)
-    return rates && company && p.organizationId === company.organizationId && cardPrices.has(p.id) ? { ...rates, weekendPricePesewas: null, peakPricePesewas: null } : rates
+    return rates && onCard(p) ? { ...rates, weekendPricePesewas: null, peakPricePesewas: null } : rates
   }
   // The link counts only when a stop is its host's: another host's day keeps its own prices and codes
   const companyHere = company && wanted.some(slug => bySlug.get(slug)?.organizationId === company.organizationId) ? company : null
@@ -275,9 +293,10 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
       guestPricePesewas: priceOf(p),
       minGuests: p.minGuests,
       maxGuests: p.maxGuests,
+      ...(p.vehicle ? { unit: vehicleOf(p.vehicle) } : {}),
       minNights: p.minNights,
       rates: ratesOf(p),
-      bookingMode: item?.booking ?? p.bookingMode,
+      bookingMode: modeNow(item?.booking, p.instantPaused) ?? p.bookingMode,
       rules: rules.filter(r => r.productId === p.id).map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo, minNights: r.minNights })),
       exceptions: exceptions.filter(x => x.productId === p.id).map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity })),
       day: Math.min(dayOf.get(slug) ?? 0, lastDay),
@@ -306,9 +325,10 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
       const seats = childSeatsProblem(a.childSeats, p.childSeats)
       if (seats) throw createError({ statusCode: 400, statusMessage: seats })
       const at = isClock(a.at) ? a.at : ''
+      const ride = opts.rides?.get(x.product)?.[i]
       const said = { flight: normaliseFlight(a.flight) ?? '', at, people: a.people, childSeats: a.childSeats, bags: a.bags }
       if (!out) {
-        list.push({ ...said, day: Math.min(a.day ?? x.day, lastDay) })
+        list.push({ ...said, day: Math.min(a.day ?? x.day, lastDay), ...(a.share ? { share: true as const } : {}), ...(ride ? { ride } : {}) })
         continue
       }
       // A flight home (#644): the line is for the day its car leaves, at the time the car does
@@ -327,8 +347,11 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
   for (const s of stops) {
     const list = arrivals.get(s.product)
     if (list) {
-      s.arrivals = list.map(a => ({ day: a.day, people: a.people, childSeats: a.childSeats, bags: a.bags }))
-      s.bagsPerCar = bySlug.get(s.product)!.bagsPerCar ?? pickupRules!.bagsPerCar
+      s.arrivals = list.map(a => ({ day: a.day, people: a.people, childSeats: a.childSeats, bags: a.bags, ...(a.share ? { share: a.share, at: a.at } : {}), ...(a.ride ? { ride: a.ride } : {}) }))
+      // A booking being moved shares what it shared, and nothing new
+      s.shareMinutes = opts.rides ? 0 : pickupRules!.shareMinutes
+      s.childSeats = bySlug.get(s.product)!.childSeats
+      s.bagsPerCar = bySlug.get(s.product)!.bagsPerCar ?? opts.bagsPerCar ?? pickupRules!.bagsPerCar
     }
   }
 
@@ -345,6 +368,13 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
       const rooms = s.maxGuests ? Math.ceil((s.guests ? Math.min(s.guests, input.guests) : input.guests) / s.maxGuests) : 1
       space = takeNights(space, id, nights, rooms)
     }
+  }
+
+  // Departures already sold or held, from the slots booking reads (#734, D332): a sold-out one says so before the guest tries to book
+  const departing = stops.filter(s => s.priceBasis && s.priceBasis !== 'night' && s.rules.length)
+  if (departing.length) {
+    const free = await readDepartures(db, departing.map(s => bySlug.get(s.product)!.id), input.date, lastDate, ignore)
+    for (const s of departing) s.free = free.get(bySlug.get(s.product)!.id)
   }
 
   // Stays shared out between units must give every guest a bed: the shares add up to the group (#207)
@@ -391,16 +421,20 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
       organizationId: p.organizationId,
       supplierOrganizationId: p.supplierOrganizationId,
       slug,
+      kind: p.kind,
+      lat: p.lat,
+      lng: p.lng,
       name: p.name,
       priceBasis: p.priceBasis as PriceBasis,
       guestPricePesewas: priceOf(p),
       maxGuests: p.maxGuests,
-      bookingMode: fromBundle.get(slug)?.booking ?? p.bookingMode,
+      bookingMode: modeNow(fromBundle.get(slug)?.booking, p.instantPaused) ?? p.bookingMode,
       hasSchedule: rules.some(r => r.productId === p.id),
       dailyInstantAllotment: p.dailyInstantAllotment,
       ownTerms: ownTerms(p.partnerCancellation),
       airportPickup: !!p.airportPickup && p.priceBasis === 'car',
       airportDropoff: !!p.airportDropoff && p.priceBasis === 'car',
+      ride: p.ride,
       ...partnerSide(p, quote.lines.find(l => l.product === slug), quote.nights)
     })
   }
@@ -506,7 +540,7 @@ const REFERRAL_USES = 1_000_000
 export async function checkAffiliateLink(ref: { slug: string, days: number }): Promise<PromoOutcome | null> {
   const a = (await getCodeSettings()).settings.affiliate
   if (!a.enabled || a.guestOffPesewas <= 0 || ref.days >= a.linkDays) return null
-  const [row] = await getAdminDB().select({ id: affiliate.id, name: affiliate.name }).from(affiliate).where(and(eq(affiliate.slug, ref.slug), eq(affiliate.active, true))).limit(1)
+  const [row] = await getAdminDB().select({ id: affiliate.id, name: affiliate.name }).from(affiliate).where(and(eq(affiliate.slug, ref.slug), eq(affiliate.active, true), isNull(affiliate.organiserId))).limit(1)
   if (!row) return null
   return { ok: true, code: '', label: `${row.name}'s link`, amountPesewas: a.guestOffPesewas, left: null, minSpendPesewas: null, affiliateId: row.id }
 }

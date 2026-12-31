@@ -14,7 +14,7 @@ It implements the Phase 0 PRD (`docs/PRD.md`). The PRD is `docs/PRD.md`.
 | --- | --- | --- | --- |
 | T1 | Hosting | One Node service on Railway (EU region) running the site and the background worker; Cloudflare for DNS and caching | Background jobs need a process that stays up. Vercel's free plan is [for non-commercial use only](https://vercel.com/docs/limits/fair-use-guidelines), and Railway's Hobby plan is [US$5 a month including US$5 of usage](https://docs.railway.com/pricing/plans) |
 | T2 | Database and files | Supabase Postgres in London with Drizzle; Supabase Storage for photos and partner documents. Free tier during the build, Pro from go-live for daily backups | Already in the starter; one database for bookings and jobs |
-| T3 | Background jobs | pg-boss inside the same service | No extra service; jobs live in the same database as bookings |
+| T3 | Background jobs | pg-boss inside the same service | No extra service; jobs live in the same database as bookings. A job wakes its worker, which otherwise asks every 25 seconds (D465) |
 | T4 | Guest access | No guest accounts. Booking pages open from a signed link in each message; "find my booking" sends a one-time code to the phone or email on file | Fewest steps for the guest; nothing to remember |
 | T5 | Admin login | Better-Auth email and password with a second factor (authenticator app) | Already in the starter; protects client money |
 | T6 | Checkout | Paystack's hosted checkout limited to mobile money and card, opened from the site; no card data touches our server | Least code and least risk; FloatIQ's adapter already wraps it |
@@ -100,7 +100,7 @@ Guests pay through Paystack's hosted checkout in Ghana cedis, by mobile money or
 
 1. **Initialise.** (`POST /api/bookings/:code/pay`, #36, D72.) The server creates the payment row, then calls Paystack's initialise endpoint with the amount in pesewas, the reference, the guest's email or a generated placeholder, `channels` set to mobile money and card, and the booking code in metadata. The guest goes to the returned checkout link.
 2. **Return.** When the browser comes back, the page polls the booking's status from our server. It never marks a booking paid by itself. If the browser drops during a mobile-money prompt, the payment still completes and the guest gets a WhatsApp or SMS confirmation.
-3. **Webhook.** One endpoint handles `charge.success`, `refund.processed`, `refund.failed`, and the payout events `transfer.success`, `transfer.failed` and `transfer.reversed`. It verifies the new `Paystack-Signature` header (HMAC-SHA512 over the timestamp and the raw body, keyed with the `whsec_` signing secret, rejecting timestamps more than 300 seconds off) and falls back to the [deprecated `X-Paystack-Signature`](https://paystack.com/docs/v2/developer-tools/integration/webhooks) (keyed with the secret key) whenever no signing secret is configured, even if both headers arrive. Paystack only offers the signing secret once it appears in the dashboard; until then `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` stays empty. Once a signing secret is set, a failed new signature is rejected and never retried against the legacy one. It stores the event, answers 200 quickly, and hands processing to a job. Paystack retries for up to 72 hours, so repeats are expected and ignored.
+3. **Webhook.** One endpoint handles `charge.success`, `refund.processed`, `refund.failed`, the payout events `transfer.success`, `transfer.failed` and `transfer.reversed`, and `charge.dispute.create`, a chargeback (D478). It verifies the new `Paystack-Signature` header (HMAC-SHA512 over the timestamp and the raw body, keyed with the `whsec_` signing secret, rejecting timestamps more than 300 seconds off) and falls back to the [deprecated `X-Paystack-Signature`](https://paystack.com/docs/v2/developer-tools/integration/webhooks) (keyed with the secret key) whenever no signing secret is configured, even if both headers arrive. Paystack only offers the signing secret once it appears in the dashboard; until then `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` stays empty. Once a signing secret is set, a failed new signature is rejected and never retried against the legacy one. It stores the event, answers 200 quickly, and hands processing to a job. Paystack retries for up to 72 hours, so repeats are expected and ignored.
 4. **Verify.** The job calls Paystack's verify endpoint, checks amount, currency and reference against the payment row, then moves the booking on.
 5. **Refunds.** Admin cancellations, partner declines and late-payment clashes call Paystack's refund endpoint for the amount the policy snapshot allows. The booking shows refunded only after `refund.processed`. Cancelling for a guest, line by line with each line's own terms, per payment: D84.
 6. **Reconciliation.** A nightly job lists the day's Paystack transactions and flags any that don't match a payment row; one whose notice never came is applied (D82).
@@ -127,7 +127,7 @@ Booking messages go out on WhatsApp as approved utility templates, with an email
 | trip_reminder | 7 and 2 days before, with directions and pickup time | Guest |
 | driver_details | 08:00 on the day | Guest |
 | booking_refunded | Refund processed | Guest |
-| review_request | Day after the trip | Guest |
+| review_request | Day after the trip, with a button to rate it; never after a funeral weekend (D372) | Guest |
 | theme_open | An interest-list theme opens | Guest who opted in |
 | access_code | "Find my booking" one-time code | Guest |
 | needs_attention | Overdue partner answer, payment mismatch, late payment clash (emailed and listed in System → Payments until this template exists, D83) | Josh |
@@ -232,7 +232,8 @@ NUXT_NITRO_PRESET=node-server
 PORT=3000
 
 NUXT_APP_URL=https://<railway-domain>
-NUXT_APP_NAME=Senchi Experiences
+NUXT_PUBLIC_BRAND_NAME=Show Up And Go
+NUXT_PUBLIC_BRAND_SHORT=ShowUpGo
 NUXT_APP_REPO=nosizejosh/senchi-experiences
 # your own email until the brand domain exists (we don't own senchi.com)
 NUXT_APP_NOTIFY_EMAIL=<your-email>
@@ -268,7 +269,9 @@ NUXT_PAYOUTS_ENABLED=false
 
 # database pool sizes (D19); keep small on Supabase's session pooler
 NUXT_DB_POOL_MAX=5
-NUXT_PGBOSS_POOL_MAX=2
+NUXT_PGBOSS_POOL_MAX=1        # and one more connection that listens (D465)
+NUXT_JOBS_POLL_SECONDS=25     # how often each queue is asked for work when nothing woke it (D465)
+NUXT_JOBS_GUEST_POLL_SECONDS=10
 
 # optional until email receipts (slice 3)
 NUXT_RESEND_API_KEY=re_...
@@ -282,7 +285,7 @@ NUXT_APP_STORAGE=local
 
 **Monitoring.** Sentry for errors (browser and server), PostHog for the booking funnel and AI-referred visits, an uptime check on the home page and the webhook endpoint, and a daily health message to Josh on WhatsApp: bookings, payments, failures, jobs stuck.
 
-**Backups.** Production starts on Supabase's free plan, which keeps none, so a nightly encrypted export kept outside Supabase (#579) runs from before the first real guest; Supabase Pro's daily backups are added when real bookings become regular (D244, replacing Pro from go-live).
+**Backups.** Production starts on Supabase's free plan, which keeps none, so a nightly encrypted export kept outside Supabase (#579) runs from before the first real guest; Supabase Pro's daily backups are added when real bookings become regular, or the database or its egress nears the free plan's limit (D244, D466, replacing Pro from go-live). A night nothing changed is skipped (D466).
 
 **Monthly running costs (estimates)**
 
@@ -328,7 +331,7 @@ Every pull request must pass the checks below before Josh can merge it. The mone
 | Integration | Vitest with a Postgres service container | Holds under concurrent requests (50 parallel holds on a 10-seat slot never oversell), idempotent submit, webhook signature and duplicate delivery, late payment after hold expiry, refund flow |
 | End to end | Playwright on a mobile profile | One booking per mode (instant, on request, quote) against Paystack test mode; build an itinerary in airplane mode, then submit when back online |
 | Performance | Playwright on slow 3G plus a bundle-size check | First theme page usable within the 200 KB budget |
-| Production smoke test | A GitHub Action with Postgres (`smoke.yml`, D21) | Migrations apply; the production server starts; health, session checks, admin sign-in, `/` and `/signin` answer 200; the admin lands on `/admin/senchi` and can use the admin API (D22); 100 concurrent session checks give no 5xx; the session survives a server restart and the restart adds no duplicate organisation (D22); payment endpoints refuse signed-out callers and System → Payments loads for the admin (D23); no unhandled errors in the server log |
+| Production smoke test | A GitHub Action with Postgres (`smoke.yml`, D21), on pull requests labelled `smoke`, releases and at night (D423) | Migrations apply; the production server starts; health, session checks, admin sign-in, `/` and `/signin` answer 200; the admin lands on `/admin/senchi` and can use the admin API (D22); 100 concurrent session checks give no 5xx; the session survives a server restart and the restart adds no duplicate organisation (D22); payment endpoints refuse signed-out callers and System → Payments loads for the admin (D23); no unhandled errors in the server log |
 | Docs guard | A GitHub Action | Fails if a pull request changes `server/database`, `seeds/`, pricing, policies or payments without also changing a file in `docs/` |
 
 A pull-request template asks: "Decision logged in `docs/decisions.md`?", "Which PRD or TRD section does this change?" and which test plan sections are new or changed (for Test Lab rounds, D64). `CLAUDE.md` tells every Claude Code session to read `docs/decisions.md` and the relevant doc before starting, and to add a decision entry in the same pull request if the code must differ from them.

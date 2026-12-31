@@ -9,6 +9,8 @@
 
 // pg-boss 12 has no default export: use the named export
 import { PgBoss } from 'pg-boss'
+import { traceJobs } from '../../layers/activity/server/utils/traceContext'
+import { HOUSEKEEPING, jobPace, paceJobs } from '../utils/jobPace'
 
 let _boss: PgBoss | undefined
 
@@ -39,13 +41,20 @@ export default defineNitroPlugin(async (nitroApp) => {
     // Keep the pgboss schema separate from drizzle tables
     schema: 'pgboss',
     // Small pool: Supabase's session pooler connections are shared with the
-    // app pool (D19)
-    max: Number(process.env.NUXT_PGBOSS_POOL_MAX) || 2,
-    application_name: 'senchi-pgboss'
+    // app pool (D19). One, and one more that listens: two in all, as before (D465)
+    max: Number(process.env.NUXT_PGBOSS_POOL_MAX) || 1,
+    application_name: 'senchi-pgboss',
+    ...HOUSEKEEPING
   })
 
   boss.on('error', (err) => {
     console.error('[pg-boss] Error:', err)
+  })
+
+  // Without the wake-up jobs still run, at the slower pace of asking: said, so a slow answer has a reason in the log.
+  // Only this one: pg-boss's others can hold a query and its values
+  boss.on('warning', (w) => {
+    if ((w.data as { type?: string } | undefined)?.type === 'listen_notify_unavailable') console.warn('[pg-boss] No wake-up from the database (LISTEN/NOTIFY): jobs wait to be asked for')
   })
 
   try {
@@ -57,8 +66,13 @@ export default defineNitroPlugin(async (nitroApp) => {
     return
   }
   _boss = boss
+  // How often each queue is asked for work (#1241, D465): wrapped before any layer registers one, like the next
+  const pace = jobPace()
+  await paceJobs(boss, pace)
+  // Every job's events carry its queue and run (#990): wrapped before any layer registers one
+  traceJobs(boss)
 
-  console.log('[pg-boss] Worker started')
+  console.log(`[pg-boss] Worker started: queues asked every ${pace.sweep} s, a waiting guest's every ${pace.guest} s, woken in between`)
   // Layers register their queues and schedules on this hook (the slots job, #34)
   await nitroApp.hooks.callHook('pgboss:ready' as never, boss as never)
 

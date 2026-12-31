@@ -5,11 +5,13 @@
  * tests/unit/catalogue/geo.test.ts. Nothing here may carry a draft, a net
  * rate, a placeholder partner or any guest data.
  */
+import { occasionPath } from '../../../themes/shared/utils/occasionAddress'
 import { bookingModeLabel, unitPriceWords } from './money'
 import { rateRows, type StayRates } from './stayRates'
 import { productFaqs, type FaqFacts } from './productFaqs'
 import { START_PLACES } from './nearYou'
 import type { RefundTier } from './cancellation'
+import type { SiteBrand } from '../../../themes/shared/utils/siteBrand'
 
 export interface GeoTheme {
   slug: string
@@ -29,6 +31,8 @@ export interface GeoExperience {
   description: string | null
   partnerName: string
   partnerSlug: string
+  /** The host runs it itself: it has no partner page, so nothing links to /partners/<host> (#750) */
+  ownProduct?: boolean
   guestPricePesewas: number | null
   /** A stay whose weekend or peak nights cost more (#209): its price is the lowest, "from" (optional for older fixtures) */
   priceFrom?: boolean
@@ -40,6 +44,9 @@ export interface GeoExperience {
   maxGuests: number | null
   /** Stays: the fewest nights whatever the arrival day (optional for older fixtures) */
   minNights?: number
+  /** Stays: who may stay (#866; optional for older fixtures) */
+  adultsOnly?: boolean
+  cots?: number | null
   /** Hours' notice the partner needs (optional for older fixtures) */
   noticeHours?: number | null
   included: string[]
@@ -61,6 +68,11 @@ export interface GeoExperience {
   pickup?: { bagsPerCar: number, childSeats: number | null, /** minutes from landing to the car leaving */ waitMinutes: number } | null
   /** An airport drop-off for the flight home (#644, D298); null for anything else */
   dropoff?: { bagsPerCar: number, childSeats: number | null, /** minutes at the airport before the flight */ leadMinutes: number } | null
+  /** The same for each vehicle of one ride (#1083, D419); null for anything else */
+  ride?: string | null
+  vehicle?: string | null
+  /** What guests who went gave it, once enough have (#774, D464; optional for older fixtures) */
+  rating?: { average: number, count: number } | null
 }
 
 export interface GeoPartner {
@@ -68,17 +80,30 @@ export interface GeoPartner {
   name: string
   partnerType: string
   updatedAt: string
+  /** A host selling only its own products: listed, with no page at /partners/<slug> (#750) */
+  noPage?: boolean
+  /** From its products that show theirs (#774, D464; optional for older fixtures) */
+  rating?: { average: number, count: number } | null
 }
 
 export interface GeoRecords {
   themes: GeoTheme[]
   experiences: GeoExperience[]
   partners: GeoPartner[]
+  /** The places with a page of stays near them (#1270, D469): towns with a stay, and where guests start */
+  stayPlaces?: Array<{ slug: string, name: string }>
 }
+
+/** A tour organiser with an open page (#1066) */
+export interface GeoOrganiser { slug: string, name: string, line: string, updatedAt: string }
 
 export interface GeoSite {
   origin: string
+  /** The platform's name (D355) */
   appName: string
+  /** Its short form when it has one of its own, and its own address: for the JSON-LD */
+  shortName?: string
+  brandUrl?: string
   bookingOpen: boolean
   bookingOpensText: string
   /** The seller of record the product pages name (D6, D62); llms-full.txt's answers use it as the pages do */
@@ -86,6 +111,9 @@ export interface GeoSite {
   /** The launch cancellation terms now (System → Themes, #659): the product answers say them as the pages do */
   launchTerms?: Array<{ minDaysBefore: number, refundPercent: number }>
 }
+
+/** The brand as the structured data and llms.txt name it */
+export const geoBrand = (b: Pick<SiteBrand, 'name' | 'short' | 'url'>): Pick<GeoSite, 'appName' | 'shortName' | 'brandUrl'> => ({ appName: b.name, shortName: b.short, brandUrl: b.url })
 
 /** Crawlers for AI search and assistants, named so they are explicitly welcome (D34) */
 export const AI_CRAWLERS = ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-User', 'Claude-SearchBot', 'PerplexityBot', 'Perplexity-User', 'Google-Extended', 'Applebot-Extended'] as const
@@ -97,7 +125,7 @@ export const trimOrigin = (origin: string) => origin.replace(/\/+$/, '')
 
 const url = (site: Pick<GeoSite, 'origin'>, path: string) => `${trimOrigin(site.origin)}${path}`
 
-export const themeUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/${slug}`)
+export const themeUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, occasionPath(slug))
 export const experienceUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/experiences/${slug}`)
 /** Guest help (#334, D183): /help, and one page per question */
 export const helpUrl = (site: Pick<GeoSite, 'origin'>, slug?: string) => url(site, slug ? `/help/${slug}` : '/help')
@@ -106,22 +134,33 @@ export interface HelpLink { slug: string, question: string, topic: string, answe
 
 /** The /near pages (#131, D182): one per starting place */
 export const nearUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/near/${slug}`)
+/** The Stays door, and stays near a place (#1270, D469) */
+export const staysUrl = (site: Pick<GeoSite, 'origin'>) => url(site, '/stays')
+export const staysNearUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/stays/near/${slug}`)
 export const trailUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/trail/${slug}`)
 export const partnerUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/partners/${slug}`)
 
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
 const day = (iso: string) => iso.slice(0, 10)
 
-export function sitemapXml(site: Pick<GeoSite, 'origin'>, r: GeoRecords, help: HelpLink[] = []): string {
+export const organiserUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/o/${slug}`)
+
+export function sitemapXml(site: Pick<GeoSite, 'origin'>, r: GeoRecords, help: HelpLink[] = [], organisers: GeoOrganiser[] = []): string {
   const newest = [...r.themes, ...r.experiences].map(x => x.updatedAt).sort().at(-1)
+  const newestStay = r.experiences.filter(e => e.kind === 'stay_night').map(e => e.updatedAt).sort().at(-1)
+  const stayDay = newestStay && day(newestStay)
   const entries: { loc: string, lastmod?: string }[] = [
     { loc: url(site, '/'), lastmod: newest && day(newest) },
     ...r.themes.map(t => ({ loc: themeUrl(site, t.slug), lastmod: day(t.updatedAt) })),
     ...r.experiences.map(e => ({ loc: experienceUrl(site, e.slug), lastmod: day(e.updatedAt) })),
     ...r.experiences.filter(e => e.trail).map(e => ({ loc: trailUrl(site, e.slug), lastmod: day(e.updatedAt) })),
-    ...r.partners.map(p => ({ loc: partnerUrl(site, p.slug), lastmod: day(p.updatedAt) })),
+    ...r.partners.filter(p => !p.noPage).map(p => ({ loc: partnerUrl(site, p.slug), lastmod: day(p.updatedAt) })),
+    // Tour organisers whose page is open (#1066)
+    ...organisers.map(o => ({ loc: organiserUrl(site, o.slug), lastmod: day(o.updatedAt) })),
     // Near a place (#131): only once something has a place, dated like the newest of those
     ...(r.experiences.some(e => e.lat != null) ? START_PLACES.map(p => ({ loc: nearUrl(site, p.slug), lastmod: day(r.experiences.filter(e => e.lat != null).map(e => e.updatedAt).sort().at(-1)!) })) : []),
+    // The Stays door, and a page for each place with stays near it (#1270)
+    ...(stayDay ? [{ loc: staysUrl(site), lastmod: stayDay }, ...(r.stayPlaces ?? []).map(p => ({ loc: staysNearUrl(site, p.slug), lastmod: stayDay }))] : []),
     // Guest help (#334): written in the repository, so no date of its own
     ...(help.length ? [{ loc: helpUrl(site) }, ...help.map(h => ({ loc: helpUrl(site, h.slug) }))] : [])
   ]
@@ -173,7 +212,12 @@ function intro(site: GeoSite): string[] {
   ]
 }
 
-export function llmsTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = []): string {
+/** Group trips anyone can join, and who runs them (#1066); nothing while no organiser's page is open */
+const organiserLines = (site: GeoSite, organisers: GeoOrganiser[]) => organisers.length
+  ? ['', '## Group trips to join', '', 'People who run group trips. Each traveller joins from the trip\'s page, which costs nothing, and pays their own share there once the trip is booked.', '', ...organisers.map(o => `- [${md(o.name)}](${organiserUrl(site, o.slug)})${o.line ? `: ${md(o.line)}` : ''}`), `- [Trips open to join, as JSON](${url(site, '/api/v1/trips')}): the day, the price a person and the places left`]
+  : []
+
+export function llmsTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = [], organisers: GeoOrganiser[] = []): string {
   const lines = [...intro(site), '', '## Occasions', '']
   for (const t of r.themes) {
     const note = md([t.tagline, t.status === 'interest' ? 'Coming soon' : null].filter(Boolean).join(' '))
@@ -191,10 +235,16 @@ export function llmsTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = []): st
     lines.push('', '## By travel time', '')
     for (const p of START_PLACES) lines.push(`- [Near ${md(p.name)}](${nearUrl(site, p.slug)}): what's on, in bands by road time from ${md(p.name)} (an estimate)`)
   }
-  if (r.partners.length) {
-    lines.push('', '## Partners', '')
-    for (const p of r.partners) lines.push(`- [${md(p.name)}](${partnerUrl(site, p.slug)})`)
+  if (r.stayPlaces?.length) {
+    lines.push('', '## Stays by place', '', `- [Every stay](${staysUrl(site)}): what is free, for the days a person gives`)
+    for (const p of r.stayPlaces) lines.push(`- [Stays near ${md(p.name)}](${staysNearUrl(site, p.slug)}): the nearest first, with the time by road (an estimate)`)
   }
+  const paged = r.partners.filter(p => !p.noPage)
+  if (paged.length) {
+    lines.push('', '## Partners', '')
+    for (const p of paged) lines.push(`- [${md(p.name)}](${partnerUrl(site, p.slug)})`)
+  }
+  lines.push(...organiserLines(site, organisers))
   if (help.length) {
     // Guest help (#334, D183): each answer on its own page, answer first
     lines.push('', '## Help', '', `- [Help](${helpUrl(site)}): cancelling, paying, getting there and what to bring`)
@@ -206,7 +256,7 @@ export function llmsTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = []): st
   return lines.join('\n')
 }
 
-export function llmsFullTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = []): string {
+export function llmsFullTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = [], organisers: GeoOrganiser[] = []): string {
   const lines = [...intro(site)]
   lines.push('', '## Occasions')
   for (const t of r.themes) {
@@ -219,12 +269,12 @@ export function llmsFullTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = [])
   if (r.experiences.length) {
     lines.push('', '## Experiences')
     for (const e of r.experiences) {
-      lines.push('', `### ${md(e.name)}`, '', `Page: ${experienceUrl(site, e.slug)}`, `Run by: ${md(e.partnerName)} (${partnerUrl(site, e.partnerSlug)})`)
+      lines.push('', `### ${md(e.name)}`, '', `Page: ${experienceUrl(site, e.slug)}`, `Run by: ${md(e.partnerName)}${e.ownProduct ? '' : ` (${partnerUrl(site, e.partnerSlug)})`}`)
       const price = priceText(e)
       if (price) lines.push(`Price: ${price}, fees included`)
       const h = hoursText(e.durationMinutes)
       if (h) lines.push(`Duration: ${h}`)
-      lines.push(`Group size: ${e.maxGuests ? `${e.minGuests} to ${e.maxGuests}` : `from ${e.minGuests}`}`)
+      lines.push(`Group size: ${e.maxGuests ? `${e.minGuests} to ${e.maxGuests}` : `from ${e.minGuests}`}${e.adultsOnly ? ', adults only' : ''}${e.cots ? `; ${e.cots === 1 ? 'a cot' : `${e.cots} cots`} if asked for` : ''}`)
       const mode = bookingModeLabel(e.bookingMode)
       if (mode) lines.push(`Booking: ${mode.toLowerCase()}`)
       if (e.meetingPoint) lines.push(`Meeting point: ${md(e.meetingPoint)}`)
@@ -236,6 +286,7 @@ export function llmsFullTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = [])
       for (const f of faqs) lines.push('', `**${line(f.q)}**`, line(f.a))
     }
   }
+  lines.push(...organiserLines(site, organisers))
   if (help.length) {
     // Guest help (#334): each answer's first paragraph, with its page for the detail
     lines.push('', '## Help')
@@ -255,7 +306,8 @@ export function organizationLd(site: GeoSite): Ld[] {
     '@type': 'TravelAgency',
     '@id': `${home}#agency`,
     'name': site.appName,
-    'url': home,
+    ...(site.shortName && site.shortName !== site.appName ? { alternateName: site.shortName } : {}),
+    'url': site.brandUrl || home,
     'logo': url(site, '/icons/icon-512.png'),
     'description': `Experiences at Senchi in Ghana, 90 minutes from Accra and 15 minutes from the Volta lake: day trips, weekends and stays for occasions, arranged with licensed local partners.`,
     'address': { '@type': 'PostalAddress', 'addressLocality': 'Accra', 'addressCountry': 'GH' },
@@ -303,7 +355,7 @@ export function themeLd(site: GeoSite, t: Pick<GeoTheme, 'slug' | 'name' | 'tagl
       'itemListElement': stops.map((x, i) => ({ '@type': 'ListItem', 'position': i + 1, 'name': x.name, ...(x.published ? { url: experienceUrl(site, x.slug) } : {}) }))
     }
   }
-  return [trip, faqLd(t.faqs), breadcrumbLd(site, [{ name: t.name, path: `/${t.slug}` }])].filter(Boolean) as Ld[]
+  return [trip, faqLd(t.faqs), breadcrumbLd(site, [{ name: t.name, path: occasionPath(t.slug) }])].filter(Boolean) as Ld[]
 }
 
 const UNIT: Record<string, string> = { per_person: 'person', group: 'group', car: 'car', night: 'night' }
@@ -321,7 +373,7 @@ export function credentialsLd(checks: LdCheck[] | null | undefined): Ld[] {
 
 export function experienceLd(
   site: GeoSite,
-  e: Pick<GeoExperience, 'slug' | 'name' | 'description' | 'partnerName' | 'partnerSlug' | 'guestPricePesewas' | 'durationMinutes'> & Partial<Pick<GeoExperience, 'kind' | 'priceBasis' | 'maxGuests' | 'rates'>> & { trust?: { checks?: LdCheck[] } | null },
+  e: Pick<GeoExperience, 'slug' | 'name' | 'description' | 'partnerName' | 'partnerSlug' | 'guestPricePesewas' | 'durationMinutes'> & Partial<Pick<GeoExperience, 'ownProduct' | 'kind' | 'priceBasis' | 'maxGuests' | 'rates' | 'meetingPoint' | 'lat' | 'lng'>> & { trust?: { checks?: LdCheck[] } | null, /** From guests who went, once enough have rated it (#742) */ rating?: { average: number, count: number } | null },
   faqs: { q: string, a: string }[] = []
 ): Ld[] {
   const page = experienceUrl(site, e.slug)
@@ -334,7 +386,8 @@ export function experienceLd(
   const kind = stay ? 'Accommodation' : trip ? 'TouristTrip' : priced ? null : 'Service'
   const types = [priced ? 'Product' : null, kind].filter(Boolean) as string[]
   const credentials = credentialsLd(e.trust?.checks)
-  const partner = { name: e.partnerName, url: partnerUrl(site, e.partnerSlug) }
+  // A host's own product names the host at the site's address: it has no partner page (#750)
+  const partner = { name: e.partnerName, url: e.ownProduct ? url(site, '/') : partnerUrl(site, e.partnerSlug) }
   const node: Ld = {
     '@type': types.length === 1 ? types[0] : types,
     'name': e.name,
@@ -345,6 +398,8 @@ export function experienceLd(
     // The partner's checks in date, on the one who runs it (#136)
     ...(kind === 'TouristTrip' || kind === 'Service' ? { provider: { '@type': 'LocalBusiness', ...partner, ...(credentials.length ? { hasCredential: credentials } : {}) } } : {})
   }
+  // The same average and count the page shows (D96), on the types schema.org gives a rating to: never on a trip with no price
+  if (e.rating && (priced || kind === 'Service')) node.aggregateRating = { '@type': 'AggregateRating', 'ratingValue': e.rating.average, 'ratingCount': e.rating.count, 'bestRating': 5, 'worstRating': 1 }
   if (e.durationMinutes && !stay) node.timeRequired = `PT${Math.floor(e.durationMinutes / 60)}H${e.durationMinutes % 60 ? `${e.durationMinutes % 60}M` : ''}`
   if (stay && e.maxGuests) node.occupancy = { '@type': 'QuantitativeValue', 'maxValue': e.maxGuests, 'unitText': 'people' }
   if (e.guestPricePesewas) {
@@ -363,9 +418,20 @@ export function experienceLd(
       'seller': { '@id': `${url(site, '/')}#agency` }
     }
   }
+  // Where it happens (#1270, D34, D469), on the property schema.org gives each type. A transfer or an
+  // add-on has none: a car's place isn't somewhere to go
+  if (e.lat != null && e.lng != null && (stay || trip || e.kind === 'meal')) {
+    const geo = { '@type': 'GeoCoordinates', 'latitude': e.lat, 'longitude': e.lng }
+    // Named as the page names it: the point can be the town's, not the exact gate
+    const place = { '@type': 'Place', ...(e.meetingPoint ? { name: e.meetingPoint } : {}), geo }
+    if (stay) node.geo = geo
+    else if (trip) node.itinerary = place
+    else if (node.offers) (node.offers as Ld).availableAtOrFrom = place
+    else node.availableChannel = { '@type': 'ServiceChannel', 'serviceLocation': place }
+  }
   const crumbs = stay
-    ? [{ name: 'Stays', path: '/?start=stays' }, { name: e.name, path: `/experiences/${e.slug}` }]
-    : [{ name: e.partnerName, path: `/partners/${e.partnerSlug}` }, { name: e.name, path: `/experiences/${e.slug}` }]
+    ? [{ name: 'Stays', path: '/stays' }, { name: e.name, path: `/experiences/${e.slug}` }]
+    : [...(e.ownProduct ? [] : [{ name: e.partnerName, path: `/partners/${e.partnerSlug}` }]), { name: e.name, path: `/experiences/${e.slug}` }]
   return [node, faqLd(faqs), breadcrumbLd(site, crumbs)].filter(Boolean) as Ld[]
 }
 

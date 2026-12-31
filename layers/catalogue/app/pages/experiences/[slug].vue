@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { brandStyle } from '../../../../themes/shared/utils/hostBrand'
+import { brandStyle } from '../../../../themes/shared/utils/hostBrandStyle'
 /**
  * One product's public page, /experiences/<slug> (#26, TRD routes).
  * Published products only; a sys-admin can preview a draft with ?preview=1.
@@ -30,6 +30,11 @@ interface Experience {
   scenes: Array<{ name: string, src: string, alt: string, credit?: string, spread: number }>
   trail: { title: string, count: number, boat: boolean } | null
   meetingPoint: string | null
+  /** Where it happens, for search engines and assistants (#1270) */
+  /** The town it is in (#1270) */
+  town?: string | null
+  lat: number | null
+  lng: number | null
   durationMinutes: number | null
   minGuests: number
   maxGuests: number | null
@@ -37,20 +42,26 @@ interface Experience {
   bookingMode: string
   partnerName: string
   partnerSlug: string
+  /** The host's own: its name isn't a link (#750) */
+  ownProduct: boolean
   partnerType: string | null
   trust: { triedOn?: string | null, triedIn: string | null, checks?: Array<{ kind: string, line: string, badge: string, until: string, issuer: string | null }>, licence: 'valid' | 'on_file' | 'expired' | null, licenceUntil: string | null, insuranceUntil: string | null, safety?: 'water' | 'road' | null }
+  /** From guests who went (#742); null until enough have rated it */
+  rating: { average: number, count: number, words: string[] } | null
   draft: boolean
   /** Stays: the fewest nights whatever the arrival day (#215) */
   minNights?: number
   schedule: {
     rules: Array<{ daysOfWeek: number[], startTimes: string[], from: string, until: string | null, places?: number, minNights?: number }>
     closedDates: string[]
+    /** Departures nobody can book any more (#734); `times` null when that's the whole day */
+    soldOut?: Array<{ date: string, times: string[] | null }>
     changedDates?: Array<{ date: string, places: number }>
   }
 }
 
 const route = useRoute()
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 const query = computed(() => (route.query.preview === '1' ? { preview: '1' } : {}))
 const { data: x, error } = await useFetch<Experience>(() => `/api/experiences/${route.params.slug}`, { query })
 if (error.value || !x.value) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
@@ -68,11 +79,20 @@ const hours = computed(() => {
   if (!m) return null
   return m % 60 === 0 ? `${m / 60} hours` : `${Math.floor(m / 60)} h ${m % 60} min`
 })
+/* Its one line of travel, as on its card (#1270, D470): the town, then how far from where they start or are going */
+const { to, from } = useTrip()
+const plannerRules = await usePlannerRules()
+const place = computed(() => e.value.lat != null && e.value.lng != null ? { slug: e.value.slug, town: e.value.town, place: { lat: e.value.lat, lng: e.value.lng } } : null)
+/** Only a stay says it, so only a stay asks */
+const slugs = () => place.value && e.value.kind === 'stay_night' ? [e.value.slug] : []
+/** By the real road from where they start, where a map company is chosen. Around where they are going it is always our own estimate: To is never sent (D470) */
+const known = useRoadTimes(from, slugs, () => plannerRules.value.places)
+const where = computed(() => isStay.value && place.value ? travelLine(place.value, to.value, from.value, plannerRules.value.road, { from: known.value }) : null)
 const about = useApproxPrice()
 const photos = computed(() => e.value.photos ?? [])
 const credits = computed(() => [...new Set(photos.value.map(p => p.credit).filter(Boolean))].join('; '))
 const isStay = computed(() => e.value.kind === 'stay_night')
-const guests = computed(() => e.value.maxGuests ? `${e.value.minGuests} to ${e.value.maxGuests}` : `From ${e.value.minGuests}`)
+const guests = computed(() => `${e.value.maxGuests ? `${e.value.minGuests} to ${e.value.maxGuests}` : `From ${e.value.minGuests}`}${e.value.adultsOnly ? ', adults only' : ''}`)
 
 useSeoMeta({
   title: () => `${e.value.name} with ${e.value.partnerName} · ${appName}`,
@@ -114,11 +134,13 @@ useHead(() => ({
     <div :class="isStay ? 'stay-cols' : ''">
     <div class="min-w-0">
     <p class="text-sm text-theme-muted">
-      Run by <NuxtLink :to="`/partners/${e.partnerSlug}${e.draft ? '?preview=1' : ''}`" class="underline">{{ e.partnerName }}</NuxtLink>
+      Run by <template v-if="e.ownProduct">{{ e.partnerName }}</template><NuxtLink v-else :to="`/partners/${e.partnerSlug}${e.draft ? '?preview=1' : ''}`" class="underline">{{ e.partnerName }}</NuxtLink>
     </p>
     <h1 class="font-heading text-3xl sm:text-4xl leading-tight mt-1">
       {{ e.name }}
     </h1>
+    <p v-if="where" class="mt-1 text-sm font-bold" data-travel>{{ where }}</p>
+    <p v-if="e.rating" class="mt-2 text-sm"><a href="#rated-h" class="inline-flex min-h-6 items-center gap-1 underline underline-offset-2"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z" fill="var(--ds-sun)" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg><span><b>{{ e.rating.average }}</b> out of 5, from {{ e.rating.count }} guests who went</span></a></p>
     <p v-if="e.description" class="mt-3 text-lg">
       {{ e.description }}
     </p>
@@ -137,7 +159,7 @@ useHead(() => ({
       </div>
       <div class="rounded-theme bg-theme-surface p-3">
         <dt class="text-theme-muted">Guests</dt>
-        <dd class="font-semibold">{{ guests }}</dd>
+        <dd class="font-semibold">{{ guests }}<span v-if="e.cots" class="block text-[0.8125rem] font-normal text-theme-muted">{{ e.cots === 1 ? 'A cot' : `${e.cots} cots` }} if you ask</span></dd>
       </div>
       <div v-if="hours" class="rounded-theme bg-theme-surface p-3">
         <dt class="text-theme-muted">Takes</dt>
@@ -175,7 +197,7 @@ useHead(() => ({
     <!-- Book the stay on its own, or with things to do (#227); sticky beside the page on laptops -->
     <aside v-if="isStay && !e.draft" class="stay-book mt-8 lg:mt-0" aria-label="Book this stay">
       <ClientOnly>
-        <StayBooking :slug="e.slug" :name="e.name" />
+        <StayBooking :slug="e.slug" :name="e.name" :weekend-nights="e.rates?.weekendNights" />
         <template #fallback>
           <p class="text-sm text-ds-ink-muted">Checking those nights…</p>
         </template>

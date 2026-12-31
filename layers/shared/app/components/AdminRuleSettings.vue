@@ -7,7 +7,8 @@
  * /api/admin/rules/:group`. With `host` (a host's slug, #658): that host's
  * own values for a host rule, `/api/host/:slug/rules/:group`, beside the
  * platform's, which it follows until its owner saves its own; **Use the
- * platform's** goes back. Back office only (Nuxt UI).
+ * platform's** goes back. A group 82Brands sets for each host (`platformOnly`,
+ * #730) is read-only to the host. Back office only (Nuxt UI).
  */
 import { ruleClockWords, ruleValueWords, type NumberField, type RuleField, type RuleValues } from '../../shared/utils/ruleSettings'
 
@@ -15,20 +16,20 @@ const props = defineProps<{ group: string, host?: string }>()
 /** After a save, for a page that shows figures the rules change (Ask Help's cap) */
 const emit = defineEmits<{ saved: [] }>()
 const toast = useToast()
-interface Answer { key: string, title: string, inSentence?: string, intro: string, noun: string, applies: string, reviewNote?: string, appliesTo?: string, fields: RuleField[], defaults: RuleValues, settings: RuleValues, updatedAt: string | null, own?: boolean, canEdit?: boolean, history: Array<{ id: string, at: string, by: string, reason: string, changes: Array<{ field: string, label: string, before: string, after: string }> }> }
+interface Answer { key: string, title: string, inSentence?: string, intro: string, noun: string, applies: string, reviewNote?: string, appliesTo?: string, fields: RuleField[], defaults: RuleValues, settings: RuleValues, updatedAt: string | null, own?: boolean, canEdit?: boolean, platformOnly?: boolean, history: Array<{ id: string, at: string, by: string, reason: string, changes: Array<{ field: string, label: string, before: string, after: string }> }> }
 const url = computed(() => props.host ? `/api/host/${props.host}/rules/${props.group}` : `/api/admin/rules/${props.group}`)
 const { data: current, refresh, error } = await useFetch<Answer>(url, { key: `admin-rules-${props.host ?? 'platform'}-${props.group}` })
 /** A host's page: the platform's values are the "default"; only the owner changes them */
-const defaultWord = computed(() => props.host ? 'Platform\'s' : 'Default')
+const defaultWord = computed(() => props.host ? (current.value?.platformOnly ? 'Every host' : 'Platform\'s') : 'Default')
 const canEdit = computed(() => !props.host || !!current.value?.canEdit)
 const draft = ref<RuleValues>({ ...(current.value?.settings ?? {}) })
 watch(current, (c) => { if (c) draft.value = { ...c.settings } })
 
 const shown = computed(() => (current.value?.fields ?? []).filter(f => !f.showIf || draft.value[f.showIf.key] === f.showIf.equals))
 const changes = computed(() => current.value ? current.value.fields.filter(f => draft.value[f.key] !== current.value!.settings[f.key]) : [])
-const numberOf = (f: RuleField) => computed({ get: () => Number(draft.value[f.key]), set: (v: number) => { draft.value[f.key] = Math.round(Number(v)) } })
+const numberOf = (f: RuleField) => computed({ get: () => Number(draft.value[f.key]), set: (v: number) => { draft.value[f.key] = Number(v) } })
 const numbers = computed(() => Object.fromEntries((current.value?.fields ?? []).filter(f => f.kind === 'number').map(f => [f.key, numberOf(f)])))
-const unitLabel = (f: RuleField) => f.kind === 'number' ? ({ hours: 'hours', minutes: 'minutes', days: 'days', months: 'months', percent: '%', count: '', pesewas: 'pesewas', metres: 'metres', kmh: 'km/h', seconds: 'seconds', megabytes: 'MB', time: 'Ghana time', cedis: 'cedis', clock: ':00 (Accra)', basisPoints: 'hundredths of a % (195 is 1.95%)' })[f.unit] : ''
+const unitLabel = (f: RuleField) => f.kind === 'number' ? ({ hours: 'hours', minutes: 'minutes', days: 'days', months: 'months', percent: '%', count: '', pesewas: 'pesewas', metres: 'metres', km: 'km', kmh: 'km/h', seconds: 'seconds', megabytes: 'MB', time: 'Ghana time', cedis: 'cedis', clock: ':00 (Accra)', basisPoints: 'hundredths of a % (195 is 1.95%)' })[f.unit] : ''
 /** A time of day is picked from its steps, "08:00" to "20:00" */
 const times = (f: NumberField) => {
   const out: Array<{ label: string, value: number }> = []
@@ -82,13 +83,17 @@ async function usePlatform() {
   <section v-if="current" class="space-y-4 rounded-lg border border-default p-4" :aria-label="current.title" :data-rules="current.key">
     <div class="space-y-1">
       <h2 class="text-base font-semibold text-highlighted">{{ current.title }}</h2>
-      <p class="max-w-3xl text-sm text-muted">{{ current.intro }} Changes need two-step sign-in and a reason.</p>
-      <p v-if="host" class="text-sm" data-rules-own>
+      <p class="max-w-3xl text-sm text-muted">{{ current.intro }}<template v-if="canEdit || !current.platformOnly"> Changes need two-step sign-in and a reason.</template></p>
+      <p v-if="host && current.platformOnly" class="text-sm" data-rules-own>
+        <UBadge :label="current.own ? 'For this host' : 'As for every host'" :color="current.own ? 'primary' : 'neutral'" variant="subtle" />
+        <span class="ml-2 text-muted">{{ canEdit ? (current.own ? 'Set for this host; what every other host has is under each.' : 'This host follows what every host has until you save its own.') : 'Set by 82Brands. Ask us if something looks wrong.' }}</span>
+      </p>
+      <p v-else-if="host" class="text-sm" data-rules-own>
         <UBadge :label="current.own ? 'Your own' : 'The platform\'s'" :color="current.own ? 'primary' : 'neutral'" variant="subtle" />
         <span class="ml-2 text-muted">{{ current.own ? 'These are yours: the platform\'s are shown under each.' : 'You follow the platform\'s until your owner saves your own.' }}<template v-if="!canEdit"> Only the owner can change them.</template></span>
       </p>
     </div>
-    <div class="grid gap-4 md:grid-cols-2">
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
       <UFormField v-for="f in shown" :key="f.key" :label="f.label" :help="f.help" :name="f.key">
         <USelect v-if="f.kind === 'choice'" :disabled="!canEdit" :model-value="String(draft[f.key])" :items="f.options.map(o => ({ label: o.disabled ? `${o.label} (${o.disabled})` : o.label, value: o.value, disabled: !!o.disabled }))" class="w-full" @update:model-value="(v: string) => { draft[f.key] = v }" />
         <div v-else-if="f.unit === 'time'" class="flex items-center gap-2">
@@ -96,10 +101,10 @@ async function usePlatform() {
           <span class="text-sm text-muted">{{ unitLabel(f) }}</span>
         </div>
         <div v-else class="flex items-center gap-2">
-          <UInputNumber v-model="numbers[f.key]!.value" :min="f.min" :max="f.max" :step="f.step ?? 1" :disabled="!canEdit" />
+          <UInputNumber v-model="numbers[f.key]!.value" :min="f.min" :max="f.max" :step="f.step ?? 1" :step-snapping="false" :disabled="!canEdit" />
           <span class="text-sm text-muted">{{ unitLabel(f) }}</span>
         </div>
-        <p class="mt-1 text-xs text-muted">{{ defaultWord }} {{ ruleValueWords(f, current.defaults[f.key]) }}<template v-if="f.kind === 'number'"> · {{ ruleValueWords(f, f.min) }} to {{ ruleValueWords(f, f.max) }}</template></p>
+        <p class="mt-1 text-xs text-muted">{{ defaultWord }} {{ ruleValueWords(f, current.defaults[f.key]) }}<template v-if="f.kind === 'number'"> · {{ ruleValueWords(f, f.min) }} to {{ ruleValueWords(f, f.max) }}{{ f.step && f.step > 1 && f.unit !== 'time' ? `, in steps of ${ruleValueWords(f, f.step)}` : '' }}</template></p>
       </UFormField>
     </div>
     <div v-if="canEdit" class="flex flex-wrap items-center gap-2">
@@ -108,7 +113,7 @@ async function usePlatform() {
       <UButton v-if="changes.length" label="Undo changes" color="neutral" variant="ghost" @click="draft = { ...current!.settings }" />
       <span class="text-xs text-muted">{{ changes.length ? `${changes.length} ${changes.length === 1 ? 'change' : 'changes'} not saved` : 'Nothing changed' }}</span>
     </div>
-    <div class="text-sm">
+    <div v-if="canEdit || !current.platformOnly" class="text-sm">
       <UButton :label="showHistory ? 'Hide history' : `History (${current.history.length})`" color="neutral" variant="link" class="px-0" :aria-expanded="showHistory" @click="showHistory = !showHistory" />
       <template v-if="showHistory">
         <p v-if="!current.history.length" class="mt-2 text-muted">{{ host ? 'No changes yet: these are the platform\'s.' : 'No changes yet: these are the defaults.' }}</p>

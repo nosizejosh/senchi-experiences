@@ -1,4 +1,5 @@
 import { cedis } from './receipt'
+import { TOO_SMALL } from './refundRules'
 /**
  * The message Josh gets when money needs attention (#313, D83). Pure and
  * unit-tested (tests/unit/booking/attention.test.ts). Booking code,
@@ -34,17 +35,57 @@ const NEXT: Record<string, string> = {
   payout_problem: 'Open Back office → Payouts and check the transfer in Paystack before paying anything again.'
 }
 
+/**
+ * A refund Paystack may or may not have sent (#66, #752, D318): raised as
+ * `refund_not_started` or `refund_failed`, whose next step is to refund the
+ * payment, which could pay twice. Known by the start of its key.
+ */
+const UNCLEAR = /^(refund_unsent|in_stay_unclear|console_refund_unclear|gift_refund_unclear|refund_failed_unclear):/
+const UNCLEAR_WORDS = {
+  title: 'A refund may or may not have gone',
+  next: 'Look for the refund in Paystack, by the payment\'s reference. If it\'s there, nothing more goes out. If it isn\'t, refund it in Paystack, not from the site.'
+}
 
-export function attentionMessage(a: { kind: string, bookingCode: string | null, reference: string | null, amountPesewas: number | null, detail: string }, link: string) {
-  const title = TITLES[a.kind] ?? 'Money needs attention'
+/** Paystack's news of a refund that could be about more than one of ours (#777, D341): raised as `notice_mismatch`, known by its key */
+const UNMATCHED = /^refund_unmatched:/
+const UNMATCHED_WORDS = {
+  title: 'Paystack\'s news of a refund could be about more than one',
+  next: 'Look for this payment\'s refunds in Paystack and see how each one stands. Don\'t send it again from the site.'
+}
+
+/** Money that goes back onto a gift card, not to Paystack (#792, D343): the sweeps try again by themselves */
+const CARD_RETURN = /^gift_return:/
+const CARD_RETURN_WORDS = {
+  title: 'A refund onto a gift card didn\'t go through',
+  next: 'Nothing yet: the site tries again every few minutes. If it\'s still open tomorrow, open the card in System → Gift cards and codes.'
+}
+
+/** What a partner or the host's staff had to know, refused for a day, or for an hour with the stop too close (#949, D398): raised as `notice_failed`, known by its key */
+const UNTOLD = /^untold:/
+const UNTOLD_WORDS = {
+  title: 'A message that matters hasn\'t gone',
+  next: 'Tell them yourself, as it says above. Then see why email is refused: Resend\'s log has the reason.'
+}
+
+/** Under GH₵1, which Paystack never sends (#981, D390): raised by whatever owed it, known by its words */
+const SMALL_WORDS = {
+  title: 'A refund is too small for Paystack',
+  next: 'Pay the guest by mobile money. Card 3 can\'t send it either.'
+}
+
+export function attentionMessage(a: { kind: string, dedupeKey?: string | null, bookingCode: string | null, reference: string | null, amountPesewas: number | null, detail: string }, link: string) {
+  const unclear = a.detail.includes(TOO_SMALL) ? SMALL_WORDS : UNCLEAR.test(a.dedupeKey ?? '') ? UNCLEAR_WORDS : UNMATCHED.test(a.dedupeKey ?? '') ? UNMATCHED_WORDS : CARD_RETURN.test(a.dedupeKey ?? '') ? CARD_RETURN_WORDS : UNTOLD.test(a.dedupeKey ?? '') ? UNTOLD_WORDS : null
+  const title = unclear?.title ?? TITLES[a.kind] ?? 'Money needs attention'
   const what = [a.bookingCode, a.reference && a.reference !== a.bookingCode ? a.reference : null, a.amountPesewas != null ? cedis(a.amountPesewas) : null].filter(Boolean).join(' · ')
   return {
-    subject: `Senchi: ${title}${a.bookingCode ? ` (${a.bookingCode})` : ''}`,
+    title,
+    what: what ? `${what.replaceAll(' · ', ', ')}.` : '',
+    subject: `${title}${a.bookingCode ? ` (${a.bookingCode})` : ''}`,
     text: [
       title + '.',
       what ? `\n${what}` : '',
       `\n${a.detail}`,
-      `\nNext: ${NEXT[a.kind] ?? 'Open System → Payments.'}`,
+      `\nNext: ${unclear?.next ?? NEXT[a.kind] ?? 'Open System → Payments.'}`,
       `\n${link}`,
       '\nMark it resolved in System → Payments, card 8, once it\'s handled.'
     ].join('\n')

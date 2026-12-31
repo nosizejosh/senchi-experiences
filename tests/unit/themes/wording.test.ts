@@ -47,7 +47,7 @@ describe('interestConsentSentence: what the page shows is what is stored (#439)'
     expect(interestConsentSentence({ name: 'Honeymoon', status: 'interest', content: own })).toBe(own.interest.consentText)
   })
   it('uses the standard sentence for a bookable occasion, or one with no sentence of its own', () => {
-    const std = 'Message me on WhatsApp or by email when Lake day-out can be booked. I can stop these messages at any time.'
+    const std = 'Message me on WhatsApp, by text or by email when Lake day-out can be booked. I can stop these messages at any time.'
     expect(interestConsentSentence({ name: 'Lake day-out', status: 'bookable', content: own })).toBe(std)
     expect(interestConsentSentence({ name: 'Lake day-out', status: 'interest', content: {} })).toBe(std)
     expect(interestConsentSentence({ name: 'Lake day-out', status: 'interest', content: { interest: { consentText: '  ' } } })).toBe(std)

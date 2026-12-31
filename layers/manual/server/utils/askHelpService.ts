@@ -6,18 +6,19 @@ import { resendInstance } from '~~/server/utils/drivers'
 import { allowRequest } from '~~/server/utils/rateLimit'
 import { attentionRecipients } from '../../../booking/server/utils/attention'
 import { CONCIERGE_PROVIDERS, cedisText, conciergeMonth, costMicroUsd, microUsdToPesewas, scrubContact } from '../../../concierge/shared/utils/concierge'
-import { modelCall, ModelError } from '../../../concierge/server/utils/conciergeModels'
+import { askDesk, deskRunsItself } from '../../../concierge/server/utils/aiGateway'
 import { askHelpEnv } from './askHelpEnv'
-import { getConciergeSettings } from '../../../concierge/server/utils/conciergeService'
+import { getConciergeSettings } from '../../../concierge/server/utils/conciergeSettings'
 import {
   ASK_HELP_FIXED, ASK_HELP_LIMITS, askHelpCapState, askHelpGate, askHelpMessage, askHelpOffered,
-  askHelpSystemPrompt, readAskHelpAnswer, type AskHelpSettings
+  readAskHelpAnswer, type AskHelpSettings
 } from '../../shared/utils/askHelp'
 import { ASK_HELP_RULES, askHelpSettingsOf } from '../../shared/utils/askHelpRules'
 import { getRules } from '~~/server/utils/ruleSettings'
 import { askHelpSections } from '../lib/askHelpSections'
 import { loadManual } from './manualStore'
 import type { Audience } from '../lib/manualDoc'
+import { brandSubject, siteBrand } from '../../../themes/shared/utils/siteBrand'
 
 /**
  * Ask Help on the server (#666, D269): the switch, the settings and the
@@ -64,6 +65,17 @@ export async function askHelpStatusFor(readers: Set<Audience>, userId: string | 
   return askHelpGate(env, askHelpOffered(offer, settings), askHelpCapState(microUsdToPesewas(spend.costMicroUsd, rates), settings))
 }
 
+/** Help is a desk that runs itself: its own switch, cap and counters, as built (D269). Who it is offered to was asked before */
+export async function askHelpDeskState() {
+  const env = askHelpEnv()
+  const [{ settings }, spend, { settings: rates }] = await Promise.all([getAskHelpSettings(), askHelpMonthSpend(), getConciergeSettings()])
+  const spentPesewas = microUsdToPesewas(spend.costMicroUsd, rates)
+  const cap = askHelpCapState(spentPesewas, settings)
+  const why = !env.enabled ? 'switched_off' as const : !env.keySet ? 'no_key' as const : cap === 'over' ? 'over_cap' as const : null
+  return { on: !why, why, spentPesewas, capPesewas: settings.capCedis * 100, near: cap !== 'ok' }
+}
+deskRunsItself('help', askHelpDeskState)
+
 export interface AskHelpReply {
   /** Why there is no answer: off (no box), cap, limit, error (the fixed line) */
   ended?: 'off' | 'cap' | 'limit' | 'error'
@@ -108,20 +120,27 @@ export async function askHelp(event: H3Event, readers: Set<Audience>, rawQuestio
   // Search found nothing this reader may read: the manual doesn't cover it, and the model isn't asked
   if (sections.length) {
     try {
-      const a = await modelCall({ provider: env.provider, apiKey: env.key, baseUrl: env.baseUrl })({
-        model: env.model,
-        system: askHelpSystemPrompt(String(useRuntimeConfig().public.appName || 'Senchi Experiences')),
-        messages: [{ role: 'user', text: askHelpMessage(question, sections) }],
+      // One call and no tools, through the one door every model call takes (#1093, D435)
+      const a = await askDesk({
+        desk: 'help',
+        prompt: 'help.ask',
+        context: { siteName: siteBrand().name, today: new Date().toISOString().slice(0, 10) },
+        history: [{ role: 'user', text: askHelpMessage(question, sections) }],
         tools: [],
-        maxOutputTokens: ASK_HELP_LIMITS.maxOutputTokens,
-        signal: AbortSignal.timeout(ASK_HELP_LIMITS.timeoutSeconds * 1000)
+        exec: async () => '{}',
+        limits: { modelCalls: 1, maxOutputTokens: ASK_HELP_LIMITS.maxOutputTokens, timeoutSeconds: ASK_HELP_LIMITS.timeoutSeconds }
       })
-      reply = a.text
-      usage = a.usage
+      if (a.refused) failed = true
+      else {
+        reply = a.reply
+        usage = a.usage
+        // No answer, or one that stopped part way, says nothing about what the manual covers (#1280)
+        if (!a.reply) failed = true
+      }
     }
     catch (e) {
       failed = true
-      console.error(`[ask-help] model call failed: ${e instanceof ModelError ? e.message : String((e as Error)?.message ?? e).split('\n')[0]!.slice(0, 160)}`)
+      console.error(`[ask-help] model call failed: ${String((e as Error)?.message ?? e).split('\n')[0]!.slice(0, 160)}`)
     }
   }
   const answer = readAskHelpAnswer(reply, sections.length)
@@ -177,7 +196,7 @@ async function alertIfNeeded(spend: typeof helpSpend.$inferSelect, settings: Ask
   if (!claimed) return
   const spent = cedisText(microUsdToPesewas(spend.costMicroUsd, rates))
   const cap = cedisText(settings.capCedis * 100)
-  const subject = state === 'over' ? `Senchi: Ask Help reached this month's cap (${cap})` : `Senchi: Ask Help has used ${settings.alertPercent}% of this month's cap`
+  const subject = state === 'over' ? `Ask Help reached this month's cap (${cap})` : `Ask Help has used ${settings.alertPercent}% of this month's cap`
   const text = [
     state === 'over'
       ? `Ask Help has spent ${spent} this month, the cap of ${cap}. Help's search still works; Ask Help is off until the 1st.`
@@ -186,7 +205,7 @@ async function alertIfNeeded(spend: typeof helpSpend.$inferSelect, settings: Ask
     `\nTo raise the cap or see the questions: ${base}/admin/82brands/system/concierge`
   ].join('\n')
   try {
-    const res = await resendInstance.emails.send({ from: `${config.public.appName || 'Senchi Experiences'} <${from}>`, to, subject, text })
+    const res = await resendInstance.emails.send({ from: `${siteBrand().name} <${from}>`, to, subject: brandSubject(subject), text })
     if (res.error) console.error(`[ask-help] cap email not sent: ${res.error.name ?? 'refused'}`)
   }
   catch (e) {

@@ -1,7 +1,8 @@
 // @vitest-environment node
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, it, expect } from 'vitest'
+import { foldUnreleased } from '../../../layers/shared/shared/utils/unreleased'
 import { parseRetestLine, parseTestPlan, retestBlocks } from '../../../layers/testlab/shared/utils/testPlanMd'
 
 /** The master test plan (#484, D156): docs/test-plans/<area>.md */
@@ -116,9 +117,16 @@ describe('docs/test-plans (#484, D156)', () => {
     expect(problems).toEqual([])
   })
 
-  it('names only sections that exist in the Retest lines of docs/unreleased.md', () => {
+  it('names each plan once in numbers.json: JSON keeps only the last of two, so a merge that repeats one hides what the others say', () => {
+    const areas = [...readFileSync(join(dir, 'numbers.json'), 'utf8').matchAll(/^ {2}"([^"]+)": \{/gm)].map(m => m[1])
+    expect(areas.length).toBe(parsed.length)
+    expect(areas.filter((a, i) => areas.indexOf(a) !== i)).toEqual([])
+  })
+
+  it('names only sections that exist in the Retest lines of docs/unreleased/', () => {
     const plans = parsed.map(p => ({ area: p.area, name: p.plan.name, sections: p.plan.sections.map(s => s.letter) }))
-    const md = readFileSync(join(dir, '../unreleased.md'), 'utf8')
+    const old = join(dir, '../unreleased.md')
+    const md = foldUnreleased(existsSync(old) ? readFileSync(old, 'utf8') : '', readdirSync(join(dir, '../unreleased')).map(file => ({ file, md: readFileSync(join(dir, '../unreleased', file), 'utf8') })))
     const problems: string[] = []
     for (const block of retestBlocks(md)) {
       for (const line of block.lines) {

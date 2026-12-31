@@ -2,6 +2,8 @@
  * The group's payment tracker (#102, D217): everyone sees who has paid;
  * amounts are the organisers' and each payer's own unless shown to all.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { paidCount, payState, trackPayers, type FullPayer } from '../../../layers/groups/shared/utils/groupMoney'
 
@@ -37,5 +39,14 @@ describe('payState and paidCount', () => {
   })
   it('leaves people covered or dropped out of the count', () => {
     expect(paidCount(trackPayers(payers, { shown: false, deposit: false }), false)).toEqual({ paid: 1, of: 3 })
+  })
+})
+
+describe('what an organiser is told of reminders (#929)', () => {
+  // WhatsApp carries them where it is on, and a text or an email where it isn't: no line may name one of them
+  it.each(['layers/groups/app/components/GroupMoney.vue', 'layers/booking/server/utils/splitReminders.ts'])('%s says a message, whichever way it goes', (file) => {
+    const said = readFileSync(join(__dirname, '../../..', file), 'utf8').split('\n').filter(l => !/^\s*(\*|\/\/|\/\*)/.test(l)).join('\n')
+    expect(said).toMatch(/gets a message|by message or email/)
+    expect(said).not.toMatch(/gets a text|[Tt]exts go|be texted|way to text|until WhatsApp/)
   })
 })

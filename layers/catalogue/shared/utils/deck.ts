@@ -4,6 +4,7 @@
  * groups (D31) agree on which cards there are, in which order, and what a
  * set of decisions becomes in the planner. docs/code/27-planner.md
  */
+import { planPath } from '../../../themes/shared/utils/occasionAddress'
 import type { StopKind } from './dayLayout'
 import { DECK_DEFAULTS } from './plannerDefaults'
 
@@ -47,6 +48,8 @@ export interface DeckOption {
   included?: string[]
   excluded?: string[]
   photo?: Photo | null
+  /** From guests who went, once enough have (#774, D464) */
+  rating?: { average: number, count: number } | null
   photos?: Photo[]
 }
 
@@ -67,6 +70,8 @@ export interface DeckCard {
   included: string[]
   excluded: string[]
   photo: Photo | null
+  /** From guests who went, once enough have (#774, D464) */
+  rating?: { average: number, count: number } | null
   /** Part of the occasion's ready-made plan */
   fromOccasion: boolean
   /** A published product with its own page */
@@ -106,6 +111,7 @@ export function buildDeck({ bundle, options, max = DECK_MAX }: BuildDeckInput): 
       included: o?.included ?? [],
       excluded: o?.excluded ?? [],
       photo: o?.photo ?? b.photo ?? null,
+      rating: o?.rating ?? null,
       fromOccasion: true,
       published: !!o
     }
@@ -135,6 +141,7 @@ export function buildDeck({ bundle, options, max = DECK_MAX }: BuildDeckInput): 
       included: o.included ?? [],
       excluded: o.excluded ?? [],
       photo: o.photo ?? null,
+      rating: o.rating ?? null,
       fromOccasion: false,
       published: true
     }))
@@ -182,7 +189,7 @@ export function planLink(theme: string, cards: DeckCard[], s: DeckState, when: {
   q.set('date', when.date)
   q.set('guests', String(when.guests))
   if (stay && when.nights) q.set('nights', String(when.nights))
-  return `/plan/${theme}?${q.toString()}`
+  return `${planPath(theme)}?${q.toString()}`
 }
 
 /** "2 hours", "90 minutes", "5 hours 30 minutes" */

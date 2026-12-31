@@ -22,7 +22,7 @@ const [{ data }, plannerRules] = await Promise.all([
   // Travel estimates are System → Planner's (#661, D275)
   usePlannerRules()
 ])
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 const about = useApproxPrice()
 
 const sorted = computed(() => byTravel(data.value.filter(c => NEAR_KINDS.includes(c.kind ?? '')), place, plannerRules.value.road))
@@ -57,7 +57,7 @@ useHead(() => ({
 <template>
   <div class="mx-auto max-w-5xl px-4 pb-16 pt-6 font-sans">
     <h1 class="font-heading text-[1.875rem] font-extrabold leading-[1.1] tracking-[-0.02em]">Near {{ place.name }}, by travel time</h1>
-    <p class="mt-2 text-sm text-ds-ink-muted">Times are my estimate by road from {{ place.name }} on an ordinary day, not a route<template v-if="leavesAccra(place.slug)">; Friday evenings out of Accra can take an hour more</template>.</p>
+    <p class="mt-2 text-sm text-ds-ink-muted">Times are my estimate by road from {{ place.name }} on an ordinary day, not a route<template v-if="leavesAccra(place, plannerRules.road.accraKm)">; Friday evenings out of Accra can take an hour more</template>.</p>
     <nav class="mt-4" aria-label="How far will you go?">
       <p class="text-xs font-extrabold uppercase tracking-wide text-ds-ink-muted">How far will you go?</p>
       <ul class="n-tabs mt-2">

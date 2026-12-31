@@ -29,7 +29,8 @@ describe('tiles', () => {
   })
   it('offers the coming Saturday, the next and the calendar', () => {
     expect(whenTiles('2026-12-06').map(x => x.date)).toEqual(['2026-12-12', '2026-12-19', null]) // a Sunday
-    expect(whenTiles('2026-12-12').map(x => x.date)).toEqual(['2026-12-19', '2026-12-26', null]) // a Saturday: the next one
+    expect(whenTiles('2026-12-12').map(x => x.date)).toEqual(['2026-12-12', '2026-12-19', null]) // a Saturday: today (#858)
+    expect(whenTiles('2026-12-12', undefined, 1).map(x => x.date)).toEqual(['2026-12-19', '2026-12-26', null]) // with a day's notice: the next one
     expect(whenTiles('2026-12-11')[0]!.date).toBe('2026-12-12') // a Friday
   })
   it('offers the occasion\'s own day: Tuesday for a business trip, Friday for a romantic weekend (#167)', () => {

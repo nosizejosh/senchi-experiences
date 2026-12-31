@@ -1,5 +1,9 @@
+import { traceContext } from '../../layers/activity/server/utils/traceContext'
+
 export default defineEventHandler(async (event) => {
   const start = performance.now()
+  // The id its events carry, so a line here and System → Activity find each other (#1036)
+  const { requestId } = traceContext()
 
   const { req, res } = event.node
   await res.on('finish', () => {
@@ -19,6 +23,6 @@ export default defineEventHandler(async (event) => {
       hour12: false
     })
     // Access Log. A company's booking link is a key (#585, D256): its token never reaches the log
-    console.log(`[${timestamp}] ${method} ${String(url).replace(/(\/(?:c|api\/company-links)\/)[A-Za-z0-9_-]+/g, '$1…')} ${statusCode} - ${duration}ms`)
+    console.log(`[${timestamp}] ${method} ${String(url).replace(/(\/(?:c|api\/company-links)\/)[A-Za-z0-9_-]+/g, '$1…')} ${statusCode} - ${duration}ms${requestId ? ` ${requestId}` : ''}`)
   })
 })

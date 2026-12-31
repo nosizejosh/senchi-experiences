@@ -41,8 +41,8 @@ export interface TodayBooking {
   guests: number
   contactName: string
   totalPesewas: number | null
-  /** Paid less refunded */
-  netPesewas: number
+  /** Left to pay, as checkout asks for it (`whatIsLeft()`, #918) */
+  leftPesewas: number
   balanceDueDate: string | null
   holdExpiresAt: string | Date | null
   quoteValidUntil: string | null
@@ -117,7 +117,7 @@ export function todayLists(bookings: TodayBooking[], now: Date, rules: TodayRule
       out.quotesOut.push({ code: b.code, title: `${b.themeName} · ${staffCedis(b.totalPesewas)}`, detail: `${who} · ${b.quoteValidUntil === today ? 'last day to pay is today' : b.quoteValidUntil < today ? `past its last day (${b.quoteValidUntil}); it's being let go` : `pay by ${b.quoteValidUntil}`}`, due: b.quoteValidUntil, late: b.quoteValidUntil <= today })
     }
     if ((b.status === 'confirmed' || b.status === 'balance_due') && b.balanceDueDate && b.totalPesewas != null) {
-      const left = b.totalPesewas - b.netPesewas
+      const left = b.leftPesewas
       if (left > 0 && b.balanceDueDate <= plusDays(today, rules.balanceAheadDays)) {
         const late = b.balanceDueDate < today
         out.balances.push({ code: b.code, title: `${staffCedis(left)} left`, detail: `${who} · ${late ? `was due ${b.balanceDueDate}` : `due ${b.balanceDueDate}`}`, due: b.balanceDueDate, late })
@@ -180,15 +180,20 @@ export function quoteRows(lines: StaffQuoteLine[]): Array<StaffQuoteLine & { arr
 /**
  * Shares a stop's quoted amount between its lines (#540): by their units
  * (cars), evenly when none say, in whole pesewas that add up to the amount
- * exactly; any pesewas over go to the first lines.
+ * exactly; any pesewas over go to the first lines. A flight that shares
+ * another's cars (#737) has none, so no part of the price.
  */
 export function shareAmount(amount: number, units: Array<number | null>): number[] {
   if (units.length <= 1) return [amount]
-  const w = units.every(u => u != null && u > 0) ? units as number[] : units.map(() => 1)
+  const w = units.every(u => u != null) && units.some(u => u! > 0) ? units as number[] : units.map(() => 1)
   const sum = w.reduce((n, x) => n + x, 0)
   const parts = w.map(x => Math.floor(amount * x / sum))
   let left = amount - parts.reduce((n, x) => n + x, 0)
-  for (let i = 0; left > 0; i = (i + 1) % parts.length, left--) parts[i]!++
+  for (let i = 0; left > 0; i = (i + 1) % parts.length) {
+    if (!w[i]) continue
+    parts[i]!++
+    left--
+  }
   return parts
 }
 

@@ -78,6 +78,10 @@ export interface LineArrival {
   out?: true
   /** The flight leaves the day after the car does (just after midnight, or early) */
   nextDay?: true
+  /** Whoever booked said its people may share cars with flights landing close by (#737, D333) */
+  share?: true
+  /** The ride it shares: the first flight's place among the stop's arrivals (its line has the cars and their price), and when the first and last land */
+  ride?: { n: number, first: string, last: string }
 }
 
 /** A stop's forecast as last checked (#135, D181) */
@@ -181,12 +185,19 @@ export const booking = pgTable('booking', {
   teamBudget: jsonb('team_budget').$type<{ company: string, allowancePesewas: number, people: number, allowancesPesewas?: number }>(),
   /** Confirmed on credit (#583, D254): when, and the day what is left is due (the trip's last day plus the company's days) */
   onCreditAt: timestamp('on_credit_at', { withTimezone: true }),
+  /** When staff last sent each kind of message (booking, quote…), so two taps are one message (#378; its own state since #1037, D427) */
+  messagesSent: jsonb('messages_sent').$type<Record<string, string>>(),
   creditDueOn: date('credit_due_on'),
   /**
    * Cancelled on credit with the app invoicing the charge (#632, D287): what the terms keep, 0 for nothing; the day it is
    * due is then `credit_due_on`. Null while it stands, and when Finance settles the cancellation by hand
    */
   cancelChargePesewas: integer('cancel_charge_pesewas'),
+  /**
+   * Cancelled on credit and settled by hand (#921, D394): when Finance put the partners' and host's shares of the charge
+   * the company paid by bank on the payout list. Null until then, so nothing already paid by hand ever joins
+   */
+  chargeSharesAt: timestamp('charge_shares_at', { withTimezone: true }),
   /** The company's reminders about it (#633, D286): one before the due day, one after, each with what became of it; no address */
   creditReminders: jsonb('credit_reminders').$type<Partial<Record<'before' | 'after', { status: 'sending' | 'sent' | 'held' | 'failed' | 'not_sent', at: string, invoice?: string, why?: 'no_billing_email' | 'no_invoice' | 'out_of_date' | 'not_configured' }>>>(),
   /** The company this booking is for (#63, D223): its rate card starts the quote, and its invoices name it (D224) */
@@ -213,6 +224,7 @@ export const booking = pgTable('booking', {
   // Awaiting payment always has a total and a deadline
   index('booking_group_plan_idx').on(t.groupPlanId).where(sql`${t.groupPlanId} is not null`),
   check('booking_cancel_charge_check', sql`${t.cancelChargePesewas} is null or (${t.cancelChargePesewas} >= 0 and ${t.onCreditAt} is not null and ${t.status} in ('cancelled', 'refunded'))`),
+  check('booking_charge_shares_check', sql`${t.chargeSharesAt} is null or (${t.cancelChargePesewas} is null and ${t.onCreditAt} is not null and ${t.status} in ('cancelled', 'refunded'))`),
   check('booking_split_check', sql`${t.split} is null or ${t.split} in ('equal', 'choices', 'custom')`),
   foreignKey({
     name: 'booking_corporate_account_same_org_fk',
@@ -245,6 +257,11 @@ export const bookingLine = pgTable('booking_line', {
   /** Day of the trip (0 = arrival) and its date */
   day: smallint('day').notNull().default(0),
   onDate: date('on_date').notNull(),
+  /**
+   * How many of the group this stop is for, when it isn't everyone (#207, #829, D363): two of eight take a car, or
+   * each flat its own few. Null: everyone, a flight (`arrival` has its people), or a line made before it was kept
+   */
+  guests: smallint('guests'),
   /** 'HH:MM' of the departure held, '' for all day or none */
   startTime: text('start_time').notNull().default(''),
   units: integer('units'),
@@ -274,7 +291,7 @@ export const bookingLine = pgTable('booking_line', {
    * a better departure the same day if there is one. Null until checked
    */
   weather: jsonb('weather').$type<LineWeather>(),
-  /** The guest's weather warning, once per channel: email and sms each sent | held | no_address | not_configured | failed | sending (#135, D181) */
+  /** The guest's weather warning, once per channel: email and sms each sent | held | no_address | not_configured | failed | sending (#135, D181); whatsapp sent | held once it has it (#817, D349) */
   weatherTold: jsonb('weather_told').$type<Record<string, string>>(),
   /** The guest kept the time after a warning (#135): no more suggestions for it */
   weatherKeptAt: timestamp('weather_kept_at', { withTimezone: true }),
@@ -284,7 +301,7 @@ export const bookingLine = pgTable('booking_line', {
   moveNotifiedAt: timestamp('move_notified_at', { withTimezone: true }),
   moveAnswer: text('move_answer'),
   moveAnsweredAt: timestamp('move_answered_at', { withTimezone: true }),
-  /** The guest told the answer to their move, once per channel: email and sms each sent | held | no_address | not_configured | failed | sending (#536, D229) */
+  /** The guest told the answer to their move, once per channel: email and sms each sent | held | no_address | not_configured | failed | sending (#536, D229); whatsapp as in `weatherTold` */
   moveAnswerTold: jsonb('move_answer_told').$type<Record<string, string>>(),
   /** The product's own cancellation terms as they were at submit (D75, D84, T7); null means the booking's policy applies */
   refundTiers: jsonb('refund_tiers').$type<RefundTier[]>(),
@@ -332,6 +349,7 @@ export const bookingLine = pgTable('booking_line', {
   index('booking_line_supplier_idx').on(t.supplierOrganizationId, t.onDate),
   check('booking_line_mode_check', sql`${t.bookingMode} in ('instant', 'on_request', 'quote')`),
   check('booking_line_money_check', sql`coalesce(${t.unitPricePesewas}, 0) >= 0 and coalesce(${t.amountPesewas}, 0) >= 0 and coalesce(${t.units}, 0) >= 0`),
+  check('booking_line_guests_check', sql`${t.guests} is null or ${t.guests} >= 1`),
   check('booking_line_net_check', sql`coalesce(${t.unitNetPesewas}, 0) >= 0`),
   check('booking_line_nights_net_check', sql`${t.netPesewas} is null or (${t.netPesewas} >= 0 and ${t.unitNetPesewas} is not null)`)
 ])
@@ -495,11 +513,21 @@ export const paymentRefund = pgTable('payment_refund', {
     .references(() => organization.id, { onDelete: 'restrict' }),
   bookingId: uuid('booking_id').notNull(),
   paymentId: uuid('payment_id').notNull(),
+  /** What was owed. Paystack was asked for this and `rounded_up_pesewas` */
   amountPesewas: integer('amount_pesewas').notNull(),
+  /** Added so Paystack would take it: it sends nothing under GH₵1 (#981, D390). Out of our money, never owed again by anyone */
+  roundedUpPesewas: integer('rounded_up_pesewas').notNull().default(0),
   /** admin | late_payment | partner_declined | cancelled | overpaid (a second payment for what was already paid) */
   reason: text('reason').notNull(),
   /** The weather change that lowered the payer's share by this much (#642, D288), so it no longer counts toward it; null for any other refund */
   weatherChangeId: uuid('weather_change_id'),
+  /**
+   * Made by hand so that a cheaper day can be chosen (#1062, D395): how much of it has come off the price so far, as the
+   * booking moved to cheaper days. Null for a goodwill, and for every other refund
+   */
+  priceOffPesewas: integer('price_off_pesewas'),
+  /** …and the trip's price it comes off below: what the trip cost when it was made, less what earlier ones still wait to take */
+  priceOffFromPesewas: integer('price_off_from_pesewas'),
   /** pending | processed | failed */
   status: text('status').notNull().default('pending'),
   paystackRefundId: bigint('paystack_refund_id', { mode: 'number' }).unique(),
@@ -509,6 +537,7 @@ export const paymentRefund = pgTable('payment_refund', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
+  check('payment_refund_rounded_up_check', sql`${t.roundedUpPesewas} >= 0 and ${t.roundedUpPesewas} < 100`),
   foreignKey({
     name: 'payment_refund_payment_same_org_fk',
     columns: [t.paymentId, t.organizationId],
@@ -522,6 +551,7 @@ export const paymentRefund = pgTable('payment_refund', {
   index('payment_refund_payment_idx').on(t.paymentId),
   // Refunds per booking, for the guests list's money in (#424)
   index('payment_refund_booking_idx').on(t.bookingId),
+  check('payment_refund_price_off_check', sql`${t.priceOffPesewas} is null or (${t.priceOffPesewas} between 0 and ${t.amountPesewas} and ${t.reason} = 'admin' and ${t.priceOffFromPesewas} is not null)`),
   check('payment_refund_amount_check', sql`${t.amountPesewas} > 0`),
   check('payment_refund_status_check', sql`${t.status} in ('pending', 'processed', 'failed')`),
   check('payment_refund_reason_check', sql`${t.reason} in ('admin', 'late_payment', 'partner_declined', 'cancelled', 'overpaid')`)
@@ -681,8 +711,8 @@ export const pushReminder = pgTable('push_reminder', {
  * A reminder to one payer on a split booking (#102, D218): the payer's own
  * ledger for the guest message dispatcher, one row per round and channel.
  * Rounds: `start` (just after the split), `last` (three hours before the
- * deadline), `balance7` and `balance1` (before the balance date of a split
- * paid by deposit), and `nudge:<n>` when an organiser taps Remind (the n-th).
+ * deadline), `balance7:<date>` and `balance1:<date>` (before the balance date
+ * of a split paid by deposit, #1000, D461; without the date before that), and `nudge:<n>` when an organiser taps Remind (the n-th).
  * Never holds an address, a number or the text.
  */
 export const payerReminder = pgTable('payer_reminder', {
@@ -693,7 +723,7 @@ export const payerReminder = pgTable('payer_reminder', {
   bookingId: uuid('booking_id').notNull(),
   payerId: uuid('payer_id').notNull().references(() => bookingPayer.id, { onDelete: 'cascade' }),
   round: text('round').notNull(),
-  /** email | sms */
+  /** email | sms | whatsapp (noted once it has gone or was held; whether it arrived is in message_log, #830) */
   channel: text('channel').notNull(),
   /** sending | sent | held | no_address | not_configured | failed */
   status: text('status').notNull().default('sending'),
@@ -710,8 +740,8 @@ export const payerReminder = pgTable('payer_reminder', {
     columns: [t.bookingId, t.organizationId],
     foreignColumns: [booking.id, booking.organizationId]
   }).onDelete('cascade'),
-  check('payer_reminder_round_check', sql`${t.round} ~ '^(start|last|balance7|balance1|nudge:[0-9]{1,4})$'`),
-  check('payer_reminder_channel_check', sql`${t.channel} in ('email', 'sms')`),
+  check('payer_reminder_round_check', sql`${t.round} ~ '^(start|last|balance[17](:[0-9]{4}-[0-9]{2}-[0-9]{2})?|nudge:[0-9]{1,4})$'`),
+  check('payer_reminder_channel_check', sql`${t.channel} in ('email', 'sms', 'whatsapp')`),
   check('payer_reminder_status_check', sql`${t.status} in ('sending', 'sent', 'held', 'no_address', 'not_configured', 'failed')`)
 ])
 
@@ -729,7 +759,7 @@ export const payout = pgTable('payout', {
   organizationId: uuid('organization_id')
     .notNull()
     .references(() => organization.id, { onDelete: 'restrict' }),
-  /** The partner it pays; null when it pays an affiliate (#533, D228) */
+  /** The partner it pays; the host itself when it pays the host for its own stops (#730, D328); null when it pays an affiliate (#533, D228) */
   partnerOrganizationId: uuid('partner_organization_id')
     .references(() => organization.id, { onDelete: 'restrict' }),
   /** The affiliate it pays (#533, D228): its earnings on this host's bookings, monthly; a person or a partner organisation */
@@ -747,6 +777,8 @@ export const payout = pgTable('payout', {
   withheldPesewas: integer('withheld_pesewas').notNull().default(0),
   /** Already with the partner: what Paystack split to it at checkout for these stops (#67, D290; the sum of its payout_credit rows). Left to pay = amount − withheld − split */
   splitPesewas: integer('split_pesewas').notNull().default(0),
+  /** 82Brands' subscription taken off a host's own payout (#731, D329; the sum of its host_charge_take rows): left to pay = amount − withheld − split − charge */
+  chargePesewas: integer('charge_pesewas').notNull().default(0),
   /** manual (mobile money by hand) | paystack (pay now); null while owed, and for one paid whole at checkout (#67) */
   method: text('method'),
   /** The mobile-money reference typed by hand, or our Paystack transfer reference */
@@ -776,6 +808,7 @@ export const payout = pgTable('payout', {
   check('payout_amount_check', sql`${t.amountPesewas} >= 0`),
   check('payout_withheld_check', sql`${t.withheldPesewas} >= 0 and ${t.withheldPesewas} <= ${t.amountPesewas} and ${t.whtRateBp} between 0 and 3000`),
   check('payout_split_check', sql`${t.splitPesewas} >= 0 and ${t.splitPesewas} <= ${t.amountPesewas} - ${t.withheldPesewas}`),
+  check('payout_charge_check', sql`${t.chargePesewas} >= 0 and ${t.chargePesewas} <= ${t.amountPesewas} - ${t.withheldPesewas} - ${t.splitPesewas}`),
   check('payout_paid_check', sql`${t.status} <> 'paid' or (${t.paidAt} is not null and ${t.reference} is not null)`)
 ])
 
@@ -803,6 +836,15 @@ export const payoutItem = pgTable('payout_item', {
   amountPesewas: integer('amount_pesewas').notNull(),
   /** The line had no rate copied at submit (booked before #46): today's product rate was used */
   rateFromToday: boolean('rate_from_today').notNull().default(false),
+  /**
+   * A host's own stop only (#730, D328): the part of its price that counts, and the taxes in it, which
+   * 82Brands pays. Null on a partner's stop
+   */
+  grossPesewas: integer('gross_pesewas'),
+  taxesPesewas: integer('taxes_pesewas'),
+  /** 82Brands' commission on it (#731, D329): the percent set when it was booked, and the amount, already off `amount_pesewas` */
+  chargePercent: smallint('charge_percent'),
+  chargePesewas: integer('charge_pesewas'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 }, t => [
   unique('payout_item_line_unique').on(t.bookingLineId),
@@ -818,8 +860,91 @@ export const payoutItem = pgTable('payout_item', {
     foreignColumns: [bookingLine.id, bookingLine.organizationId]
   }).onDelete('restrict'),
   check('payout_item_kind_check', sql`${t.kind} in ('delivered', 'late_cancel')`),
-  check('payout_item_money_check', sql`${t.units} >= 0 and ${t.unitNetPesewas} >= 0 and ${t.amountPesewas} >= 0 and ${t.keepsPercent} between 0 and 100`)
+  check('payout_item_money_check', sql`${t.units} >= 0 and ${t.unitNetPesewas} >= 0 and ${t.amountPesewas} >= 0 and ${t.keepsPercent} between 0 and 100`),
+  check('payout_item_charge_check', sql`(${t.chargePercent} is null) = (${t.chargePesewas} is null) and (${t.chargePesewas} is null or (${t.grossPesewas} is not null and ${t.chargePercent} between 0 and 100 and ${t.chargePesewas} >= 0 and ${t.amountPesewas} = ${t.grossPesewas} - ${t.taxesPesewas} - ${t.chargePesewas}))`),
+  // A host is never due more than its price less the taxes in it (#730)
+  check('payout_item_host_check', sql`(${t.grossPesewas} is null) = (${t.taxesPesewas} is null) and (${t.grossPesewas} is null or (${t.taxesPesewas} >= 0 and ${t.amountPesewas} <= ${t.grossPesewas} - ${t.taxesPesewas}))`)
 ])
+
+/**
+ * A month's subscription a host owes 82Brands (#731, D329): one a month, made
+ * once the month is over, at what was set as it began. Taken off the host's
+ * own payouts (`host_charge_take`).
+ */
+export const hostCharge = pgTable('host_charge', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  /** The month's first day */
+  month: date('month').notNull(),
+  /** What was charged; kept when some of it is written off */
+  amountPesewas: integer('amount_pesewas').notNull(),
+  /** Written off by a sys-admin (#806, D371): what no payout had taken for good. Owed = amount − written off */
+  writtenOffPesewas: integer('written_off_pesewas').notNull().default(0),
+  writtenOffAt: timestamp('written_off_at', { withTimezone: true }),
+  writtenOffBy: uuid('written_off_by').references(() => user.id, { onDelete: 'set null' }),
+  writeOffReason: text('write_off_reason'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  unique('host_charge_id_org_unique').on(t.id, t.organizationId),
+  unique('host_charge_month_unique').on(t.organizationId, t.month),
+  check('host_charge_check', sql`${t.amountPesewas} > 0 and extract(day from ${t.month}) = 1`),
+  check('host_charge_written_off_check', sql`${t.writtenOffPesewas} >= 0 and ${t.writtenOffPesewas} <= ${t.amountPesewas} and (${t.writtenOffPesewas} = 0) = (${t.writtenOffAt} is null) and (${t.writtenOffPesewas} = 0) = (${t.writeOffReason} is null)`)
+])
+
+/**
+ * How much of a month a host's payout has taken (#731). Worked out again on
+ * every build while the payout is still to pay, and stands once it is sent or
+ * paid.
+ */
+export const hostChargeTake = pgTable('host_charge_take', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  payoutId: uuid('payout_id').notNull(),
+  hostChargeId: uuid('host_charge_id').notNull(),
+  amountPesewas: integer('amount_pesewas').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  unique('host_charge_take_once_unique').on(t.payoutId, t.hostChargeId),
+  index('host_charge_take_charge_idx').on(t.hostChargeId),
+  foreignKey({
+    name: 'host_charge_take_payout_same_org_fk',
+    columns: [t.payoutId, t.organizationId],
+    foreignColumns: [payout.id, payout.organizationId]
+  }).onDelete('restrict'),
+  foreignKey({
+    name: 'host_charge_take_charge_same_org_fk',
+    columns: [t.hostChargeId, t.organizationId],
+    foreignColumns: [hostCharge.id, hostCharge.organizationId]
+  }).onDelete('restrict'),
+  check('host_charge_take_amount_check', sql`${t.amountPesewas} > 0`)
+])
+
+/**
+ * Where a host is paid for its own stays and experiences (#730, D328): what a
+ * partner's profile keeps for a partner (#67, D290). Paystack's code, the
+ * network and the last three digits, never a number or a name. The server's
+ * alone: no policy, so no one reads the code.
+ */
+export const hostPayoutAccount = pgTable('host_payout_account', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  organizationId: uuid('organization_id')
+    .notNull()
+    .unique()
+    .references(() => organization.id, { onDelete: 'restrict' }),
+  /** The payout gateway's recipient code */
+  recipientRef: text('recipient_ref').notNull(),
+  /** "MTN ••• 567" */
+  hint: text('hint').notNull(),
+  /** When it was last set, and from when it can be paid: a change by the host itself waits (System → Payments, D290) */
+  changedAt: timestamp('changed_at', { withTimezone: true }).notNull(),
+  usableFrom: timestamp('usable_from', { withTimezone: true }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+})
 
 /**
  * A partner's share of one guest payment, split to its Paystack subaccount
@@ -1080,7 +1205,9 @@ export const invoice = pgTable('invoice', {
   replacedBy: text('replaced_by'),
   /** Emailed to the company's billing email from the app (#584, D255): when last, and how many times */
   lastSentAt: timestamp('last_sent_at', { withTimezone: true }),
-  sentCount: integer('sent_count').notNull().default(0)
+  sentCount: integer('sent_count').notNull().default(0),
+  /** What became of the last email: sent, or held in the outbox (D255; its own state since #1037, D427) */
+  lastSendResult: text('last_send_result')
 }, t => [
   unique('invoice_year_seq_unique').on(t.year, t.seq),
   foreignKey({
@@ -1115,7 +1242,7 @@ export interface WeatherChangeSupplier {
 }
 
 /** Something the guest is told about a weather change, once per channel (`told`, keyed by `key`) */
-export interface WeatherChangeEvent { key: string, kind: 'asked' | 'answer' | 'declined' | 'held' | 'applied' | 'ended' | 'refund_sent', at: string, supplier?: string, answer?: 'yes' | 'no' }
+export interface WeatherChangeEvent { key: string, kind: 'asked' | 'answer' | 'declined' | 'held' | 'applied' | 'ended' | 'refund_sent', at: string, /** ended because another stop's change had added its night (#901, D397); `ended_reason` is then full */ why?: 'night_added', supplier?: string, answer?: 'yes' | 'no' }
 
 /**
  * One payer's part of a dearer change on a booking paid in shares (#642,
@@ -1160,6 +1287,7 @@ export const weatherChange = pgTable('weather_change', {
   toDay: smallint('to_day').notNull(),
   /** On a trip's last day: the stay gets one more night, and the trip ends a day later */
   extraNight: boolean('extra_night').notNull().default(false),
+  /** The stay that gets it; the first of them for a group in several, which are all in `priced.nights` (#914) */
   stayLineId: uuid('stay_line_id'),
   swapProductId: uuid('swap_product_id'),
   swapProductSlug: text('swap_product_slug'),
@@ -1181,7 +1309,7 @@ export const weatherChange = pgTable('weather_change', {
   /** System → Weather's rules when it was asked (D267, D268): the deadline, the swap's refund and late payments follow them; null (asked before them) means the defaults */
   rules: jsonb('rules').$type<Record<string, number | string>>(),
   askedAt: timestamp('asked_at', { withTimezone: true }).defaultNow().notNull(),
-  /** When the suppliers (or staff for them) were told of the ask; once */
+  /** Set once nothing is left to try in telling the suppliers (or staff for them) of the ask (#949, D398) */
   notifiedAt: timestamp('notified_at', { withTimezone: true }),
   /** The last answer */
   answeredAt: timestamp('answered_at', { withTimezone: true }),
@@ -1198,7 +1326,7 @@ export const weatherChange = pgTable('weather_change', {
   /** Money owed back, sent by an owner or admin with two-step sign-in (D104) */
   refundSentAt: timestamp('refund_sent_at', { withTimezone: true }),
   refundSentBy: uuid('refund_sent_by').references(() => user.id, { onDelete: 'set null' }),
-  /** What the guest is told, in order; `told` keeps each one's channels (email, sms: sent | held | no_address | not_configured | failed | sending) */
+  /** What the guest is told, in order; `told` keeps each one's channels (email, sms: sent | held | no_address | not_configured | failed | sending; whatsapp: sent | held, #817, D349). Its suppliers' too (#839, D361): `suppliers:<applied|ended>` the round (email: sending | done | failed | gave_up after a day, #949, its last try `at`, its first `since`), `supplier:<applied|ended>:<role>` each one's outcome */
   events: jsonb('events').$type<WeatherChangeEvent[]>().notNull().default(sql`'[]'::jsonb`),
   told: jsonb('told').$type<Record<string, Record<string, string>>>().notNull().default(sql`'{}'::jsonb`),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

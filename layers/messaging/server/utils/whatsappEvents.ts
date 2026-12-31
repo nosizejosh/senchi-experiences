@@ -2,13 +2,16 @@ import { eq, inArray, sql } from 'drizzle-orm'
 import { partnerProfile, whatsappEvent, whatsappStop } from '~~/server/database/schema'
 import type { WhatsAppEventData } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
+import { settleCode } from '~~/server/utils/codeCover'
 import { applyStatus } from '~~/server/utils/messageLog'
 import { contactHash, sendWhatsApp } from '~~/server/utils/whatsapp'
 import { usePgBoss } from '~~/server/plugins/pgboss'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
 import { scrubContact } from '../../../concierge/shared/utils/concierge'
 import { CHAT_LINES, stopWord, type Notice } from '../../shared/utils/webhookNotice'
+import { dutyPersonAt, takeByTap } from '../../../tripdays/server/utils/dutyCalls'
+import { readDutyTap } from '../../../tripdays/shared/utils/dutyOrder'
 import { answerPartnerTap, partnerPage } from './partnerReplies'
 import { answerGuest, chatFor, noteStop } from './whatsappChats'
 
@@ -32,11 +35,15 @@ export async function storeNotices(notices: Notice[]): Promise<number> {
     let data: WhatsAppEventData
     if (n.kind === 'status') data = { type: 'status', id: n.id, ref: n.ref, status: n.status, code: n.code, title: n.title, at: n.at }
     else {
+      // I've got it, from someone on the duty roster (#1112): the button and the number together, so a stranger who sends the words has nothing
+      const call = readDutyTap(n.payload)
+      const onDuty = call ? await dutyPersonAt(n.from) : null
       const partners = n.from.startsWith('+') ? (await db.select({ id: partnerProfile.organizationId }).from(partnerProfile).where(eq(partnerProfile.whatsappContact, n.from))).map(p => p.id) : []
       const stop = stopWord(n.text)
       if (stop) await setStop(n.from, stop)
       // A partner's tap, or a message WhatsApp Web sent without its button: the stops are theirs, not a guest's chat
-      if (partners.length && (n.payload || stop || n.media === 'unsupported')) data = { type: 'partner', partnerIds: partners, payload: n.payload, contextId: n.contextId, stop }
+      if (call && onDuty) data = { type: 'duty', personId: onDuty, callId: call }
+      else if (partners.length && (n.payload || stop || n.media === 'unsupported')) data = { type: 'partner', partnerIds: partners, payload: n.payload, contextId: n.contextId, stop }
       else data = { type: 'guest', chatId: await chatFor(n.from), text: n.text ? scrubContact(n.text.slice(0, 2000)).text : null, media: n.media, contextId: n.contextId, partnerIds: partners, stop }
     }
     const [row] = await db.insert(whatsappEvent).values({ eventKey: n.key, data }).onConflictDoNothing({ target: whatsappEvent.eventKey }).returning({ id: whatsappEvent.id })
@@ -62,7 +69,7 @@ async function setStop(from: string, word: 'stop' | 'start') {
   const hash = contactHash(from)
   if (word === 'stop') await db.insert(whatsappStop).values({ contactHash: hash }).onConflictDoNothing()
   else await db.delete(whatsappStop).where(eq(whatsappStop.contactHash, hash))
-  await logAuditEvent({ category: 'messages', action: `whatsapp.${word}`, targetType: 'contact', targetId: hash.slice(0, 12) })
+  await trace({ action: `whatsapp.${word}`, subject: { type: 'contact', id: hash.slice(0, 12) } })
 }
 
 /** Runs one notice. Never throws: a failure is counted and the sweep brings it back, five times at most */
@@ -87,7 +94,13 @@ export async function processEvent(id: string): Promise<string> {
 }
 
 async function run(d: WhatsAppEventData, eventId: string): Promise<string> {
-  if (d.type === 'status') return applyStatus(d)
+  // A shared plan's code is in no ledger (#715): the server that sent it texts it when it wasn't delivered
+  if (d.type === 'status') return await settleCode(d.id, d.status) ? `code: ${d.status}` : applyStatus(d)
+  if (d.type === 'duty') {
+    const r = await takeByTap(d.personId, d.callId)
+    if (r) await sendWhatsApp(r.phone, { type: 'text', text: r.text }, 'Duty reply')
+    return r ? 'duty tap answered' : 'not on duty any more'
+  }
   if (d.type === 'partner') {
     if (!d.stop) return answerPartnerTap(d.partnerIds, d.payload)
     const [p] = await getAdminDB().select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(inArray(partnerProfile.organizationId, d.partnerIds)).limit(1)

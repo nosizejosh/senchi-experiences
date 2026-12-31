@@ -163,6 +163,19 @@ try {
   await q(`INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, status) VALUES ($1, $2, $2, $3, 'stay_night', 'Host B room', 'night', 'draft')`, [bStay, made.orgId, `xt-b-room-${suffix}`])
   await q(`INSERT INTO channel_feed (id, organization_id, product_id, channel, name, import_url) VALUES (gen_random_uuid(), $1, $2, 'other', 'Host B channel', $3)`, [made.orgId, bStay, `https://calendar.example.com/xt-b-${suffix}.ics`])
   await q(`INSERT INTO channel_night (feed_id, on_date, organization_id, kind, event_on) SELECT id, '2031-01-08', organization_id, 'booking', '2031-01-08' FROM channel_feed WHERE product_id = $1`, [bStay])
+  // 82Brands' pipeline (#1095, D439): a host's owner reads and changes no lead, by any address
+  made.leadId = randomUUID()
+  await q(`INSERT INTO pipeline_lead (id, organization_id, kind, name) SELECT $1, id, 'company', $2 FROM organization WHERE is_platform`, [made.leadId, `XT lead ${suffix}`])
+  for (const [m, path, body] of [['GET', ''], ['POST', '', { kind: 'company', name: 'XT taken' }], ['POST', '/import', { csv: 'name,kind\nXT taken,company', confirm: true }], ['GET', `/${made.leadId}`], ['PATCH', `/${made.leadId}`, { stage: 'lost' }], ['POST', `/${made.leadId}/company`, { host: bSlug, company: { name: 'XT taken' } }], ['POST', `/${made.leadId}/quotes`, { code: 'SNCH-7KQ2MD' }], ['DELETE', `/${made.leadId}/quotes/SNCH-7KQ2MD`],
+    // …nor its Sales desk (#1096, D471): no card read, nothing drafted
+    ['GET', `/${made.leadId}/sales-desk`], ['POST', `/${made.leadId}/sales-desk/read`, { pages: [{ url: 'https://example.com', text: 'x'.repeat(100) }] }], ['POST', `/${made.leadId}/sales-desk/draft`, { kind: 'approach' }], ['POST', `/${made.leadId}/sales-desk/drafts/${randomUUID()}/ask`], ['POST', `/${made.leadId}/sales-desk/drafts/${randomUUID()}/sent`, { message: 0 }]]) {
+    r = await b.call(m, `/api/admin/pipeline${path}`, body)
+    check(r.status === 403 && !r.text.includes('XT lead'), `${m} 82Brands' pipeline${path && ` ${path.split('/').at(-1) === made.leadId ? 'lead' : path.split('/').filter(p => p && p !== made.leadId).join('/')}`} → 403 (got ${r.status})`)
+  }
+  const leads = await q(`SELECT name, stage FROM pipeline_lead WHERE id = $1 OR name = 'XT taken'`, [made.leadId])
+  const drafted = await q(`SELECT 1 FROM sales_draft WHERE lead_id = $1 UNION ALL SELECT 1 FROM sales_card WHERE lead_id = $1`, [made.leadId])
+  check(leads.length === 1 && leads[0].stage === 'found' && !drafted.length, `and the pipeline is as it was (${JSON.stringify(leads)}, ${drafted.length} drafts)`)
+  r = await b.call('POST', '/api/admin/sales-desk/look'); check(r.status === 403, `the Sales desk's look → 403 (got ${r.status})`)
   r = await b.call('GET', '/api/host/senchi/calendar'); check(r.status === 403, `Senchi's calendar → 403 (got ${r.status})`)
   r = await b.call('GET', `${base}/calendar?from=2031-01-01`)
   check(r.status === 200 && r.json?.stays.map(x => x.id).join() === bStay && r.json?.channels.map(x => x.name).join() === 'Host B channel' && r.json?.clashes.length === 0, `host B's calendar holds its own stay and channel, and none of Senchi's (got ${r.status}, ${r.json?.stays?.length} stays, ${r.json?.channels?.length} channels, ${r.json?.clashes?.length} clashes)`)
@@ -300,6 +313,12 @@ try {
   r = await b.call('GET', `${base}/payouts/statement?partner=${sPartner}&month=2027-01&format=csv`); check(r.status === 404, `Senchi's partner's statement under host B's address → 404 (got ${r.status})`)
   r = await b.call('POST', `${base}/payouts/build`); check(r.status === 200 && r.json?.stops === 0, `host B builds its own list: nothing of Senchi's (got ${r.status})`)
   check((await one(`SELECT status, amount_pesewas FROM payout WHERE id = $1`, [made.payoutId]))?.status === 'owed', `Senchi's payout unchanged`)
+  // Where Senchi is paid for its own stops, and what it is paid (#730, D328)
+  r = await b.call('GET', '/api/host/senchi/payouts/account'); check(r.status === 403 && !r.text.includes('hint'), `read where Senchi is paid → 403 (got ${r.status})`)
+  r = await b.call('PUT', '/api/host/senchi/payouts/account', { name: 'Taken over', phone: '0240000000', network: 'MTN' }); check(r.status === 403, `change where Senchi is paid → 403 (got ${r.status})`)
+  r = await b.call('POST', `${base}/payouts/recipients`, { partnerId: senchi.id, name: 'Taken over', phone: '0240000000', network: 'MTN' }); check(refused(r), `register Senchi's account under host B's address → refused (got ${r.status})`)
+  r = await b.call('GET', `${base}/payouts/statement?partner=${senchi.id}&month=2027-01&format=csv`); check(r.status === 404, `Senchi's own statement under host B's address → 404 (got ${r.status})`)
+  check(!(await one(`SELECT 1 AS x FROM host_payout_account WHERE organization_id = $1 AND hint LIKE '%000'`, [senchi.id])), `Senchi's account not taken over`)
   // An affiliate with an earning on Senchi's booking, on an affiliate payout of Senchi's (#533, D228)
   made.affiliateId = (await one(`INSERT INTO affiliate (id, slug, name) VALUES (gen_random_uuid(), $1, 'XT affiliate') RETURNING id`, [`xt-aff-${suffix}`])).id
   made.affPayoutId = randomUUID()
@@ -341,6 +360,7 @@ try {
   r = await b.call('POST', `${base}/bookings/${made.bookingCode}/credit`, { confirm: true, expectPesewas: 1234 }); check(r.status === 404, `put Senchi's booking on credit under host B's address → 404 (got ${r.status})`)
   r = await b.call('POST', `${base}/bookings/${made.bookingCode}/transfers`, { amountPesewas: 100, receivedOn: '2026-01-01', reference: 'XT-REF', seen: true }); check(r.status === 404, `record a transfer on Senchi's booking under host B's address → 404 (got ${r.status})`)
   r = await b.call('POST', `${base}/bookings/${made.bookingCode}/paybacks`, { amountPesewas: 100, sentOn: '2026-01-01', reference: 'XT-REF', sent: true }); check(r.status === 404, `record money paid back on Senchi's booking under host B's address → 404 (got ${r.status})`)
+  r = await b.call('POST', `${base}/bookings/${made.bookingCode}/charge-shares`, { on: true }); check(r.status === 404, `put shares of Senchi's booking on the payout list under host B's address → 404 (got ${r.status})`)
   r = await b.call('POST', `${base}/transfers/${made.transferId}/reverse`, { reason: 'Taken over' }); check(r.status === 404, `reverse Senchi's transfer under host B's address → 404 (got ${r.status})`)
   check((await one(`SELECT credit_days FROM corporate_account WHERE id = $1`, [made.accountId]))?.credit_days == null && (await one(`SELECT status FROM bank_transfer WHERE id = $1`, [made.transferId]))?.status === 'received' && (await one(`SELECT on_credit_at FROM booking WHERE id = $1`, [made.bookingId]))?.on_credit_at == null, `Senchi's company, booking and transfer unchanged`)
 
@@ -370,6 +390,11 @@ try {
   r = await admin.call('GET', `/api/host/senchi/reports/group-taps?from=${thisMonth}&to=${thisMonth}`); check(r.status === 200 && JSON.stringify(r.json?.rows?.filter(x => x.theme === made.tapTheme)) === JSON.stringify([{ month: thisMonth, theme: made.tapTheme, taps: 2 }]), `Senchi's own: this month's count and no later one (got ${r.status} ${JSON.stringify(r.json?.rows)})`)
   for (const path of ['/api/admin/guests/find', '/api/admin/guests/export', '/api/admin/guests/forget']) {
     r = await b.call('POST', path, { q: '0240000000', expect: { bookings: 0, signups: 0 } }); check(r.status === 403, `POST ${path} as a host owner → 403 (got ${r.status})`)
+  }
+
+  // Hunts and the words on their cards (#934, D386): sys-admins only
+  for (const [method, path] of [['GET', '/api/admin/hunts'], ['POST', '/api/admin/hunts'], ['POST', '/api/admin/hunts/check'], ['GET', `/api/admin/hunts/${randomUUID()}/cards`], ['POST', `/api/admin/hunts/${randomUUID()}/stop`]]) {
+    r = await b.call(method, path, method === 'POST' ? {} : undefined); check(r.status === 403, `${method} ${path.replace(/[0-9a-f-]{36}/, ':id')} as a host owner → 403 (got ${r.status})`)
   }
 
   // The 82Brands Home (#524, D188): every host's figures, sys-admins only; a host owner and a signed-out caller are refused
@@ -414,6 +439,10 @@ try {
   for (const path of [`${pBase}/home`, `${pBase}/trips`, `${pBase}/money`, `${pBase}/statement?host=${senchi.id}&month=2027-01&format=csv`]) {
     r = await b.call('GET', path); check(r.status === 403 && !r.text.includes(made.bookingCode), `GET ${path} as host B's owner → 403 (got ${r.status})`)
   }
+  // Who is driving (#1112, D474): another organisation's owner neither reads nor says it
+  const aDriver = { name: 'Kofi Check', phone: '024 000 0086', car: 'White Hiace' }
+  r = await b.call('GET', `${pBase}/drivers`); check(r.status === 403 && !r.text.includes(made.bookingCode), `read Senchi's partner's pick-ups → 403 (got ${r.status})`)
+  r = await b.call('PUT', `${pBase}/drivers/${made.lineId}`, aDriver); check(r.status === 403, `say who drives one → 403 (got ${r.status})`)
   // Where a partner is paid (#67, D290): another organisation's owner neither reads nor changes it
   r = await b.call('GET', `${pBase}/payout-details`); check(r.status === 403 && !r.text.includes('hint'), `read where Senchi's partner is paid → 403 (got ${r.status})`)
   r = await b.call('PUT', `${pBase}/payout-details`, { name: 'Taken over', phone: '0240000000', network: 'MTN' }); check(r.status === 403, `change where Senchi's partner is paid → 403 (got ${r.status})`)
@@ -439,7 +468,15 @@ try {
   const listingId = randomUUID()
   const emptyListing = { name: 'Taken over', description: '', kind: 'experience', priceBasis: 'per_person', pricePesewas: null, included: [], excluded: [], meetingPoint: '', durationMinutes: null, minGuests: 1, maxGuests: null, noticeHours: 24, outdoors: false, days: [], times: [], places: null }
   await q(`INSERT INTO partner_listing (id, organization_id, partner_organization_id, partnership_id, kind, status, details, rate_basis, submitted_at) VALUES ($1, $2, $3, $4, 'new', 'submitted', $5, 'net_rate', now())`, [listingId, senchi.id, sPartner, sDeal.id, JSON.stringify({ ...emptyListing, name: `XT listing ${suffix}` })])
-  const listingCalls = p => [['GET', `${p}/listings`], ['POST', `${p}/listings`, { partnershipId: sDeal.id }], ['GET', `${p}/listings/${listingId}`], ['PUT', `${p}/listings/${listingId}`, emptyListing], ['POST', `${p}/listings/${listingId}/submit`, { declare: true }], ['POST', `${p}/listings/${listingId}/withdraw`], ['DELETE', `${p}/listings/${listingId}`]]
+  // A product it supplies to Senchi, with a date it closed itself
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+  const pProductId = randomUUID()
+  const closedId = randomUUID()
+  await q(`INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis) VALUES ($1, $2, $3, $4, $5, 'experience', $6, 'per_person')`, [pProductId, senchi.id, sPartner, sDeal.id, `xt-days-${suffix}`, `XT listing ${suffix}`])
+  await q(`INSERT INTO schedule_exception (id, organization_id, product_id, on_date, closed, closed_by_organization_id) VALUES ($1, $2, $3, $4, true, $5)`, [closedId, senchi.id, pProductId, tomorrow, sPartner])
+  const listingCalls = p => [['GET', `${p}/listings`], ['POST', `${p}/listings`, { partnershipId: sDeal.id }], ['GET', `${p}/listings/${listingId}`], ['PUT', `${p}/listings/${listingId}`, emptyListing], ['POST', `${p}/listings/${listingId}/submit`, { declare: true }], ['POST', `${p}/listings/${listingId}/withdraw`], ['DELETE', `${p}/listings/${listingId}`], ['POST', `${p}/listings/${listingId}/photos`, {}],
+    // Its product's days and closed dates (#745, D325)
+    ['GET', `${p}/products/${pProductId}/schedule`], ['PUT', `${p}/products/${pProductId}/schedule`, { version: 'x', rules: [] }], ['POST', `${p}/products/${pProductId}/closed`, { from: tomorrow, to: tomorrow }], ['DELETE', `${p}/products/${pProductId}/closed/${closedId}`]]
   for (const [m, path, body] of listingCalls(pBase)) {
     r = await b.call(m, path, body); check(r.status === 403 && !r.text.includes('XT listing'), `${m} ${path.replace(pBase, 'Senchi\'s partner').replace(listingId, ':id')} as host B's owner → 403 (got ${r.status})`)
   }
@@ -455,7 +492,17 @@ try {
     r = await b.call('POST', `${p}/listings/${listingId}`, { action: 'decline', readAt: new Date().toISOString(), note: 'Taken over by host B' }); check(r.status === (p === base ? 404 : 403), `answer it ${p === base ? 'under host B\'s own address → 404' : 'as Senchi → 403'} (got ${r.status})`)
   }
   check((await one(`SELECT status FROM partner_listing WHERE id = $1`, [listingId])).status === 'submitted', `Senchi's partner's listing is as it was`)
+  check((await q(`SELECT 1 FROM schedule_exception WHERE product_id = $1`, [pProductId])).length === 1, 'and the date it closed is still closed, and no other')
+  await q(`DELETE FROM product WHERE id = $1`, [pProductId])
   await q(`DELETE FROM partner_listing WHERE id = $1`, [listingId])
+
+  // What guests said about its stops (#742, D334)
+  const ratingId = randomUUID()
+  await q(`INSERT INTO trip_rating (id, organization_id, booking_id, product_id, stars, words, words_state, words_at) SELECT $1, b.organization_id, b.id, $2, 2, $3, 'waiting', now() FROM booking b WHERE b.id = $4`, [ratingId, sProduct.id, `XT words ${suffix}`, made.bookingId])
+  for (const [p, want] of [['/api/host/senchi', 403], [base, 200]]) { r = await b.call('GET', `${p}/ratings`); check(r.status === want && !r.text.includes('XT words'), `GET ratings ${want === 403 ? 'as Senchi → 403' : 'under host B\'s own address: none of Senchi\'s'} (got ${r.status})`) }
+  for (const [p, want] of [['/api/host/senchi', 403], [base, 404]]) { r = await b.call('POST', `${p}/ratings/${ratingId}`, { action: 'show', wordsAt: new Date().toISOString() }); check(r.status === want, `read a guest's words ${want === 403 ? 'as Senchi → 403' : 'under host B\'s address → 404'} (got ${r.status})`) }
+  check((await one(`SELECT words_state FROM trip_rating WHERE id = $1`, [ratingId]))?.words_state === 'waiting', 'the words still wait for Senchi')
+  await q(`DELETE FROM trip_rating WHERE id = $1`, [ratingId])
 
   r = await b.call('GET', `/api/partner/${bSlug}/home`); check(r.status === 404, `host B is no partner: its partner Home → 404 (got ${r.status})`)
   // Host B becomes a partner too: still never sees or answers another partner's stop
@@ -465,12 +512,16 @@ try {
   r = await b.call('POST', `/api/partner/${bSlug}/lines/${made.lineId}/move`, { answer: 'yes' }); check(r.status === 404, `answer a weather move on it under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('POST', `/api/partner/${bSlug}/lines/${made.lineId}/status`, { kind: 'boarding' }); check(r.status === 404, `tap a status on it under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('GET', `/api/partner/${bSlug}/lines/${made.lineId}/contact`); check(r.status === 404 && !r.text.includes('+233'), `read the guest's number on it under host B's partner address → 404 (got ${r.status})`)
+  r = await b.call('PUT', `/api/partner/${bSlug}/drivers/${made.lineId}`, aDriver); check(r.status === 404, `say who drives it under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('GET', `/api/partner/${bSlug}/trails/${sProduct.id}`); check(r.status === 404, `the trail of Senchi's product under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('PUT', `/api/partner/${bSlug}/trails/${sProduct.id}`, aTrail); check(r.status === 404, `writing it there → 404 (got ${r.status})`)
   r = await b.call('GET', `/api/partner/${bSlug}/photo-sets/${made.lineId}`); check(r.status === 404, `Senchi's partner's stop as a photo set under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('GET', `/api/partner/${bSlug}/photo-sets/${made.lineId}/items/${fakeItem}`); check(r.status === 404, `an item of it under host B's partner address → 404 (got ${r.status})`)
   check(Number((await one(`SELECT count(*)::int AS n FROM trip_event WHERE booking_line_id = $1`, [made.lineId])).n) === 0, `no status tap was kept on Senchi's partner's stop`)
   // A weather change on Senchi's booking (#590, D261): host B (a host and a partner now) never answers it or sends its refund
+  // The booking is confirmed while the change is open: the server's own minute job ends an open change on a booking that
+  // isn't (reason booking_ended), which made the check below fail one run in a few (#805). Put back right after it
+  await q(`UPDATE booking SET status = 'confirmed' WHERE id = $1`, [made.bookingId])
   made.changeId = randomUUID()
   await q(`INSERT INTO weather_change (id, organization_id, booking_id, line_id, kind, from_date, from_time, to_date, to_time, to_day, quantity, added_pesewas, difference_pesewas, total_before_pesewas, total_after_pesewas, back_pesewas, priced, suppliers)
            VALUES ($1, $2, $3, $4, 'next_day', '2031-01-06', '10:00', '2031-01-07', '10:00', 1, 2, 0, 0, 1000, 1000, 0, '{}', $5::jsonb)`,
@@ -483,6 +534,7 @@ try {
   r = await b.call('POST', `/api/host/${bSlug}/bookings/${made.bookingCode}/weather-changes/${made.changeId}/refund`, { confirm: true }); check(r.status === 404, `send its refund under host B's address → 404 (got ${r.status})`)
   const wc = await one(`SELECT status, suppliers->0->>'answer' AS answer, refund_sent_at FROM weather_change WHERE id = $1`, [made.changeId])
   check(wc.status === 'asked' && wc.answer === null && wc.refund_sent_at === null, `the weather change is untouched: still asked, unanswered, nothing sent (got ${wc.status}, ${wc.answer})`)
+  await q(`UPDATE booking SET status = 'awaiting_partner' WHERE id = $1`, [made.bookingId])
   // In-stay ordering (#66): a flat's card and an order in it at Senchi; host B never reads, taps, refuses, refunds or changes them
   const sFlat = await one(`SELECT id FROM product WHERE organization_id = $1 AND slug = 'senchi-f2'`, [senchi.id])
   await q(`INSERT INTO stay_unit (id, organization_id, product_id, label, code) VALUES (gen_random_uuid(), $1, $2, 'F2', 'XTCHECKXTCHE') ON CONFLICT (product_id) DO NOTHING`, [senchi.id, sFlat.id])
@@ -509,6 +561,20 @@ try {
 
   console.log(`== host B's owner and Senchi Retreat's organisation`)
   r = await b.call('GET', '/api/org/profile?slug=senchi'); check(r.status === 403, `GET Senchi's profile → 403 (got ${r.status})`)
+  // Its activity (#991, D403): refused as a page and as a file, and none of it under host B's own address, as a host or as a partner
+  const eventId = randomUUID()
+  await q(`INSERT INTO activity_event (id, level, kind, organization_id, supplier_organization_id, actor_kind, action, booking_code) VALUES ($1, 'tenant', 'booking', $2, $3, 'guest', 'booking.submitted', $4)`, [eventId, senchi.id, sPartner, made.bookingCode])
+  for (const org of ['senchi', sPartnerOrg.slug]) for (const extra of ['', '&format=csv']) {
+    r = await b.call('GET', `/api/org/activity?slug=${org}${extra}`); check(r.status === 403 && !r.text.includes(made.bookingCode), `GET ${org === 'senchi' ? 'Senchi' : 'Senchi\'s partner'}'s activity${extra} → 403 (got ${r.status})`)
+  }
+  for (const [set, as] of [['is_host = true, is_partner = false', 'a host'], ['is_host = true, is_partner = true', 'both'], ['is_host = false, is_partner = true', 'a partner']]) {
+    await q(`UPDATE organization SET ${set} WHERE id = $1`, [made.orgId])
+    for (const extra of ['', `&q=${made.bookingCode}`, `&after=${eventId}`, '&format=csv']) {
+      r = await b.call('GET', `/api/org/activity?slug=${bSlug}${extra}`); check(r.status === 200 && !r.text.includes(made.bookingCode) && !r.text.includes(eventId), `host B's own activity as ${as}${extra.replace(made.bookingCode, ':code').replace(eventId, ':id')} holds none of Senchi's (got ${r.status})`)
+    }
+  }
+  await q(`UPDATE organization SET is_host = true, is_partner = false WHERE id = $1`, [made.orgId])
+  await q(`SET session_replication_role = replica; DELETE FROM activity_event WHERE id = '${eventId}'; SET session_replication_role = DEFAULT`) // the log refuses any other way (#1035)
   // Applications (#68, D291): another business's is refused before anything is said about it, and only 82Brands decides
   const noFields = { kind: 'host', businessType: null, registrationNumber: null, about: 'Taken over', area: null, contactName: null, contactPhone: null, licence: null, licenceFileId: null }
   r = await b.call('GET', '/api/org/application?slug=senchi'); check(r.status === 403, `GET Senchi's application → 403 (got ${r.status})`)
@@ -595,6 +661,7 @@ try {
   if (made.accountId) await q(`DELETE FROM company_link WHERE account_id = $1`, [made.accountId])
   if (made.bookingId) await q(`DELETE FROM booking WHERE id = $1`, [made.bookingId])
   if (made.accountId) await q(`DELETE FROM corporate_account WHERE id = $1`, [made.accountId])
+  if (made.leadId) await q(`DELETE FROM pipeline_lead WHERE id = $1`, [made.leadId])
   if (made.feedId) await q(`DELETE FROM channel_feed WHERE id = $1`, [made.feedId])
   if (made.clashId) await q(`DELETE FROM stay_clash WHERE id = $1`, [made.clashId])
   if (made.ruleId) await q(`DELETE FROM schedule_rule WHERE id = $1`, [made.ruleId])

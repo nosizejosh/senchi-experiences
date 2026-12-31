@@ -1,3 +1,5 @@
+import { occasionAt } from './occasionAddress'
+
 /**
  * The key a host's brand is listed under for a guest page (#142, D304):
  * 'p:<slug>' for an experience or stay, 'h:<slug>' for a host's own partner
@@ -13,5 +15,5 @@ export function storefrontKey(path: string): string | null {
   const partner = clean.match(/^\/partners\/([a-z0-9-]+)$/)
   if (partner) return `h:${partner[1]}`
   const occasion = clean.match(/^\/([a-z0-9-]+)$/)
-  return occasion ? `o:${occasion[1]}` : null
+  return occasion ? `o:${occasionAt(occasion[1]!)}` : null
 }

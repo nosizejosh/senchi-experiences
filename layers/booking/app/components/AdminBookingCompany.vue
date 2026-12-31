@@ -10,6 +10,7 @@ import { fetchProblem, staffCedis } from '../../shared/utils/staff'
 import { PAID_WORDS, PO_RE, type InvoicePaid } from '../../shared/utils/corporate'
 
 interface Invoice { number: string, status: string, totalPesewas: number, issuedAt: string, voidReason: string | null, replacedBy: string | null, po: string | null, lastSentAt?: string | null, sentCount?: number, lastSendResult?: 'sent' | 'held' | null, emailable?: boolean, share?: boolean, outOfDate?: boolean, sharePesewas?: number | null, paid: { state: InvoicePaid, leftPesewas: number } }
+interface ChargeShares { listed: boolean, startsOn: boolean, partners: Array<{ name: string, amountPesewas: number | null }>, hostPesewas: number, payouts: Array<{ code: string, open: boolean }>, hostBefore: string[] }
 const props = defineProps<{
   slug: string
   code: string
@@ -19,7 +20,7 @@ const props = defineProps<{
   carded: boolean
   invoices: Invoice[]
   /** On credit (#583, D254) */
-  credit?: { onCreditAt: string, dueOn: string | null, leftPesewas: number, transferredPesewas: number, overdue: boolean, /** Cancelled, with the app invoicing the charge (#632, D287) */ chargePesewas?: number | null, /** Transfers above the charge, to pay back by bank */ backPesewas?: number, transfers: Array<{ id: string, direction?: string, amountPesewas: number, receivedOn: string, reference: string, status: string, reverseReason: string | null }>, /** The company's reminders, in words (#633) */ reminders?: string[] } | null
+  credit?: { onCreditAt: string, dueOn: string | null, leftPesewas: number, transferredPesewas: number, overdue: boolean, /** Cancelled, with the app invoicing the charge (#632, D287) */ chargePesewas?: number | null, /** Transfers above the charge, to pay back by bank */ backPesewas?: number, /** Cancelled and settled by Finance outside the app: the most to record in and back (#801, D369) */ byHand?: { inPesewas: number, backPesewas: number, /** The partners' and host's shares of the charge (#921, D394) */ shares?: ChargeShares | null } | null, transfers: Array<{ id: string, direction?: string, amountPesewas: number, receivedOn: string, reference: string, status: string, reverseReason: string | null }>, /** The company's reminders, in words (#633) */ reminders?: string[] } | null
   /** What credit would do for a company with terms; `refusal` says why not */
   creditOffer?: { days: number, leftPesewas: number, dueOn: string, totalPesewas: number | null, refusal: string | null } | null
   canRecordTransfers?: boolean
@@ -126,6 +127,11 @@ async function confirmCredit() {
   }
 }
 const transfer = reactive({ cedis: '', receivedOn: new Date().toISOString().slice(0, 10), reference: '', seen: false })
+/* The shares of a charge settled by hand (#921, D394): nothing to say when there are none, or they are on the list */
+const shares = computed(() => props.credit?.byHand?.shares ?? null)
+const hasShares = computed(() => !!shares.value && !shares.value.listed && (shares.value.partners.length > 0 || shares.value.hostPesewas > 0))
+const listShares = ref(true)
+watch(() => shares.value?.startsOn, (on) => { listShares.value = on ?? true }, { immediate: true })
 const transferPesewas = computed(() => {
   const n = Number(transfer.cedis.replace(/[,\s]/g, ''))
   return transfer.cedis.trim() && Number.isFinite(n) ? Math.round(n * 100) : null
@@ -133,13 +139,30 @@ const transferPesewas = computed(() => {
 async function recordTransfer() {
   busy.value = true
   try {
-    const r = await $fetch<{ leftPesewas: number, paid: boolean }>(`/api/host/${props.slug}/bookings/${props.code}/transfers`, { method: 'POST', body: { amountPesewas: transferPesewas.value, receivedOn: transfer.receivedOn, reference: transfer.reference, seen: true } })
+    const r = await $fetch<{ leftPesewas: number, paid: boolean }>(`/api/host/${props.slug}/bookings/${props.code}/transfers`, { method: 'POST', body: { amountPesewas: transferPesewas.value, receivedOn: transfer.receivedOn, reference: transfer.reference, seen: true, ...(hasShares.value ? { shares: listShares.value } : {}) } })
+    const listed = hasShares.value && listShares.value
     Object.assign(transfer, { cedis: '', reference: '', seen: false })
-    toast.add({ title: 'Transfer recorded', description: r.paid ? 'The booking is paid in full.' : `${staffCedis(r.leftPesewas)} is left to pay.`, color: 'success' })
+    toast.add({ title: 'Transfer recorded', description: r.paid ? 'The booking is paid in full.' : props.credit?.byHand ? `It counts in the monthly totals on the day it reached the account.${listed ? ' The shares join the payout list when it is next built.' : ''}` : `${staffCedis(r.leftPesewas)} is left to pay.`, color: 'success' })
     emit('changed')
   }
   catch (e) {
     toast.add({ title: 'Not recorded', description: fetchProblem(e).message, color: 'error' })
+  }
+  finally {
+    busy.value = false
+  }
+}
+const sharesOpen = ref(false)
+async function setShares(on: boolean) {
+  busy.value = true
+  try {
+    await $fetch(`/api/host/${props.slug}/bookings/${props.code}/charge-shares`, { method: 'POST', body: { on } })
+    sharesOpen.value = false
+    toast.add({ title: on ? 'On the payout list' : 'Off the payout list', description: on ? 'The shares join when the list is next built. Nothing is paid until someone pays them there.' : 'Pay them by hand.', color: 'success' })
+    emit('changed')
+  }
+  catch (e) {
+    toast.add({ title: 'Not changed', description: fetchProblem(e).message, color: 'error' })
   }
   finally {
     busy.value = false
@@ -156,8 +179,9 @@ async function recordPayback() {
   busy.value = true
   try {
     const r = await $fetch<{ leftPesewas: number }>(`/api/host/${props.slug}/bookings/${props.code}/paybacks`, { method: 'POST', body: { amountPesewas: paybackPesewas.value, sentOn: payback.sentOn, reference: payback.reference, sent: true } })
-    Object.assign(payback, { reference: '', sent: false })
-    toast.add({ title: 'Payback recorded', description: r.leftPesewas ? `${staffCedis(r.leftPesewas)} is still to pay back.` : 'Everything owed back has gone.', color: 'success' })
+    // By hand nothing says how much is left to pay back, so the box starts empty again (#801)
+    Object.assign(payback, { reference: '', sent: false, ...(props.credit?.byHand ? { cedis: '' } : {}) })
+    toast.add({ title: 'Payback recorded', description: props.credit?.byHand ? 'It counts in the monthly totals on the day it left the account.' : r.leftPesewas ? `${staffCedis(r.leftPesewas)} is still to pay back.` : 'Everything owed back has gone.', color: 'success' })
     emit('changed')
   }
   catch (e) {
@@ -245,7 +269,7 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
             <template v-if="i.share">The company's share of the team trip · </template>Issued {{ i.issuedAt.slice(0, 10) }}{{ i.po ? ` · purchase order ${i.po}` : '' }}<template v-if="i.status === 'issued' && i.paid.leftPesewas"> · {{ staffCedis(i.paid.leftPesewas) }} left to pay</template><template v-if="i.status === 'void'"> · void: {{ i.voidReason }}</template>
           </p>
           <p v-if="i.outOfDate" class="text-xs text-warning">Out of date: the company's share is now {{ staffCedis(i.sharePesewas ?? null) }}. Issue it again.</p>
-          <p v-if="i.lastSentAt" class="text-xs text-muted">{{ i.lastSendResult === 'held' ? 'Held in the outbox' : 'Emailed' }} {{ i.lastSentAt.slice(0, 10) }}<template v-if="(i.sentCount ?? 0) > 1"> ({{ i.sentCount }} times)</template></p>
+          <p v-if="i.lastSentAt" class="text-xs text-muted">{{ i.lastSendResult === 'held' ? 'Held in the outbox' : i.lastSendResult ? 'Emailed' : 'Emailed or held' }} {{ i.lastSentAt.slice(0, 10) }}<template v-if="(i.sentCount ?? 0) > 1"> ({{ i.sentCount }} times)</template></p>
           <div v-if="canEdit && i.status === 'issued'" class="flex gap-3">
             <UButton v-if="(!ended || credit?.chargePesewas) && i.emailable" size="xs" variant="link" icon="i-lucide-mail" label="Email it" class="px-0" @click="sending = i.number" />
             <UButton size="xs" color="error" variant="link" label="Void it" class="px-0" @click="voiding = i.number" />
@@ -255,9 +279,9 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
 
       <div v-if="credit" class="space-y-2 border-t border-default pt-3">
         <p class="flex flex-wrap items-center gap-2">
-          <span class="font-medium">{{ credit.chargePesewas ? `Cancellation charge ${staffCedis(credit.chargePesewas)}` : 'On credit' }}</span>
+          <span class="font-medium">{{ credit.chargePesewas ? `Cancellation charge ${staffCedis(credit.chargePesewas)}` : credit.byHand ? 'On credit, settled by hand' : 'On credit' }}</span>
           <UBadge v-if="credit.overdue" color="error" variant="subtle" size="sm">Overdue</UBadge>
-          <span class="text-muted">{{ credit.leftPesewas ? `${staffCedis(credit.leftPesewas)} left, due by ${credit.dueOn}` : 'nothing left to pay' }}</span>
+          <span v-if="!credit.byHand" class="text-muted">{{ credit.leftPesewas ? `${staffCedis(credit.leftPesewas)} left, due by ${credit.dueOn}` : 'nothing left to pay' }}</span>
         </p>
         <p v-for="r in credit.reminders ?? []" :key="r" class="text-xs text-muted">{{ r }}</p>
         <ul v-if="credit.transfers.length" class="space-y-1 text-xs">
@@ -270,8 +294,20 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
             <span v-if="t.status === 'reversed'" class="w-full text-muted">Reversed: {{ t.reverseReason }}</span>
           </li>
         </ul>
+        <p v-if="credit.byHand" class="text-xs text-muted">Finance invoices any charge and pays transfers back outside the app. Record here what moved by bank, so the monthly totals are right.{{ credit.byHand.backPesewas ? ` ${company?.name ?? 'The company'} has ${staffCedis(credit.byHand.backPesewas)} in by bank.` : '' }}</p>
+        <div v-if="shares?.listed || shares?.payouts.length" class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span>{{ shares.payouts.length ? `Shares of the charge: on ${shares.payouts.map(p => p.open ? p.code : `${p.code} (sent or paid)`).join(' and ')}.` : 'The partners\' and host\'s shares join the payout list when it is next built.' }}</span>
+          <UButton v-if="canRecordTransfers && shares.listed && shares.payouts.every(p => p.open)" size="xs" color="neutral" variant="link" label="Take them off" :loading="busy" @click="setShares(false)" />
+        </div>
+        <p v-if="shares?.hostBefore.length" class="text-xs text-warning">The host was paid on {{ shares.hostBefore.join(' and ') }} before all of this came in. If the charge is more than it was then, pay the host the rest by hand.</p>
+        <div v-if="hasShares && credit.byHand?.backPesewas" class="space-y-1 text-xs">
+          <p class="text-warning">These shares of the charge aren't on the payout list:</p>
+          <AdminChargeShares :shares="shares!" />
+          <UButton v-if="canRecordTransfers" size="xs" color="neutral" variant="outline" label="Put the shares on the payout list" @click="sharesOpen = true" />
+        </div>
         <p v-if="credit.backPesewas" class="font-medium text-warning">{{ staffCedis(credit.backPesewas) }} to pay back to {{ company?.name ?? 'the company' }} by bank.</p>
-        <form v-if="canRecordTransfers && credit.backPesewas" class="space-y-2" @submit.prevent="recordPayback">
+        <form v-if="canRecordTransfers && (credit.backPesewas || credit.byHand?.backPesewas)" class="space-y-2" @submit.prevent="recordPayback">
+          <p v-if="credit.byHand" class="text-xs font-medium">Paid back to the company</p>
           <p class="text-xs text-muted">Send it from 82Brands' account first, then record it here. The app doesn't send it.</p>
           <div class="flex flex-wrap gap-2">
             <UFormField label="Amount, GH₵" name="paybackAmount" class="grow">
@@ -287,7 +323,8 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
           <UCheckbox v-model="payback.sent" label="I have sent this from the account" />
           <UButton type="submit" size="sm" icon="i-lucide-landmark" label="Record the payback" :loading="busy" :disabled="!payback.sent || !paybackPesewas || payback.reference.trim().length < 3" />
         </form>
-        <form v-if="canRecordTransfers && (credit.leftPesewas > 0 || credit.chargePesewas != null)" class="space-y-2" @submit.prevent="recordTransfer">
+        <form v-if="canRecordTransfers && (credit.leftPesewas > 0 || credit.chargePesewas != null || credit.byHand?.inPesewas)" class="space-y-2" @submit.prevent="recordTransfer">
+          <p v-if="credit.byHand" class="text-xs font-medium">Received from the company, such as the charge</p>
           <p class="text-xs text-muted">Record a bank transfer only once you have seen it in 82Brands' account.{{ credit.chargePesewas != null ? ' One that arrived before the cancellation counts too: what is above the charge is then to be paid back.' : '' }}</p>
           <div class="flex flex-wrap gap-2">
             <UFormField label="Amount, GH₵" name="transferAmount" class="grow">
@@ -301,6 +338,10 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
             <UInput v-model="transfer.reference" class="w-full" maxlength="40" />
           </UFormField>
           <UCheckbox v-model="transfer.seen" label="I have seen this transfer in the account" />
+          <div v-if="hasShares" class="space-y-1">
+            <UCheckbox v-model="listShares" label="Put the partners' and host's shares on the payout list" description="Untick it if they have been paid by hand." />
+            <AdminChargeShares :shares="shares!" class="ps-6" />
+          </div>
           <UButton type="submit" size="sm" icon="i-lucide-landmark" label="Record the transfer" :loading="busy" :disabled="!transfer.seen || !transferPesewas || transfer.reference.trim().length < 3" />
         </form>
       </div>
@@ -329,6 +370,18 @@ const PAID_COLOR: Record<InvoicePaid, 'success' | 'warning' | 'neutral' | 'error
         <div class="flex w-full justify-end gap-2">
           <UButton label="Not now" color="neutral" variant="ghost" @click="creditOpen = false" />
           <UButton label="Confirm on credit" :loading="busy" :disabled="!owes" @click="confirmCredit" />
+        </div>
+      </template>
+    </UModal>
+
+    <UModal v-if="shares" v-model:open="sharesOpen" title="Put the shares on the payout list?" description="Only if they haven't been paid by hand. Nothing is paid until someone pays them on the list.">
+      <template #body>
+        <AdminChargeShares :shares="shares" class="text-sm" />
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton label="Not now" color="neutral" variant="ghost" @click="sharesOpen = false" />
+          <UButton label="Put them on the list" :loading="busy" @click="setShares(true)" />
         </div>
       </template>
     </UModal>

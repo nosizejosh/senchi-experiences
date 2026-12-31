@@ -16,7 +16,7 @@ const { data } = await useFetch<HelpList>('/api/help', { query: { q: asked }, de
 // What was searched, as the server read it: empty for no search, or one with no word of two letters or more
 const q = computed(() => data.value.q)
 const ask = useAskPerson()
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 const site = useGeoSite()
 const found = computed(() => data.value.topics.reduce((n, t) => n + t.questions.length, 0))
 

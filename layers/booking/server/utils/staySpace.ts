@@ -1,8 +1,9 @@
 import { sql } from 'drizzle-orm'
 import type { getAdminDB } from '~~/server/utils/db-admin'
-import { addDaysIso } from '../../../catalogue/shared/utils/quote'
+import { addDaysIso, departureKey } from '../../../catalogue/shared/utils/quote'
 import { ensureSlots } from './weatherPlans'
 import { readChannelNights } from './channelNights'
+import { freeSpace, type LockedSlot } from '../../shared/utils/holds'
 import { emptySpace, spaceKey, takeNights, takenOn, type StaySpace } from '../../shared/utils/staySpace'
 
 type Db = Pick<ReturnType<typeof getAdminDB>, 'execute' | 'select' | 'insert'>
@@ -21,10 +22,46 @@ const mineSql = (i: SpaceIgnore) => i.bookingId
   ? sql`h.booking_id = ${i.bookingId}::uuid`
   : i.groupPlanId ? sql`h.booking_id in (select id from booking where group_plan_id = ${i.groupPlanId}::uuid)` : sql`false`
 
+/** Places sold on slot `s`, less the ignored booking's own */
+const bookedSql = (i: SpaceIgnore) => sql`(s.booked - ${i.heldOnly ? sql`0` : sql`coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'converted' and ${mineSql(i)}), 0)`})`
+/** Places on slot `s` held by guests still paying, but the ignored booking's own */
+const heldSql = (i: SpaceIgnore) => i.soldOnly ? sql`0` : sql`coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'active' and h.expires_at > now() and not (${mineSql(i)})), 0)`
 /** Places taken on slot `s`: booked, plus live holds, less the ignored booking's own */
-const takenSql = (i: SpaceIgnore) => sql`(s.booked
-  - ${i.heldOnly ? sql`0` : sql`coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'converted' and ${mineSql(i)}), 0)`}
-  + ${i.soldOnly ? sql`0` : sql`coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'active' and h.expires_at > now() and not (${mineSql(i)})), 0)`})`
+const takenSql = (i: SpaceIgnore) => sql`(${bookedSql(i)} + ${heldSql(i)})`
+
+/**
+ * The slots booking places guests on, with what's sold and held on each (#734,
+ * D332): by id once locked (submit, a moved booking), or by product and date
+ * for what a guest sees before booking. One read, so the planner, product
+ * pages, suggestions and the public API never say anything else than Book would.
+ */
+export async function readSlots(db: Db, which: { ids: string[] } | { productIds: string[], from: string, to: string }, ignore: SpaceIgnore = {}): Promise<LockedSlot[]> {
+  const wanted = 'ids' in which ? which.ids : which.productIds
+  if (!wanted.length) return []
+  const rows = (await db.execute(sql`
+    select s.id, s.product_id, s.on_date::text as on_date, s.start_time, s.capacity, s.closed,
+      greatest(0, ${bookedSql(ignore)})::int as booked, ${heldSql(ignore)}::int as held_live
+    from slot s
+    where ${'ids' in which ? sql`s.id in (${list(wanted)})` : sql`s.product_id in (${list(wanted)}) and s.on_date between ${which.from}::date and ${which.to}::date`}`)).rows as Array<{ id: string, product_id: string, on_date: string, start_time: string, capacity: number, booked: number, closed: boolean, held_live: number }>
+  return rows.map(r => ({ id: r.id, productId: r.product_id, onDate: r.on_date, startTime: r.start_time, capacity: r.capacity, booked: Number(r.booked), closed: r.closed, heldLive: Number(r.held_live) }))
+}
+
+/**
+ * The places left on each departure of these products, `from` to `to`
+ * inclusive, as the quote engine reads them (`QuoteStop.free`). A departure
+ * with no slot made yet is left out: nothing is sold on it, and the engine
+ * counts its schedule's places, as booking does when it makes the slot. Not
+ * for stays: a night's rooms are `readStaySpace()`'s.
+ */
+export async function readDepartures(db: Db, productIds: string[], from: string, to: string, ignore: SpaceIgnore = {}): Promise<Map<string, Record<string, number>>> {
+  const out = new Map<string, Record<string, number>>()
+  for (const s of await readSlots(db, { productIds, from, to }, ignore)) {
+    const mine = out.get(s.productId) ?? {}
+    mine[departureKey(s.onDate, s.startTime)] = freeSpace(s)
+    out.set(s.productId, mine)
+  }
+  return out
+}
 
 /**
  * What's taken on each night, `from` to `to` inclusive, for the stays named

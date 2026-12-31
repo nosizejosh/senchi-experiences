@@ -1,0 +1,15 @@
+## 2026-12-30 — D472: A sales draft waits for a yes, is copied by a person, and has the quote engine's price or none
+
+- **Decision (#1096):** the desk writes a first contact of three messages, a follow-up when a lead's step falls due (R13; not while they are still Approached and the next of the three messages is ready), and the message that goes with a quote (R14). Each goes to System → Approvals (D451).
+  - **Always level 3, whatever the rule's level says.** Its door is *a message to someone new*, so there is no lower level for it to have. The only code that makes a draft ready is the approval's own.
+  - **The app sends nothing.** A yes makes it ready. The person copies it, sends it from their own email, WhatsApp or LinkedIn, and says so. Saying the first was sent moves a found lead to Approached.
+  - **A change is a new thing to say yes to.** The words are what the approval seals, so an edit moves the seal, and what the desk first wrote is kept beside it.
+  - **The model never writes a price.** It isn't told one. A quote's words say `[price]`, and our code writes the sentence there from `planDay()`'s own figures, with the company's rate card: the day, how many people, the total, each person's share, what is paid now and the rest with its day. So no figure can be the wrong one, or go by the wrong name.
+  - **Everything else that reads as a price is refused,** whoever wrote it: any currency, "95 each", "two thousand for the team", a percentage off, "free", a number nothing gave it. A person's change is held to the same: a discount is given on the booking (D144), not in a message. The fresh review got some 25 wordings past a first version that let the model copy the engine's figures. That is why it no longer does.
+  - **A price is good only as long as it is the engine's.** It is asked for as the draft is written, as somebody says yes, and as it is copied. If any figure moved, or the day, or how many come, a yes finds the new one to read first, and one that was ready can't be copied. A request taken off the lead can't be either.
+  - **What breaks a rule is asked for once more, then thrown away** and left as a task. It is never shown. **Write it again** keeps the draft you had until the new words are there.
+  - **Names stay here** (D239). The model writes `[contact]` and `[sender]`; they are filled in as a person reads or copies. The inbox, its emails and the event log never have them. An organiser's own name isn't sent either. A company's is, and a next step, with those names and any number taken out.
+- **Not in this:** sending from the app; and the quote itself, which the host still sends on the booking. That is what stops R14's clock, so a draft for a request already quoted can't be approved. It leaves the inbox when somebody tries, or when it runs out (#1276).
+- **What the inbox lacks:** it changes amounts, not words, so a draft is changed on the lead's page. Filed as #1271.
+- **Why:** the one thing worse than a slow quote is a wrong one in writing.
+- **Builds on:** D35, D39, D88, D239, D414, D436, D440, D451.

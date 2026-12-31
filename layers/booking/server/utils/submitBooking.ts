@@ -1,17 +1,17 @@
 import { randomBytes } from 'node:crypto'
-import { asc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { booking, bookingLine, bookingPayer, hold, product, slot } from '~~/server/database/schema'
+import { booking, bookingLine, bookingNote, bookingPayer, hold, product, slot } from '~~/server/database/schema'
 import type { BookingStatus } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { foundingStays, planDay, planRequest, promoUses } from '../../../catalogue/server/utils/planQuote'
 import type { PlannedDay } from '../../../catalogue/server/utils/planQuote'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { staysInstant } from '../../shared/utils/partner'
 import { allocate, bookingCode, holdNeeds, lineStatus, overHoldCap, startingStatus, type LockedSlot } from '../../shared/utils/holds'
 import { emptySpace, type StaySpace } from '../../shared/utils/staySpace'
-import { lockSlotsAndKin, readStaySpace } from './staySpace'
+import { lockSlotsAndKin, readSlots, readStaySpace } from './staySpace'
 import { lockFounding } from './founding'
 import { freshenFeeds } from './channelSync'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -19,15 +19,19 @@ import { BOOKING_RULES } from '../../shared/utils/bookingRules'
 import { termsVersionNow } from './bookingWords'
 import { LAUNCH_TERMS_RULES, launchTermsOf } from '../../shared/utils/termsFeesRules'
 import { requestHash } from './bookingLink'
+import { wishesNote } from '../../shared/utils/notes'
+import { wishLine } from '../../../groups/shared/utils/groupPlan'
 import { getSplitSettings } from './splitSettings'
 import { cleanAttribution, cleanTag } from '../../shared/utils/attribution'
 import { promoMessage } from '../../../catalogue/shared/utils/promo'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
 import { TERMS_CHANGED } from '../../../themes/shared/utils/wording'
 import { getCodeSettings } from './codeSettings'
+import { planEarnsFor } from '../../../organisers/server/utils/organiserShare'
 import { affiliateTerms, linkedAffiliate, referralRefusal } from './referrals'
 import { affiliateCodeOf } from '../../shared/utils/codes'
 import { arrivalMissing } from '../../../catalogue/shared/utils/pickup'
+import { driveByRoad, type StopKind } from '../../../catalogue/shared/utils/dayLayout'
 import { DAY_RULES, PICKUP_RULES, ROAD_RULES } from '../../../catalogue/shared/utils/plannerRules'
 
 /** Ghana numbers as +233…; other countries with their + code. Null if it doesn't look like a phone number */
@@ -50,6 +54,8 @@ export const submitBody = planRequest.extend({
   /** Where the guest came from, as the phone kept it (#275, D100): cleaned by `cleanAttribution()`; a bad tag is dropped, never refused.
    * `days`: how long ago the link was first clicked; older than the link window setting, the tags aren't kept (#62, D171) */
   attribution: z.object({ source: z.unknown(), medium: z.unknown(), campaign: z.unknown(), days: z.unknown() }).partial().optional(),
+  /** What the guest would like that can't be booked (#175, D354): kept as a note on the booking for the host's staff, never part of what makes a retry the same booking */
+  wishes: z.array(z.string().max(220)).max(10).optional(),
   /** Booked from a shared plan (#101, D177): its code; the route checks the organiser and takes the trip from the plan the server keeps.
    * A surprise plan's booking says so because of this link (#134, D180) */
   group: z.string().regex(/^[a-hjkmnp-z2-9]{12}$/).optional()
@@ -61,6 +67,8 @@ export class BookingError extends Error {
     super(message)
   }
 }
+
+const JUST_FILLED = 'Part of your day just filled up. Try another time or date.'
 
 class KeyTaken extends Error {}
 
@@ -85,7 +93,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   const phone = body.contact.phone ? normalisePhone(body.contact.phone) : null
   if (body.contact.phone && !phone) throw new BookingError(400, 'That phone number doesn\'t look right. Try it with the country code, like +233 24 000 0000.')
 
-  const { idempotencyKey, expectedTotalPesewas, contact: _c, acceptTerms: _a, termsVersion: shownTerms, attribution, group: _g, ...trip } = body as SubmitBody
+  const { idempotencyKey, expectedTotalPesewas, contact: _c, acceptTerms: _a, termsVersion: shownTerms, attribution, wishes, group: _g, ...trip } = body as SubmitBody
   // System → Bookings (#657, D270): the hold and the cap per contact, as they are now (the group size comes with the day's host, #674)
   const rules = await rulesNow(BOOKING_RULES)
   const termsVersion = await termsVersionNow()
@@ -104,7 +112,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
 
   const db = getAdminDB()
   const existing = await findByKey(idempotencyKey)
-  if (existing) return replay(existing, hash)
+  if (existing) return replay(existing, hash, wishes)
 
   // Nights just sold on Airbnb, Booking.com or another channel are seen before this one is (#65, D316)
   if (trip.stops) await freshenFeeds({ slugs: trip.stops.map(s => typeof s === 'string' ? s : s.product) })
@@ -117,10 +125,15 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   const promo = plan.promo?.applied && plan.promo.ok ? { code: plan.promo.code, discountPesewas: quote.discountPesewas, affiliateId: plan.promo.affiliateId ?? null } : null
   // An affiliate's link (#62, D171): the booking is theirs when it came by the link inside the window, with or without money off
   // A booking through a company's link (#585, D256) came from the company, not an affiliate: no commission
-  const affiliateId = plan.company ? null : promo?.affiliateId ?? (trip.ref && from?.medium === 'partner' && from.source === trip.ref.slug ? await linkedAffiliate(trip.ref, settings) : null)
+  // A trip its tour organiser opened is theirs, whatever link anyone came by (#992, D429): one booking earns once
+  const organiserRow = plan.company ? null : await planEarnsFor(who.group?.planId)
+  const affiliateId = plan.company ? null : organiserRow ?? promo?.affiliateId ?? (trip.ref && from?.medium === 'partner' && from.source === trip.ref.slug ? await linkedAffiliate(trip.ref, settings) : null)
   if (!quote.bookable) {
+    const blocked = quote.lines.filter(l => ['closed', 'full', 'too_short'].includes(l.availability))
+    // Only departures that filled up (#734): the same words as when the last places go while this one books
+    if (blocked.every(l => l.availability === 'full' && plan.stops.find(s => s.product === l.product)?.priceBasis !== 'night')) throw new BookingError(409, JUST_FILLED, { full: [...new Set(blocked.map(l => l.product))] })
     throw new BookingError(409, 'Part of your day can\'t be booked on that date.', {
-      lines: quote.lines.filter(l => ['closed', 'full', 'too_short'].includes(l.availability)).map(l => ({ product: l.product, availability: l.availability, minNights: l.minNights }))
+      lines: blocked.map(l => ({ product: l.product, availability: l.availability, minNights: l.minNights }))
     })
   }
   // An airport pick-up books with every arrival's flight and landing time (#540, D262); the partner tracks the flight.
@@ -133,6 +146,11 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
     const gap = list.map(arrivalMissing).find(Boolean)
     if (gap) throw new BookingError(400, `${gap} for ${quote.lines.find(l => l.product === slug)?.label ?? 'the airport car'}.`, { arrival: slug })
   }
+  // The drive from Accra as the planner showed it (#1270, D470): kept with the rules, so the booked day never moves
+  const madeWith = driveByRoad(plannerDay, plan.stops.map((s) => {
+    const p = plan.products.get(s.product)
+    return { product: s.product, label: s.label ?? p?.name ?? s.product, kind: (p?.kind ?? null) as StopKind | null, durationMinutes: null, day: s.day ?? 0, out: !!p?.airportDropoff, place: p?.lat != null && p?.lng != null ? { lat: p.lat, lng: p.lng } : null }
+  }), nearYou)
   const hosts = new Set([...plan.products.values()].filter(p => quote.lines.some(l => l.product === p.slug)).map(p => p.organizationId))
   if (hosts.size === 0) {
     // A day of stops nobody has published yet can still be asked for (quote path): the host listing them takes it
@@ -156,8 +174,11 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
         const [{ until }] = (await tx.execute(sql`select now() + make_interval(mins => ${holdMinutes}) as until`)).rows as Array<{ until: Date | string }>
         const holdUntil = new Date(until)
         // A shared plan books once at a time (#101, D177): locked, so two organisers booking at once can't both
+        // What it asks its host for is read under the same lock (#868, D377): a wish saved while this is priced goes too
+        let asked = wishes
         if (who.group) {
-          await tx.execute(sql`select id from group_plan where id = ${who.group.planId}::uuid for update`)
+          const [g] = (await tx.execute(sql`select wishes from group_plan where id = ${who.group.planId}::uuid for update`)).rows as Array<{ wishes: Array<{ at: string, text: string }> | null }>
+          asked = (g?.wishes ?? []).map(wishLine)
           const [live] = (await tx.execute(sql`select code from booking where group_plan_id = ${who.group.planId}::uuid and status not in ('cancelled', 'refunded', 'expired', 'completed') limit 1`)).rows as Array<{ code: string }>
           if (live) throw new BookingError(409, `The group has booked this plan already (${live.code}). Open the group's page to pay.`, { code: live.code })
         }
@@ -170,7 +191,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
             // A friend's code (D171): not on the owner's own phone or email, and only for a first booking
             const refusal = await referralRefusal(tx, row.owner_booking_id, { phone, email: body.contact.email?.toLowerCase() ?? null })
             if (refusal) throw new BookingError(409, `${refusal} The price is without it now.`, { promo: 'referral', code: promo.code })
-            codeTerms = { kind: 'referral', code: promo.code, ownerBookingId: row.owner_booking_id, referrerRewardPesewas: settings.referral.referrerRewardPesewas, referrerCapPerYear: settings.referral.referrerCapPerYear }
+            codeTerms = { kind: 'referral', code: promo.code, ownerBookingId: row.owner_booking_id, referrerRewardPesewas: settings.referral.referrerRewardPesewas, referrerCapPerYear: settings.referral.referrerCapPerYear, partRefund: settings.referral.partRefund }
           }
           else if (row.founding) {
             // One invitation, one booking, and the offer's stays counted over every invitation, one booking at a time (#65, D315)
@@ -208,7 +229,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           balanceDueDate: quote.balanceDueDate,
           // The occasion's way of paying a split goes with the policy, as it was when booked (T7, #548); with no policy there's no deposit, so all at once
           policy: plan.policy ? { ...plan.policy, splitPays: plan.theme.splitPays } : null,
-          rules: { planner_day: plannerDay, near_you: nearYou, airport_pickup: airportPickup },
+          rules: { planner_day: madeWith, near_you: nearYou, airport_pickup: airportPickup },
           launchTerms,
           holdExpiresAt: status === 'awaiting_payment' ? holdUntil : null,
           contactName: body.contact.name,
@@ -229,12 +250,15 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           taxTerms: plan.taxSettings as unknown as Record<string, unknown>,
           taxBreakdown: plan.taxes as unknown as Record<string, unknown>,
           source: from?.source ?? null,
-          medium: affiliateId ? 'affiliate' : from?.medium ?? null,
+          medium: affiliateId && !organiserRow ? 'affiliate' : from?.medium ?? null,
           campaign: from?.campaign ?? null,
           groupPlanId: who.group?.planId ?? null
         }).onConflictDoNothing({ target: booking.idempotencyKey }).returning({ id: booking.id })
         // Another request with this key got there first (a double tap): it wins
         if (!b) throw new KeyTaken()
+        // Staff read it in the booking's history; with no author it is the guest's own (D354)
+        const wished = wishesNote(asked)
+        if (wished) await tx.insert(bookingNote).values({ organizationId: hostId, bookingId: b.id, body: wished })
         // Payer 1 is the organiser (#104); their contact stays on the booking. Split payment adds more (#98)
         await tx.insert(bookingPayer).values({ organizationId: hostId, bookingId: b.id, number: 1, isOrganiser: true, groupMemberId: who.group?.memberId ?? null })
 
@@ -254,16 +278,19 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
             sortOrder: i,
             day: l.day,
             onDate: l.date,
+            // For part of the group (#207): kept, so a move or a weather change prices and counts the same few (#829, D363)
+            guests: !a && stop?.guests && stop.guests < quote.guests ? stop.guests : null,
             // A pick-up starts when its flight lands (#540), a drop-off when its car leaves (#644)
             startTime: a?.carAt ?? a?.at ?? '',
-            arrival: a ? { flight: a.flight, at: a.at, people: a.people, childSeats: a.childSeats, bags: a.bags, ...(a.out ? { out: true as const } : {}), ...(a.nextDay ? { nextDay: true as const } : {}) } : null,
+            arrival: a ? { flight: a.flight, at: a.at, people: a.people, childSeats: a.childSeats, bags: a.bags, ...(a.out ? { out: true as const } : {}), ...(a.nextDay ? { nextDay: true as const } : {}), ...(a.share ? { share: true as const } : {}), ...(l.ride ? { ride: l.ride } : {}) } : null,
             units: l.units,
             unitLabel: l.unitLabel || null,
             unitPricePesewas: l.unitPricePesewas,
             amountPesewas: l.amountPesewas,
             // The nights by rate, copied like the price (#209, T7)
             nightRates: l.nightRates ?? null,
-            status: lineStatus(l, stop?.bookingMode ?? 'on_request'),
+            // In another flight's cars (#737): the partner is asked once, on that flight's line
+            status: l.units === 0 && l.ride && lineStatus(l, stop?.bookingMode ?? 'on_request') === 'requested' ? 'held' : lineStatus(l, stop?.bookingMode ?? 'on_request'),
             asked: lineStatus(l, stop?.bookingMode ?? 'on_request') === 'requested',
             // The product's own cancellation terms, copied like the policy (D75, D84): later edits never change them
             refundTiers: p?.ownTerms ?? null,
@@ -284,7 +311,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
           }
           const locked = await lockSlots(tx, plan, needs, productIds)
           const fit = allocate(needs, productIds, locked.slots, locked.space)
-          if (!fit.ok) throw new BookingError(409, 'Part of your day just filled up. Try another time or date.', { full: fit.full })
+          if (!fit.ok) throw new BookingError(409, JUST_FILLED, { full: fit.full })
           const lineId = new Map(lines.map(l => [l.sortOrder, l.id]))
           await tx.insert(hold).values(fit.holds.map(h => ({
             organizationId: hostId,
@@ -316,7 +343,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
         return b.id
       })
       const [row] = await db.select({ code: booking.code }).from(booking).where(eq(booking.id, id)).limit(1)
-      await logAuditEvent({ userId: who.userId, category: 'booking', action: 'booking.submitted', targetType: 'booking', targetId: row!.code, details: JSON.stringify({ status, totalPesewas: quote.totalPesewas, via: who.via, ...(promo ? { promoCode: promo.code || undefined, discountPesewas: promo.discountPesewas } : {}), ...(affiliateId ? { affiliate: true } : {}), ...(from ?? {}) }) })
+      await trace({ action: 'booking.submitted', userId: who.userId, subject: { type: 'booking', id: row!.code }, facts: { status, totalPesewas: quote.totalPesewas, via: who.via, ...(promo ? { promoCode: promo.code || undefined, discountPesewas: promo.discountPesewas } : {}), ...(affiliateId ? { affiliate: true } : {}), ...(from ?? {}) } })
       return {
         bookingId: id,
         created: true,
@@ -327,7 +354,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
     catch (err) {
       if (err instanceof KeyTaken) {
         const row = await findByKey(idempotencyKey)
-        if (row) return replay(row, hash)
+        if (row) return replay(row, hash, wishes)
       }
       // A code already in use: draw another (about 1 in a billion per booking)
       if (attempt < 3 && (err as { code?: string, constraint?: string }).code === '23505' && String((err as { constraint?: string }).constraint).includes('code')) continue
@@ -337,12 +364,19 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
 }
 
 async function findByKey(key: string) {
-  const [row] = await getAdminDB().select({ id: booking.id, requestHash: booking.requestHash }).from(booking).where(eq(booking.idempotencyKey, key)).limit(1)
+  const [row] = await getAdminDB().select({ id: booking.id, organizationId: booking.organizationId, requestHash: booking.requestHash }).from(booking).where(eq(booking.idempotencyKey, key)).limit(1)
   return row
 }
 
-function replay(row: { id: string, requestHash: string }, hash: string): SubmitResult {
+async function replay(row: { id: string, organizationId: string, requestHash: string }, hash: string, wishes?: string[]): Promise<SubmitResult> {
   if (row.requestHash !== hash) throw new BookingError(409, 'That booking was already sent with different details. Start a new booking to change it.')
+  // Something they thought of since (a cot, #865): one more note, so the host has what they last asked for
+  const wished = wishesNote(wishes)
+  if (wished) {
+    const db = getAdminDB()
+    const [last] = await db.select({ body: bookingNote.body }).from(bookingNote).where(and(eq(bookingNote.bookingId, row.id), isNull(bookingNote.authorId))).orderBy(desc(bookingNote.createdAt)).limit(1)
+    if (last?.body !== wished) await db.insert(bookingNote).values({ organizationId: row.organizationId, bookingId: row.id, body: wished })
+  }
   return { bookingId: row.id, created: false, priceChanged: false }
 }
 
@@ -410,13 +444,8 @@ async function lockSlots(tx: Tx, plan: PlannedDay, needs: ReturnType<typeof hold
   const ids = candidates.map(c => c.id)
   // Locked in id order: every submit takes locks in the same order, so none waits on another in a circle
   await lockSlotsAndKin(tx, ids)
-  const rows = (await tx.execute(sql`
-    select s.id, s.product_id, s.on_date::text as on_date, s.start_time, s.capacity, s.booked, s.closed,
-      coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'active' and h.expires_at > now()), 0)::int as held_live
-    from slot s where s.id in (${sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)})
-  `)).rows as Array<{ id: string, product_id: string, on_date: string, start_time: string, capacity: number, booked: number, closed: boolean, held_live: number }>
   const sorted = [...dates].sort()
   const space = await readStaySpace(tx, pids, sorted[0]!, sorted.at(-1)!)
-  const slots = rows.map(r => ({ id: r.id, productId: r.product_id, onDate: r.on_date, startTime: r.start_time, capacity: r.capacity, booked: r.booked, closed: r.closed, heldLive: Number(r.held_live) }))
+  const slots = await readSlots(tx, { ids })
   return { slots, space }
 }

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { and, eq, isNull, notInArray, sql } from 'drizzle-orm'
 import { platformSetting, testCase, testPlan } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { unreleasedNotes } from '../../../shared/shared/utils/unreleased'
 import { areaOf, parseRetestLine, parseTestPlan, retestBlocks, type ParsedPlan, type PlanTest } from '../../shared/utils/testPlanMd'
 
 /**
@@ -119,7 +120,7 @@ export function ensureTestPlansLoaded() {
 }
 
 /**
- * What changed (D93): the sections named under Retest in docs/unreleased.md
+ * What changed (D93): the sections named under Retest in docs/unreleased/
  * (on the test site now) and in the latest release of docs/releases.md.
  */
 export async function planChanges(files: PlanFile[]) {
@@ -130,7 +131,7 @@ export async function planChanges(files: PlanFile[]) {
     date: b.date,
     items: b.lines.map(l => parseRetestLine(l, plans)).filter((x): x is NonNullable<typeof x> => !!x && x.sections.length > 0)
   }))
-  const unreleased = read(String(await docs.getItem('unreleased.md') ?? ''))[0] ?? null
+  const unreleased = read(await unreleasedNotes(docs))[0] ?? null
   const latest = read(String(await docs.getItem('releases.md') ?? ''))[0] ?? null
   return { unreleased, latest }
 }

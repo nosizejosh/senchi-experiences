@@ -105,10 +105,15 @@ const note = ref('')
 const owing = computed(() => b.value.payers.filter(p => p.status === 'due' && !p.me && (p.nowPesewas ?? 0) > 0))
 async function remind(payer: number | 'all', name?: string) {
   note.value = ''
-  const r = await run(() => api.split({ do: 'remind', payer }) as Promise<{ sent: number, skipped: number, unreachable: string[] }>)
-  if (!r) return
+  const r = await run(() => api.split({ do: 'remind', payer }) as Promise<{ sent: number, skipped: number, unreachable: string[], refused: string[] }>)
+  if (!r) {
+    // Said where "Reminder sent" is: the card's own line for errors is below the fold on a phone (#928)
+    note.value = error.value ?? ''
+    error.value = null
+    return
+  }
   note.value = payer === 'all'
-    ? (r.sent ? `Reminder sent to ${r.sent} ${r.sent === 1 ? 'person' : 'people'}.` : 'Nobody was reminded.') + (r.skipped ? ` ${r.skipped} had one in the last ${hours(b.value.reminders.nudgeHours)}.` : '') + (r.unreachable.length ? ` There's no way to text ${r.unreachable.join(' and ')} yet: tell them yourself.` : '')
+    ? (r.sent ? `Reminder sent to ${r.sent} ${r.sent === 1 ? 'person' : 'people'}.` : 'Nobody was reminded.') + (r.skipped ? ` ${r.skipped} had one in the last ${hours(b.value.reminders.nudgeHours)}.` : '') + (r.unreachable.length ? ` I can't reach ${r.unreachable.join(' and ')}: tell them yourself.` : '') + (r.refused.length ? ` The reminder to ${r.refused.join(' and ')} didn't go just now: try again in a minute.` : '')
     : `Reminder sent to ${name}.`
   emit('changed')
 }
@@ -162,7 +167,7 @@ async function pay(change?: string) {
           <span v-if="organiser && collecting && !p.me && p.status === 'due' && (p.nowPesewas ?? 0) > 0" class="flex w-full flex-wrap items-center gap-2">
             <button type="button" class="g-chip" :disabled="busy" @click="remind(p.number, p.firstName)">Remind {{ p.firstName }}</button>
             <span v-if="p.remindedAt" class="text-[0.8125rem] text-ds-ink-muted">Reminded {{ when(p.remindedAt) }}</span>
-            <span v-else-if="p.unreachable" class="text-[0.8125rem] text-ds-ink-muted">Can't be texted yet: tell them yourself</span>
+            <span v-else-if="p.unreachable" class="text-[0.8125rem] text-ds-ink-muted">I can't reach them: tell them yourself</span>
           </span>
           <span v-if="p.includes && (p.status === 'due' || p.paidPesewas)" class="w-full text-[0.75rem] text-ds-ink-muted">{{ p.me ? 'Your' : `${p.firstName}'s` }} share includes {{ words(p.includes) }}</span>
           <span v-if="organiser && collecting && p.number > 1 && p.status === 'due' && p.leftPesewas" class="flex w-full gap-2 pl-0">
@@ -175,7 +180,7 @@ async function pay(change?: string) {
       <div v-if="organiser && collecting" class="mt-3 space-y-2">
         <button v-if="owing.length > 1" type="button" class="g-chip" :disabled="busy" @click="remind('all')">Remind everyone who hasn't paid</button>
         <label class="g-check"><input type="checkbox" :checked="b.showAmounts" :disabled="busy" @change="showAmounts(($event.target as HTMLInputElement).checked)"> Show everyone's amounts to the group</label>
-        <p class="text-[0.8125rem] text-ds-ink-muted">Each person paying gets a text (and an email where there is one) when the bill is split, and anyone still owing {{ b.reminders.lastHours }} {{ b.reminders.lastHours === 1 ? 'hour' : 'hours' }} before the deadline{{ b.pays === 'deposit' ? ', then a week and a day before the rest is due' : '' }}. Texts go to Ghana numbers until WhatsApp is set up. You can remind someone yourself every {{ hours(b.reminders.nudgeHours) }}.</p>
+        <p class="text-[0.8125rem] text-ds-ink-muted">Each person paying gets a message (and an email where there is one) when the bill is split, and anyone still owing {{ b.reminders.lastHours }} {{ b.reminders.lastHours === 1 ? 'hour' : 'hours' }} before the deadline{{ b.pays === 'deposit' ? `, then ${b.reminders.balanceDays[0]} days and ${b.reminders.balanceDays[1]} ${b.reminders.balanceDays[1] === 1 ? 'day' : 'days'} before the rest is due` : '' }}. If there's no way to reach someone's number, I say so beside their name. You can remind someone yourself every {{ hours(b.reminders.nudgeHours) }}.</p>
       </div>
       <p v-if="note" class="mt-2 text-sm font-semibold" role="status">{{ note }}</p>
       <template v-if="mine && collecting && mine.status === 'due'">

@@ -82,6 +82,11 @@ try {
   check(r.text.includes(`Booking ${b.code}`) && r.text.includes('noindex'), 'names the booking, noindex')
   check(r.text.includes('Deposit') && /[Bb]alance/.test(r.text), 'shows the deposit paid and the balance to come')
   check(!r.text.includes(contact.email), 'no contact details on the page')
+  // On most phones these words are the first screen's largest paint: drawn by the script they put it at 3.3 s (#853)
+  const drawn = t => t.replace(/<script[\s\S]*?<\/script>/g, ' ')
+  check(/A nudge [a-z0-9 ]+ before your trip/.test(drawn(r.text)), 'the words about reminders come with the page, not after its script')
+  const iphone = await (await fetch(`${H}${page}`, { headers: { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' } })).text()
+  check(/On iPhone, add the app to your Home Screen first/.test(drawn(iphone)) && !/A nudge/.test(drawn(iphone)), 'on an iPhone the page arrives saying to add the app to the Home Screen first')
   check(!r.text.includes('Right now'), 'a month out: not the day itself (the live day is .live-page\'s)')
 
   if (keep) {

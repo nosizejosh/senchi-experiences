@@ -1,4 +1,6 @@
 import { percentOf } from '../../../catalogue/shared/utils/tax'
+import type { BrandNames } from '../../../themes/shared/utils/siteBrand'
+import { brandLead, brandSignOff, brandSource, brandValues, siteBrand } from '../../../themes/shared/utils/siteBrand'
 /**
  * The receipt a guest gets by email after each payment and each refund (#41,
  * D101). Pure and unit-tested: everything that names the brand (the site's
@@ -10,8 +12,8 @@ export interface ReceiptInput {
   /** A payment for an order in the flat (#66) */
   inStayOrder?: boolean
   kind: 'payment' | 'refund'
-  /** NUXT_APP_NAME */
-  appName: string
+  /** The platform's name, short form and tagline (NUXT_PUBLIC_BRAND_*, D355) */
+  brand: BrandNames
   /** NUXT_PUBLIC_SELLER_NAME (D6, D62) */
   sellerName: string
   /** The booking page, with its signed token */
@@ -30,7 +32,13 @@ export interface ReceiptInput {
   /** Paid on the booking so far, and refunded so far, after this */
   paidPesewas: number
   refundedPesewas: number
+  /** Added to small refunds so Paystack would take them (#981, D390): they got it, and it is never still to pay */
+  roundedUpPesewas?: number
   totalPesewas: number | null
+  /** Left of it to pay, as checkout asks for it (`whatIsLeft()`, #918) */
+  leftPesewas: number | null
+  /** What counts as paid towards it: a goodwill given back since was still paid */
+  towardPesewas: number
   /** When the rest is due, if anything is still to pay */
   balanceDueDate?: string | null
   /** This payment is going straight back: the booking had ended (late_payment) or it was more than needed (overpaid) */
@@ -66,11 +74,12 @@ export interface ReceiptInput {
  */
 export function receiptSettings(env: Record<string, string | undefined> = process.env) {
   const from = String(env.NUXT_APP_NOTIFY_EMAIL || '').trim()
-  const appName = String(env.NUXT_APP_NAME || '').trim()
+  // The name itself has a default, but a guest's receipt never goes out under one: it must be set (D101, D355)
+  const brand = siteBrand(brandValues(env))
   const sellerName = String(env.NUXT_PUBLIC_SELLER_NAME || '').trim()
   const base = String(env.NUXT_APP_URL || '').trim().replace(/\/$/, '')
-  const missing = [!from && 'NUXT_APP_NOTIFY_EMAIL', !appName && 'NUXT_APP_NAME', !sellerName && 'NUXT_PUBLIC_SELLER_NAME', !base && 'NUXT_APP_URL'].filter(Boolean) as string[]
-  return { from, appName, sellerName, base, missing }
+  const missing = [!from && 'NUXT_APP_NOTIFY_EMAIL', brandSource(brandValues(env)) === 'missing' && 'NUXT_PUBLIC_BRAND_NAME', !sellerName && 'NUXT_PUBLIC_SELLER_NAME', !base && 'NUXT_APP_URL'].filter(Boolean) as string[]
+  return { from, brand, sellerName, base, missing }
 }
 
 /** GH₵1,234.50 */
@@ -101,7 +110,7 @@ export function receiptMessage(r: ReceiptInput): { subject: string, text: string
     lines.push(`Paid: ${cedis(r.amountPesewas)}${by} on ${ghanaDate(r.at)}`)
     lines.push(`Reference: ${r.reference}`)
     if (r.team) lines.push(...teamText(r.team, r.amountPesewas))
-    const net = r.paidPesewas - r.refundedPesewas
+    const left = r.leftPesewas ?? 0
     if (r.goingBack && isPart(r)) {
       lines.push('', `${r.cancellationCharge ? 'The booking was cancelled, and this was more than its cancellation charge' : 'This was more than the booking needed'}, so ${cedis(r.goingBackPesewas!)} of this payment is being refunded. You will get another email when it is on its way.`)
     }
@@ -114,8 +123,7 @@ export function receiptMessage(r: ReceiptInput): { subject: string, text: string
       lines.push('', 'This is your part of a weather change. It goes ahead once everyone\'s part is in. If one is missing by the deadline, nothing changes and this payment goes back in full.')
     }
     else if (r.totalPesewas != null) {
-      lines.push(r.cancellationCharge ? `The booking was cancelled. Paid of its cancellation charge: ${cedis(net)} of ${cedis(r.totalPesewas)}` : `Paid so far: ${cedis(net)} of ${cedis(r.totalPesewas)}`)
-      const left = r.totalPesewas - net
+      lines.push(r.cancellationCharge ? `The booking was cancelled. Paid of its cancellation charge: ${cedis(r.towardPesewas)} of ${cedis(r.totalPesewas)}` : `Paid so far: ${cedis(r.towardPesewas)} of ${cedis(r.totalPesewas)}`)
       if (left > 0 && r.balanceDueDate) lines.push(`Still to pay: ${cedis(left)} by ${ghanaDate(r.balanceDueDate)}`)
       lines.push(...taxText(r))
       if (r.cardTaxedAtSale) lines.push(`This payment of ${cedis(r.amountPesewas)} was by a gift card whose taxes were charged when the card was bought, so they aren't charged again.`)
@@ -132,10 +140,10 @@ export function receiptMessage(r: ReceiptInput): { subject: string, text: string
       lines.push(`Refunded: ${cedis(r.amountPesewas)} on ${ghanaDate(r.at)}, to the card or mobile money account that paid ${r.reference}`)
       lines.push('It can take a few working days to show, depending on your bank or network.')
     }
-    lines.push(`Paid in all: ${cedis(r.paidPesewas)}; refunded in all: ${cedis(r.refundedPesewas)}`)
+    lines.push(`Paid in all: ${cedis(r.paidPesewas)}; refunded in all: ${cedis(r.refundedPesewas + (r.roundedUpPesewas ?? 0))}`)
     lines.push(...refundTaxText(r))
   }
-  lines.push('', `Your booking: ${r.link}`, '', `Sold by ${r.sellerName}${r.vatNumber ? `, TIN ${r.vatNumber}` : ''}.`, r.appName)
+  lines.push('', `Your booking: ${r.link}`, '', `Sold by ${r.sellerName}${r.vatNumber ? `, TIN ${r.vatNumber}` : ''}.`, brandSignOff(r.brand))
   const subject = r.kind === 'payment'
     ? `Receipt: ${cedis(r.amountPesewas)} paid for ${r.code}${r.team?.payer === 'company' ? ` by ${r.team.company}` : ''}`
     : `Refund: ${cedis(r.amountPesewas)} for ${r.code}`
@@ -186,7 +194,6 @@ export function ghs(pesewas: number): string {
  * through `gsmText()`; with a real link it is about 250–300 characters, two parts.
  */
 export function receiptSms(r: ReceiptInput): string {
-  const net = r.paidPesewas - r.refundedPesewas
   let body: string
   if (r.kind === 'refund') {
     body = `Refund of ${ghs(r.amountPesewas)} for ${r.code} is on its way to the account that paid ${r.reference}. It can take a few working days.`
@@ -197,11 +204,11 @@ export function receiptSms(r: ReceiptInput): string {
     else if (r.goingBack) body += r.goingBack === 'late_payment' ? ' The booking had ended, so this is being refunded in full.' : ' This was more than needed, so it is being refunded in full.'
     else if (r.waitingPart) body += ' It is your part of a weather change: if a part is missing by the deadline, it goes back in full.'
     else if (r.totalPesewas != null) {
-      const left = r.totalPesewas - net
-      body += r.cancellationCharge ? ` Paid ${ghs(net)} of the ${ghs(r.totalPesewas)} cancellation charge.` : ` Paid ${ghs(net)} of ${ghs(r.totalPesewas)}.`
+      const left = r.leftPesewas ?? 0
+      body += r.cancellationCharge ? ` Paid ${ghs(r.towardPesewas)} of the ${ghs(r.totalPesewas)} cancellation charge.` : ` Paid ${ghs(r.towardPesewas)} of ${ghs(r.totalPesewas)}.`
       if (left > 0 && r.balanceDueDate) body += ` ${ghs(left)} due by ${ghanaDate(r.balanceDueDate)}.`
     }
   }
   // Names come from settings: capped, so a long one can't push the receipt past two parts
-  return `${r.appName.slice(0, 30)}: ${body} Sold by ${r.sellerName.slice(0, 40)}. ${r.link}`
+  return `${brandLead(r.brand)}: ${body} Sold by ${r.sellerName.slice(0, 40)}. ${r.link}`
 }

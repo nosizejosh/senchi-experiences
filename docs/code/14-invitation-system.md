@@ -422,7 +422,7 @@ await resendInstance.emails.send({
 ```env
 NUXT_RESEND_API_KEY=re_...          # Resend API key
 NUXT_APP_URL=https://app.example.com  # Used to construct invitation link
-NUXT_APP_NAME=YourAppName           # Shown in email "from" field
+NUXT_PUBLIC_BRAND_NAME="Your brand"  # Shown in email "from" field
 NUXT_APP_NOTIFY_EMAIL=noreply@example.com  # Sender address
 ```
 

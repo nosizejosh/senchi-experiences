@@ -1,12 +1,12 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { and, desc, eq, inArray, sql } from 'drizzle-orm'
-import { booking, bookingPayer, giftCard, giftCardEntry, payment, paymentRefund } from '~~/server/database/schema'
+import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm'
+import { activityAlert, booking, bookingPayer, giftCard, giftCardEntry, moneyAttention, payment, paymentRefund } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { resendInstance } from '~~/server/utils/drivers'
 import { ghanaMobile, gsmText, sendSms } from '~~/server/utils/sms'
 import { normaliseAddress, safeSubject } from '~~/server/utils/outbox'
-import { createRefund, initializeCheckout, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
+import { findRefund, initializeCheckout, refundOnce, RefundUnclear, type RefundOutcome, type VerifyTransactionResult } from '../../../payments/server/utils/paystack'
 import { NO_END, buyerRefundable, cardAmountOk, cardPays, cardTerms, giftCardCode, SPEND_MESSAGE, spendRefusal } from '../../shared/utils/codes'
 import { nextAttempt, paymentReference, receiptEmail } from '../../shared/utils/payments'
 import { cedis, ghanaDate, ghs, receiptSettings } from '../../shared/utils/receipt'
@@ -21,6 +21,7 @@ import { advanceAfterPayment, refundIfOwed } from './settleCharge'
 import { chargeNow } from './startCheckout'
 import { queueReceipt } from './receipts'
 import { refundPayment } from './refundPayment'
+import { brandLead } from '../../../themes/shared/utils/siteBrand'
 
 
 // ---------------------------------------------------------------------------
@@ -92,7 +93,7 @@ export async function startGiftPurchase(input: PurchaseInput, opts: { callbackBa
   try {
     const res = await initializeCheckout({ amountPesewas: input.amountPesewas, email, reference, bookingCode: reference, callbackUrl: `${opts.callbackBase}/gift/${token}` }, secretKey)
     await db.update(giftCard).set({ purchaseReference: reference, authorizationUrl: res.authorizationUrl }).where(eq(giftCard.id, card!.id))
-    await logAuditEvent({ category: 'payment', action: 'gift_card.checkout_started', targetType: 'gift_card', targetId: reference, details: JSON.stringify({ amountPesewas: input.amountPesewas }) })
+    await trace({ action: 'gift_card.checkout_started', subject: { type: 'gift_card', id: reference }, facts: { amountPesewas: input.amountPesewas } })
     return { reference, authorizationUrl: res.authorizationUrl, token }
   }
   catch (err) {
@@ -139,7 +140,7 @@ export async function settleGiftPurchase(reference: string, verified: VerifyTran
     await raiseAttention({ kind: 'payment_mismatch', key: `gift_mismatch:${reference}`, reference, amountPesewas: verified.amount, detail: `Paystack took ${verified.amount} pesewas ${verified.currency} for gift card ${reference}, which isn't what the card was for. No card was issued.` })
   }
   if (out.issued && 'id' in out && out.id) {
-    await logAuditEvent({ category: 'payment', action: 'gift_card.issued', targetType: 'gift_card', targetId: reference, details: JSON.stringify({ amountPesewas: verified.amount }) })
+    await trace({ action: 'gift_card.issued', subject: { type: 'gift_card', id: reference }, facts: { amountPesewas: verified.amount } })
     await sendCard(out.id)
     await salesAlert()
   }
@@ -162,7 +163,7 @@ export async function sendCard(id: string) {
         `Your gift card${who} is ready: ${cedis(card.amountPesewas)}.`,
         '',
         `Code: ${card.code}`,
-        `${card.validUntil >= NO_END ? 'It never runs out. Use it' : `Use it by ${ghanaDate(card.validUntil)}`} for any day or stay on ${s.appName}. Part of it can be kept for later; it can't be swapped for cash.`,
+        `${card.validUntil >= NO_END ? 'It never runs out. Use it' : `Use it by ${ghanaDate(card.validUntil)}`} for any day or stay on ${s.brand.name}. Part of it can be kept for later; it can't be swapped for cash.`,
         '',
         `The card, to forward or print: ${link}`,
         '',
@@ -170,16 +171,16 @@ export async function sendCard(id: string) {
         '',
         `Sold by ${s.sellerName}.`
       ].join('\n')
-      const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: card.sendTo, subject: `Your gift card${who}: ${cedis(card.amountPesewas)}`, text }, { idempotencyKey: `gift-card-${card.id}` })
+      const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to: card.sendTo, subject: `Your gift card${who}: ${cedis(card.amountPesewas)}`, text }, { idempotencyKey: `gift-card-${card.id}` })
         .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
       result = res.error ? `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}` : res.data?.id === 'outbox' ? 'held' : 'sent'
     }
   }
   else {
-    const sms = await sendSms(card.sendTo, gsmText(`${s.appName || 'Senchi'}: your gift card${who}, ${ghs(card.amountPesewas)}. Code ${card.code}. ${card.validUntil >= NO_END ? 'No end date' : `Use by ${ghanaDate(card.validUntil)}`}. ${link}`), `Gift card ${card.purchaseReference ?? ''}`)
+    const sms = await sendSms(card.sendTo, gsmText(`${brandLead(s.brand)}: your gift card${who}, ${ghs(card.amountPesewas)}. Code ${card.code}. ${card.validUntil >= NO_END ? 'No end date' : `Use by ${ghanaDate(card.validUntil)}`}. ${link}`), `Gift card ${card.purchaseReference ?? ''}`)
     result = sms.status === 'unclear' ? 'sent' : sms.status
   }
-  await logAuditEvent({ category: 'payment', action: 'gift_card.sent', targetType: 'gift_card', targetId: `****${card.codeLast4}`, status: result === 'sent' || result === 'held' ? 'success' : 'failure', details: JSON.stringify({ result }) })
+  await trace({ action: 'gift_card.sent', subject: { type: 'gift_card', id: card.id }, outcome: result === 'sent' || result === 'held' ? 'success' : 'failure', facts: { result } })
 }
 
 /** Josh is emailed once a day when the day's card sales pass the setting (D170) */
@@ -188,17 +189,20 @@ async function salesAlert() {
   const limit = settings.giftCards.dailyAlertPesewas
   if (!limit) return
   const db = getAdminDB()
-  const [{ total }] = (await db.execute(sql`select coalesce(sum(amount_pesewas), 0)::int as total from gift_card where source = 'sale' and issued_at >= current_date`)).rows as [{ total: number }]
+  const [{ total, cards }] = (await db.execute(sql`select coalesce(sum(amount_pesewas), 0)::int as total, count(*)::int as cards from gift_card where source = 'sale' and issued_at >= current_date`)).rows as [{ total: number, cards: number }]
   if (total < limit) return
   const day = ghanaToday()
-  const [already] = (await db.execute(sql`select 1 from audit_log where action = 'gift_card.sales_alert' and target_id = ${day} limit 1`)).rows
-  if (already) return
-  await logAuditEvent({ category: 'payment', action: 'gift_card.sales_alert', targetType: 'day', targetId: day, details: JSON.stringify({ totalPesewas: total, limitPesewas: limit }) })
   const s = receiptSettings()
   const to = attentionRecipients()
-  if (!to.length || s.missing.length) return
-  await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to, subject: `Gift cards: ${cedis(total)} sold today`, text: `Gift card sales today have passed ${cedis(limit)} (the alert in System → Gift cards and codes → Settings): ${cedis(total)} so far.\n\n${s.base}/admin/82brands/system/gift-cards` }, { idempotencyKey: `gift-sales-${day}` })
-    .catch(() => null)
+  const can = to.length > 0 && !s.missing.length
+  // Kept first, once a day by its key: two sales at the same moment tell him once
+  const first = await db.insert(activityAlert).values({ key: `gift_cards:${day}`, kind: 'gift_cards', day, count: cards, notifiedVia: can ? 'email' : 'none', notifiedAt: new Date() }).onConflictDoNothing({ target: activityAlert.key }).returning({ id: activityAlert.id })
+  if (!first.length) return
+  await trace({ action: 'gift_card.sales_alert', subject: { type: 'day', id: day }, facts: { totalPesewas: total, limitPesewas: limit } })
+  if (!can) return
+  const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to, subject: `Gift cards: ${cedis(total)} sold today`, text: `Gift card sales today have passed ${cedis(limit)} (the alert in System → Gift cards and codes → Settings): ${cedis(total)} so far.\n\n${s.base}/admin/82brands/system/gift-cards` }, { idempotencyKey: `gift-sales-${day}` })
+    .catch((err: Error) => ({ error: err }))
+  if (res.error) await db.update(activityAlert).set({ notifiedVia: 'none', notifyError: safeSubject(String(res.error.message)) }).where(eq(activityAlert.id, first[0]!.id))
 }
 
 /** The card's page for whoever has its link: no buyer contact, the code only once it's issued */
@@ -289,10 +293,10 @@ export async function payWithGiftCard(code: string, giftCode: string, opts: { pa
     const advanced = await advanceAfterPayment(tx, b!)
     return { paymentId: row!.id, reference, amount, left, due: charge.amountPesewas, last4: card!.codeLast4, advanced }
   })
-  await logAuditEvent({ category: 'payment', action: 'gift_card.spent', targetType: 'booking', targetId: code, details: JSON.stringify({ reference: result.reference, amountPesewas: result.amount, card: `****${result.last4}` }) })
+  await trace({ action: 'gift_card.spent', subject: { type: 'booking', id: code }, facts: { reference: result.reference, amountPesewas: result.amount, card: `****${result.last4}` } })
   let from = result.advanced.from
   for (const to of result.advanced.steps ?? []) {
-    await logAuditEvent({ category: 'booking', action: `booking.${to}`, targetType: 'booking', targetId: code, details: JSON.stringify({ from, reference: result.reference }) })
+    await trace({ action: `booking.${to}`, subject: { type: 'booking', id: code }, facts: { from, reference: result.reference } })
     from = to
   }
   const back = await refundIfOwed(result.paymentId)
@@ -343,6 +347,12 @@ async function everUsed(tx: Parameters<Parameters<ReturnType<typeof getAdminDB>[
   return !!row
 }
 
+/** The card's latest try at sending its money back to the buyer */
+async function lastBuyerRefund(tx: Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0], id: string) {
+  const [row] = await tx.select({ id: giftCardEntry.id }).from(giftCardEntry).where(and(eq(giftCardEntry.giftCardId, id), eq(giftCardEntry.kind, 'buyer_refund'))).orderBy(desc(giftCardEntry.createdAt), desc(giftCardEntry.id)).limit(1)
+  return row ?? null
+}
+
 /** The buyer's money back for a card not used at all, within its refund window: Paystack refunds the purchase */
 export async function refundGiftCardToBuyer(id: string, opts: { userId: string, reason: string }) {
   const secretKey = String(useRuntimeConfig().paystackSecretKey || '')
@@ -355,48 +365,88 @@ export async function refundGiftCardToBuyer(id: string, opts: { userId: string, 
       throw new BookingError(409, 'Only a bought card not used at all can go back to the buyer, within its refund window.')
     }
     if (!c.paystackTransactionId) throw new BookingError(409, 'This card has no Paystack payment to refund.')
-    await moveBalance(tx, c, { kind: 'buyer_refund', amountPesewas: -c.balancePesewas, reason: opts.reason, byUser: opts.userId, set: { status: 'refunding' } })
-    return c
+    await moveBalance(tx, c, { kind: 'buyer_refund', amountPesewas: -c.balancePesewas, reason: opts.reason, byUser: opts.userId, set: { status: 'refunding', buyerRefundPaystackId: null } })
+    // An earlier try's Paystack id is gone, so late news of it can't settle this one. The entry is this try's own, so its id is the refund's reference at Paystack (#777, D341): a card refused once can be tried again
+    return { ...c, refundReference: (await lastBuyerRefund(tx, c.id))!.id }
   })
-  let res: Awaited<ReturnType<typeof createRefund>>
+  const sent = await sendBuyerRefund({ id, transactionId: card.paystackTransactionId!, amountPesewas: card.amountPesewas, last4: card.codeLast4!, purchaseReference: card.purchaseReference, entryId: card.refundReference }, opts)
+  return { status: 'refunding', paystackRefundId: sent }
+}
+
+interface BuyerRefund { id: string, transactionId: number, amountPesewas: number, last4: string, purchaseReference: string | null, /** This try's ledger entry: the refund's reference at Paystack (D341) */ entryId: string }
+
+/**
+ * Asks Paystack for a buyer refund whose card is on hold, and closes a lost
+ * answer by our own reference (`refundOnce()`, #778, D368). Paystack's no
+ * puts the balance back; still no clear answer leaves the card on hold and
+ * raises it. `askFirst`: a stop may have come after it was sent.
+ */
+async function sendBuyerRefund(c: BuyerRefund, opts: { userId?: string, reason: string, askFirst?: boolean }): Promise<number> {
+  const db = getAdminDB()
+  let res: RefundOutcome
   try {
-    res = await createRefund(card.paystackTransactionId!, secretKey)
+    const secretKey = String(useRuntimeConfig().paystackSecretKey || '')
+    if (!secretKey) throw new RefundUnclear()
+    res = await refundOnce({ transactionId: c.transactionId, amountPesewas: c.amountPesewas, full: true, reference: c.entryId }, secretKey, { askFirst: opts.askFirst })
   }
   catch (err) {
-    if (paystackRefused(err)) {
+    if (!(err instanceof RefundUnclear)) {
       // Paystack said no: nothing went out, so the card is usable again with its balance
       await db.transaction(async (tx) => {
-        const c = (await lockCard(tx, { id }))!
-        await moveBalance(tx, c, { kind: 'refund_back', amountPesewas: card.amountPesewas, reason: 'Paystack refused the buyer refund', byUser: opts.userId, set: { status: 'active' } })
+        const card = (await lockCard(tx, { id: c.id }))!
+        // News of it may have settled it meanwhile
+        if (card.status !== 'refunding' || (await lastBuyerRefund(tx, c.id))?.id !== c.entryId) throw new RefundUnclear({ cause: err })
+        await moveBalance(tx, card, { kind: 'refund_back', amountPesewas: c.amountPesewas, reason: 'Paystack refused the buyer refund', byUser: opts.userId, set: { status: 'active' } })
       })
       throw err
     }
-    // No clear answer (a timeout, Paystack down): the refund may have gone, so the card stays on hold, refunding, for a person to check
-    await raiseAttention({ kind: 'refund_failed', key: `gift_refund_unclear:${card.id}`, amountPesewas: card.amountPesewas, detail: `Paystack gave no clear answer to the buyer refund of gift card ****${card.codeLast4}. The card stays on hold (refunding): check Paystack before doing anything else.` })
+    // No clear answer (a timeout, Paystack down), nor when asked for it: the refund may have gone, so the card stays on hold, refunding, for a person to check
+    await raiseAttention({ kind: 'refund_failed', key: `gift_refund_unclear:${c.entryId}`, reference: c.purchaseReference, amountPesewas: c.amountPesewas, detail: opts.askFirst
+      ? `Gift card ****${c.last4} is on hold for a refund to its buyer, and Paystack's answer was never kept (the server may have restarted), so it may or may not have gone. The card stays on hold until Paystack says the money is back with the buyer.`
+      : `Paystack gave no clear answer to the buyer refund of gift card ****${c.last4}. The card stays on hold (refunding): check Paystack before doing anything else.` })
     throw err
   }
   // Paystack took it: from here the card never becomes spendable again by this path
-  await db.update(giftCard).set({ buyerRefundPaystackId: res.id }).where(eq(giftCard.id, card.id))
-  await logAuditEvent({ userId: opts.userId, category: 'payment', action: 'gift_card.buyer_refund', targetType: 'gift_card', targetId: `****${card.codeLast4}`, details: JSON.stringify({ amountPesewas: card.amountPesewas, reason: opts.reason, paystackRefundId: res.id }) })
-  return { status: 'refunding', paystackRefundId: res.id }
+  await keepBuyerRefund(c, res)
+  await trace({ action: 'gift_card.buyer_refund', userId: opts.userId, subject: { type: 'gift_card', id: c.id }, facts: { amountPesewas: c.amountPesewas, reason: opts.reason, paystackRefundId: res.id, ...(res.how === 'sent' ? {} : { how: res.how }) } })
+  return res.id
 }
 
-/** A definite no from Paystack (it answered 4xx, or answered with status false), as against no clear answer */
-function paystackRefused(err: unknown) {
-  const e = err as { name?: string, statusCode?: number, response?: { status?: number } }
-  const status = e?.statusCode ?? e?.response?.status
-  if (status) return status >= 400 && status < 500
-  return e?.name !== 'FetchError'
+/** Keeps Paystack's id on the card while this try is still its latest; one found already over is settled as its notice would */
+async function keepBuyerRefund(c: BuyerRefund, res: { id: number, status: string, how?: string }) {
+  // Paystack has it, so trouble on our side is never a refusal: the card stays on hold, and the sweep looks for the refund again
+  try {
+    await getAdminDB().update(giftCard).set({ buyerRefundPaystackId: res.id }).where(and(eq(giftCard.id, c.id), eq(giftCard.status, 'refunding')))
+    if (res.how === 'found' && (res.status === 'processed' || res.status === 'failed')) await settleBuyerRefund({ paystackRefundId: res.id, ours: c.entryId, reference: c.purchaseReference, amountPesewas: c.amountPesewas }, res.status)
+  }
+  catch (err) {
+    console.error(`[gift cards] Paystack has the buyer refund of ****${c.last4} and it couldn't be kept: ${String((err as Error)?.message ?? err).slice(0, 160)}`)
+  }
 }
 
-/** Paystack's answer on a buyer refund (from `settleRefund()`): refunded, or back to active with its balance */
-export async function settleBuyerRefund(paystackRefundId: number, status: 'processed' | 'failed'): Promise<string> {
+/**
+ * Paystack's answer on a buyer refund (from `settleRefund()`): refunded, or
+ * back to active with its balance. Found by Paystack's id, by our own
+ * reference (this try's ledger entry), or, for a notice with neither (#777,
+ * D341), by the purchase and the card's whole amount while it is `refunding`.
+ */
+export async function settleBuyerRefund(notice: { paystackRefundId: number | null, ours: string | null, reference: string | null, amountPesewas: number | null }, status: 'processed' | 'failed'): Promise<string> {
   const db = getAdminDB()
-  const [found] = await db.select({ id: giftCard.id }).from(giftCard).where(eq(giftCard.buyerRefundPaystackId, paystackRefundId)).limit(1)
+  const one = async (where: SQL) => (await db.select({ id: giftCard.id }).from(giftCard).where(where).limit(1))[0]
+  const byId = notice.paystackRefundId ? await one(eq(giftCard.buyerRefundPaystackId, notice.paystackRefundId)) : undefined
+  const byRef = !byId && notice.ours ? (await db.select({ id: giftCardEntry.giftCardId }).from(giftCardEntry).where(and(eq(giftCardEntry.id, notice.ours), eq(giftCardEntry.kind, 'buyer_refund'))).limit(1))[0] : undefined
+  const byPurchase = !byId && !byRef && notice.reference ? await one(and(eq(giftCard.purchaseReference, notice.reference), eq(giftCard.amountPesewas, notice.amountPesewas ?? -1), eq(giftCard.status, 'refunding'))!) : undefined
+  const found = byId ?? byRef ?? byPurchase
   if (!found) return 'not ours'
   const out = await db.transaction(async (tx) => {
     const c = (await lockCard(tx, { id: found.id }))!
-    if (c.status !== 'refunding') return { note: 'already settled', last4: c.codeLast4 }
+    // A repeat about an earlier try says nothing about this one
+    if (c.status !== 'refunding' || (byRef && (await lastBuyerRefund(tx, c.id))?.id !== notice.ours)) return { note: 'already settled', last4: c.codeLast4 }
+    // Failed, by the purchase alone: it could be an earlier try's news, or about one Paystack never answered (D318). The card stays on hold
+    if (byPurchase && status === 'failed') {
+      const tries = await tx.$count(giftCardEntry, and(eq(giftCardEntry.giftCardId, c.id), eq(giftCardEntry.kind, 'buyer_refund')))
+      if (c.buyerRefundPaystackId == null || tries > 1) return { note: 'a buyer refund may have failed; raised', last4: c.codeLast4, unsure: (await lastBuyerRefund(tx, c.id))!.id }
+    }
     if (status === 'processed') {
       await tx.update(giftCard).set({ status: 'refunded' }).where(eq(giftCard.id, c.id))
       return { note: 'gift card refunded to the buyer', last4: c.codeLast4 }
@@ -404,23 +454,72 @@ export async function settleBuyerRefund(paystackRefundId: number, status: 'proce
     await moveBalance(tx, c, { kind: 'refund_back', amountPesewas: c.amountPesewas, reason: 'Paystack: buyer refund failed', set: { status: 'active' } })
     return { note: 'buyer refund failed; the card is active again', last4: c.codeLast4, failed: true }
   })
-  await logAuditEvent({ category: 'payment', action: `gift_card.buyer_refund_${status}`, targetType: 'gift_card', targetId: `****${out.last4}`, status: status === 'processed' ? 'success' : 'failure', details: JSON.stringify({ paystackRefundId }) })
-  if ('failed' in out) await raiseAttention({ kind: 'refund_failed', key: `gift_refund_failed:${paystackRefundId}`, amountPesewas: null, detail: `Paystack says the buyer refund of gift card ****${out.last4} failed. The card is usable again; the buyer hasn't got their money back.` })
+  if ('unsure' in out) {
+    await raiseAttention({ kind: 'refund_failed', key: `gift_refund_unclear:${out.unsure}:failed`, reference: notice.reference, amountPesewas: notice.amountPesewas, detail: `Paystack says a buyer refund of gift card ****${out.last4} failed, but not which try. The card stays on hold (refunding): check Paystack before doing anything else.` })
+    return out.note
+  }
+  await trace({ action: `gift_card.buyer_refund_${status}`, subject: { type: 'gift_card', id: found.id }, outcome: status === 'processed' ? 'success' : 'failure', facts: { paystackRefundId: notice.paystackRefundId } })
+  if ('failed' in out) await raiseAttention({ kind: 'refund_failed', key: `gift_refund_failed:${notice.paystackRefundId ?? notice.ours ?? `${found.id}:${Date.now()}`}`, amountPesewas: null, detail: `Paystack says the buyer refund of gift card ****${out.last4} failed. The card is usable again; the buyer hasn't got their money back.` })
   return out.note
+}
+
+/** One a person already looks at is asked about once an hour */
+const buyerAsked = new Map<string, number>()
+
+/**
+ * Cards on hold for a refund to their buyer that has no answer on record
+ * after 10 minutes (#792, D343): the server stopped between putting the card
+ * on hold and asking Paystack, or before its answer was saved, or Paystack
+ * never answered. Asked for by our own reference (#778, D368), as a booking's
+ * refund is: found, it goes on from there; clearly not there and nobody told
+ * yet, it is sent; still unclear, it is raised once for each try. One already
+ * raised is only looked for, never sent. Called by the payment sweep.
+ */
+export async function closeUnansweredBuyerRefunds(now = Date.now()): Promise<number> {
+  const db = getAdminDB()
+  const rows = (await db.execute(sql`
+    select c.id, e.id as entry_id, c.code_last4, c.purchase_reference, c.amount_pesewas, c.paystack_transaction_id as transaction_id, e.reason,
+      exists (select 1 from money_attention a where a.dedupe_key = 'gift_refund_unclear:' || e.id) as raised from gift_card c
+    join lateral (select id, created_at, reason from gift_card_entry where gift_card_id = c.id and kind = 'buyer_refund' order by created_at desc, id desc limit 1) e on true
+    where c.status = 'refunding' and c.buyer_refund_paystack_id is null and e.created_at < now() - interval '10 minutes'
+      and (e.created_at > now() - interval '30 days' or not exists (select 1 from money_attention a where a.dedupe_key = 'gift_refund_unclear:' || e.id))
+    order by raised, e.created_at limit 50
+  `)).rows as Array<{ id: string, entry_id: string, code_last4: string, purchase_reference: string | null, amount_pesewas: number, transaction_id: string | number, reason: string | null, raised: boolean }>
+  for (const [id, at] of buyerAsked) if (now - at >= 60 * 60_000) buyerAsked.delete(id)
+  const todo = rows.filter(r => !r.raised || !buyerAsked.has(r.entry_id)).slice(0, 5)
+  for (const r of todo) {
+    const c: BuyerRefund = { id: r.id, transactionId: Number(r.transaction_id), amountPesewas: Number(r.amount_pesewas), last4: r.code_last4, purchaseReference: r.purchase_reference, entryId: r.entry_id }
+    if (!r.raised) {
+      // Read again just before it is sent: another server's sweep, or a person, may have got to it
+      const [now] = (await db.execute(sql`select 1 as ok from gift_card c where c.id = ${c.id}::uuid and c.status = 'refunding' and c.buyer_refund_paystack_id is null and not exists (select 1 from money_attention a where a.dedupe_key = 'gift_refund_unclear:' || ${c.entryId}::text)`)).rows
+      if (!now) continue
+      // Raised, or its balance put back and raised, by itself
+      await sendBuyerRefund(c, { reason: r.reason ?? 'buyer refund', askFirst: true }).catch(async (err: unknown) => {
+        if (!(err instanceof RefundUnclear)) await raiseAttention({ kind: 'refund_failed', key: `gift_refund_failed:${c.entryId}`, reference: c.purchaseReference, amountPesewas: c.amountPesewas, detail: `The buyer refund of gift card ****${c.last4} hadn't gone, and Paystack refused it: ${String((err as Error).message).slice(0, 150)}. The card is usable again; the buyer hasn't got their money back.` })
+      })
+      continue
+    }
+    buyerAsked.set(r.entry_id, now)
+    const there = await findRefund({ transactionId: c.transactionId, amountPesewas: c.amountPesewas, reference: c.entryId }, String(useRuntimeConfig().paystackSecretKey || '')).catch(() => null)
+    if (!there) continue
+    await keepBuyerRefund(c, { ...there, how: 'found' })
+    await trace({ action: 'gift_card.buyer_refund_found', subject: { type: 'gift_card', id: c.id }, facts: { paystackRefundId: there.id } })
+    await db.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date() }).where(and(eq(moneyAttention.dedupeKey, `gift_refund_unclear:${c.entryId}`), eq(moneyAttention.status, 'open')))
+  }
+  return todo.length
 }
 
 /** Freeze or unfreeze a card: a reason, audited, an entry (D170) */
 export async function setCardFrozen(id: string, frozen: boolean, opts: { userId: string, reason: string }) {
   const db = getAdminDB()
-  const last4 = await db.transaction(async (tx) => {
+  await db.transaction(async (tx) => {
     const c = await lockCard(tx, { id })
     if (!c) throw new BookingError(404, 'Gift card not found')
     if (frozen ? c.status !== 'active' : c.status !== 'frozen') throw new BookingError(409, frozen ? 'Only an active card can be frozen.' : 'This card isn\'t frozen.')
     await tx.update(giftCard).set({ status: frozen ? 'frozen' : 'active', frozenAt: frozen ? new Date() : null, frozenReason: frozen ? opts.reason : null }).where(eq(giftCard.id, c.id))
     await tx.insert(giftCardEntry).values({ giftCardId: c.id, kind: frozen ? 'freeze' : 'unfreeze', amountPesewas: 0, balanceAfterPesewas: c.balancePesewas, reason: opts.reason, byUser: opts.userId })
-    return c.codeLast4
   })
-  await logAuditEvent({ userId: opts.userId, category: 'payment', action: frozen ? 'gift_card.frozen' : 'gift_card.unfrozen', targetType: 'gift_card', targetId: `****${last4}`, details: JSON.stringify({ reason: opts.reason }) })
+  await trace({ action: frozen ? 'gift_card.frozen' : 'gift_card.unfrozen', userId: opts.userId, subject: { type: 'gift_card', id }, facts: { reason: opts.reason } })
   return { status: frozen ? 'frozen' : 'active' }
 }
 

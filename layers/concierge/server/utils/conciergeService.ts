@@ -5,19 +5,24 @@ import { CONCIERGE_LIMIT_RULES, type ConciergeLimitRules } from '../../shared/ut
 import { and, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm'
 import { conciergeConversation, conciergeSpend, platformSetting, settingChange, theme as themeTable, user as userTable, type ConciergeStoredMessage } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
+import { fieldsChanged } from '../../../activity/shared/utils/activity'
 import { resendInstance } from '~~/server/utils/drivers'
 import { allowRequest } from '~~/server/utils/rateLimit'
 import { attentionRecipients } from '../../../booking/server/utils/attention'
 import { planDay } from '../../../catalogue/server/utils/planQuote'
 import {
   CONCIERGE_FIXED, CONCIERGE_LIMITS, CONCIERGE_PROVIDERS, capState, conciergeTools, cedisText, conciergeDiff, conciergeMonth, conciergeProblems,
-  conciergeSystemPrompt, conciergeWhatsAppPrompt, conciergeWhatsAppTools, conciergeWithDefaults, costMicroUsd, microUsdToPesewas, planContextLine, scrubContact,
+  conciergeWhatsAppTools, conciergeWithDefaults, costMicroUsd, microUsdToPesewas, planContextLine, scrubContact,
   type ConciergeSettings, type ConciergeToolDef
 } from '../../shared/utils/concierge'
-import { modelCall, runTurn, TurnError, type ModelMessage } from './conciergeModels'
+import { askDesk } from './aiGateway'
+import { TurnError, type ModelMessage } from './conciergeModels'
 import { conciergeEnv } from './conciergeEnv'
+import { CONCIERGE_KEY, clearConciergeSettings, getConciergeSettings, monthSpend } from './conciergeSettings'
+import type { DeskPromptId } from '../prompts/index'
 import { runConciergeTool, type ConciergeEffects, type ConciergePlan, type ToolContext } from './conciergeTools'
+import { brandSubject, siteBrand } from '../../../themes/shared/utils/siteBrand'
 
 /**
  * The AI concierge on the server (#61, D237 to D239, D248 to D252): the
@@ -26,20 +31,8 @@ import { runConciergeTool, type ConciergeEffects, type ConciergePlan, type ToolC
  * the key; errors are logged as the provider's status and a short reason.
  */
 
-export const CONCIERGE_KEY = 'concierge'
-
 /** Meta's window: free replies for 24 hours after the guest last wrote. Its rule, not ours */
 const WHATSAPP_WINDOW_MS = 24 * 3_600_000
-
-/* The settings (D251), kept 15 seconds in each process and dropped on a save here */
-let cached: { at: number, value: { settings: ConciergeSettings, updatedAt: string | null } } | null = null
-export async function getConciergeSettings(opts: { fresh?: boolean } = {}) {
-  if (!opts.fresh && cached && Date.now() - cached.at < 15_000) return structuredClone(cached.value)
-  const [row] = await getAdminDB().select().from(platformSetting).where(eq(platformSetting.key, CONCIERGE_KEY)).limit(1)
-  const value = { settings: conciergeWithDefaults(row?.value), updatedAt: row ? row.updatedAt.toISOString() : null }
-  cached = { at: Date.now(), value }
-  return structuredClone(value)
-}
 
 /** Saves the settings as the tax settings are saved (D215, D251): a reason, bounds, the version read, the history and the audit log */
 export async function saveConciergeSettings(next: ConciergeSettings, opts: { userId: string, reason: string, basedOn: string | null }) {
@@ -48,6 +41,7 @@ export async function saveConciergeSettings(next: ConciergeSettings, opts: { use
   const reason = opts.reason.trim()
   if (reason.length < 3 || reason.length > 300) throw createError({ statusCode: 400, statusMessage: 'Say why, in a few words (up to 300 characters).' })
   const db = getAdminDB()
+  let changed: ReturnType<typeof fieldsChanged> = []
   const out = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('platform_setting:concierge'))`)
     const [row] = await tx.select().from(platformSetting).where(eq(platformSetting.key, CONCIERGE_KEY)).limit(1)
@@ -59,11 +53,12 @@ export async function saveConciergeSettings(next: ConciergeSettings, opts: { use
     if (row) await tx.update(platformSetting).set({ value: next, updatedBy: opts.userId, updatedAt: now }).where(eq(platformSetting.key, CONCIERGE_KEY))
     else await tx.insert(platformSetting).values({ key: CONCIERGE_KEY, value: next, updatedBy: opts.userId, updatedAt: now })
     await tx.insert(settingChange).values({ key: CONCIERGE_KEY, before: row ? before : null, after: next, reason, changedBy: opts.userId })
+    changed = fieldsChanged({ ...before }, { ...next }, Object.keys(next))
     return { changes, updatedAt: now.toISOString() }
   })
-  cached = null
+  clearConciergeSettings()
   statusCache = null
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: 'concierge.settings_changed', targetType: 'platform_setting', targetId: CONCIERGE_KEY, details: JSON.stringify({ reason, changes: out.changes }) })
+  await trace({ action: 'concierge.settings_changed', userId: opts.userId, subject: { type: 'platform_setting', id: CONCIERGE_KEY }, facts: { reason }, change: changed })
   return out
 }
 
@@ -72,12 +67,6 @@ export async function conciergeSettingsHistory(limit = 20) {
     .from(settingChange).leftJoin(userTable, eq(userTable.id, settingChange.changedBy))
     .where(eq(settingChange.key, CONCIERGE_KEY)).orderBy(desc(settingChange.createdAt)).limit(limit)
   return rows.map(r => ({ id: r.id, at: r.createdAt.toISOString(), by: r.by ?? 'Someone', reason: r.reason, changes: conciergeDiff(conciergeWithDefaults(r.before), conciergeWithDefaults(r.after)) }))
-}
-
-/** This month's counters (a row of zeros before the first conversation) */
-export async function monthSpend(month = conciergeMonth(new Date())) {
-  const [row] = await getAdminDB().select().from(conciergeSpend).where(eq(conciergeSpend.month, month)).limit(1)
-  return row ?? { month, conversations: 0, turns: 0, modelCalls: 0, inputTokens: 0, cachedTokens: 0, outputTokens: 0, costMicroUsd: 0, fallbacks: 0, alertedNearAt: null, alertedCapAt: null, updatedAt: new Date(0) }
 }
 
 /** On for guests: the switch, a key and room under the cap. Kept 30 seconds; the planner asks once a page */
@@ -171,10 +160,10 @@ export async function conciergeTurn(input: TurnInput, ip: string, origin: string
     context = planContextLine({ occasion: t.name, date: input.plan.date, guests: input.plan.guests, nights: input.plan.nights, stops: input.plan.stops.map(s => ({ label: s.product, product: s.product, day: s.day })) })
   }
   const { reply, effects, turnsLeft } = await answerAndRecord({
-    c, isNew: !!token, month, settings, lim, env,
+    c, isNew: !!token, month, settings, lim,
     asked: `${context}\n${scrubbed.text}`,
     stored: scrubbed.text,
-    system: conciergeSystemPrompt({ siteName: conciergeSite(), today: conciergeToday() }),
+    prompt: 'guests.planner',
     tools: conciergeTools(lim.availabilityDays),
     ctx: { theme: { slug: t.slug, name: t.name }, origin, plan: { ...input.plan }, effects: {}, availabilityDays: lim.availabilityDays }
   })
@@ -191,7 +180,7 @@ export async function conciergeTurn(input: TurnInput, ip: string, origin: string
   }
 }
 
-const conciergeSite = () => String(useRuntimeConfig().public.appName || 'Senchi Experiences')
+const conciergeSite = () => siteBrand().name
 const conciergeToday = () => new Date().toISOString().slice(0, 10)
 
 interface AnswerInput {
@@ -201,11 +190,11 @@ interface AnswerInput {
   month: string
   settings: ConciergeSettings
   lim: ConciergeLimitRules
-  env: ReturnType<typeof conciergeEnv>
   /** What the model reads, and what is kept: both already without contact details (D239) */
   asked: string
   stored: string
-  system: string
+  /** The instructions this chat gets, by name (`server/prompts/`) */
+  prompt: DeskPromptId
   tools: ConciergeToolDef[]
   ctx: ToolContext
   /** Messages this turn sends on WhatsApp, counted at the rate in the settings */
@@ -213,8 +202,8 @@ interface AnswerInput {
 }
 
 /** Asks the model, keeps the words and counts the cost: the same for the planner's chat and WhatsApp's (D302), so one cap covers both */
-export async function answerAndRecord(o: AnswerInput): Promise<{ reply: string | null, effects: ConciergeEffects, turnsLeft: number }> {
-  const { c, isNew, month, settings, lim, env } = o
+export async function answerAndRecord(o: AnswerInput): Promise<{ reply: string | null, effects: ConciergeEffects, turnsLeft: number, /** Refused at the cap, reached since this message began */ atCap: boolean }> {
+  const { c, isNew, month, settings, lim } = o
   const db = getAdminDB()
   // Earlier words only (tool answers are asked for again); a message that got no answer joins the next, so turns alternate as every provider expects
   const history: ModelMessage[] = []
@@ -230,22 +219,26 @@ export async function answerAndRecord(o: AnswerInput): Promise<{ reply: string |
   let steps: Array<{ tool: string, result: string }> = []
   let usage = { inputTokens: 0, cachedTokens: 0, outputTokens: 0 }
   let calls = 0
+  let atCap = false
   try {
-    const r = await runTurn({
-      call: modelCall({ provider: env.provider, apiKey: env.key, baseUrl: env.baseUrl }),
-      model: env.model,
-      system: o.system,
-      tools: o.tools,
+    // Through the one door every model call takes (#1093, D435). Counting stays here: a conversation has its own cost, and WhatsApp's messages count too
+    const r = await askDesk({
+      desk: 'guests',
+      prompt: o.prompt,
+      context: { siteName: conciergeSite(), today: conciergeToday() },
       history,
-      maxCalls: lim.modelCallsPerTurn,
-      maxOutputTokens: lim.maxOutputTokens,
+      tools: o.tools,
       exec: (name, args) => runConciergeTool(name, args, o.ctx),
-      signal: AbortSignal.timeout(lim.timeoutSeconds * 1000)
+      limits: { modelCalls: lim.modelCallsPerTurn, maxOutputTokens: lim.maxOutputTokens, timeoutSeconds: lim.timeoutSeconds }
     })
-    reply = r.reply ? r.reply.slice(0, lim.replyChars) : null
-    steps = r.steps
-    usage = r.usage
-    calls = r.calls
+    // Refused (switched off or at the cap since this message began): the planner answers, as when the provider fails
+    atCap = r.refused === 'over_cap'
+    if (!r.refused) {
+      reply = r.reply ? r.reply.slice(0, lim.replyChars) : null
+      steps = r.steps
+      usage = r.usage
+      calls = r.calls
+    }
   }
   catch (e) {
     // A provider error or the 20 seconds running out: the calls already made still count against the cap (D251)
@@ -289,7 +282,7 @@ export async function answerAndRecord(o: AnswerInput): Promise<{ reply: string |
       }
     }).returning()
   if (spend) await alertIfNeeded(spend, settings)
-  return { reply, effects, turnsLeft: Math.max(lim.turnsPerConversation - c.turns, 0) }
+  return { reply, effects, turnsLeft: Math.max(lim.turnsPerConversation - c.turns, 0), atCap }
 }
 
 /** What the concierge did with one WhatsApp message (D302) */
@@ -322,6 +315,8 @@ export async function conciergeWhatsAppTurn(input: { introduced: boolean, contac
   if (!on.on) return { ended: on.why === 'cap' ? 'limit' : 'off' }
   const env = conciergeEnv()
   const { settings } = await getConciergeSettings()
+  // Read fresh, as the planner's chat does: at the cap a person answers, not "try again" (#1200)
+  if (capState(microUsdToPesewas((await monthSpend(conciergeMonth(new Date()))).costMicroUsd, settings), settings) === 'over') return { ended: 'limit' }
   const lim = await rulesNow(CONCIERGE_LIMIT_RULES)
   const db = getAdminDB()
   let c: typeof conciergeConversation.$inferSelect | undefined
@@ -350,15 +345,16 @@ export async function conciergeWhatsAppTurn(input: { introduced: boolean, contac
     isNew = true
   }
   const words = scrubContact(input.text.slice(0, lim.messageChars)).text
-  const { reply, effects } = await answerAndRecord({
-    c, isNew, month: conciergeMonth(new Date()), settings, lim, env,
+  const { reply, effects, atCap } = await answerAndRecord({
+    c, isNew, month: conciergeMonth(new Date()), settings, lim,
     asked: words,
     stored: words,
-    system: conciergeWhatsAppPrompt({ siteName: conciergeSite(), today: conciergeToday() }),
+    prompt: 'guests.whatsapp',
     tools: conciergeWhatsAppTools(lim.availabilityDays),
     ctx: { theme: { slug: '', name: '' }, origin, plan: { date: conciergeToday(), guests: 2, stops: [] }, effects: {}, availabilityDays: lim.availabilityDays, channel: 'whatsapp' },
     whatsappMessages: input.introduced ? 1 : 2
   })
+  if (atCap) return { ended: 'limit' }
   return { conversationId: c.id, reply, link: effects.link?.url ?? null, person: !!effects.person, missed: !reply || !!effects.notUnderstood }
 }
 
@@ -382,7 +378,7 @@ async function alertIfNeeded(spend: typeof conciergeSpend.$inferSelect, settings
   if (!to.length || !from) return
   const spent = cedisText(microUsdToPesewas(spend.costMicroUsd, settings))
   const cap = cedisText(settings.capCedis * 100)
-  const subject = state === 'over' ? `Senchi: the concierge reached this month's cap (${cap})` : `Senchi: the concierge has used ${settings.alertPercent}% of this month's cap`
+  const subject = state === 'over' ? `the concierge reached this month's cap (${cap})` : `the concierge has used ${settings.alertPercent}% of this month's cap`
   const text = [
     state === 'over'
       ? `The AI concierge has spent ${spent} this month, the cap of ${cap}. Guests now get the planner without the chat until the 1st.`
@@ -391,7 +387,7 @@ async function alertIfNeeded(spend: typeof conciergeSpend.$inferSelect, settings
     `\nTo raise the cap or look at the conversations: ${base}/admin/82brands/system/concierge`
   ].join('\n')
   try {
-    const res = await resendInstance.emails.send({ from: `${config.public.appName || 'Senchi Experiences'} <${from}>`, to, subject, text })
+    const res = await resendInstance.emails.send({ from: `${siteBrand().name} <${from}>`, to, subject: brandSubject(subject), text })
     if (res.error) console.error(`[concierge] cap email not sent: ${res.error.name ?? 'refused'}`)
   }
   catch (e) {

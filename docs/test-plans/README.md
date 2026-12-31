@@ -4,7 +4,7 @@ Every Senchi test plan is a file here, one per area; together they are the one m
 
 ## When to write tests
 
-A pull request that gives people something to try adds or changes its tests here, in the same pull request (CLAUDE.md rule 12). A new area is a new file. Its description's **Test plan sections** names the file and its new and changed sections, and its Retest line in `docs/unreleased.md` names the file too:
+A pull request that gives people something to try adds or changes its tests here, in the same pull request (CLAUDE.md rule 12). A new area is a new file. Its description's **Test plan sections** names the file and its new and changed sections, and its Retest line in `docs/unreleased/` names the file too:
 
 ```
 **Retest**
@@ -53,33 +53,43 @@ As the owner, the day after P1's trip.
 
 | File | Plan | Live tests |
 | --- | --- | --- |
+| `activity.md` | Senchi test plan: activity | 8 |
 | `ai-agents.md` | Senchi test plan: AI agents | 14 |
-| `back-office.md` | Senchi test plan: back office | 141 |
-| `booking-payment.md` | Senchi test plan: booking and payment | 174 |
+| `atlas.md` | Senchi test plan: atlas | 16 |
+| `back-office.md` | Senchi test plan: back office | 151 |
+| `booking-payment.md` | Senchi test plan: booking and payment | 182 |
 | `channels.md` | Senchi test plan: channels | 23 |
-| `companies-invoices.md` | Senchi test plan: companies and invoices | 83 |
-| `concierge.md` | Senchi test plan: concierge | 30 |
+| `companies-invoices.md` | Senchi test plan: companies and invoices | 86 |
+| `concierge.md` | Senchi test plan: concierge | 39 |
 | `files-and-trust.md` | Senchi test plan: files and trust | 50 |
-| `gift-cards-codes.md` | Senchi test plan: gift cards and codes | 42 |
+| `gift-cards-codes.md` | Senchi test plan: gift cards and codes | 48 |
 | `groups.md` | Senchi test plan: groups | 112 |
-| `guest-booking.md` | Senchi test plan: guest booking | 78 |
+| `guest-booking.md` | Senchi test plan: guest booking | 91 |
 | `guest-help.md` | Senchi test plan: guest help | 12 |
 | `help-whats-new.md` | Senchi test plan: Help and What's new | 57 |
 | `memories.md` | Senchi test plan: memories | 57 |
 | `motion-media.md` | Senchi test plan: motion and media | 53 |
 | `near-you.md` | Senchi test plan: near you | 35 |
 | `partner-logins.md` | Senchi test plan: partner logins | 38 |
-| `payouts.md` | Senchi test plan: payouts | 49 |
-| `planner.md` | Senchi test plan: the planner | 370 |
+| `pipeline.md` | Senchi test plan: pipeline | 19 |
+| `payouts.md` | Senchi test plan: payouts | 70 |
+| `scouts.md` | Senchi test plan: Scouts | 27 |
+| `planner.md` | Senchi test plan: the planner | 387 |
+| `ratings.md` | Senchi test plan: ratings | 7 |
 | `reminders-offline.md` | Senchi test plan: reminders and offline | 49 |
-| `reports-guest-data.md` | Senchi test plan: reports and guest data | 43 |
+| `reports-guest-data.md` | Senchi test plan: reports and guest data | 46 |
 | `search-structured-data.md` | Senchi test plan: search and structured data | 17 |
 | `smoke.md` | Senchi test plan: smoke | 3 |
 | `taxes.md` | Senchi test plan: taxes | 39 |
 | `test-lab.md` | Senchi test plan: Test Lab | 51 |
+| `stays.md` | Senchi test plan: stays | 11 |
 | `theme-editing.md` | Senchi test plan: theme editing | 64 |
+| `tickets.md` | Senchi test plan: tickets and passes | 6 |
 | `trails.md` | Senchi test plan: treasure trails and Look around | 33 |
+| `hunts.md` | Senchi test plan: Go hunts | 39 |
+| `people-around.md` | Senchi test plan: People around | 26 |
 | `trip-companion.md` | Senchi test plan: trip companion | 21 |
+| `trip-days.md` | Senchi test plan: trip days | 33 |
 | `two-step-sign-in.md` | Senchi test plan: two-step sign-in | 31 |
 | `weather.md` | Senchi test plan: weather | 58 |
 | `whatsapp.md` | Senchi test plan: WhatsApp | 50 |

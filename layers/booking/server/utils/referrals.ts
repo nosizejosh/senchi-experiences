@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto'
-import { and, desc, eq, isNull, sql } from 'drizzle-orm'
-import { affiliate, affiliateEarning, booking, giftCard, organization, promoCode, settingChange } from '~~/server/database/schema'
+import { and, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
+import { affiliate, affiliateEarning, booking, giftCard, organization, payout, promoCode, settingChange } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { affiliateShare, marginOfBooking, taxesLessCardPart, cardTerms, giftCardCode, offerProblem, referralCode, showReferralCode, type CodeSettings, type OfferInput, type ShareKind } from '../../shared/utils/codes'
+import { trace } from '../../../activity/server/utils/trace'
+import { affiliateShare, afterRefund, countedOf, marginOfKept, taxesLessCardPart, cardTerms, giftCardCode, offerProblem, referralCode, showReferralCode, type CodeSettings, type OfferInput, type PartRefund, type ShareKind } from '../../shared/utils/codes'
 import { getCodeSettings } from './codeSettings'
 import { bookingTaxTerms } from './bookingTaxes'
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
@@ -16,14 +16,37 @@ import { payeeYear } from './payeeYear'
 import { rewithholdAffiliate, rewithholdPartner } from './payoutList'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { feeRate, PAYSTACK_RULES } from '../../shared/utils/termsFeesRules'
+import { ORGANISER_RULES } from '../../../organisers/shared/utils/organiserRules'
+import { earningRowOf } from '../../../organisers/server/utils/organiserShare'
+import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 
 /** Bookings whose trip happened: paid, and every day of it is behind us (Ghana's date) */
 const TRIP_DONE = sql`b.status in ('paid', 'completed') and (select max(l.on_date) from booking_line l where l.booking_id = b.id) < current_date`
-/** What came in on a booking and stayed: successful payments less processed refunds */
-const NET_IN = sql`(select coalesce(sum(p.amount_pesewas), 0) from payment p where p.booking_id = b.id and p.status = 'success')
-  - (select coalesce(sum(r.amount_pesewas), 0) from payment_refund r where r.booking_id = b.id and r.status = 'processed')`
+/** Successful payments of a booking, not one held for a refund (D268), less refunds paid out or on their way, both by what was owed, so what was added to a small refund (#981, D390) is never taken off (#791, D342) */
+const netOf = (which: SQL) => sql`((select coalesce(sum(p.amount_pesewas), 0) from payment p where p.booking_id = b.id and p.status = 'success' and p.refund_held_at is null and ${which})
+  - (select coalesce(sum(r.amount_pesewas), 0) from payment_refund r join payment p on p.id = r.payment_id where r.booking_id = b.id and r.status in ('processed', 'pending') and p.refund_held_at is null and ${which}))`
+/** The same before any refund */
+const cameIn = (which: SQL) => sql`(select coalesce(sum(p.amount_pesewas), 0) from payment p where p.booking_id = b.id and p.status = 'success' and p.refund_held_at is null and ${which})`
+/** In-stay orders on a company's credit are in the booking's total (#723, D336): one bill, paid together */
+const CREDIT_ORDERS = sql`(case when b.on_credit_at is null then 0 else greatest(0, (select coalesce(sum(l.amount_pesewas), 0) from booking_line l where l.booking_id = b.id and l.stay_order_id is not null and l.status = 'accepted') - b.in_stay_pesewas) end)`
+/**
+ * What came in for the trip itself and stays (#845, D367): never an in-stay
+ * order's money (D310), so a trip refunded in full beside an order that was
+ * kept earns nothing. A company's bank transfers count (D254).
+ */
+const TRIP_KEPT = sql`(${netOf(sql`p.stay_order_id is null`)}
+  + (select coalesce(sum(case t.direction when 'out' then -t.amount_pesewas else t.amount_pesewas end), 0) from bank_transfer t where t.booking_id = b.id and t.status = 'received')
+  - ${CREDIT_ORDERS})`
+/** What the trip itself costs */
+const TRIP_TOTAL = sql`(coalesce(b.total_pesewas, 0) - b.in_stay_pesewas - ${CREDIT_ORDERS})`
+/** A refund still on its way: what stays isn't known until Paystack says it was paid back or failed, so what is worked out only once waits for it (D342) */
+export const REFUND_ON_ITS_WAY = sql`exists (select 1 from payment_refund r where r.booking_id = b.id and r.status = 'pending')`
+/** A refund that failed or didn't start, which a person hasn't dealt with yet: the guest is still owed it, and a retry may send it (D342) */
+export const REFUND_STILL_OWED = sql`exists (select 1 from money_attention a where a.booking_code = b.code and a.status = 'open' and a.kind in ('refund_failed', 'refund_not_started'))`
+/** A trip that is done, and all of it went back: it earns nothing, ever */
+export const KEPT_NOTHING = sql`(${TRIP_DONE} and not ${REFUND_ON_ITS_WAY} and not ${REFUND_STILL_OWED} and ${TRIP_KEPT} <= 0)`
 
 // ---------------------------------------------------------------------------
 // At submit (submitBooking): who may use a code, and the terms a booking copies
@@ -50,22 +73,27 @@ export async function referralRefusal(tx: Pick<Tx, 'execute'>, ownerBookingId: s
   return before.length ? 'A friend\'s code is for a first booking with us.' : null
 }
 
-/** The affiliate a link belongs to, when links are on, the affiliate is active and the click is inside the window */
+/** The affiliate a link belongs to, when links are on, the affiliate is active and the click is inside the window; a tour organiser's page is one, by its own switch (#992, D429) */
 export async function linkedAffiliate(ref: { slug: string, days: number }, settings: CodeSettings): Promise<string | null> {
-  if (!settings.affiliate.enabled || ref.days >= settings.affiliate.linkDays) return null
-  const [row] = await getAdminDB().select({ id: affiliate.id }).from(affiliate).where(and(eq(affiliate.slug, ref.slug), eq(affiliate.active, true))).limit(1)
-  return row?.id ?? null
+  if (ref.days >= settings.affiliate.linkDays) return null
+  const [row] = await getAdminDB().select({ id: affiliate.id, organiserId: affiliate.organiserId }).from(affiliate).where(and(eq(affiliate.slug, ref.slug), eq(affiliate.active, true))).limit(1)
+  if (row?.organiserId) return await earningRowOf(row.organiserId)
+  return settings.affiliate.enabled ? row?.id ?? null : null
 }
 
 /** The affiliate terms a booking copies at submit (D171): their own share, or the setting's */
 export async function affiliateTerms(tx: Pick<Tx, 'select'>, affiliateId: string, settings: CodeSettings) {
-  const [a] = await tx.select({ shareKind: affiliate.shareKind, shareValue: affiliate.shareValue }).from(affiliate).where(eq(affiliate.id, affiliateId)).limit(1)
+  const [a] = await tx.select({ shareKind: affiliate.shareKind, shareValue: affiliate.shareValue, organiserId: affiliate.organiserId }).from(affiliate).where(eq(affiliate.id, affiliateId)).limit(1)
   const own = a?.shareKind && a.shareValue != null
+  // A tour organiser's general share is its own setting (#992, D429)
+  const general = a?.organiserId ? { shareKind: 'margin_percent', shareValue: (await rulesNow(ORGANISER_RULES)).shareBp } : settings.affiliate
   return {
     kind: 'affiliate',
     affiliateId,
-    shareKind: (own ? a!.shareKind : settings.affiliate.shareKind) as ShareKind,
-    shareValue: own ? a!.shareValue! : settings.affiliate.shareValue
+    shareKind: (own ? a!.shareKind : general.shareKind) as ShareKind,
+    shareValue: own ? a!.shareValue! : general.shareValue,
+    // An organiser's agreement says theirs falls with what was kept, whatever affiliates' does
+    partRefund: a?.organiserId ? 'in_proportion' as const : settings.affiliate.partRefund
   }
 }
 
@@ -84,7 +112,7 @@ export async function referralFor(bookingId: string) {
     limit 1`)).rows as Array<{ code: string }>
   if (!rows[0]) return null
   const r = settings.referral
-  return { code: showReferralCode(rows[0].code), friendOffPesewas: r.friendOffPesewas, friendMinPesewas: r.friendMinPesewas, rewardPesewas: r.referrerRewardPesewas }
+  return { code: showReferralCode(rows[0].code), friendOffPesewas: r.friendOffPesewas, friendMinPesewas: r.friendMinPesewas, rewardPesewas: r.referrerRewardPesewas, /** A part refund of the friend's trip makes the card smaller (#845, D367) */ rewardFalls: r.partRefund === 'in_proportion' }
 }
 
 /**
@@ -100,7 +128,7 @@ async function issueReferralCodes(s: CodeSettings) {
   const rows = (await db.execute(sql`
     select distinct on (coalesce(b.contact_phone, lower(b.contact_email))) b.id, b.contact_name
     from booking b
-    where ${earned} and (b.contact_phone is not null or b.contact_email is not null) and ${NET_IN} > 0
+    where ${earned} and (b.contact_phone is not null or b.contact_email is not null) and ${TRIP_KEPT} > 0
       and not exists (select 1 from promo_code c join booking o on o.id = c.owner_booking_id
         where c.kind = 'referral' and ((b.contact_phone is not null and o.contact_phone = b.contact_phone) or (b.contact_email is not null and lower(o.contact_email) = lower(b.contact_email))))
     order by coalesce(b.contact_phone, lower(b.contact_email)), b.created_at
@@ -113,7 +141,7 @@ async function issueReferralCodes(s: CodeSettings) {
         .onConflictDoNothing({ target: promoCode.code }).returning({ id: promoCode.id })
       if (row) {
         made++
-        await logAuditEvent({ category: 'booking', action: 'referral.code_issued', targetType: 'booking', targetId: r.id, details: JSON.stringify({ code }) })
+        await trace({ action: 'referral.code_issued', subject: { type: 'booking', id: r.id } })
         break
       }
     }
@@ -124,15 +152,17 @@ async function issueReferralCodes(s: CodeSettings) {
 /**
  * The referrer's gift card once a friend's trip is completed (D171), never
  * before, under the terms the friend's booking copied, within the yearly
- * cap. A booking refunded in full earns nothing. Each friend's booking is
- * settled once (`referral_settled_at`), whatever the outcome.
+ * cap. A trip refunded in full earns nothing, and one refunded in part a
+ * smaller card (#845, D367). Each friend's booking is settled once
+ * (`referral_settled_at`), whatever the outcome, so one with a refund still
+ * on its way, or that failed and is still owed, waits (D342).
  */
 async function rewardReferrers(s: CodeSettings) {
   const db = getAdminDB()
   const due = (await db.execute(sql`
-    select b.id, b.code, b.status, b.code_terms, ${NET_IN}::int as net_in from booking b
-    where b.code_terms->>'kind' = 'referral' and b.referral_settled_at is null and (${TRIP_DONE} or b.status in ('cancelled', 'refunded', 'expired'))
-    limit 200`)).rows as Array<{ id: string, code: string, status: string, code_terms: { code: string, ownerBookingId: string, referrerRewardPesewas: number, referrerCapPerYear: number }, net_in: number }>
+    select b.id, b.code, b.status, b.code_terms, ${TRIP_KEPT}::int as kept, ${TRIP_TOTAL}::int as total from booking b
+    where b.code_terms->>'kind' = 'referral' and b.referral_settled_at is null and (b.status in ('cancelled', 'refunded', 'expired') or (${TRIP_DONE} and not ${REFUND_STILL_OWED} and not ${REFUND_ON_ITS_WAY}))
+    limit 200`)).rows as Array<{ id: string, code: string, status: string, code_terms: { code: string, ownerBookingId: string, referrerRewardPesewas: number, referrerCapPerYear: number, partRefund?: PartRefund }, kept: number, total: number }>
   let given = 0
   for (const d of due) {
     const t = d.code_terms
@@ -141,8 +171,11 @@ async function rewardReferrers(s: CodeSettings) {
       if (!claimed) return 'already settled'
       // Only a trip that happened earns (D171): a cancelled, expired or refunded booking settles with nothing
       if (!['paid', 'completed'].includes(d.status)) return 'the trip didn\'t happen: nothing earned'
-      if (d.net_in <= 0) return 'refunded or not paid: nothing earned'
+      if (d.kept <= 0) return 'refunded or not paid: nothing earned'
       if (!t.referrerRewardPesewas) return 'no reward set'
+      // Under the terms the friend's booking copied; one made before there was a choice falls in proportion
+      const amountPesewas = afterRefund(t.referrerRewardPesewas, { keptPesewas: Number(d.kept), totalPesewas: Number(d.total) }, t.partRefund ?? 'in_proportion')
+      if (amountPesewas <= 0) return 'almost all refunded: nothing earned'
       const [owner] = (await tx.execute(sql`select contact_phone, contact_email, contact_name from booking where id = ${t.ownerBookingId}::uuid`)).rows as Array<{ contact_phone: string | null, contact_email: string | null, contact_name: string }>
       const sendTo = owner?.contact_email?.toLowerCase() ?? owner?.contact_phone ?? null
       if (!sendTo) return 'the referrer has no contact'
@@ -152,30 +185,30 @@ async function rewardReferrers(s: CodeSettings) {
       const terms = cardTerms(ghanaToday(), { ...s.giftCards, refundDays: 0 })
       const [card] = await tx.insert(giftCard).values({
         source: 'referral',
-        amountPesewas: t.referrerRewardPesewas,
+        amountPesewas,
         balancePesewas: 0,
         validUntil: terms.validUntil,
         refundUntil: null,
         extendDays: terms.extendDays,
         hostIds: terms.hostIds,
         recipientName: (owner!.contact_name.split(/\s+/)[0] ?? '').slice(0, 60) || null,
-        fromName: 'Senchi',
+        fromName: siteBrand().name.slice(0, 60),
         note: 'Thank you for sending a friend our way.',
         sendTo,
         referralCode: t.code
       }).returning()
       const code = await freshCardCode(tx)
       const locked = (await lockCard(tx, { id: card!.id }))!
-      await moveBalance(tx, locked, { kind: 'issue', amountPesewas: t.referrerRewardPesewas, bookingCode: d.code, reason: 'referral reward', set: { code, codeLast4: code.slice(-4), status: 'active', issuedAt: new Date() } })
-      return { cardId: card!.id }
+      await moveBalance(tx, locked, { kind: 'issue', amountPesewas, bookingCode: d.code, reason: 'referral reward', set: { code, codeLast4: code.slice(-4), status: 'active', issuedAt: new Date() } })
+      return { cardId: card!.id, amountPesewas }
     })
     if (typeof result === 'object') {
       given++
-      await logAuditEvent({ category: 'payment', action: 'referral.rewarded', targetType: 'booking', targetId: d.code, details: JSON.stringify({ code: t.code, amountPesewas: t.referrerRewardPesewas }) })
+      await trace({ action: 'referral.rewarded', subject: { type: 'booking', id: d.code }, facts: { amountPesewas: result.amountPesewas, ...(result.amountPesewas < t.referrerRewardPesewas ? { keptPesewas: Number(d.kept), ofPesewas: Number(d.total) } : {}) } })
       await sendCard(result.cardId)
     }
     else if (result !== 'already settled') {
-      await logAuditEvent({ category: 'booking', action: 'referral.not_rewarded', targetType: 'booking', targetId: d.code, details: JSON.stringify({ code: t.code, why: result }) })
+      await trace({ action: 'referral.not_rewarded', subject: { type: 'booking', id: d.code }, facts: { why: result } })
     }
   }
   return given
@@ -194,43 +227,62 @@ async function freshCardCode(tx: Tx) {
 // Affiliates (D171)
 // ---------------------------------------------------------------------------
 
-/** Each completed, unrefunded affiliate booking earns its share once, under the terms it copied */
+interface AffiliateTerms { shareKind: ShareKind, shareValue: number, partRefund?: PartRefund }
+/** The trip's own payments, and its in-stay orders' (D310) */
+const TRIP = sql`p.stay_order_id is null`
+const ORDERS = sql`p.stay_order_id is not null`
+/** A gift card taxed when it was sold (#568, D215) */
+const TAXED_CARD = sql`exists (select 1 from gift_card g where g.id = p.gift_card_id and g.tax_breakdown is not null)`
+
+/** Each completed affiliate booking that kept money for its trip earns its share once, under the terms it copied, less for a part refund (#845, D367), and not while a refund of it is on its way or still owed (D342) */
 async function recordAffiliateEarnings() {
   const db = getAdminDB()
   const due = (await db.execute(sql`
     select b.id, b.code, b.affiliate_id, b.code_terms, b.tax_terms, b.discount_pesewas, (select max(l.on_date) from booking_line l where l.booking_id = b.id)::text as on_date,
-      (select coalesce(sum(p.amount_pesewas), 0) from payment p where p.booking_id = b.id and p.status = 'success' and p.method = 'paystack')
-        - (select coalesce(sum(r.amount_pesewas), 0) from payment_refund r join payment p on p.id = r.payment_id where r.booking_id = b.id and r.status = 'processed' and p.method = 'paystack') as paystack_in,
-      ${NET_IN}::int as net_in,
-      -- Paid by gift cards taxed at their sale (#568, D215), less what went back onto them: those taxes were charged at the sale
-      (select coalesce(sum(p.amount_pesewas), 0) from payment p join gift_card g on g.id = p.gift_card_id where p.booking_id = b.id and p.status = 'success' and g.tax_breakdown is not null)
-        - (select coalesce(sum(r.amount_pesewas), 0) from payment_refund r join payment p on p.id = r.payment_id join gift_card g on g.id = p.gift_card_id where r.booking_id = b.id and r.status = 'processed' and g.tax_breakdown is not null) as card_taxed,
-      b.total_pesewas
+      -- The trip's own money and its in-stay orders', apart (#845, D367); of each, what came by Paystack, before and after refunds
+      ${TRIP_KEPT}::int as kept, ${TRIP_TOTAL}::int as total, ${netOf(ORDERS)}::int as orders_kept, b.in_stay_pesewas as orders_total,
+      ${cameIn(sql`${TRIP} and p.method = 'paystack'`)}::int as trip_paystack_in, ${netOf(sql`${TRIP} and p.method = 'paystack'`)}::int as trip_paystack,
+      ${cameIn(sql`${ORDERS} and p.method = 'paystack'`)}::int as orders_paystack_in, ${netOf(sql`${ORDERS} and p.method = 'paystack'`)}::int as orders_paystack,
+      -- Paid by gift cards taxed at their sale (#568, D215): those taxes were charged at the sale
+      ${cameIn(sql`${TRIP} and ${TAXED_CARD}`)}::int as trip_taxed_in, ${netOf(sql`${TRIP} and ${TAXED_CARD}`)}::int as trip_taxed,
+      ${cameIn(sql`${ORDERS} and ${TAXED_CARD}`)}::int as orders_taxed_in, ${netOf(sql`${ORDERS} and ${TAXED_CARD}`)}::int as orders_taxed
     from booking b
-    where b.affiliate_id is not null and ${TRIP_DONE}
+    where b.affiliate_id is not null and ${TRIP_DONE} and not ${REFUND_ON_ITS_WAY} and not ${REFUND_STILL_OWED}
       and not exists (select 1 from affiliate_earning e where e.booking_id = b.id)
-    limit 200`)).rows as Array<{ id: string, code: string, affiliate_id: string, code_terms: { kind: string, shareKind?: ShareKind, shareValue?: number, affiliate?: { shareKind: ShareKind, shareValue: number } } | null, discount_pesewas: number, tax_terms: unknown, on_date: string, paystack_in: number, net_in: number, card_taxed: number, total_pesewas: number | null }>
+    limit 200`)).rows as Array<{ id: string, code: string, affiliate_id: string, code_terms: ({ kind: string, affiliate?: AffiliateTerms } & Partial<AffiliateTerms>) | null, discount_pesewas: number, tax_terms: unknown, on_date: string, kept: number, total: number, orders_kept: number, orders_total: number } & Record<`${'trip' | 'orders'}_${'paystack' | 'taxed'}${'' | '_in'}`, number>>
   let made = 0
   for (const d of due) {
     // The affiliate's terms: the booking's own, or nested under a friend's code on the same booking
     const terms = d.code_terms?.kind === 'affiliate' ? d.code_terms : d.code_terms?.affiliate
-    if (d.net_in <= 0 || !terms?.shareKind || terms.shareValue == null) continue
-    const lines = (await db.execute(sql`select l.amount_pesewas, l.units, l.unit_net_pesewas, l.net_pesewas, l.status, p.kind from booking_line l left join product p on p.id = l.product_id where l.booking_id = ${d.id}::uuid order by l.created_at, l.id`)).rows as Array<{ amount_pesewas: number | null, units: number | null, unit_net_pesewas: number | null, net_pesewas: number | null, status: string, kind: string | null }>
+    if (d.kept <= 0 || !terms?.shareKind || terms.shareValue == null) continue
+    const trip = { keptPesewas: Number(d.kept), totalPesewas: Number(d.total) }
+    const inStay = { keptPesewas: Number(d.orders_kept), totalPesewas: Number(d.orders_total) }
+    // One made before there was a choice falls in proportion
+    const rule = terms.partRefund ?? 'in_proportion'
+    const lines = (await db.execute(sql`select l.amount_pesewas, l.units, l.unit_net_pesewas, l.net_pesewas, l.status, l.stay_order_id is not null as in_stay, p.kind from booking_line l left join product p on p.id = l.product_id where l.booking_id = ${d.id}::uuid order by l.created_at, l.id`)).rows as Array<{ amount_pesewas: number | null, units: number | null, unit_net_pesewas: number | null, net_pesewas: number | null, status: string, in_stay: boolean, kind: string | null }>
     // The taxes in each stop's own price, under the booking's terms (#549, D215): they are never ours to keep
     const taxTerms = bookingTaxTerms(d.tax_terms)
     // Shared out the way the booking's own taxes were: money off first, then each stop by its kind
     const live = lines.map(l => ({ kind: l.kind, amountPesewas: ['cancelled', 'declined'].includes(l.status) ? null : l.amount_pesewas }))
     const split = taxBreakdown(live, d.discount_pesewas, taxTerms).lines
-    // Less the part paid by gift cards taxed at their sale (#568): those taxes were charged when the card was sold
-    const taxed = taxesLessCardPart(lines.map((_, i) => split.find(x => x.index === i)?.taxes.reduce((n, t) => n + t.amountPesewas, 0) ?? 0), Number(d.card_taxed), Number(d.total_pesewas ?? 0))
-    const parts = marginOfBooking(lines.map((l, i) => ({ amountPesewas: l.amount_pesewas, units: l.units, unitNetPesewas: l.unit_net_pesewas, netPesewas: l.net_pesewas, status: l.status, taxPesewas: taxed[i] })), d.discount_pesewas, Number(d.paystack_in), feeRate(await rulesNow(PAYSTACK_RULES)))
+    // Less the part paid by gift cards taxed at their sale (#568): those taxes were charged when the card was sold.
+    // Of the trip, their part of its price; of the in-stay orders, their part of theirs
+    const taxOf = lines.map((_, i) => split.find(x => x.index === i)?.taxes.reduce((n, t) => n + t.amountPesewas, 0) ?? 0)
+    const ofTrip = taxesLessCardPart(taxOf, countedOf(trip, { inPesewas: Number(d.trip_taxed_in), staysPesewas: Number(d.trip_taxed) }), trip.totalPesewas)
+    const ofOrders = taxesLessCardPart(taxOf, countedOf(inStay, { inPesewas: Number(d.orders_taxed_in), staysPesewas: Number(d.orders_taxed) }), inStay.totalPesewas)
+    const parts = marginOfKept(lines.map((l, i) => ({ amountPesewas: l.amount_pesewas, units: l.units, unitNetPesewas: l.unit_net_pesewas, netPesewas: l.net_pesewas, status: l.status, inStay: l.in_stay, taxPesewas: (l.in_stay ? ofOrders : ofTrip)[i] })), d.discount_pesewas,
+      { ...trip, paystackPesewas: countedOf(trip, { inPesewas: Number(d.trip_paystack_in), staysPesewas: Number(d.trip_paystack) }) },
+      { ...inStay, paystackPesewas: countedOf(inStay, { inPesewas: Number(d.orders_paystack_in), staysPesewas: Number(d.orders_paystack) }) },
+      rule, feeRate(await rulesNow(PAYSTACK_RULES)))
     const margin = parts.marginPesewas
-    const amount = affiliateShare(margin, { kind: terms.shareKind, value: terms.shareValue })
+    // A share of margin follows it down; a fixed amount falls by itself
+    const share = affiliateShare(margin, { kind: terms.shareKind, value: terms.shareValue })
+    const amount = terms.shareKind === 'fixed' ? afterRefund(share, trip, rule) : share
     const [row] = await db.insert(affiliateEarning).values({ affiliateId: d.affiliate_id, bookingId: d.id, bookingCode: d.code, onDate: d.on_date, marginPesewas: margin, marginParts: parts, amountPesewas: amount })
       .onConflictDoNothing({ target: affiliateEarning.bookingId }).returning({ id: affiliateEarning.id })
     if (row) {
       made++
-      await logAuditEvent({ category: 'payment', action: 'affiliate.earned', targetType: 'booking', targetId: d.code, details: JSON.stringify({ marginPesewas: margin, amountPesewas: amount }) })
+      await trace({ action: 'affiliate.earned', subject: { type: 'booking', id: d.code }, facts: { marginPesewas: margin, amountPesewas: amount } })
     }
   }
   return made
@@ -260,6 +312,9 @@ export async function listReferralCodes(limit = 200) {
   return rows.map(r => ({ code: showReferralCode(r.code), active: r.active, since: new Date(r.created_at).toISOString(), firstName: r.first_name, bookings: r.bookings, rewards: r.rewards, rewardedPesewas: r.rewarded }))
 }
 
+/** What `leaveShare()` renames a removed organiser's row to (#992, D459) */
+export const goneRow = (slug: string) => slug.startsWith('gone-')
+
 export async function listAffiliates() {
   const db = getAdminDB()
   const rows = await db.select().from(affiliate).orderBy(affiliate.name)
@@ -271,6 +326,7 @@ export async function listAffiliates() {
       coalesce(sum(amount_pesewas) filter (where status = 'paid'), 0)::int as paid
     from affiliate_earning group by affiliate_id`)).rows as Array<{ affiliate_id: string, bookings: number, owed: number, this_month: number, on_list: number, paid: number }>
   const linked = (await db.execute(sql`select affiliate_id, count(*)::int as n from booking where affiliate_id is not null group by affiliate_id`)).rows as Array<{ affiliate_id: string, n: number }>
+  const fixed = new Set(((await db.execute(sql`select affiliate_id from affiliate_earning where status = 'paid' union select affiliate_id from payout where affiliate_id is not null and status in ('paid', 'sending', 'awaiting_otp')`)).rows as Array<{ affiliate_id: string }>).map(x => x.affiliate_id))
   const wht = (await getTaxSettings()).settings.withholding
   // The year so far for each, on both paths (#568, D225), as Mark paid will count it
   const years = new Map<string, number>()
@@ -282,7 +338,13 @@ export async function listAffiliates() {
     const w = withholdingOn(s?.this_month ?? 0, a.partnerOrganizationId ? { partnerId: a.partnerOrganizationId } : { individual: true }, years.get(a.id) ?? 0, wht)
     return {
       id: a.id, slug: a.slug, name: a.name, active: a.active, partnerOrganizationId: a.partnerOrganizationId,
+      /** A tour organiser (#992, D429): their name and link are their page's, and their general share is the organisers' */
+      organiser: !!a.organiserId,
+      /** A tour organiser removed because they asked (D459): what they were paid is kept, and nothing about the row changes */
+      gone: goneRow(a.slug),
       shareKind: a.shareKind, shareValue: a.shareValue, hasPayoutRecipient: !!a.payoutRecipientRef,
+      /** Paid, or being paid: who they are is fixed (#747) */
+      fixed: fixed.has(a.id),
       bookings: linked.find(x => x.affiliate_id === a.id)?.n ?? 0, earned: s?.bookings ?? 0, owedPesewas: s?.owed ?? 0, byHandPesewas: s?.this_month ?? 0, onPayoutPesewas: s?.on_list ?? 0, paidPesewas: s?.paid ?? 0,
       whtRateBp: w.rateBp, toSendPesewas: (s?.this_month ?? 0) - w.withheldPesewas
     }
@@ -300,20 +362,44 @@ function affiliateProblem(a: AffiliateInput): string | null {
   return null
 }
 
+/**
+ * Whether an affiliate has been paid anything, or a transfer to it is on its
+ * way (#747, D320). From then on who it is stays fixed: its payouts, its
+ * statements and its withholding tax are read through that link, so a new
+ * partner would see them as its own, and GRA's figures would move with them.
+ */
+async function everPaid(tx: Tx, id: string): Promise<boolean> {
+  // Its payouts are locked first: one being marked paid or sent now finishes, and is seen here as paid
+  await tx.execute(sql`select id from payout where affiliate_id = ${id}::uuid order by id for update`)
+  return await tx.$count(affiliateEarning, and(eq(affiliateEarning.affiliateId, id), eq(affiliateEarning.status, 'paid'))) > 0
+    || await tx.$count(payout, and(eq(payout.affiliateId, id), inArray(payout.status, ['paid', 'sending', 'awaiting_otp']))) > 0
+}
+
 /** Adds or changes an affiliate: a reason, the history and the audit log; affects bookings made after it */
 export async function saveAffiliate(id: string | null, input: AffiliateInput, opts: { userId: string, reason: string }) {
   const problem = affiliateProblem(input)
   if (problem) throw new BookingError(422, problem)
   const db = getAdminDB()
   const out = await db.transaction(async (tx) => {
-    const [before] = id ? await tx.select().from(affiliate).where(eq(affiliate.id, id)).limit(1) : [null]
+    // The payout list's lock, as Mark paid takes it, so nobody pays it while its organisation changes (#747)
+    if (id) await tx.execute(sql`select pg_advisory_xact_lock(hashtext('payouts.build'))`)
+    const [before] = id ? await tx.select().from(affiliate).where(eq(affiliate.id, id)).for('update') : [null]
     if (id && !before) throw new BookingError(404, 'Affiliate not found')
+    if (before && goneRow(before.slug)) throw new BookingError(409, 'They were removed because they asked. Only the record of what they were paid is kept.')
+    // A tour organiser's name and link are their page's, which 82Brands checked, and they are a person (#992, D429)
+    if (before?.organiserId && (input.slug !== before.slug || input.name !== before.name || input.partnerOrganizationId)) throw new BookingError(409, 'This is a tour organiser: their name and link are their page\'s. You can change their share, their payout recipient and whether they earn.')
+    if (!before?.organiserId && /^(o|gone)-/.test(input.slug) && input.slug !== before?.slug) throw new BookingError(422, 'Links that start with o- or gone- are for tour organisers. Choose another.')
     const [taken] = await tx.select({ id: affiliate.id }).from(affiliate).where(eq(affiliate.slug, input.slug)).limit(1)
     if (taken && taken.id !== id) throw new BookingError(409, 'Another affiliate has that link name.')
-    // A field not sent (or a blank recipient) keeps what's on file: editing the share never clears the payout recipient
-    const values = { ...input, payoutRecipientRef: input.payoutRecipientRef || (before?.payoutRecipientRef ?? null), partnerOrganizationId: input.partnerOrganizationId === undefined ? (before?.partnerOrganizationId ?? null) : input.partnerOrganizationId }
-    if (values.partnerOrganizationId) {
-      const [org] = await tx.select({ isPartner: organization.isPartner }).from(organization).where(eq(organization.id, values.partnerOrganizationId)).limit(1)
+    const partnerOrganizationId = input.partnerOrganizationId === undefined ? (before?.partnerOrganizationId ?? null) : input.partnerOrganizationId
+    const moved = !!before && partnerOrganizationId !== before.partnerOrganizationId
+    if (moved && await everPaid(tx, before.id)) throw new BookingError(409, 'This affiliate has been paid, or a payment is on its way, so who they are can\'t change: their payments and tax would move too. Turn this one off and add a new affiliate with its own link.')
+    // A field not sent (or a blank recipient) keeps what's on file: editing the share never clears the payout recipient.
+    // Someone else never keeps the old one's account or TIN: Pay now would send the old one their money (#747)
+    const values = { ...input, payoutRecipientRef: input.payoutRecipientRef || (moved ? null : before?.payoutRecipientRef ?? null), partnerOrganizationId, ...(moved ? { taxId: null } : {}) }
+    // Only when it is chosen: an affiliate whose organisation stopped being a partner can still be turned off
+    if (partnerOrganizationId && (!before || moved)) {
+      const [org] = await tx.select({ isPartner: organization.isPartner }).from(organization).where(eq(organization.id, partnerOrganizationId)).limit(1)
       if (!org?.isPartner) throw new BookingError(422, 'That organisation isn\'t a partner.')
     }
     const [row] = id
@@ -321,10 +407,12 @@ export async function saveAffiliate(id: string | null, input: AffiliateInput, op
       : await tx.insert(affiliate).values(values).returning()
     // The payee's TIN (D257) never goes into the history
     const noTin = ({ taxId: _tin, ...rest }: typeof row & object) => rest
+    // What it is owed goes to whoever it is now, so the tax held back on a payout still owed, or whose transfer failed, is theirs too
+    if (moved) await rewithholdAffiliate(tx, row!.id, true)
     await tx.insert(settingChange).values({ key: `affiliate:${row!.id}`, before: before ? noTin(before) : null, after: noTin(row!), reason: opts.reason, changedBy: opts.userId })
     return row!
   })
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: id ? 'affiliate.changed' : 'affiliate.added', targetType: 'affiliate', targetId: out.slug, details: JSON.stringify({ reason: opts.reason }) })
+  await trace({ action: id ? 'affiliate.changed' : 'affiliate.added', userId: opts.userId, subject: { type: 'affiliate', id: out.id }, facts: { reason: opts.reason } })
   return { id: out.id }
 }
 
@@ -380,7 +468,7 @@ export async function markAffiliatePaid(id: string, opts: { userId: string, refe
     else await rewithholdAffiliate(tx, id)
     return { total, count: owed.length, whtRateBp: w.rateBp, withheld, sent: total - withheld }
   })
-  await logAuditEvent({ userId: opts.userId, category: 'payment', action: 'affiliate.paid', targetType: 'affiliate', targetId: id, details: JSON.stringify({ amountPesewas: out.total, withheldPesewas: out.withheld, earnings: out.count, reference: opts.reference }) })
+  await trace({ action: 'affiliate.paid', userId: opts.userId, subject: { type: 'affiliate', id }, facts: { amountPesewas: out.total, withheldPesewas: out.withheld, earnings: out.count, reference: opts.reference } })
   return out
 }
 
@@ -419,6 +507,6 @@ export async function saveOfferCode(code: string, input: OfferInput, opts: { use
     else await tx.insert(promoCode).values({ code, kind: 'offer', ...values })
     await tx.insert(settingChange).values({ key: `promo:${code}`, before: before ? { ...before } : null, after: { code, ...values }, reason: opts.reason, changedBy: opts.userId })
   })
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: opts.create ? 'promo.added' : 'promo.changed', targetType: 'promo_code', targetId: code, details: JSON.stringify({ reason: opts.reason }) })
+  await trace({ action: opts.create ? 'promo.added' : 'promo.changed', userId: opts.userId, subject: { type: 'promo_code' }, facts: { reason: opts.reason }, words: { about: code } })
   return { code }
 }

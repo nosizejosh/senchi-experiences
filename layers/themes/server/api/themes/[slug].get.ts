@@ -1,12 +1,12 @@
 import { and, eq, ne } from 'drizzle-orm'
 import { theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { THEME_PAGE } from '../../utils/themeCache'
 import { buildThemePage } from '../../utils/themePage'
 import { consentToken } from '../../utils/consentToken'
 import { groupSizeOf } from '../../../../catalogue/server/utils/planQuote'
 import { interestConsentSentence } from '../../../shared/utils/wording'
-import { rulesNow } from '~~/server/utils/ruleSettings'
-import { privacyVersion, RETENTION_RULES } from '../../../../booking/shared/utils/retentionRules'
+import { privacyVersionNow } from '../../../../booking/server/utils/privacyVersionNow'
 
 /**
  * GET /api/themes/:slug — public (#25). One bookable or interest-list theme
@@ -29,12 +29,7 @@ const themePage = defineCachedFunction(async (slug: string) => {
     .where(and(eq(theme.slug, slug), ne(theme.status, 'hidden')))
     .limit(1)
   return row ? { ...await buildThemePage(row), quoteAboveGuests: await groupSizeOf((row.defaultBundle ?? []).map(i => i.product)), sentence: interestConsentSentence(row) } : null
-}, {
-  name: 'theme-by-slug',
-  maxAge: 300,
-  swr: true,
-  getKey: (slug: string) => slug
-})
+}, THEME_PAGE)
 
 export default defineEventHandler(async (event) => {
   const slug = getRouterParam(event, 'slug') ?? ''
@@ -42,5 +37,5 @@ export default defineEventHandler(async (event) => {
   const page = await themePage(slug)
   if (!page) throw createError({ statusCode: 404, statusMessage: 'Theme not found' })
   const { sentence, ...rest } = page
-  return { ...rest, consentToken: consentToken(slug, sentence, privacyVersion(await rulesNow(RETENTION_RULES))) }
+  return { ...rest, consentToken: consentToken(slug, sentence, await privacyVersionNow()) }
 })

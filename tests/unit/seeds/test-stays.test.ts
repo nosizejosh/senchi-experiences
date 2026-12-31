@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { guestPricePesewas } from '../../../layers/catalogue/shared/utils/pricing'
-import { cleanPhotos } from '../../../layers/catalogue/shared/utils/photos'
+import { cleanPhotos } from '../../../layers/catalogue/shared/utils/photosCheck'
 
 const file = JSON.parse(readFileSync(join(__dirname, '../../../seeds/test-stays.json'), 'utf8'))
 const stock = JSON.parse(readFileSync(join(__dirname, '../../../seeds/stock-photos.json'), 'utf8'))
@@ -53,6 +53,12 @@ describe('seeds/test-stays.json (#203)', () => {
     for (const p of [...file.lodges.map((l: { product: unknown }) => l.product), ...file.hostUnits] as Array<{ slug: string, fit: { suits: string[] } }>) {
       for (const s of p.fit.suits) expect(themes, `${p.slug}: ${s}`).toContain(s)
     }
+  })
+
+  it('F2 and F3 are for couples, so adults only; the family room has cots and the chalet none (#866, D375)', () => {
+    const fits = Object.fromEntries([...file.lodges.map((l: { product: unknown }) => l.product), ...file.hostUnits].map((p: { slug: string, fit: { adultsOnly?: boolean, cots?: number } }) => [p.slug, p.fit]))
+    expect(Object.keys(fits).filter(k => fits[k].adultsOnly).sort()).toEqual(['senchi-f2', 'senchi-f3'])
+    expect([fits['test-lakeside-family-room'].cots, fits['test-hilltop-chalet'].cots]).toEqual([2, 0])
   })
 
   it('the deck studio sleeps four and suits two; the weekend cabin takes 2 nights from Friday and Saturday (#214, #215)', () => {

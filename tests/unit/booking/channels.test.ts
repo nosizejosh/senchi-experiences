@@ -42,8 +42,8 @@ describe('reading a channel\'s calendar (#65, D316)', () => {
 describe('the calendar we give a channel', () => {
   it('writes nights in a row as one event, with dates and nothing else', () => {
     expect(runsOf(['2028-04-09', '2028-04-07', '2028-04-08', '2028-04-30'])).toEqual([{ startsOn: '2028-04-07', endsOn: '2028-04-10' }, { startsOn: '2028-04-30', endsOn: '2028-05-01' }])
-    const text = buildCalendar(['2028-04-07', '2028-04-08'], { uid: 'feed', host: 'example.com', now: new Date('2028-01-01T10:00:00Z') })
-    expect(text).toBe('BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//82Brands//Senchi Experiences//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nBEGIN:VEVENT\r\nUID:20280407-feed@example.com\r\nDTSTAMP:20280101T100000Z\r\nDTSTART;VALUE=DATE:20280407\r\nDTEND;VALUE=DATE:20280409\r\nSUMMARY:Not available\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n')
+    const text = buildCalendar(['2028-04-07', '2028-04-08'], { uid: 'feed', host: 'example.com', now: new Date('2028-01-01T10:00:00Z'), brand: { name: 'Show Up And Go' } })
+    expect(text).toBe('BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//82Brands//Show Up And Go//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nBEGIN:VEVENT\r\nUID:20280407-feed@example.com\r\nDTSTAMP:20280101T100000Z\r\nDTSTART;VALUE=DATE:20280407\r\nDTEND;VALUE=DATE:20280409\r\nSUMMARY:Not available\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n')
     expect(parseCalendar(text)).toEqual([{ startsOn: '2028-04-07', endsOn: '2028-04-09', summary: 'Not available' }])
   })
 })

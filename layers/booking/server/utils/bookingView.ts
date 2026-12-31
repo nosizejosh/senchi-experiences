@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { booking, bookingLine, giftCard, groupPlan, organization, payment, paymentRefund, receipt } from '~~/server/database/schema'
-import { bookingMoney, parseReference, paymentNet } from '../../shared/utils/payments'
+import { FIRST_PAYMENT } from '../../shared/utils/guestBooking'
+import { bookingMoney, nextCharge, parseReference, paymentNet, towardTotal } from '../../shared/utils/payments'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { referralFor } from './referrals'
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
@@ -10,8 +11,10 @@ import { issuedInvoiceNumber } from './corporate'
 import { changesForBooking } from './weatherChanges'
 import { bookingInStay } from './inStayOrders'
 import { splitDueNow } from './splitPayment'
-import { owedBackPesewas } from './changesOwedBack'
+import { leftFor } from './owed'
+import { changesGaveBack, changesUnsent, owedBackPesewas } from './changesOwedBack'
 import { transfersPesewas } from './transfers'
+import { organiserOfTrip } from '../../../organisers/server/utils/openTrips'
 
 /**
  * What the guest's booking page and the submit response show (#35). Amounts,
@@ -30,14 +33,19 @@ export async function bookingView(id: string) {
     db.select({ kind: receipt.kind, subjectId: receipt.subjectId, channel: receipt.channel, status: receipt.status, sentAt: receipt.sentAt }).from(receipt).where(eq(receipt.bookingId, id)).orderBy(asc(receipt.createdAt))
   ])
   const money = bookingMoney(payments, refunds)
+  // With something still to pay, an order that came off isn't counted while its refund waits: checkout doesn't either (#793, D366)
+  if (!b.onCreditAt && (b.status === 'confirmed' || b.status === 'balance_due')) money.netPesewas = towardTotal(b, payments, refunds).netPesewas
   // A booking on credit: the bank transfers recorded on it count as paid (#583, D254)
   if (b.onCreditAt) {
     const t = await transfersPesewas(db, id)
     money.paidPesewas += t
-    money.netPesewas += t
+    // Money on its way back is owed again at once, so Pay says what checkout charges (#844, D342)
+    // …and so has what a cheaper weather change owes back, sent or not (#925)
+    money.netPesewas += t - money.refundPendingPesewas - await changesUnsent(db, id)
   }
   // Paid in shares: what a cheaper weather change still owes back isn't the booking's, so it never hides what someone still owes (#642, D288)
   if (b.split) money.netPesewas -= await owedBackPesewas(db, id)
+  const left = (await leftFor(db, b)).leftPesewas
   // Gift cards taxed at their sale (#568, D215): the part of the booking they paid already carried its taxes
   const cardIds = [...new Set(payments.map(p => p.giftCardId).filter((x): x is string => !!x))]
   const taxedCards = new Set(cardIds.length ? (await db.select({ id: giftCard.id }).from(giftCard).where(and(inArray(giftCard.id, cardIds), sql`${giftCard.taxBreakdown} is not null`))).map(c => c.id) : [])
@@ -61,6 +69,8 @@ export async function bookingView(id: string) {
     theme: b.themeSlug,
     /** Booked from a surprise plan (#134, D180): the booker's page says to keep it to themselves */
     surprise: b.groupPlanId ? await isSurprisePlan(b.groupPlanId) : false,
+    /** The tour organiser whose trip this is (#992, D429), with their page's address while it is open; null otherwise */
+    organisedBy: b.groupPlanId ? await organiserOfTrip(b.groupPlanId) : null,
     date: b.onDate,
     nights: b.nights,
     guests: b.guests,
@@ -132,6 +142,15 @@ export async function bookingView(id: string) {
     inStay: await bookingInStay(b),
     /** Paid, refunded and kept, summed over the booking's payments (#104) */
     ...money,
+    // What reached them, with what was added to a small refund (#981, D390); what is left never counts it
+    refundedPesewas: payments.reduce((n, p) => n + paymentNet(p, refunds).sentBack, 0),
+    onItsWayPesewas: payments.reduce((n, p) => n + paymentNet(p, refunds).onItsWay, 0),
+    ...(b.status === 'refunded' ? { netPesewas: 0 } : {}),
+    /** What is left to pay, as checkout will ask for it (#918, D391): the one sum, for every screen and message. Null while it has no price */
+    leftPesewas: left,
+    /** Before its first payment, what checkout charges now: the deposit, or what is left of it (#918). Null when it isn't waiting for one */
+    firstPaymentPesewas: !b.split && !b.onCreditAt && FIRST_PAYMENT.has(b.status) ? nextCharge(b, { id: '', number: 1, sharePesewas: null }, payments, refunds, await changesGaveBack(db, id))?.amountPesewas ?? 0 : null,
+    onCredit: !!b.onCreditAt,
     /** A split booking (#101): what its booker, payer 1, owes now, as checkout will charge them (#600). Null when not split */
     splitDuePesewas: b.split ? await splitDueNow(db, b, 1, payments, refunds) : null,
     /** Receipts sent for this booking's payments and refunds (#41, D101): sent, held (the outbox, D88), no_address, not_configured or failed */
@@ -147,7 +166,7 @@ export async function bookingView(id: string) {
       paidAt: p.paidAt,
       /** The booker's own attempt (payer 1), so the page waits only for theirs and names no other payer (#624) */
       byBooker: (parseReference(p.reference)?.payer ?? 1) === 1,
-      refundedPesewas: paymentNet(p, refunds).refunded,
+      refundedPesewas: paymentNet(p, refunds).sentBack,
       /** Paid from a gift card (#62, D170) */
       giftCard: p.method === 'gift_card',
       /** By a gift card taxed when it was bought (#568, D215): this part's taxes were on the card's sale */
@@ -160,7 +179,7 @@ export async function bookingView(id: string) {
     /** A company's invoice in force (#63, D224): its number; the page offers the PDF with the same token. Null for everyone else */
     invoice: b.corporateAccountId ? await issuedInvoiceNumber(b.id) : null,
     /** Cancelled on credit (#632, D287): the charge the company owes, what's left of it and by when; null for everyone else */
-    cancelCharge: b.status === 'cancelled' && b.cancelChargePesewas ? { chargePesewas: b.cancelChargePesewas, leftPesewas: Math.max(0, b.cancelChargePesewas - money.netPesewas), dueOn: b.creditDueOn } : null,
+    cancelCharge: b.status === 'cancelled' && b.cancelChargePesewas ? { chargePesewas: b.cancelChargePesewas, leftPesewas: left ?? 0, dueOn: b.creditDueOn } : null,
     createdAt: b.createdAt
   }
 }

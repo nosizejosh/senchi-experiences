@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { addDays, arrivalFor, defaultStartDate, nextWeekday, stayRange } from '../../../layers/catalogue/shared/utils/stayDates'
+import { addDays, defaultStartDate, nextWeekday, stayRange } from '../../../layers/catalogue/shared/utils/stayDates'
 import { startDayOf } from '../../../layers/themes/shared/utils/startDay'
 
 const seeded = JSON.parse(readFileSync('seeds/themes.json', 'utf8')).themes as Array<{ slug: string, startDay?: number }>
@@ -33,17 +33,6 @@ describe('stay dates (#196)', () => {
     expect(nextWeekday('2026-12-02', 6)).toBe('2026-12-05')
     expect(nextWeekday('2026-12-05', 6)).toBe('2026-12-05')
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
-  })
-
-  it('answers When are you coming? from today, never today itself', () => {
-    // Wednesday 2 December 2026
-    expect(arrivalFor('this-weekend', '2026-12-02')).toBe('2026-12-05')
-    expect(arrivalFor('next-weekend', '2026-12-02')).toBe('2026-12-12')
-    expect(arrivalFor('midweek', '2026-12-02')).toBe('2026-12-08')
-    // On a Saturday, this weekend is next Saturday (tomorrow at the earliest)
-    expect(arrivalFor('this-weekend', '2026-12-05')).toBe('2026-12-12')
-    // On a Monday, midweek is tomorrow
-    expect(arrivalFor('midweek', '2026-12-07')).toBe('2026-12-08')
   })
 
   it('reads the stay as from and to', () => {

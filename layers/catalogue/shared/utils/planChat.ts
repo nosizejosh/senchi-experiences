@@ -59,7 +59,7 @@ const WHAT: Record<Mood | 'day', WhatTile[]> = {
   ],
   day: [
     { label: 'Celebrating', sub: 'A birthday, a win', name: 'A celebration' },
-    { label: 'Getting away', sub: 'Slow down by the lake', name: 'A getaway' },
+    { label: 'Getting away', sub: 'Slow down somewhere quiet', name: 'A getaway' },
     { label: 'With the team', sub: 'Colleagues or clients', name: 'A team day' }
   ]
 }
@@ -81,9 +81,10 @@ const DAY_MS = 86_400_000
 const isoAfter = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
 
 /** "Which day?": the occasion's own first day (System → Themes, #679) after today, the one after, or the calendar */
-export function whenTiles(today: string, startDay?: number | null): WhenTile[] {
+export function whenTiles(today: string, startDay?: number | null, earliestDays = 0): WhenTile[] {
   const day = startDayOf(startDay)
-  const first = nextWeekday(isoAfter(today, 1), day)
+  // The first day that can be booked is a setting (#858): today by default on the live site; callers pass it
+  const first = nextWeekday(isoAfter(today, earliestDays), day)
   return [
     { label: `This ${WEEKDAYS[day]}`, date: first },
     { label: `Next ${WEEKDAYS[day]}`, date: isoAfter(first, 7) },

@@ -1,0 +1,51 @@
+name: AI desk tests
+
+# The AI desks' test sets against real models (#1094, D436), run by hand:
+# Actions → AI desk tests → Run workflow. The results print each desk's pass
+# rate, wrong prices and cost per model. Download the artifact to read what
+# the models said, and to get ai-test-runs.json with the passing runs filed:
+# put it in layers/concierge/server/data/ by pull request, and those desks can
+# be switched on. Needs the same repository secrets as the concierge's model
+# test, paid from 82Brands profit: under US$0.20 a run on a small model.
+
+on:
+  workflow_dispatch:
+    inputs:
+      desk:
+        description: 'all, or some of guests,help,sales,supply,trip-days,growth,finance'
+        default: 'all'
+        required: true
+      models:
+        description: 'provider:model, comma separated'
+        default: 'anthropic:claude-haiku-5-5'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  ai-desk-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+      - name: Run the test sets
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DESK: ${{ inputs.desk }}
+          MODELS: ${{ inputs.models }}
+        run: node scripts/ai-test.mjs --desk "$DESK" --models "$MODELS" --out ai-test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ai-desk-tests
+          path: ai-test
+          retention-days: 30

@@ -61,7 +61,7 @@ if (!url) {
 }
 
 const client = new pg.Client({ connectionString: url })
-const count = { themes: 0, themesKept: 0, presets: 0, codes: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0, stockPhotos: 0, morePhotos: 0, testLodges: 0, testUnits: 0, stayFits: 0, testPickups: 0, stayRates: 0, retiredUnits: 0, inStay: 0, testWalks: 0, scenes: 0 }
+const count = { themes: 0, themesKept: 0, presets: 0, codes: 0, hostCreated: 0, partnersCreated: 0, partnershipsCreated: 0, productsCreated: 0, stockPhotos: 0, morePhotos: 0, testLodges: 0, testUnits: 0, stayFits: 0, testPickups: 0, stayRates: 0, retiredUnits: 0, inStay: 0, testWalks: 0, scenes: 0, moved: 0 }
 const json = v => JSON.stringify(v ?? null)
 
 await client.connect()
@@ -134,6 +134,12 @@ try {
   }
 
   // Organisations: create only what is missing
+  // Senchi was seeded 5 km too far north (#975). A saved product moves only if it still has exactly that point: a place set in the back office stays
+  const movePlace = async (hostId, slug, place) => {
+    if (!place) return
+    const res = await client.query('UPDATE product SET lat = $1, lng = $2 WHERE organization_id = $3 AND slug = $4 AND lat = 6.2546 AND lng = 0.0839', [place.lat, place.lng, hostId, slug])
+    count.moved += res.rowCount
+  }
   const orgBySlug = async slug => (await client.query('SELECT id, is_host, is_partner FROM organization WHERE slug = $1', [slug])).rows[0]
 
   let host = await orgBySlug(catalogue.host.slug)
@@ -195,6 +201,7 @@ try {
           p.needsLicence ?? false, p.netRatePesewas, p.meetingPoint ?? null, p.durationMinutes ?? null, p.place?.lat ?? null, p.place?.lng ?? null]
       )
       count.productsCreated += res.rowCount
+      await movePlace(host.id, p.key, p.place)
     }
   }
 
@@ -363,7 +370,10 @@ try {
     for (const p of [...testStays.lodges.map(l => l.product), ...testStays.hostUnits]) {
       if (!p.place) continue
       await client.query('UPDATE product SET lat = $1, lng = $2 WHERE organization_id = $3 AND slug = $4 AND lat IS NULL AND lng IS NULL', [p.place.lat, p.place.lng, host.id, p.slug])
+      await movePlace(host.id, p.slug, p.place)
     }
+    // The units that came off sale keep their bookings, so they move too
+    for (const slug of testStays.retiredUnits) await movePlace(host.id, slug, testStays.hostUnits[0].place)
     // Who each test stay suits, only where it was never set (the back office wins once it sets one)
     for (const p of [...testStays.lodges.map(l => l.product), ...testStays.hostUnits]) {
       if (!p.fit) continue
@@ -381,7 +391,8 @@ try {
         `UPDATE product SET weekend_nights = $1, weekend_rate_pesewas = $2, weekend_guest_price_pesewas = $3, peak_rate_pesewas = $4, peak_guest_price_pesewas = $5, peak_dates = $6
          WHERE organization_id = $7 AND slug = $8 AND price_basis = 'night' AND net_rate_pesewas = $9 AND guest_price_pesewas = $10
            AND weekend_rate_pesewas IS NULL AND peak_rate_pesewas IS NULL AND peak_dates = '[]'::jsonb
-           AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.target_type = 'product' AND a.target_id = product.id::text AND a.details LIKE '%weekendRatePesewas%')`,
+           AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.target_type = 'product' AND a.target_id = product.id::text AND a.details LIKE '%weekendRatePesewas%')
+           AND NOT EXISTS (SELECT 1 FROM activity_event e WHERE e.subject_type = 'product' AND e.subject_id = product.id::text AND e.change::text LIKE '%weekendRatePesewas%')`,
         [r.weekendNights, r.weekendRatePesewas, r.weekendGuestPricePesewas, r.peakRatePesewas, r.peakGuestPricePesewas, json(r.peakDates), host.id, p.slug, p.netRatePesewas, p.guestPricePesewas]
       )
       count.stayRates += res.rowCount
@@ -392,13 +403,17 @@ try {
   if (testStays?.inStay && new Date().toISOString().slice(0, 10) < testStays.stockUntil) {
     for (const p of testStays.inStay.menu) {
       const exists = await client.query('SELECT 1 FROM product WHERE organization_id = $1 AND slug = $2', [host.id, p.slug])
-      if (exists.rowCount) continue
+      if (exists.rowCount) {
+        // Made before a ride had vehicles to choose from (#1012, D419)
+        if (p.ride) await client.query('UPDATE product SET vehicle = $3, ride = $4 WHERE organization_id = $1 AND slug = $2 AND vehicle IS NULL AND ride IS NULL AND kind = \'transfer\' AND price_basis = \'car\' AND max_guests IS NOT NULL', [host.id, p.slug, p.vehicle, p.ride])
+        continue
+      }
       const productId = randomUUID()
       await client.query(
         `INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, description, price_basis, booking_mode, net_rate_pesewas, markup_percent,
-           guest_price_pesewas, rate_is_estimate, notice_hours, min_guests, max_guests, photos, rate_in_writing, terms_on_file, tested_on, in_stay, status)
-         VALUES ($1, $2, $2, NULL, $3, $4, $5, $6, $7, 'instant', $8, $9, $10, true, $11, $12, $13, '[]', true, true, current_date, 'only', 'published')`,
-        [productId, host.id, p.slug, p.kind, p.name, p.description, p.priceBasis, p.netRatePesewas, p.markupPercent, p.guestPricePesewas, p.noticeHours, p.minGuests, p.maxGuests]
+           guest_price_pesewas, rate_is_estimate, notice_hours, min_guests, max_guests, vehicle, ride, photos, rate_in_writing, terms_on_file, tested_on, in_stay, status)
+         VALUES ($1, $2, $2, NULL, $3, $4, $5, $6, $7, 'instant', $8, $9, $10, true, $11, $12, $13, $14, $15, '[]', true, true, current_date, 'only', 'published')`,
+        [productId, host.id, p.slug, p.kind, p.name, p.description, p.priceBasis, p.netRatePesewas, p.markupPercent, p.guestPricePesewas, p.noticeHours, p.minGuests, p.maxGuests, p.vehicle ?? null, p.ride ?? null]
       )
       for (const r of p.rules) {
         await client.query(

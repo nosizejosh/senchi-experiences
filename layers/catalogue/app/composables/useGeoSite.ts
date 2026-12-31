@@ -7,7 +7,7 @@ export function useGeoSite(): GeoSite {
   const pub = useRuntimeConfig().public
   return {
     origin: trimOrigin((pub.baseURL as string | undefined) || useRequestURL().origin),
-    appName: (pub.appName as string | undefined) || 'Senchi Experiences',
+    ...geoBrand(useSiteBrand()),
     bookingOpen: !!pub.bookingOpen,
     bookingOpensText: (pub.bookingOpensText as string | undefined) || 'February 2027'
   }

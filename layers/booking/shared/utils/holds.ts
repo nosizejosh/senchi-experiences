@@ -54,6 +54,8 @@ export function holdNeeds(quote: Quote, stops: QuoteStop[], scheduled: Set<strin
   quote.lines.forEach((line, i) => {
     const stop = stops.find(s => s.product === line.product)
     if (!stop || !stop.priceBasis || !scheduled.has(line.product) || line.units == null) return
+    // A flight riding in another's cars holds none of its own (#737)
+    if (line.units === 0) return
     if (stop.priceBasis === 'night') {
       const share = stop.guests ? Math.min(Math.max(1, Math.floor(stop.guests)), quote.guests) : quote.guests
       const rooms = stop.maxGuests ? Math.ceil(share / stop.maxGuests) : 1
@@ -62,8 +64,10 @@ export function holdNeeds(quote: Quote, stops: QuoteStop[], scheduled: Set<strin
       out.push({ line: i, product: line.product, dates: Array.from({ length: nights }, (_, n) => addDaysIso(line.date, n)), startTime: line.startTimes[0] ?? '', quantity: rooms })
       return
     }
+    // Every departure that day, those that are full too (#734): a guest who picked one is told it's gone, never put on another
+    const all = [...new Set([...line.startTimes, ...(line.fullTimes ?? [])])]
     const asked = times[line.product]
-    const startTime = !line.startTimes.length ? '' : asked && line.startTimes.includes(asked) ? asked : line.startTimes.length === 1 ? line.startTimes[0]! : null
+    const startTime = !all.length ? '' : asked && all.includes(asked) ? asked : all.length === 1 ? all[0]! : null
     out.push({ line: i, product: line.product, dates: [line.date], startTime, quantity: line.units })
   })
   return out

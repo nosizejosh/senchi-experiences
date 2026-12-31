@@ -12,7 +12,7 @@ const cedis = (p: number | null | undefined) => formatCedis(p) ?? ''
 definePageMeta({ layout: 'guest', auth: false })
 useThemeSkin(null)
 const seller = useRuntimeConfig().public.sellerName as string
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 useSeoMeta({
   title: `Gift cards · ${appName}`,
   description: 'Give a day or a stay at Senchi: a gift card they spend on any trip, sent by email or text.'

@@ -13,7 +13,9 @@
  * - closing a studio leaves the suite on sale;
  * - a payment after the hold ran out is refunded when a studio went meanwhile;
  * - moving a booking checks the shared rooms, and not its own nights;
- * - a paid quote takes its nights, though a quote held nothing.
+ * - a paid quote takes its nights, though a quote held nothing;
+ * - with the suite off sale, four are priced in the two studios together, by name, on the
+ *   Stays door, the calendar and the ranges, and one studio sold makes it taken (#867).
  *
  * Usage: node scripts/room-inventory-check.mjs http://localhost:3000
  * Needs the same variables and seeds as scripts/quote-check.mjs. Removes
@@ -23,6 +25,7 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { checker, fakePaystack, handled, inDays, notify, person } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -41,6 +44,7 @@ const same = (got, want, label) => check(JSON.stringify(got) === JSON.stringify(
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const one = async (q, v) => (await db.query(q, v)).rows[0]
 const admin = person(H)
 const guest = person(H)
@@ -52,6 +56,8 @@ const THEME = 'stay-by-the-volta'
 const codes = new Set()
 const eventKeys = []
 const productIds = []
+/** Stays taken off sale while the rooms are looked at alone (#867) */
+const offSale = []
 let ip = 0
 const from = () => `10.76.${Math.floor(++ip / 250)}.${ip % 250 + 1}`
 
@@ -70,7 +76,7 @@ async function settle(c) {
   eventKeys.push(`charge.success:${id}`)
   return handled(db, `charge.success:${id}`)
 }
-/** What a guest sees of the three on a night: the planner's quote, the Stays door, suggestions and the public API */
+/** What a guest sees of the three on a night: the planner's quote, the public API, the calendar in When and who, the Stays door and suggestions */
 async function shown(date, nights = 1) {
   const out = {}
   for (const slug of [SUITE, GARDEN, DECK]) {
@@ -80,14 +86,20 @@ async function shown(date, nights = 1) {
   }
   const door = await guest('GET', `/api/stays?date=${date}&nights=${nights}&guests=2`, undefined, from())
   const s = await guest('GET', `/api/stays/suggest?date=${date}&nights=${nights}&guests=2&occasion=${THEME}`, undefined, from())
+  // The calendar in When and who (#827): the night itself, and the range
+  for (const slug of [SUITE, GARDEN, DECK]) {
+    const c = await guest('GET', `/api/stays/nights?stay=${slug}&guests=2&from=${date}&to=${date}&ranges=${date}:${nights}`, undefined, from())
+    const word = x => !x ? 'none' : x.free ? 'open' : x.why === 'taken' ? 'full' : x.why
+    out[slug].push(`${word(c.json?.nights?.[0])}/${word(c.json?.ranges?.[0])}`)
+  }
   for (const slug of [SUITE, GARDEN, DECK]) {
     out[slug].push(door.json?.stays.find(x => x.slug === slug)?.availability)
     out[slug].push(!!s.json?.options.some(o => o.key === slug))
   }
   return [SUITE, GARDEN, DECK].map(slug => out[slug].map(x => x === true ? 'suggested' : x === false ? '-' : x).join(' '))
 }
-const OPEN = 'open open open suggested'
-const FULL = 'full full full -'
+const OPEN = 'open open open/open open suggested'
+const FULL = 'full full full/full full -'
 
 try {
   let r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmails.split(',')[0].trim(), password: adminPassword })
@@ -132,7 +144,7 @@ try {
   r = await admin('GET', `/api/host/senchi/products/${suite}`)
   same([r.json?.parts.map(p => p.name), r.json?.wholes], [['Room check deck studio', 'Room check garden studio'], []], 'the suite\'s page lists its parts')
   const log = await one(`SELECT details FROM audit_log WHERE target_id = $1 AND details LIKE '%partOf%' ORDER BY created_at DESC LIMIT 1`, [garden])
-  check(JSON.parse(log?.details ?? '{}').partOf?.after === suite, 'and the change is in the audit log')
+  check(JSON.parse(log?.details ?? '{}').change?.some(c => c.field === 'partOfProductId' && c.after === suite), 'and the change is in the audit log')
 
   console.log('== what a sale takes, everywhere a guest looks')
   const A = inDays(70)
@@ -156,6 +168,41 @@ try {
   same(await shown(B), [FULL, FULL, FULL], 'the suite sold: both studios are full')
   await db.query(`UPDATE hold SET expires_at = now() - interval '1 minute' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [whole.code])
   same(await shown(B), [OPEN, OPEN, OPEN], 'its hold run out: all three open again')
+
+  console.log('== the rooms a guest has stay in the suggestions, however they rank (#867)')
+  {
+    const K = inDays(96)
+    const options = async keep => (await guest('GET', `/api/stays/suggest?date=${K}&nights=2&guests=5&occasion=${THEME}${keep ? `&keep=${encodeURIComponent(keep)}` : ''}`, undefined, from())).json.options.map(o => o.key.split('+').sort().join('+'))
+    const top = await options()
+    const mine = 'senchi-f5a+senchi-f5b'
+    const kept = await options('senchi-f5b+senchi-f5a')
+    same([top.length, top.includes(mine), kept.length, kept.at(-1)], [12, false, 13, mine], 'F5a and F5b for five: not in the first twelve, and there when the guest has them')
+    same((await options('senchi-f2+senchi-f3')).length, 12, 'rooms that don\'t sleep everyone are not kept')
+  }
+
+  console.log('== no one stay fits: rooms put together (#867, D376)')
+  {
+    // Every other stay is off sale while this looks, so nothing else sleeps four; put back in finally
+    offSale.push(...(await db.query(`UPDATE product SET status = 'unpublished' WHERE kind = 'stay_night' AND status = 'published' AND id <> ALL($1) RETURNING id`, [[garden, deck]])).rows.map(x => x.id))
+    const N = inDays(96)
+    const ask = async () => [
+      (await guest('GET', `/api/stays/nights?guests=4&from=${N}&to=${N}&ranges=${N}:2`, undefined, from())).json,
+      (await guest('GET', `/api/stays?date=${N}&nights=2&guests=4`, undefined, from())).json,
+      (await guest('GET', `/api/stays/suggest?date=${N}&nights=2&guests=4`, undefined, from())).json
+    ]
+    const [prices, list, suggested] = await ask()
+    const both = [GARDEN, DECK].sort()
+    same([prices.ranges[0].free, prices.ranges[0].pricePesewas, prices.ranges[0].together?.map(t => t.slug).sort(), prices.ranges[0].sleeps], [true, 2 * (1600 + 1700), both, 4], 'two nights for four: the two studios, named, at both their prices')
+    same([prices.nights[0].free, prices.nights[0].pricePesewas], [true, 1600 + 1700], 'the calendar has the night at the same')
+    same([list.together?.amountPesewas, list.together?.rooms.map(t => t.slug).sort(), list.stays.every(s => s.tooSmall)], [6600, both, true], 'the Stays door has them too, where every stay alone is too small')
+    same(suggested.options.map(o => [o.key.split('+').sort().join(), o.totalPesewas]), [[both.join(), 6600]], 'which is what the planner suggests, at its price')
+    const alone = (await guest('GET', `/api/stays/nights?guests=2&ranges=${N}:2`, undefined, from())).json.ranges[0]
+    same([alone.pricePesewas, alone.together], [3200, undefined], 'two people still get the one studio')
+    r = await book([DECK], N)
+    const [sold, door] = await ask()
+    same([r.status, sold.ranges[0].why, sold.nights[0].why, door.together], [201, 'taken', 'taken', null], 'one studio sold: taken, not too small')
+    await db.query(`UPDATE product SET status = 'published' WHERE id = ANY($1)`, [offSale])
+  }
 
   console.log('== one booking')
   const C = inDays(76)
@@ -188,7 +235,7 @@ try {
   const D = inDays(90)
   r = await admin('POST', `/api/host/senchi/products/${garden}/exceptions`, { onDate: D, closed: true, capacity: null, note: null })
   check(r.status === 200 || r.status === 201, `the garden studio closed for a night (${r.status} ${r.text.slice(0, 80)})`)
-  same(await shown(D), [OPEN, 'closed closed closed -', OPEN], 'the suite and the deck studio stay on sale')
+  same(await shown(D), [OPEN, 'closed closed closed/closed closed -', OPEN], 'the suite and the deck studio stay on sale')
 
   console.log('== paid after the hold ran out')
   const E = inDays(92)
@@ -273,6 +320,7 @@ catch (err) {
   failures.push(String(err?.message ?? err))
 }
 finally {
+  if (offSale.length) await db.query(`UPDATE product SET status = 'published' WHERE id = ANY($1)`, [offSale])
   const ids = [...codes]
   if (ids.length) {
     await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [ids])

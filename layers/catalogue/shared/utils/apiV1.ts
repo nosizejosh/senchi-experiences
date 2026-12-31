@@ -13,11 +13,14 @@
  * terms and pays, and the booking's status by code and token. An agent only
  * ever sees the booking it made, never contact details back.
  */
+import { occasionPath, planPath } from '../../../themes/shared/utils/occasionAddress'
+import { photoAbsolute } from './photos'
 import { CHECK_KIND_KEYS } from './trust'
 import type { NightRateGroup, StayRates } from './stayRates'
-import { aheadWords, DEFAULT_BOOKING_WORDS, type BookingWords } from '../../../booking/shared/utils/bookingRules'
+import type { BrandNames } from '../../../themes/shared/utils/siteBrand'
+import { aheadWords, DEFAULT_BOOKING_WORDS, type BookingWords, earliestRule } from '../../../booking/shared/utils/bookingRules'
 
-export const API_V1_VERSION = '1.4.0'
+export const API_V1_VERSION = '1.8.0'
 
 const toUrl = (origin: string, path: string) => `${origin.replace(/\/+$/, '')}${path}`
 
@@ -31,7 +34,7 @@ export function v1ThemeSummary(t: { slug: string, name: string, status: string, 
     status: t.status === 'bookable' ? 'bookable' : 'coming_soon',
     tagline: t.tagline,
     summary: t.summary,
-    url: toUrl(origin, `/${t.slug}`)
+    url: toUrl(origin, occasionPath(t.slug))
   }
 }
 
@@ -69,7 +72,7 @@ export function v1ThemeDetail(t: ThemeDetailIn, origin: string) {
       url: b.partnerName ? toUrl(origin, `/experiences/${b.product}`) : null
     })),
     faqs: (Array.isArray(t.content?.faqs) ? t.content.faqs : []).filter(f => f && typeof f.q === 'string' && typeof f.a === 'string').map(f => ({ question: f.q, answer: f.a })),
-    planUrl: toUrl(origin, `/plan/${t.slug}`)
+    planUrl: toUrl(origin, planPath(t.slug))
   }
 }
 
@@ -80,6 +83,7 @@ interface ExperienceIn {
   description?: string | null
   partnerName: string
   partnerSlug: string
+  ownProduct?: boolean
   guestPricePesewas: number | null
   /** Weekend and peak nights cost more (#209): the price is the lowest */
   priceFrom?: boolean
@@ -90,6 +94,9 @@ interface ExperienceIn {
   maxGuests: number | null
   minNights?: number | null
   noticeHours?: number | null
+  /** Stays: who may stay (#866) */
+  adultsOnly?: boolean
+  cots?: number | null
   bookingMode: string
   included: string[]
   excluded: string[]
@@ -98,7 +105,13 @@ interface ExperienceIn {
   /** Where it happens (#131, #540): decimal degrees, both or neither */
   lat?: number | null
   lng?: number | null
+  /** From guests who went, once enough have (#774, D464) */
+  rating?: V1Rating | null
 }
+
+/** Only the average and the number, whatever else came with it: guests' words stay on the product's page */
+interface V1Rating { average: number, count: number }
+const v1Rating = (r: V1Rating | null | undefined) => r ? { average: r.average, count: r.count } : null
 
 /** A stay's weekend and peak prices a night (#209); null with one price every night */
 function v1NightRates(r: StayRates | null | undefined) {
@@ -121,7 +134,8 @@ export function v1Experience(e: ExperienceIn, origin: string) {
     name: e.name,
     kind: e.kind ?? 'experience',
     description: e.description ?? null,
-    partner: { slug: e.partnerSlug, name: e.partnerName, url: toUrl(origin, `/partners/${e.partnerSlug}`) },
+    // A host's own product has no partner page: its address is the site's (#750)
+    partner: { slug: e.partnerSlug, name: e.partnerName, url: toUrl(origin, e.ownProduct ? '/' : `/partners/${e.partnerSlug}`) },
     guestPricePesewas: e.guestPricePesewas,
     // A stay whose weekend or peak nights cost more (#209, 1.4.0): the price is then the lowest, and nightRates says what each night costs
     priceFrom: !!e.priceFrom,
@@ -130,7 +144,7 @@ export function v1Experience(e: ExperienceIn, origin: string) {
     durationMinutes: e.durationMinutes,
     minGuests: e.minGuests,
     maxGuests: e.maxGuests,
-    ...(stay ? { minNights: e.minNights ?? 1, nightRates: v1NightRates(e.rates) } : {}),
+    ...(stay ? { minNights: e.minNights ?? 1, nightRates: v1NightRates(e.rates), adultsOnly: !!e.adultsOnly, cots: e.cots ?? null } : {}),
     noticeHours: e.noticeHours ?? null,
     bookingMode: e.bookingMode,
     included: e.included ?? [],
@@ -138,11 +152,17 @@ export function v1Experience(e: ExperienceIn, origin: string) {
     meetingPoint: e.meetingPoint ?? null,
     // Where it happens, so assistants can sort by distance themselves (#540, D262); null where it isn't set
     place: e.lat != null && e.lng != null ? { lat: e.lat, lng: e.lng } : null,
-    photos: (e.photos ?? []).map(p => ({ src: p.src, alt: p.alt, ...(p.credit ? { credit: p.credit } : {}) })),
+    photos: (e.photos ?? []).map(p => ({ src: photoAbsolute(p.src, origin), alt: p.alt, ...(p.credit ? { credit: p.credit } : {}) })),
+    rating: v1Rating(e.rating),
     // The one address search engines get (D49); stays answer at /stays/<slug> too
     url: toUrl(origin, `/experiences/${e.slug}`)
   }
 }
+
+/** The place `near` meant (#1270, D469), under the same name in the answer: `from` stays free for where a guest starts. A spot sent as lat,lng comes back rounded to about a kilometre, named by the nearest town */
+export const v1Near = (f: { name: string | null, region: string | null, lat: number, lng: number }) => ({ name: f.name, region: f.region, lat: f.lat, lng: f.lng })
+/** By road from there, as the site shows it; null for something with no place */
+export const v1Travel = (t: { minutes: number, km: number } | null) => t ? { minutes: t.minutes, km: t.km } : null
 
 interface ScheduleIn {
   rules: Array<{ daysOfWeek: number[], startTimes: string[], from: string, until: string | null, minNights?: number, places?: number }>
@@ -174,16 +194,55 @@ export function v1ExperienceDetail(e: ExperienceIn & { schedule?: ScheduleIn, tr
   }
 }
 
-export function v1Partner(p: { slug: string, name: string, partnerType: string | null }, origin: string) {
-  return { slug: p.slug, name: p.name, type: p.partnerType, url: toUrl(origin, `/partners/${p.slug}`) }
+export function v1Partner(p: { slug: string, name: string, partnerType: string | null, noPage?: boolean, rating?: V1Rating | null }, origin: string) {
+  return { slug: p.slug, name: p.name, type: p.partnerType, rating: v1Rating(p.rating), url: toUrl(origin, p.noPage ? '/' : `/partners/${p.slug}`) }
+}
+
+interface TripIn {
+  code: string
+  title: string
+  theme: string
+  occasion: string | null
+  date: string
+  nights: number | null
+  stops: string[]
+  places: number
+  left: number
+  until: string
+  state: string
+  price: { perPersonPesewas: number | null, toConfirm: string[], hostPrices: boolean }
+  organiser: { name: string, slug: string }
+}
+/** A group trip anyone can join (#1066, D416), as its organiser's page lists it: nothing about who is going, or where to meet */
+export function v1Trip(t: TripIn, origin: string) {
+  return {
+    title: t.title,
+    url: toUrl(origin, `/g/${t.code}`),
+    occasion: { slug: t.theme, name: t.occasion ?? t.title, url: toUrl(origin, occasionPath(t.theme)) },
+    date: t.date,
+    nights: t.nights,
+    stops: t.stops,
+    organiser: { slug: t.organiser.slug, name: t.organiser.name, url: toUrl(origin, `/o/${t.organiser.slug}`) },
+    status: t.state === 'full' ? 'full' : 'open',
+    places: t.places,
+    placesLeft: t.left,
+    joinBy: t.until,
+    perPersonPesewas: t.price.perPersonPesewas,
+    currency: 'GHS',
+    stopsToPrice: t.price.toConfirm.length,
+    hostConfirms: t.price.hostPrices,
+    priceComplete: t.price.perPersonPesewas != null && !t.price.toConfirm.length && !t.price.hostPrices
+  }
 }
 
 /** One day's availability for a product and a group, from the quote engine */
-export function v1AvailabilityDay(line: { date: string, availability: string, startTimes: string[], amountPesewas: number | null, units: number | null, unitLabel: string, note: string | null, minNights: number | null, nightRates?: NightRateGroup[] }) {
+export function v1AvailabilityDay(line: { date: string, availability: string, startTimes: string[], amountPesewas: number | null, units: number | null, unitLabel: string, note: string | null, minNights: number | null, nightRates?: NightRateGroup[], fullTimes?: string[], soldOut?: true }) {
   return {
     date: line.date,
     availability: line.availability,
     startTimes: line.startTimes,
+    ...(line.fullTimes ? { fullTimes: line.fullTimes } : {}),
+    ...(line.soldOut ? { soldOut: true } : {}),
     amountPesewas: line.amountPesewas,
     units: line.units,
     unitLabel: line.unitLabel,
@@ -194,7 +253,7 @@ export function v1AvailabilityDay(line: { date: string, availability: string, st
 }
 
 interface RefundTierIn { minDaysBefore: number, refundPercent: number }
-interface QuoteLineIn { product: string, label: string, day: number, date: string, availability: string, startTimes: string[], units: number | null, unitLabel: string, unitPricePesewas: number | null, amountPesewas: number | null, note: string | null, minNights: number | null, nightRates?: NightRateGroup[] }
+interface QuoteLineIn { product: string, label: string, day: number, date: string, availability: string, startTimes: string[], units: number | null, unitLabel: string, unitPricePesewas: number | null, amountPesewas: number | null, note: string | null, minNights: number | null, nightRates?: NightRateGroup[], fullTimes?: string[], soldOut?: true }
 
 /** A priced day (#119): the quote engine's lines and totals, the terms, and each stop's own terms */
 export function v1Quote(q: {
@@ -224,6 +283,8 @@ export function v1Quote(q: {
       date: l.date,
       availability: l.availability,
       startTimes: l.startTimes,
+      ...(l.fullTimes ? { fullTimes: l.fullTimes } : {}),
+      ...(l.soldOut ? { soldOut: true } : {}),
       units: l.units,
       unitLabel: l.unitLabel,
       unitPricePesewas: l.unitPricePesewas,
@@ -242,7 +303,7 @@ export function v1Quote(q: {
     policy: q.policy
       ? { name: q.policy.name, depositPercent: q.policy.depositPercent, refundTiers: q.policy.refundTiers.map(t => ({ minDaysBefore: t.minDaysBefore, refundPercent: t.refundPercent })), cancellation: q.policy.wording?.cancellation ?? null }
       : null,
-    planUrl: toUrl(origin, `/plan/${q.theme}`)
+    planUrl: toUrl(origin, planPath(q.theme))
   }
 }
 
@@ -318,25 +379,32 @@ const str = { type: 'string' }
 const strN = { type: ['string', 'null'] }
 const int = { type: 'integer' }
 const intN = { type: ['integer', 'null'] }
+const ratingSchema = (from: string) => ({ type: ['object', 'null'], description: `${from} Null until enough have rated it. Added in 1.7.0`, properties: { average: { type: 'number', minimum: 1, maximum: 5, description: 'Out of 5, to one decimal' }, count: { type: 'integer', description: 'How many rated it' } }, required: ['average', 'count'] })
 const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
 const json = (schema: unknown, description: string) => ({ description, content: { 'application/json': { schema } } })
 const notFound = { $ref: '#/components/responses/NotFound' }
 const tooMany = { $ref: '#/components/responses/TooManyRequests' }
 const slugParam = (what: string) => ({ name: 'slug', in: 'path', required: true, description: `The ${what}'s slug`, schema: { type: 'string', pattern: '^[a-z0-9-]{2,60}$' } })
 
+/** By road from a place (#1270, D469), on the lists; the MCP tools take theirs from here */
+const nearParams = [
+  { name: 'near', in: 'query', required: false, description: 'Count travel by road from here, nearest first: a town in Ghana by its whole name (accra, cape-coast, kotoka-airport) or lat,lng (5.6,-0.19). A spot is rounded to about a kilometre; never send somebody\'s exact address. Added in 1.8.0', schema: { type: 'string', maxLength: 80 } },
+  { name: 'within_minutes', in: 'query', required: false, description: 'With near: only what is at most this many minutes away by road, one way. Things whose place we don\'t know are left out. Added in 1.8.0', schema: { type: 'integer', minimum: 5, maximum: 720 } }
+]
+
 /** The paths v1 serves; tests check each has a route file */
-export const V1_PATHS = ['/themes', '/themes/{slug}', '/experiences', '/experiences/{slug}', '/partners', '/partners/{slug}', '/availability', '/quotes', '/bookings', '/bookings/{code}'] as const
+export const V1_PATHS = ['/themes', '/themes/{slug}', '/experiences', '/experiences/{slug}', '/stays', '/partners', '/partners/{slug}', '/trips', '/availability', '/quotes', '/bookings', '/bookings/{code}'] as const
 
 /** `w`: the numbers System → Bookings sets (#657), so agents read what the server does; today's defaults when not given */
-export function openApiSpec(origin: string, w: Omit<BookingWords, 'termsVersion'> = DEFAULT_BOOKING_WORDS) {
+export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: Omit<BookingWords, 'termsVersion'> = DEFAULT_BOOKING_WORDS) {
   return {
     openapi: '3.1.0',
     info: {
-      title: 'Senchi Experiences public API',
+      title: `${brand.name} public API`,
       version: API_V1_VERSION,
       summary: 'Occasions, experiences, stays, partners and availability at Senchi and the Volta, Ghana.',
-      description: `Free to use, no key. Prices are guest prices in pesewas (Ghana cedis × 100), in GHS, set by Senchi's pricing engine; a request never sets an amount. To book for a person: price the day with POST /quotes, then POST /bookings with an Idempotency-Key header, the person's name and phone or email, and your own name in \`agent\`. That holds the places for ${w.holdMinutes} minutes and answers \`paymentUrl\`: send it to the person, who agrees to the terms and pays there (you never take payment or agree for them). Read the booking with GET /bookings/{code} and the \`token\` you were given. Each address may make 120 requests a minute (10 bookings); past that the API answers 429 with Retry-After. No net rates, drafts or other guests' details are ever returned, and a booking never echoes its contact details.`,
-      contact: { name: 'Senchi Experiences', url: origin }
+      description: `Free to use, no key. Prices are guest prices in pesewas (Ghana cedis × 100), in GHS, set by our pricing engine; a request never sets an amount. To book for a person: price the day with POST /quotes, then POST /bookings with an Idempotency-Key header, the person's name and phone or email, and your own name in \`agent\`. That holds the places for ${w.holdMinutes} minutes and answers \`paymentUrl\`: send it to the person, who agrees to the terms and pays there (you never take payment or agree for them). Read the booking with GET /bookings/{code} and the \`token\` you were given. Each address may make 120 requests a minute (10 bookings); past that the API answers 429 with Retry-After. No net rates, drafts or other guests' details are ever returned, and a booking never echoes its contact details.`,
+      contact: { name: brand.name, url: origin }
     },
     servers: [{ url: toUrl(origin, '/api/v1') }],
     externalDocs: { description: 'The same catalogue for language models', url: toUrl(origin, '/llms.txt') },
@@ -351,18 +419,30 @@ export function openApiSpec(origin: string, w: Omit<BookingWords, 'termsVersion'
         get: {
           operationId: 'listExperiences',
           summary: 'Published experiences and stays',
-          parameters: [{ name: 'kind', in: 'query', required: false, description: 'Only this kind', schema: { type: 'string', enum: ['experience', 'meal', 'day_pass', 'stay_night', 'transfer', 'add_on'] } }],
-          responses: { 200: json({ type: 'object', properties: { experiences: { type: 'array', items: ref('Experience') } }, required: ['experiences'] }, 'The published products'), 400: { $ref: '#/components/responses/BadRequest' }, 429: tooMany }
+          parameters: [{ name: 'kind', in: 'query', required: false, description: 'Only this kind', schema: { type: 'string', enum: ['experience', 'meal', 'day_pass', 'stay_night', 'transfer', 'add_on'] } }, ...nearParams],
+          responses: { 200: json({ type: 'object', properties: { near: ref('NearPlace'), experiences: { type: 'array', items: ref('Experience') } }, required: ['experiences'] }, 'The published products'), 400: { $ref: '#/components/responses/BadRequest' }, 429: tooMany }
         }
       },
       '/experiences/{slug}': {
         get: { operationId: 'getExperience', summary: 'One experience or stay', description: `With when it runs (days, start times, closed dates in the next ${w.listDays} days) and what is on file about who runs it.`, parameters: [slugParam('experience')], responses: { 200: json(ref('ExperienceDetail'), 'The product'), 404: notFound, 429: tooMany } }
+      },
+      '/stays': {
+        get: {
+          operationId: 'listStays',
+          summary: 'Published stays, by travel time from a place',
+          description: 'Every published stay. With `near`, nearest first by road, each with its `travel`; with `within_minutes` too, only those that close. `guestPricePesewas` is the lowest price a night: ask GET /availability for a group\'s price on its dates. Added in 1.8.0.',
+          parameters: nearParams,
+          responses: { 200: json({ type: 'object', properties: { near: ref('NearPlace'), stays: { type: 'array', items: ref('Experience') } }, required: ['stays'] }, 'The stays'), 400: { $ref: '#/components/responses/BadRequest' }, 429: tooMany }
+        }
       },
       '/partners': {
         get: { operationId: 'listPartners', summary: 'Partners with something published', responses: { 200: json({ type: 'object', properties: { partners: { type: 'array', items: ref('Partner') } }, required: ['partners'] }, 'The partners'), 429: tooMany } }
       },
       '/partners/{slug}': {
         get: { operationId: 'getPartner', summary: 'One partner and its published products', parameters: [slugParam('partner')], responses: { 200: json({ allOf: [ref('Partner'), { type: 'object', properties: { experiences: { type: 'array', items: ref('Experience') } }, required: ['experiences'] }] }, 'The partner'), 404: notFound, 429: tooMany } }
+      },
+      '/trips': {
+        get: { operationId: 'listTrips', summary: 'Group trips anyone can join', description: 'Trips run by tour organisers we have spoken to and whose ID we have seen, soonest first, at most 50. A person joins from the trip\'s `url` with their first name and a code to their phone. Joining costs nothing: each person pays their own share on the site once the organiser books. There is no way to join through this API. Empty when none is open. Added in 1.7.0.', responses: { 200: json({ type: 'object', properties: { trips: { type: 'array', items: ref('Trip') } }, required: ['trips'] }, 'The trips'), 429: tooMany } }
       },
       '/availability': {
         get: {
@@ -371,7 +451,7 @@ export function openApiSpec(origin: string, w: Omit<BookingWords, 'termsVersion'
           description: 'Day by day for up to 14 days from `date`: whether the product is open, the start times, and the price for the group (and nights, for a stay) from the quote engine. Not a hold: places are only held at checkout.',
           parameters: [
             { name: 'product', in: 'query', required: true, description: 'The experience or stay slug', schema: { type: 'string', pattern: '^[a-z0-9-]{2,60}$' } },
-            { name: 'date', in: 'query', required: true, description: `First day, YYYY-MM-DD (Ghana time), from today up to ${aheadWords(w.horizonDays)} ahead`, schema: { type: 'string', format: 'date' } },
+            { name: 'date', in: 'query', required: true, description: `First day, YYYY-MM-DD (Ghana time), from ${earliestRule(w)} up to ${aheadWords(w.horizonDays)} ahead`, schema: { type: 'string', format: 'date' } },
             { name: 'days', in: 'query', required: false, description: 'How many days, 1 to 14', schema: { type: 'integer', minimum: 1, maximum: 14, default: 1 } },
             { name: 'guests', in: 'query', required: false, description: 'Group size, 1 to 200', schema: { type: 'integer', minimum: 1, maximum: 200, default: 2 } },
             { name: 'nights', in: 'query', required: false, description: 'Stays only: nights from each day, 1 to 14', schema: { type: 'integer', minimum: 1, maximum: 14, default: 1 } }
@@ -423,7 +503,28 @@ export function openApiSpec(origin: string, w: Omit<BookingWords, 'termsVersion'
       schemas: {
         Money: { type: ['integer', 'null'], description: 'Guest price in pesewas (GH₵ × 100); null when not set yet' },
         Photo: { type: 'object', properties: { src: str, alt: str, credit: str }, required: ['src', 'alt'] },
-        Partner: { type: 'object', properties: { slug: str, name: str, type: strN, url: str }, required: ['slug', 'name', 'url'] },
+        NearPlace: { type: 'object', description: 'Only when near was sent: the place it meant, which travel is counted from. For a town, its name and region: check they are the ones the person means. For lat,lng, the nearest town to the spot, which can be some way off (say "near"), or null when there is none. Added in 1.8.0', properties: { name: strN, region: strN, lat: { type: 'number' }, lng: { type: 'number' } }, required: ['name', 'region', 'lat', 'lng'] },
+        Partner: { type: 'object', properties: { slug: str, name: str, type: strN, rating: ratingSchema('From its products that show a rating of their own.'), url: str }, required: ['slug', 'name', 'url'] },
+        Trip: {
+          type: 'object',
+          description: 'A group trip with places to take. Added in 1.7.0',
+          properties: {
+            title: str, url: str,
+            occasion: { type: 'object', properties: { slug: str, name: str, url: str }, required: ['slug', 'name', 'url'] },
+            date: { type: 'string', format: 'date' }, nights: intN,
+            stops: { type: 'array', items: str, description: 'The main stops, in order' },
+            organiser: { type: 'object', properties: { slug: str, name: str, url: str }, required: ['slug', 'name', 'url'] },
+            status: { type: 'string', enum: ['open', 'full'], description: 'full: if someone drops out before joinBy, their place opens again' },
+            places: int, placesLeft: int,
+            joinBy: { type: 'string', format: 'date', description: 'The last day to join' },
+            perPersonPesewas: { type: ['integer', 'null'], description: 'About what each person pays with every place taken, in pesewas (GH₵ × 100); it can be more with fewer people. When stopsToPrice is above 0 it covers only the stops priced so far; when hostConfirms is true the host confirms it first. Say so to the person' },
+            currency: { type: 'string', const: 'GHS' },
+            stopsToPrice: { type: 'integer', description: 'Stops with no price yet' },
+            hostConfirms: { type: 'boolean', description: 'The group is large enough that its host confirms the price first' },
+            priceComplete: { type: 'boolean', description: 'True when every stop is priced and nobody has to confirm it' }
+          },
+          required: ['title', 'url', 'occasion', 'date', 'nights', 'stops', 'organiser', 'status', 'places', 'placesLeft', 'joinBy', 'perPersonPesewas', 'currency', 'stopsToPrice', 'hostConfirms', 'priceComplete']
+        },
         ThemeSummary: { type: 'object', properties: { slug: str, name: str, status: { type: 'string', enum: ['bookable', 'coming_soon'] }, tagline: strN, summary: strN, url: str }, required: ['slug', 'name', 'status', 'url'] },
         Theme: {
           allOf: [ref('ThemeSummary'), {
@@ -459,10 +560,13 @@ export function openApiSpec(origin: string, w: Omit<BookingWords, 'termsVersion'
                 peak: { type: ['object', 'null'], properties: { dates: { type: 'array', items: { type: 'object', properties: { from: { type: 'string', format: 'date' }, to: { type: 'string', format: 'date' }, name: str } }, description: 'First and last night of each run, both included' }, pricePesewas: int, minNights: intN } }
               }
             },
+            adultsOnly: { type: 'boolean', description: 'Stays only: true when it takes no children. Never suggest it for a group with children. Added in 1.6.0' },
+            cots: { type: ['integer', 'null'], description: 'Stays only: cots it has, 0 for none, null when the host hasn\'t said. Added in 1.6.0' },
             noticeHours: intN,
             bookingMode: { type: 'string', description: 'instant, on_request or quote' },
             included: { type: 'array', items: str }, excluded: { type: 'array', items: str },
             meetingPoint: strN,
+            travel: { type: ['object', 'null'], description: 'Only with near: by road, one way, an estimate on an ordinary day (say "about"). Null when we don\'t know its place, and for a transfer or an add-on, which isn\'t somewhere to go. Added in 1.8.0', properties: { minutes: { type: 'integer', description: 'Rounded to 5 under an hour and to 10 above; 0 is right there' }, km: int }, required: ['minutes', 'km'] },
             place: {
               type: ['object', 'null'],
               description: 'Where it happens, in decimal degrees (WGS 84); null where it isn\'t set. Some are a town-level point (the town, not the exact spot); the meetingPoint says where to go. Added in 1.3.0',
@@ -470,6 +574,7 @@ export function openApiSpec(origin: string, w: Omit<BookingWords, 'termsVersion'
               required: ['lat', 'lng']
             },
             photos: { type: 'array', items: ref('Photo') },
+            rating: ratingSchema('From guests who booked it and went.'),
             url: str
           },
           required: ['slug', 'name', 'kind', 'partner', 'guestPricePesewas', 'currency', 'priceBasis', 'minGuests', 'bookingMode', 'url']
@@ -483,11 +588,11 @@ export function openApiSpec(origin: string, w: Omit<BookingWords, 'termsVersion'
                 type: ['object', 'null'],
                 description: 'What is on file about who runs it',
                 properties: {
-                  triedIn: { type: ['string', 'null'], description: 'The month Senchi tried it, YYYY-MM' },
+                  triedIn: { type: ['string', 'null'], description: 'The month our team tried it, YYYY-MM' },
                   licence: { type: ['string', 'null'], enum: ['valid', 'on_file', 'expired', null], description: 'Only for products that need a licence' },
                   licenceUntil: { type: ['string', 'null'], format: 'date' },
                   insuranceUntil: { type: ['string', 'null'], format: 'date' },
-                  triedOn: { type: ['string', 'null'], format: 'date', description: 'The day Senchi tried it in person' },
+                  triedOn: { type: ['string', 'null'], format: 'date', description: 'The day our team tried it in person' },
                   checks: {
                     type: 'array',
                     description: 'The partner\'s licences, certificates and safety checks on file and in date, as a guest reads them',
@@ -503,7 +608,9 @@ export function openApiSpec(origin: string, w: Omit<BookingWords, 'termsVersion'
           properties: {
             date: str,
             availability: { type: 'string', enum: ['open', 'on_request', 'closed', 'full', 'too_short'], description: 'on_request: the partner confirms; too_short: a stay needs more nights from this day (see minNights)' },
-            startTimes: { type: 'array', items: str },
+            startTimes: { type: 'array', items: str, description: 'The departures with room for the group; every departure when the day is full' },
+            fullTimes: { type: 'array', items: str, description: 'Departures that day without room for the group, counting what is sold and held. Added in 1.5.0' },
+            soldOut: { type: 'boolean', description: 'True when nothing is left that day for any group. Added in 1.5.0' },
             amountPesewas: ref('Money'),
             units: intN,
             unitLabel: str,
@@ -534,7 +641,7 @@ export function openApiSpec(origin: string, w: Omit<BookingWords, 'termsVersion'
             bookable: { type: 'boolean', description: 'No stop is closed or full on the date' },
             needsQuote: { type: 'boolean', description: 'The host prices it: booking sends the request' },
             quoteAboveGuests: { type: 'integer', description: 'The largest group this day\'s host takes without pricing it first; a larger one needs a quote. Added in 1.4.0' },
-            lines: { type: 'array', items: { type: 'object', properties: { product: str, label: str, day: int, date: str, availability: { type: 'string', enum: ['open', 'on_request', 'closed', 'full', 'too_short'] }, startTimes: { type: 'array', items: str }, units: intN, unitLabel: str, unitPricePesewas: ref('Money'), amountPesewas: ref('Money'), note: strN, minNights: int, nightRates: ref('NightRates'), ownTerms: { type: ['array', 'null'], items: ref('RefundTier'), description: 'This stop\'s own cancellation terms; null when the policy\'s apply' } }, required: ['product', 'label', 'date', 'availability', 'amountPesewas'] } },
+            lines: { type: 'array', items: { type: 'object', properties: { product: str, label: str, day: int, date: str, availability: { type: 'string', enum: ['open', 'on_request', 'closed', 'full', 'too_short'] }, startTimes: { type: 'array', items: str, description: 'With room for the group' }, fullTimes: { type: 'array', items: str, description: 'Without room for the group. Added in 1.5.0' }, soldOut: { type: 'boolean', description: 'Nothing left that day for any group. Added in 1.5.0' }, units: intN, unitLabel: str, unitPricePesewas: ref('Money'), amountPesewas: ref('Money'), note: strN, minNights: int, nightRates: ref('NightRates'), ownTerms: { type: ['array', 'null'], items: ref('RefundTier'), description: 'This stop\'s own cancellation terms; null when the policy\'s apply' } }, required: ['product', 'label', 'date', 'availability', 'amountPesewas'] } },
             totalPesewas: ref('Money'), depositPesewas: ref('Money'), balancePesewas: ref('Money'),
             balanceDueDate: { type: ['string', 'null'], format: 'date' },
             taxes: { type: ['object', 'null'], description: 'What the total includes (prices include taxes): each tax shown to guests, and more when some are not itemised. Null when none are charged', properties: { lines: { type: 'array', items: { type: 'object', properties: { label: str, rateBp: { type: 'integer', description: 'The rate in hundredths of a percent: 1500 is 15%' }, amountPesewas: int } } }, more: { type: 'boolean' } } },

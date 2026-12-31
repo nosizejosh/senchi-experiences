@@ -22,7 +22,7 @@ Every guest page now moves in its occasion's own way, an occasion's postcard gro
 
 ## A. Each occasion moves its own way
 
-Four moods: **Lively** (birthday or anniversary, graduation, homecoming), **Easy** (lake day-out, romantic weekend, stay by the Volta, wellness, honeymoon, and the home page), **Crisp** (team day-out, business trip) and **Still** (funeral weekend). Use the Android phone or the laptop.
+Four moods: **Lively** (birthday or anniversary, graduation, homecoming), **Easy** (lake day-out, romantic weekend, stay at Senchi, wellness, honeymoon, and the home page), **Crisp** (team day-out, business trip) and **Still** (funeral weekend). Use the Android phone or the laptop.
 
 ### A1. Anniversary or birthday: lively hero · 1 min · guest
 **Steps:** Open `/anniversary-or-birthday`.
@@ -126,7 +126,7 @@ The stock heroes are placeholders until real photos arrive (#50). No occasion ha
 | --- | --- |
 | `/lake-day-out` | A person in a wooden boat on a calm lake |
 | `/romantic-weekend` | Restaurant tables beside a flowing river |
-| `/stay-by-the-volta` | A made bed with white linen |
+| `/stay-at-senchi` | A made bed with white linen |
 | `/team-day-out` | A brightly painted wooden boat on the shore |
 | `/anniversary-or-birthday` | A chocolate cake with Happy Birthday in icing |
 | `/graduation` | Balloons in many colours |
@@ -307,7 +307,7 @@ The trip hub plays the occasion's moment once on each phone, the first time it s
 ### G4. Each occasion's own · 30 min · sysadmin
 **Steps:** Do the same for the other occasions, one booking each (or press **Partner said yes** on bookings you already have; each phone plays a booking's moment once).
 
-**Expected:** Anniversary or birthday: three balloons rise. Diaspora homecoming: a plane comes in. Romantic weekend: two hearts meet. Honeymoon: two rings link. A stay by the Volta: a moon and three stars. Wellness reset: a leaf grows and fades, once. Team day-out: two people come to the check mark. Business trip: a case tag swings beside the check mark. Lake day-out: the ripple alone.
+**Expected:** Anniversary or birthday: three balloons rise. Diaspora homecoming: a plane comes in. Romantic weekend: two hearts meet. Honeymoon: two rings link. A stay at Senchi: a moon and three stars. Wellness reset: a leaf grows and fades, once. Team day-out: two people come to the check mark. Business trip: a case tag swings beside the check mark. Lake day-out: the ripple alone.
 
 ### G5. Funeral weekend: none · 10 min · sysadmin
 **Steps:** Do the same with a Funeral weekend.

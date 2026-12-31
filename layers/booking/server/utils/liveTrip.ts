@@ -10,6 +10,7 @@ import {
   canUndo, contactWindowOpen, familyHeadline, firstName, isLiveDay, latest, shareEndsAt, shareState, statusLabel, tapProblem, tapsFor,
   type EventKind, type LiveStop, type PartnerKind, type TripEvent
 } from '../../shared/utils/liveDay'
+import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { LIVE_DAY_RULES } from '../../shared/utils/liveDayRules'
 import { BookingError } from './submitBooking'
@@ -60,7 +61,7 @@ export async function liveStops(b: { id: string, onDate: string, nights: number 
   // An airport pick-up's arrivals open the day as in the plan (#540); each arrival keeps its own line
   const layout: LayoutStop[] = linesToLayout(kept.map((l) => {
     const p = byId.get(l.productId ?? '')
-    return { slug: l.slug, label: l.label, day: l.day, startTime: l.startTime, kind: (p?.kind ?? null) as StopKind | null, durationMinutes: p?.durationMinutes ?? null, place: p?.lat != null && p?.lng != null ? { lat: p.lat, lng: p.lng } : null, waitMinutes: p?.pickupWaitMinutes ?? null, out: p?.airportDropoff ?? false, arrival: l.arrival ? { at: l.arrival.at, out: l.arrival.out, nextDay: l.arrival.nextDay } : null }
+    return { slug: l.slug, label: l.label, day: l.day, startTime: l.startTime, kind: (p?.kind ?? null) as StopKind | null, durationMinutes: p?.durationMinutes ?? null, place: p?.lat != null && p?.lng != null ? { lat: p.lat, lng: p.lng } : null, waitMinutes: p?.pickupWaitMinutes ?? null, out: p?.airportDropoff ?? false, arrival: l.arrival ? { at: l.arrival.at, out: l.arrival.out, nextDay: l.arrival.nextDay, ride: l.arrival.ride } : null }
   }))
   const stops = tripStops(layoutDay(layout, { nights: b.nights ?? undefined, ...layoutRulesOf(madeWith?.rules) }), b.onDate, Object.fromEntries(kept.map(l => [l.slug, byId.get(l.productId ?? '')?.meetingPoint ?? null])))
   const out: LiveStopOut[] = []
@@ -145,14 +146,16 @@ export async function familyView(token: string, o: { count: boolean }, now = new
   const db = getAdminDB()
   const [s] = await db.select().from(tripShare).where(eq(tripShare.tokenHash, hashOf(token))).limit(1)
   if (!s) return null
-  const [b] = await db.select({ id: booking.id, organizationId: booking.organizationId, status: booking.status, onDate: booking.onDate, nights: booking.nights, contactName: booking.contactName, forgottenAt: booking.forgottenAt })
+  const [b] = await db.select({ id: booking.id, organizationId: booking.organizationId, status: booking.status, themeSlug: booking.themeSlug, onDate: booking.onDate, nights: booking.nights, contactName: booking.contactName, forgottenAt: booking.forgottenAt })
     .from(booking).where(eq(booking.id, s.bookingId)).limit(1)
   if (!b) return null
   const name = b.forgottenAt ? 'Your traveller' : firstName(b.contactName)
   const state = shareState({ stoppedAt: s.stoppedAt?.toISOString() ?? null, endsAt: s.endsAt.toISOString() }, now)
-  if (state !== 'on') return { state, name }
+  // Whether to be calm (D95, D355), never which occasion it is
+  const quiet = isQuiet(b.themeSlug ?? '')
+  if (state !== 'on') return { state, name, quiet }
   // Cancelled or refunded by the host: not the guest stopping it
-  if (!TRIP_STATUSES.has(b.status)) return { state: 'called_off' as const, name }
+  if (!TRIP_STATUSES.has(b.status)) return { state: 'called_off' as const, name, quiet }
   if (o.count) await db.update(tripShare).set({ opened: sql`${tripShare.opened} + 1` }).where(eq(tripShare.id, s.id))
   const stops = await liveStops({ id: b.id, onDate: String(b.onDate), nights: b.nights, organizationId: b.organizationId })
   const events = await liveEvents(b.id)
@@ -160,6 +163,7 @@ export async function familyView(token: string, o: { count: boolean }, now = new
   return {
     state: 'on' as const,
     name,
+    quiet,
     headline: head.title,
     updated: head.updated,
     live: isLiveDay(stops.map(x => x.date), today(now)),

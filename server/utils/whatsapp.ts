@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { heldRecipients, messagePolicy, normaliseAddress, outboxLine, safeSubject } from './outbox'
+import { brandSource, brandValues } from '../../layers/themes/shared/utils/siteBrand'
 
 /**
  * WhatsApp through Meta's Cloud API, with no reseller in between (#43, D15,
@@ -30,7 +31,9 @@ export function whatsappSettings (env: Record<string, string | undefined> = proc
     !token && 'NUXT_WHATSAPP_ACCESS_TOKEN',
     !/^\d{5,20}$/.test(phoneNumberId) && 'NUXT_WHATSAPP_PHONE_NUMBER_ID',
     !appSecret && 'NUXT_WHATSAPP_APP_SECRET',
-    verifyToken.length < 16 && 'NUXT_WHATSAPP_VERIFY_TOKEN (16 characters or more)'
+    verifyToken.length < 16 && 'NUXT_WHATSAPP_VERIFY_TOKEN (16 characters or more)',
+    // Every message says the name (D355, #884): never the code's own when none is set
+    brandSource(brandValues(env)) === 'missing' && 'NUXT_PUBLIC_BRAND_NAME'
   ].filter(Boolean) as string[]
   const enabled = env.NUXT_WHATSAPP_ENABLED === 'true'
   return { enabled, on: enabled && !missing.length, token, phoneNumberId, accountId, appSecret, verifyToken, missing, standIn, base: `${standIn ? override : 'https://graph.facebook.com'}/${version}` }

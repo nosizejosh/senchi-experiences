@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { booking, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { requireHostAccess } from '../../../../../../../catalogue/server/utils/hostCatalogue'
 import { isBookingCode } from '../../../../../../shared/utils/holds'
 import { cancelBooking } from '../../../../../utils/cancelBooking'
@@ -42,9 +42,9 @@ export default defineEventHandler(async (event) => {
   try {
     const r = await cancelBooking(code, { why: parsed.data.why, expectRefundPesewas: parsed.data.expectRefundPesewas, expectChargePesewas: parsed.data.expectChargePesewas, userId: access.user.id, organizationId: access.org.id })
     if (parsed.data.why === 'full_refund') {
-      await logAuditEvent({ userId: access.user.id, category: 'booking', action: 'booking.refund_override', targetType: 'booking', targetId: code, details: JSON.stringify({ refundPesewas: r.refundPesewas, reason: parsed.data.reason }) })
+      await trace({ action: 'booking.refund_override', userId: access.user.id, subject: { type: 'booking', id: code }, facts: { refundPesewas: r.refundPesewas, reason: parsed.data.reason } })
     }
-    return { ...r, perPayment: r.perPayment.map(({ reference, amountPesewas }) => ({ reference, amountPesewas })) }
+    return { ...r, perPayment: r.perPayment.map(({ reference, amountPesewas, roundedUpPesewas, tooSmall }) => ({ reference, amountPesewas, roundedUpPesewas, tooSmall })) }
   }
   catch (err) {
     if (err instanceof BookingError) throw createError({ statusCode: err.statusCode, statusMessage: err.message, data: err.data })

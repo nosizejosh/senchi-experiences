@@ -62,6 +62,8 @@ export const theme = pgTable('theme', {
   splitPays: text('split_pays'),
   /** The weekday a plan starts on when the guest hasn't chosen: 0 Sunday to 6 Saturday (#679, D294) */
   startDay: integer('start_day').notNull().default(6),
+  /** Guests could book it from here (#715, D339): bookable with booking open, seen by the minute job; null while they can't. People waiting for it are told from this */
+  openedAt: timestamp('opened_at', { withTimezone: true }),
   /** { min, max, aboveMaxBy } */
   groupSize: jsonb('group_size').$type<{ min: number, max: number, aboveMaxBy?: string }>(),
   /** [{ product, partner, label, booking }] by slug */
@@ -276,6 +278,14 @@ export const product = pgTable('product', {
   /** Where the stop happens, for forecasts and travel times (#135, D181; #131): decimal degrees, both or neither */
   lat: doublePrecision('lat'),
   lng: doublePrecision('lng'),
+  /**
+   * Its place in words (#1270, D467): the town it is in or near, its region, its country (GH) and what the host calls
+   * the spot. The pin above and these are the host's own, never a map company's answer kept
+   */
+  placeTown: text('place_town'),
+  placeRegion: text('place_region'),
+  placeCountry: text('place_country'),
+  placeLabel: text('place_label'),
   /** Happens outdoors, so the weather can spoil it (#135, D181) */
   outdoors: boolean('outdoors').notNull().default(false),
   /** The partner delivers photos to the group's album (#587, D208): a photographer. On a trip planned as a group they add a set from their portal */
@@ -307,6 +317,13 @@ export const product = pgTable('product', {
    */
   airportDropoff: boolean('airport_dropoff').notNull().default(false),
   dropoffLeadMinutes: smallint('dropoff_lead_minutes'),
+  /**
+   * What a car transfer is (#1012, D419): car | big_car | minibus | bus, or null for a car; max_guests is
+   * how many it takes. `ride` names the ride it is one choice for ("Ride back to Accra"): the host's
+   * products with the same ride are shown as one, and the guest picks the vehicle
+   */
+  vehicle: text('vehicle'),
+  ride: text('ride'),
   /** Show guests how many places each departure has (off by default; some partners prefer not to) (#179) */
   showPlaces: boolean('show_places').notNull().default(false),
   /**
@@ -314,9 +331,11 @@ export const product = pgTable('product', {
    * slugs, feel (quiet, lively, romantic, family, group, solo, work), price band
    * (light, middle, treat), a `together` key shared by units at one place that
    * can be booked together for a group, and `comfortableFor`, how many it suits
-   * when that's fewer than it sleeps (a studio sleeps 2, suits 1, #214). Null until set.
+   * when that's fewer than it sleeps (a studio sleeps 2, suits 1, #214). And who may
+   * stay (#866, D375): `adultsOnly`, and `cots`, how many it has (0 none; absent: not said).
+   * Null until set.
    */
-  stayFit: jsonb('stay_fit').$type<{ suits?: string[], feel?: string[], band?: 'light' | 'middle' | 'treat', together?: string | null, comfortableFor?: number }>(),
+  stayFit: jsonb('stay_fit').$type<{ suits?: string[], feel?: string[], band?: 'light' | 'middle' | 'treat', together?: string | null, comfortableFor?: number, adultsOnly?: true, cots?: number }>(),
   /** Stays: the fewest nights a booking may have, whatever the arrival day (#215); a schedule rule may ask for more on its days */
   minNights: smallint('min_nights').notNull().default(1),
   /**
@@ -384,6 +403,7 @@ export const product = pgTable('product', {
   check('product_part_of_check', sql`${t.partOfProductId} is null or (${t.partOfProductId} <> ${t.id} and ${t.kind} = 'stay_night' and ${t.priceBasis} = 'night')`),
   check('product_kind_check', sql`${t.kind} in ('experience', 'meal', 'day_pass', 'stay_night', 'transfer', 'add_on')`),
   check('product_place_check', sql`(${t.lat} is null) = (${t.lng} is null) and (${t.lat} is null or (${t.lat} between -90 and 90 and ${t.lng} between -180 and 180))`),
+  check('product_place_words_check', sql`char_length(${t.placeTown}) between 1 and 80 and char_length(${t.placeRegion}) between 1 and 80 and char_length(${t.placeLabel}) between 1 and 120 and ${t.placeCountry} ~ '^[A-Z]{2}$'`),
   check('product_weather_check', sql`(${t.weatherRainMm} is null or ${t.weatherRainMm} > 0) and (${t.weatherWindKmh} is null or ${t.weatherWindKmh} > 0)`),
   check('product_price_basis_check', sql`${t.priceBasis} in ('per_person', 'group', 'car', 'night')`),
   check('product_booking_mode_check', sql`${t.bookingMode} in ('instant', 'on_request', 'quote')`),
@@ -402,6 +422,8 @@ export const product = pgTable('product', {
   check('product_weekend_nights_check', sql`cardinality(${t.weekendNights}) between 1 and 6 and ${t.weekendNights} <@ array[0,1,2,3,4,5,6]::smallint[]`),
   // Only a transfer priced by the car drops off at the airport, and a pick-up is its own product (#644, D298)
   check('product_airport_dropoff_check', sql`(not ${t.airportDropoff} or (${t.kind} = 'transfer' and ${t.priceBasis} = 'car' and not ${t.airportPickup})) and (${t.dropoffLeadMinutes} is null or ${t.dropoffLeadMinutes} between 60 and 360)`),
+  // Only a transfer priced by the car, whose places are known, is a vehicle to choose (#1012, D419)
+  check('product_ride_check', sql`(${t.vehicle} is null or (${t.vehicle} in ('car', 'big_car', 'minibus', 'bus') and ${t.kind} = 'transfer' and ${t.priceBasis} = 'car')) and (${t.ride} is null or (${t.kind} = 'transfer' and ${t.priceBasis} = 'car' and ${t.maxGuests} is not null and char_length(${t.ride}) between 2 and 60))`),
   // Only a transfer priced by the car picks up from the airport (#540, D262)
   check('product_airport_pickup_check', sql`(not ${t.airportPickup} or (${t.kind} = 'transfer' and ${t.priceBasis} = 'car')) and (${t.bagsPerCar} is null or ${t.bagsPerCar} between 1 and 20) and (${t.childSeats} is null or ${t.childSeats} between 0 and 20) and (${t.pickupWaitMinutes} is null or ${t.pickupWaitMinutes} between 0 and 180)`),
   check('product_required_checks_check', sql`${t.requiredChecks} <@ array['gta_licence', 'boat_registration', 'life_jackets', 'insurance', 'vehicle_roadworthy', 'food_hygiene']::text[]`),
@@ -464,6 +486,8 @@ export interface ListingDetails {
   days: number[]
   times: string[]
   places: number | null
+  /** Photos in order, the cover first (#744): the partner's own uploads, and on a change those the product already has. Not there on one written before photos: read it as the product's own */
+  photos?: { src: string, alt: string, credit?: string }[]
 }
 
 /**
@@ -517,6 +541,29 @@ export const partnerListing = pgTable('partner_listing', {
   check('partner_listing_status_check', sql`${t.status} in ('draft', 'submitted', 'changes', 'accepted', 'declined')`)
 ])
 
+/**
+ * A photo a partner uploaded for one of its listings (#744, D324). The
+ * picture is drawn again by the server at four widths and kept in the
+ * private store under this id; `/api/photos/<id>/<width>.webp` serves it, to
+ * guests only while a product on sale shows it. What it shows, its order and
+ * whether it is used are the listing's and the product's, never here: a row
+ * nothing names is destroyed by the nightly job. The partner's members read;
+ * the host's once the listing is sent. Only the server writes.
+ */
+export const productPhoto = pgTable('product_photo', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  /** The host the listing is for. Restrict: its stored copies must go first */
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  partnerOrganizationId: uuid('partner_organization_id').references(() => organization.id, { onDelete: 'set null' }),
+  /** The listing it was added to; null once that is deleted, and then only the nightly job sees it */
+  listingId: uuid('listing_id').references(() => partnerListing.id, { onDelete: 'set null' }),
+  uploadedBy: uuid('uploaded_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  index('product_photo_listing_idx').on(t.listingId),
+  index('product_photo_created_idx').on(t.createdAt)
+])
+
 /** Schedule exception: a closed date or changed capacity for one product */
 export const scheduleException = pgTable('schedule_exception', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
@@ -529,6 +576,11 @@ export const scheduleException = pgTable('schedule_exception', {
   /** Capacity per slot that day, when not closed */
   capacity: integer('capacity'),
   note: text('note'),
+  /**
+   * The partner that closed the date itself (#745, D325); null when the host set it. The partner opens only
+   * its own again. A day the host had given other places keeps them in `capacity` while closed, and gets them back
+   */
+  closedByOrganizationId: uuid('closed_by_organization_id').references(() => organization.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at').defaultNow().notNull()
 }, t => [
   foreignKey({
@@ -537,6 +589,7 @@ export const scheduleException = pgTable('schedule_exception', {
     foreignColumns: [product.id, product.organizationId]
   }).onDelete('cascade'),
   uniqueIndex('schedule_exception_product_date_idx').on(t.productId, t.onDate),
+  check('schedule_exception_closed_by_check', sql`${t.closedByOrganizationId} is null or ${t.closed}`),
   check('schedule_exception_capacity_check', sql`${t.closed} or (${t.capacity} is not null and ${t.capacity} >= 0)`)
 ])
 

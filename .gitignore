@@ -29,6 +29,11 @@ docs/reference_code
 docs/nuxtui_dashboard_code
 .lighthouseci/
 .group-page
+.hunt-page
+.hunt-keep
+.around-page
+.organiser-page
+.around-keep
 .live-page
 .booking-page
 .in-stay-page
@@ -36,3 +41,5 @@ docs/nuxtui_dashboard_code
 .memories-page
 .memories-key
 /uploads/
+.rating-pages
+/server.pid

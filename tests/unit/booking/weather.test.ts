@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { lineWeather, moveAnswerMessage, moveNotice, moveStaffNotice, parseMetCompact, weatherClashes, weatherCrosses, weatherDue, weatherHoursDuring, weatherWarning, weatherWords, weatherWorst } from '../../../layers/booking/shared/utils/weather'
 
+const BRAND = { name: 'Show Up And Go', short: 'ShowUpGo', tagline: '' }
+
 // A day at Akosombo as MET Norway's compact JSON gives it: dry morning, a storm from 14:00
 const hour = (h: number, rain: number, windMs: number, temp = 30) => ({ time: `2027-03-13T${String(h).padStart(2, '0')}:00:00Z`, data: { instant: { details: { wind_speed: windMs, air_temperature: temp } }, next_1_hours: { details: { precipitation_amount: rain } } } })
 const met = { properties: { timeseries: [8, 9, 10, 11, 12, 13].map(h => hour(h, 0, 3)).concat([14, 15, 16, 17, 18].map(h => hour(h, 4.2, 10))) } }
@@ -93,25 +95,25 @@ describe('the words', () => {
     expect(weatherWords({ rainMm: 4.2, windKmh: 12 }, lines)).toBe('rain of 4.2 mm in an hour')
   })
   it('the guest\'s warning suggests the better time and promises nothing', () => {
-    const m = weatherWarning({ label: 'Island cruise', day: 'Sat 13 Mar', time: '14:00', words: 'rain of 4.2 mm in an hour', better: '10:00', askable: true, link: 'https://x.test/booking/SNCH-1?t=a', appName: 'Senchi Experiences' })
+    const m = weatherWarning({ label: 'Island cruise', day: 'Sat 13 Mar', time: '14:00', words: 'rain of 4.2 mm in an hour', better: '10:00', askable: true, link: 'https://x.test/booking/SNCH-1?t=a', brand: BRAND })
     expect(m.text).toContain('I\'d move it to 10:00: it looks dry then.')
     expect(m.text).toContain('only happens if the partner says yes')
-    expect(m.sms).toBe('Senchi Experiences: rain of 4.2 mm in an hour forecast for Island cruise, Sat 13 Mar 14:00. Move to 10:00? https://x.test/booking/SNCH-1?t=a')
+    expect(m.sms).toBe('ShowUpGo: rain of 4.2 mm in an hour forecast for Island cruise, Sat 13 Mar 14:00. Move to 10:00? https://x.test/booking/SNCH-1?t=a')
   })
   it('on the day, or with nobody to answer a move, the warning offers none', () => {
-    const m = weatherWarning({ label: 'Island cruise', day: 'Sat 13 Mar', time: '14:00', words: 'rain of 4.2 mm in an hour', better: '10:00', askable: false, link: 'L', appName: 'S' })
+    const m = weatherWarning({ label: 'Island cruise', day: 'Sat 13 Mar', time: '14:00', words: 'rain of 4.2 mm in an hour', better: '10:00', askable: false, link: 'L', brand: { name: 'S', short: 'S', tagline: '' } })
     expect(m.text).toContain('Ask us if you\'d like to change anything.')
     expect(m.text).not.toMatch(/move it to|partner says yes/)
     expect(m.sms).toBe('S: rain of 4.2 mm in an hour forecast for Island cruise, Sat 13 Mar 14:00. L')
   })
   it('a surprise\'s move notice says so first (D180)', () => {
-    const n = moveNotice({ label: 'Island cruise', day: 'Sat 13 Mar', from: '14:00', to: '10:00', code: 'SNCH-1', link: 'L', appName: 'S', surprise: true })
+    const n = moveNotice({ label: 'Island cruise', day: 'Sat 13 Mar', from: '14:00', to: '10:00', code: 'SNCH-1', link: 'L', brand: { name: 'S', short: 'S', tagline: '' }, surprise: true })
     expect(n.subject.startsWith('Surprise · Weather:')).toBe(true)
     expect(n.text.split('\n')[0]).toContain('SURPRISE')
     expect(n.sms).toContain('SURPRISE')
   })
   it('the partner\'s notice names no guest', () => {
-    const n = moveNotice({ label: 'Island cruise', day: 'Sat 13 Mar', from: '14:00', to: '10:00', code: 'SNCH-1', link: 'https://x.test/admin/dodi/partner', appName: 'Senchi Experiences' })
+    const n = moveNotice({ label: 'Island cruise', day: 'Sat 13 Mar', from: '14:00', to: '10:00', code: 'SNCH-1', link: 'https://x.test/admin/dodi/partner', brand: BRAND })
     expect(n.subject).toBe('Weather: move Island cruise on Sat 13 Mar from 14:00 to 10:00? (SNCH-1)')
     expect(n.sms.length).toBeLessThanOrEqual(160)
   })
@@ -128,7 +130,7 @@ describe('weatherClashes', () => {
 })
 
 describe('moves answered by staff, and the guest told (#536, D229)', () => {
-  const base = { label: 'Island cruise', day: 'Sat 20 Mar', from: '14:00', to: '10:00', code: 'SNCH-ABC123', link: 'https://x/admin/senchi/bookings/SNCH-ABC123', appName: 'Senchi Experiences' }
+  const base = { label: 'Island cruise', day: 'Sat 20 Mar', from: '14:00', to: '10:00', code: 'SNCH-ABC123', link: 'https://x/admin/senchi/bookings/SNCH-ABC123', brand: BRAND }
   it('staff are asked to call a partner with no login, or to answer for a stop they run', () => {
     const p = moveStaffNotice({ ...base, supplier: 'Dodi World' })
     expect(p.subject).toBe('Weather: move Island cruise on Sat 20 Mar from 14:00 to 10:00? (SNCH-ABC123)')
@@ -146,12 +148,12 @@ describe('moves answered by staff, and the guest told (#536, D229)', () => {
     expect(yes.subject).toBe('Island cruise moved to 10:00, Sat 20 Mar')
     expect(yes.text).toContain('now starts at 10:00')
     expect(yes.text).toContain('the price is the same')
-    expect(yes.sms).toBe('Senchi Experiences: Island cruise Sat 20 Mar moved to 10:00. https://x/booking/SNCH-ABC123?token=t')
+    expect(yes.sms).toBe('ShowUpGo: Island cruise Sat 20 Mar moved to 10:00. https://x/booking/SNCH-ABC123?token=t')
     const no = moveAnswerMessage({ ...base, answer: 'no', link: 'https://x/booking/SNCH-ABC123?token=t' })
     expect(no.subject).toBe('Island cruise stays at 14:00, Sat 20 Mar')
     expect(no.text).toContain('can\'t move to 10:00, so it stays at 14:00')
     expect(no.text).not.toContain('price')
     // Neutral: a stop the host runs is answered by staff, not a partner
-    expect(no.sms).toBe('Senchi Experiences: Island cruise Sat 20 Mar stays at 14:00; it can\'t be moved. https://x/booking/SNCH-ABC123?token=t')
+    expect(no.sms).toBe('ShowUpGo: Island cruise Sat 20 Mar stays at 14:00; it can\'t be moved. https://x/booking/SNCH-ABC123?token=t')
   })
 })

@@ -47,7 +47,7 @@ async function save() {
       <UFormField v-if="own" label="Confirm requests within (hours)" :help="`${words(answer.min)} to ${words(answer.max)}`">
         <UInputNumber v-model="hours" :min="answer.min" :max="answer.max" :disabled="!answer.canEdit" />
       </UFormField>
-      <p class="text-sm text-muted">Counted between {{ clock(answer.openHour) }} and {{ clock(answer.closeHour) }}. An ask made at night, or whose time would run past {{ clock(answer.closeHour) }}, is answered by {{ clock(answer.nextMorningHour) }} the next morning. Those hours come from <NuxtLink :to="`/admin/${slug}/settings/booking-rules`" class="text-primary hover:underline">Booking rules</NuxtLink>.</p>
+      <p class="text-sm text-muted">Counted between {{ clock(answer.openHour) }} and {{ clock(answer.closeHour) }}. An ask made at night, or whose time would run past {{ clock(answer.closeHour) }}, is answered by {{ clock(answer.nextMorningHour) }} the next morning. Those hours come from <NuxtLink :to="`/admin/${slug}/settings/booking-rules`" class="text-primary underline">Booking rules</NuxtLink>.</p>
       <template v-if="answer.canEdit && changed">
         <UFormField label="Why" help="Kept in the history"><UInput v-model="reason" maxlength="300" class="w-full" /></UFormField>
         <UButton label="Save time to answer" :disabled="reason.trim().length < 3" :loading="busy" @click="save" />

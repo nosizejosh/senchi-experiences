@@ -29,6 +29,12 @@
  *   its caches, unregisters and reloads open pages (server/sw-self-destroy.ts).
  *   The module's own selfDestroying option is gone in v2, so it's ours.
  */
+import { appManifest } from './layers/themes/shared/utils/appManifest'
+import { siteBrand } from './layers/themes/shared/utils/siteBrand'
+
+/** The platform's brand when the site was built (#870, D355): a new name needs a redeploy, which Railway does when a variable changes */
+const brand = siteBrand()
+
 export const pwaOff = process.env.NUXT_PWA_SELF_DESTROY === 'true'
 
 /**
@@ -41,28 +47,8 @@ export const BACKGROUND_SYNC_PATHS = ['/api/interest', '/api/saves']
 export const pwaOptions = {
   registerType: 'prompt' as const,
   disable: pwaOff,
-  manifest: {
-    id: '/',
-    name: 'Senchi Experiences',
-    short_name: 'Senchi',
-    description: 'Plan and book trips at Senchi and the Volta: stays, day trips, food and boat cruises, priced in cedis.',
-    lang: 'en-GH',
-    start_url: '/?source=app',
-    scope: '/',
-    display: 'standalone' as const,
-    orientation: 'portrait' as const,
-    background_color: '#ffffff',
-    theme_color: '#0b7a78',
-    categories: ['travel', 'lifestyle'],
-    icons: [
-      { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-      { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-      { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
-    ],
-    shortcuts: [
-      { name: 'Stays', url: '/?start=stays', icons: [{ src: '/icons/icon-192.png', sizes: '192x192' }] }
-    ]
-  },
+  // What it holds, and why it starts at /open.htm: layers/themes/shared/utils/appManifest.ts (#980, D389)
+  manifest: appManifest(brand),
   client: {
     // Look for a new service worker every hour while the app is open (AppUpdate also looks when it comes back to the front)
     periodicSyncForUpdates: 3600,
@@ -70,8 +56,8 @@ export const pwaOptions = {
     installPrompt: 'senchi:hide-install'
   },
   generateSW: {
-    // Precache only the icons and the offline page (about 5 KB): pages and build files are cached as they're used, so installing costs a guest almost no data
-    globPatterns: ['icons/*.png', 'offline.htm', 'offline.js'],
+    // Precache only the icons, the offline page and the app's first page (about 6 KB): pages and build files are cached as they're used, so installing costs a guest almost no data
+    globPatterns: ['icons/*.png', 'offline.htm', 'offline.js', 'open.htm', 'open.js'],
     navigateFallback: null,
     cleanupOutdatedCaches: true,
     runtimeCaching: [
@@ -90,10 +76,16 @@ export const pwaOptions = {
         options: { cacheName: 'senchi-trails', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/offline.htm' }, expiration: { maxEntries: 10, maxAgeSeconds: 60 * 24 * 3600 } }
       },
       {
+        // A booking and a plan (#980): what the app on the home screen opens on, from weeks before the trip, so they are kept 60 days in a store of their own. Always the latest with a signal
+        urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.mode === 'navigate' && /^\/(?:booking|plan)\//.test(url.pathname),
+        handler: 'NetworkFirst' as const,
+        options: { cacheName: 'senchi-trips', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/offline.htm' }, expiration: { maxEntries: 12, maxAgeSeconds: 60 * 24 * 3600 } }
+      },
+      {
         // Guest pages, network first. Never the back office, sign-in, accounts, the API, or a draft preview
         urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.mode === 'navigate'
           && !url.searchParams.has('preview')
-          && !/^\/(?:(?:fr|es)\/)?(?:admin|host|accept-invitation|pricing|403|forgot-password|logout|reset-password|signin|signup|upgrade|api|auth|_nuxt|offline\.htm)(?:\/|$)/.test(url.pathname),
+          && !/^\/(?:(?:fr|es)\/)?(?:admin|host|scout|accept-invitation|pricing|403|forgot-password|logout|reset-password|signin|signup|upgrade|api|auth|_nuxt|offline\.htm)(?:\/|$)/.test(url.pathname),
         handler: 'NetworkFirst' as const,
         // A page that isn't kept and can't load shows the offline page, which lists what is saved on the phone (#235, D185)
         options: { cacheName: 'senchi-pages', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/offline.htm' }, expiration: { maxEntries: 40, maxAgeSeconds: 7 * 24 * 3600 } }

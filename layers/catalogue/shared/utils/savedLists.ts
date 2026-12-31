@@ -8,6 +8,7 @@
  * - Caps: 20 lists, 100 items a list, names 40 characters.
  * - A shared link carries a list's name and slugs (`/saved?name=…&items=…`).
  */
+import { occasionPath, planPath } from '../../../themes/shared/utils/occasionAddress'
 
 export type SavedKind = 'product' | 'occasion'
 export interface SavedItem { kind: SavedKind, slug: string, at: string }
@@ -140,8 +141,8 @@ export function planFrom(list: SavedList, kindOf: (slug: string) => string | und
   const products = list.items.filter(i => i.kind === 'product' && kindOf(i.slug)).map(i => i.slug)
   const stay = products.find(p => kindOf(p) === 'stay_night')
   const things = products.filter(p => kindOf(p) !== 'stay_night').slice(0, 10)
-  if (stay) return { path: '/plan/stay-by-the-volta', query: { stay, ...(things.length ? { with: things.join(',') } : {}) } }
+  if (stay) return { path: planPath('stay-by-the-volta'), query: { stay, ...(things.length ? { with: things.join(',') } : {}) } }
   if (things.length) return { path: '/plan/lake-day-out', query: { with: things.join(',') } }
   const occasion = list.items.find(i => i.kind === 'occasion')
-  return occasion ? { path: `/${occasion.slug}` } : null
+  return occasion ? { path: occasionPath(occasion.slug) } : null
 }

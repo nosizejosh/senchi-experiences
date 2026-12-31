@@ -23,7 +23,7 @@ export async function stopLines(b: typeof booking.$inferSelect, add: Array<{ pro
     guests: b.guests,
     nights: b.nights ?? undefined,
     stops: add.map(a => ({ product: a.product, day: a.day ?? 0 }))
-  })
+  }, {}, { exists: true })
   return plan.quote.lines.map((l) => {
     const p = plan.products.get(l.product)
     if (!p || p.organizationId !== b.organizationId) throw new BookingError(400, `${l.label} isn't in your published catalogue, so it can't be added.`)
@@ -31,7 +31,8 @@ export async function stopLines(b: typeof booking.$inferSelect, add: Array<{ pro
     if (l.availability === 'too_short') throw new BookingError(400, `${l.label} needs at least ${l.minNights ?? 1} ${l.minNights === 1 ? 'night' : 'nights'} inside this trip.`)
     const stop = plan.stops.find(s => s.product === l.product)
     const mode = (stop?.bookingMode ?? p.bookingMode) as 'instant' | 'on_request' | 'quote'
-    const status = lineStatus(l, mode)
+    // A departure with no places left is the host's to arrange like a closed one, and partners hear of it as before (#734)
+    const status = lineStatus(l.availability === 'full' && l.kind !== 'stay_night' ? { ...l, availability: 'open' } : l, mode)
     return {
       productId: p.id,
       supplierOrganizationId: p.supplierOrganizationId,
@@ -41,6 +42,8 @@ export async function stopLines(b: typeof booking.$inferSelect, add: Array<{ pro
       bookingMode: mode,
       day: l.day,
       onDate: l.date,
+      // Staff add a stop for everyone; one taken off and added back takes its old line, share and all, unless it says so (#829)
+      guests: null,
       startTime: '',
       units: l.units,
       unitLabel: l.unitLabel || null,

@@ -1,8 +1,9 @@
 import { eq, sql } from 'drizzle-orm'
 import { theme, themeDraft, themeVersion } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { blockersFor, clearThemeCaches, loadTheme, requireThemeAdmin } from '../../../../utils/themeAdmin'
+import { trace } from '~~/layers/activity/server/utils/trace'
+import { blockersFor, loadTheme, requireThemeAdmin } from '../../../../utils/themeAdmin'
+import { clearPublicCaches } from '../../../../../../catalogue/server/utils/publicCache'
 import { rowToRecord, themeChanges, themeProblems, themeRecordSchema, withStartDay } from '../../../../../shared/utils/themeRules'
 
 /**
@@ -71,10 +72,12 @@ export default defineEventHandler(async (event) => {
     if ((e as { code?: string, cause?: { code?: string } }).code === '23505' || (e as { cause?: { code?: string } }).cause?.code === '23505') throw stale()
     throw e
   }
-  await clearThemeCaches(slug)
-  await logAuditEvent({
-    userId: user.id, category: 'catalogue', action: 'theme.publish', targetType: 'theme', targetId: row.id, status: 'success',
-    details: JSON.stringify({ slug, version, changes })
+  await clearPublicCaches()
+  await trace({
+    action: 'theme.publish',
+    userId: user.id,
+    subject: { type: 'theme', id: row.id },
+    facts: { slug, version, changes }
   })
   return { ok: true, version, changes }
 })

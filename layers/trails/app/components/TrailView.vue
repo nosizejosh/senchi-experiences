@@ -18,7 +18,7 @@ import type { Clip, Recording } from '../lib/trailRecorder'
 const props = defineProps<{ trail: GuestTrail }>()
 const open = defineModel<boolean>('open', { required: true })
 const found = defineModel<Set<string>>('found', { required: true })
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 const buzz = useBuzz()
 
 const dialog = ref<HTMLDialogElement | null>(null)

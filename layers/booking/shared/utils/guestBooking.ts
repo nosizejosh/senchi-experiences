@@ -11,8 +11,18 @@ import { formatDate } from '../../../catalogue/shared/utils/intlFormat'
 export type Tone = 'good' | 'wait' | 'warn' | 'done'
 export interface StatusWords { headline: string, line: string, tone: Tone }
 
+/**
+ * Once the trip is over. After a quiet occasion (`isQuiet()`: the funeral
+ * weekend) nobody is asked whether they loved it, thanked for coming or shown
+ * the next one (#903), as nobody is asked How was it? (#885, D372).
+ */
+export const AFTER = {
+  lively: { title: 'Hope you loved it', line: 'Thank you for coming. Plan the next one whenever you like.', live: 'That\'s the day. Thank you for coming.' },
+  quiet: { title: 'Your trip has ended', line: 'What was booked and paid stays on this page, if you need it.', live: 'What was booked and paid stays on this page, if you need it.' }
+} as const
+
 /** What the booking page says for each status; `paidAny` once any payment went through */
-export function statusWords(status: string, o: { paidAny?: boolean, balancePesewas?: number | null } = {}): StatusWords {
+export function statusWords(status: string, o: { paidAny?: boolean, balancePesewas?: number | null, /** A quiet occasion, a funeral (`isQuiet()`, #903) */ quiet?: boolean } = {}): StatusWords {
   switch (status) {
     case 'requested': return { headline: 'Request sent', line: 'Your host is pricing the parts that need it, and comes back to you with the price. Nothing is paid yet.', tone: 'wait' }
     case 'quoted': return { headline: 'Your price is ready', line: 'Your host has priced your trip. Pay to book it before the price runs out.', tone: 'wait' }
@@ -21,7 +31,7 @@ export function statusWords(status: string, o: { paidAny?: boolean, balancePesew
     case 'confirmed': return { headline: 'You\'re booked', line: o.balancePesewas ? 'Your places are yours. Pay the rest by the date below.' : 'Your places are yours.', tone: 'good' }
     case 'balance_due': return { headline: 'Time to pay the rest', line: 'Pay the balance by the date below to keep your booking.', tone: 'warn' }
     case 'paid': return { headline: 'You\'re booked and paid', line: 'Everything is paid. See you at Senchi.', tone: 'good' }
-    case 'completed': return { headline: 'Hope you loved it', line: 'Thank you for coming.', tone: 'done' }
+    case 'completed': return { headline: AFTER[o.quiet ? 'quiet' : 'lively'].title, line: o.quiet ? AFTER.quiet.line : 'Thank you for coming.', tone: 'done' }
     case 'cancelled': return { headline: 'Cancelled', line: o.paidAny ? 'Any refund due goes back the way you paid.' : 'Nothing was paid.', tone: 'done' }
     case 'refunded': return { headline: 'Refunded', line: 'Your money has gone back the way you paid.', tone: 'done' }
     case 'expired': return { headline: 'Your places were let go', line: o.paidAny ? 'Your payment came too late for the places, so it goes back the way you paid.' : 'The time to pay ran out, and nothing was paid.', tone: 'done' }
@@ -40,13 +50,16 @@ export const FIRST_PAYMENT = new Set(['quoted', 'awaiting_payment'])
  * charge. On a split booking, the booker's own share due now, worked out on
  * the server (`splitDuePesewas`, #600); otherwise, before the first payment,
  * what's left of the deposit (a gift card may have paid part, #62), and after
- * it, what's left of the total.
+ * it, what's left of the total (`leftPesewas`, #918; a view the phone kept
+ * from before has none, so it is worked out as it was).
  */
-export function guestPayAmount(v: { status: string, totalPesewas: number | null, depositPesewas: number | null, netPesewas: number | null, splitDuePesewas?: number | null, cancelCharge?: { leftPesewas: number } | null }): number | null {
+export function guestPayAmount(v: { status: string, totalPesewas: number | null, depositPesewas: number | null, netPesewas: number | null, leftPesewas?: number | null, firstPaymentPesewas?: number | null, splitDuePesewas?: number | null, cancelCharge?: { leftPesewas: number } | null }): number | null {
   // Cancelled on credit (#632, D287): what's left of the charge
   if (v.cancelCharge) return v.cancelCharge.leftPesewas
   if (v.splitDuePesewas != null) return v.splitDuePesewas
+  if (v.firstPaymentPesewas != null) return v.firstPaymentPesewas
   if (FIRST_PAYMENT.has(v.status)) return Math.max(0, (v.depositPesewas ?? v.totalPesewas ?? 0) - (v.netPesewas ?? 0))
+  if (v.leftPesewas !== undefined) return v.leftPesewas
   return v.totalPesewas == null ? null : Math.max(v.totalPesewas - (v.netPesewas ?? 0), 0)
 }
 
@@ -86,16 +99,30 @@ export function holdLeft(expiresAt: string | null | undefined, now: number): str
  * The phone's booking key (TRD Idempotency): one per submission, kept with
  * what was submitted, so a retry, a second tap or a reload after no signal
  * sends the same key and gets the same booking. A different trip or
- * contact gets a new key.
+ * contact gets a new key, and so does one whose booking has ended
+ * (`keyAfterEnded()`).
  */
 export function keyFor(saved: { sig: string, key: string } | null, sig: string, make: () => string): { sig: string, key: string } {
   return saved && saved.sig === sig && /^[0-9a-f-]{36}$/i.test(saved.key) ? saved : { sig, key: make() }
 }
 
-/** A stable text of what is being submitted, for keyFor() */
+/** A booking that has ended: its places are gone, so it is no answer to someone booking now. Only a late payment brings an expired one back, and the Book sheet asks first */
+export const BOOKING_ENDED: ReadonlySet<string> = new Set(['expired', 'cancelled', 'refunded'])
+
+/**
+ * The key to send instead, when the kept one's booking turns out to have
+ * ended (#958, D396). One another tab of this phone kept for the same trip
+ * meanwhile is used, so two tabs still make one booking; else a new one.
+ */
+export function keyAfterEnded(ended: { sig: string, key: string }, saved: { sig: string, key: string } | null, make: () => string): { sig: string, key: string } {
+  return keyFor(saved?.key === ended.key ? null : saved, ended.sig, make)
+}
+
+/** A stable text of what is being submitted, for keyFor(). Wishes aren't part of it (#865): a cot more or less is the same booking */
 export function submissionSig(body: Record<string, unknown>): string {
   const sort = (v: unknown): unknown => Array.isArray(v) ? v.map(sort) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v as object).sort().map(k => [k, sort((v as Record<string, unknown>)[k])])) : v
-  return JSON.stringify(sort(body))
+  const { wishes: _w, ...trip } = body
+  return JSON.stringify(sort(trip))
 }
 
 /** The countdown on the trip hub's pass: "In 12 days", "Tomorrow", "Today"; null once the day has passed */
@@ -159,6 +186,8 @@ export function nextUp(o: {
   partnerWindow?: string
   /** Cancelled on credit (#632, D287): the charge and what's left of it, in words; `left` null once it's paid */
   charge?: { total: string, left: string | null } | null
+  /** A quiet occasion, a funeral (`isQuiet()`): no wishes for a wonderful time, no next trip (#903) */
+  quiet?: boolean
 }): NextUp {
   if (o.checking) return { title: 'Checking your payment…', line: 'Paystack is telling me. This page updates by itself.', action: null }
   if (o.splitPaid) {
@@ -189,7 +218,7 @@ export function nextUp(o: {
       return { title: ended.headline, line: ended.line, action: 'plan-again' }
   }
   const days = Math.round((Date.parse(`${o.tripDate}T00:00:00Z`) - Date.parse(`${o.today}T00:00:00Z`)) / 86_400_000)
-  if (o.status === 'completed' || days < 0) return { title: 'Hope you loved it', line: 'Thank you for coming. Plan the next one whenever you like.', action: 'plan-another' }
+  if (o.status === 'completed' || days < 0) return o.quiet ? { title: AFTER.quiet.title, line: AFTER.quiet.line, action: null } : { title: AFTER.lively.title, line: AFTER.lively.line, action: 'plan-another' }
   if (o.splitPaid && days > 0 && (o.status === 'confirmed' || o.status === 'balance_due')) {
     return { title: 'You\'ve paid your part', line: `You're booked. The others pay the rest of theirs${o.dueWords ? ` by ${o.dueWords}` : ''}.`, action: null }
   }
@@ -197,6 +226,6 @@ export function nextUp(o: {
     return { title: `Pay the rest${o.dueWords ? ` by ${o.dueWords}` : ''}`, line: `${o.left} left${o.total ? ` of ${o.total}` : ''}.`, action: 'pay' }
   }
   const where = o.meet ? (o.meet.pickup ? `Pick-up at ${o.meet.time}` : `Meet ${o.meet.time}${o.meet.place ? ` at ${o.meet.place}` : ''}`) : null
-  if (days === 0) return { title: where ? `Today: ${where.charAt(0).toLowerCase()}${where.slice(1)}` : 'Today\'s the day', line: 'Have a wonderful time.', action: o.meet?.place ? 'directions' : null }
+  if (days === 0) return { title: where ? `Today: ${where.charAt(0).toLowerCase()}${where.slice(1)}` : 'Today\'s the day', line: o.quiet ? 'Everything is arranged.' : 'Have a wonderful time.', action: o.meet?.place ? 'directions' : null }
   return { title: where ?? 'You\'re all set', line: o.meet?.pickup ? 'Your driver collects you in Accra.' : 'Everything is paid.', action: o.meet?.place ? 'directions' : null }
 }

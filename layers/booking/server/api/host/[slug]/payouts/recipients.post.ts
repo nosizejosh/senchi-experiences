@@ -3,7 +3,7 @@ import { requireHostAccess, UUID } from '../../../../../../catalogue/server/util
 import { sql } from 'drizzle-orm'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { requireMoneyAdmin } from '../../../../../../payments/server/utils/requireSysAdmin'
-import { savePayoutAccount } from '../../../../utils/payoutDetails'
+import { saveHostPayoutAccount, savePayoutAccount } from '../../../../utils/payoutDetails'
 import { PayoutError } from '../../../../utils/payoutList'
 
 const body = z.object({
@@ -20,6 +20,7 @@ const body = z.object({
  * two-step sign-in, payouts switched on. The number goes to Paystack only:
  * we keep Paystack's codes and the last three digits, never the number (D12,
  * D290). A partner sets its own at PUT /api/partner/:slug/payout-details.
+ * The host's own id registers where the host is paid for its own stops (#730).
  */
 export default defineEventHandler(async (event) => {
   const user = await requireMoneyAdmin(event)
@@ -28,6 +29,7 @@ export default defineEventHandler(async (event) => {
   if (!b.success) throw createError({ statusCode: 400, statusMessage: 'Give the partner, the account name, its mobile-money number and network (MTN, Telecel or AT)' })
   try {
     const { partnerId, ...account } = b.data
+    if (partnerId === access.org.id) return await saveHostPayoutAccount({ hostId: partnerId, account, by: user.id, self: false })
     const link = await getAdminDB().execute(sql`select 1 from partnership where host_organization_id = ${access.org.id}::uuid and partner_organization_id = ${partnerId}::uuid`)
     if (!link.rows.length) throw new PayoutError(404, 'Not one of this host\'s partners')
     return await savePayoutAccount({ partnerId, account, by: user.id, self: false })

@@ -157,7 +157,7 @@ export function parseTestPlan(md: string, file = 'plan'): PlanParseResult {
 export const areaOf = (file: string) => file.replace(/^.*[/:]/, '').replace(/\.md$/, '')
 
 /**
- * Retest lines in docs/unreleased.md and docs/releases.md (D93) name a plan
+ * Retest lines in docs/unreleased/ (D379) and docs/releases.md (D93) name a plan
  * and its sections: `- [Senchi test plan: guest booking](test-plans/guest-booking.md): new G; changed B`.
  * Returns the area (by its file or the plan's name) and each section named,
  * with whether it is new.

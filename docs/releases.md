@@ -2,6 +2,567 @@
 
 Newest first. Each release is a `release/X.Y.Z` branch merged into `master` and tagged `vX.Y.Z` (D28). Details for each item are in its pull request and issue.
 
+## 0.8.0 — 31 Dec 2026 — The name, places and the rulebook: 98 pull requests
+
+Everything since 0.7.0, from 98 pull requests merged between 25 and 31 Dec: the platform's new name, Show Up And Go, everywhere a guest or a partner sees it; a Stays door and Tell me that take a place, with stays listed by road time from where you start (our own town list answers until a map company is chosen); the rulebook, its measures and the control room, playbooks and approvals; scouts in the field, the atlas and 26,000 starter places for them to prove; the sales pipeline and trip days with their duty roster, drivers and incidents; tour organisers; a booking's history on one event log; and the money fixes a refund Paystack doesn't answer needed. The release that goes with the repository turning private and becoming `showupandgo` on 1 Jan.
+
+**Known gaps** <!-- for: tester, host -->
+- No map company answers yet: typing a place finds our own list of towns (7 of 20 test places), and road times are a straight-line estimate, until Josh runs the providers' comparison with keys and picks one in System → Planner (D467, docs/code/79).
+- The starter places (D482) are leads for scouts only: no guest sees them until the lawyer has read the ODbL licence (#1315).
+- WhatsApp stays off until Meta's business number and verification (#29); the AI concierge and Ask Help until the model test with real keys and the Data Protection Commission registration (D248 to D252, D269); People around and Tour organisers' public pages until the lawyer's yes (D384, D415).
+- The privacy notice and guest terms are the lawyer's before go-live (#107).
+- An older refund could be sent twice when Paystack's answer is lost (#752): fixed before live keys.
+- Pin the gate (#1307) and Places to stay as an atlas kind (#1318) are in the next batch.
+
+**A new name: Show Up And Go** <!-- for: everyone -->
+- The site is now called Show Up And Go, or ShowUpGo in texts and under the icon on your phone. Senchi Retreat keeps its name, and bookings, links and gift cards work as before (#870, D355).
+- A new logo in the header, and a new icon for the app on your phone: a G, and a location pin landing beside it like an exclamation mark. A phone that already has the app may keep the old icon until you add it again (#917, D385).
+- Memories and the privacy notice say more exactly who can open your group's album: only the group, not our team, the host or our partners (#873, D358).
+- A thank-you gift card for sending a friend now comes from Show Up And Go, and partners' payouts read "ShowUpGo payout" on their statements (#873).
+- When WhatsApp is on, every message says it's from Show Up And Go (#884).
+- Two-step sign-in: a new entry in your authenticator app is called ShowUpGo; the one you have keeps working (#870).
+- **Retest:**
+  - [Senchi test plan: guest booking](test-plans/guest-booking.md): M (new)
+  - [Senchi test plan: planner](test-plans/planner.md): X (X1 changed)
+  - [Senchi test plan: back office](test-plans/back-office.md): S (S1, S2 new)
+  - [Senchi test plan: memories](test-plans/memories.md): A (A1), G (G1), H (H2)
+  - [Senchi test plan: WhatsApp](test-plans/whatsapp.md): B (B1 to B3, B8, B9), D (D5)
+
+**The platform's name is a setting**
+- Railway: set `NUXT_PUBLIC_BRAND_NAME` and `NUXT_PUBLIC_BRAND_SHORT`, and delete `NUXT_APP_NAME` and `NUXT_PUBLIC_APP_NAME`, which work for one more release. Receipts and booking messages wait if no name is set; `/api/health` says `brand` (#870, D355). Plan: back office, S3, S4 (new, sys-admin).
+
+**Changing a booking's date** <!-- for: tester, host -->
+- When a car, a group or a room now takes fewer people than when it was booked, moving the booking books the new number as well as pricing it, and tells you before you move it. If the new day hasn't room for that many, it says so and nothing changes (#809, D348).
+- A stop for part of the group, such as a second flat or a car for two of you, is moved for those people, not for everyone. A group in two flats can now change its date (#829, D363). Plan: back office, I13 (new).
+- A partner's stay moved to other nights is paid for those: its weekend rate when it moves to a weekend, and every room when it now needs two (#835, D364). A stay with one more night after a weather change now moves at the right price (#834, #905). Plan: back office, I14 (new).
+- A stop booked before it had a schedule now takes its places when the booking moves (#836). One that doesn't run at its time on the new day is refused, saying so (D365). A stay whose check-in time changed can move again (#939). Plan: back office, I15 to I17 (new).
+- A stay whose guest has ordered in the flat can change its date: the orders move with it, and what isn't offered then is cancelled and refunded, listed before you move (#793, D366). The host app then has them still to arrive (#954). Plan: in-stay ordering, G4 (changed), G5 to G7 (new).
+
+**Keeping your day dry** <!-- for: everyone -->
+- Moving a stop to the next day, or swapping it for one indoors, now books as many cars, tables or places as you pay for. If a car now takes fewer people, you see "now 2 cars (1 car booked)" before you ask, and so does whoever runs it (#828, D359). Plan: weather, F7 (new).
+- A paid stay stays paid when a stop moves because of the weather, even if some money was given back to you as a goodwill. What you ordered in your flat still comes (#846, D360). Plan: weather, F8 (new).
+
+**Weather changes: who runs a stop hears what came of it** <!-- for: tester, host, partner -->
+- When a weather change goes ahead or ends, everyone who runs a stop in it is told, even if the site restarts part way or an email is refused at first (#839, D361).
+
+**Weather messages on WhatsApp**
+- With WhatsApp on, a weather warning, a move's answer or a change's step already sent is handled once, not looked at again every minute (#817, D349).
+- News about the weather that WhatsApp puts off is tried again every 10 minutes while it still matters. Before, a guest outside Ghana with no email never got it (#831, D362).
+
+**Reminders to pay a share, on WhatsApp**
+- With WhatsApp on, someone sharing a bill who only gave a phone gets the last reminder before the deadline too, and an organiser's **Remind** keeps its gap (6 hours by default) and really goes the next time. If nothing can reach someone's number, the organisers are told so (#830, D373). Plan: Groups, K12 (new, sys-admin).
+
+**Your group's plan after you book** <!-- for: everyone -->
+- Once your group has booked, its plan shows the times that were booked, and a stop the weather moved or swapped shows where it went, with its comments (#753, D340). Plan: Groups, P new (sys-admin).
+
+**Tell me when** <!-- for: everyone -->
+- Asked to hear when an occasion opens? You're told once it can be booked: on WhatsApp when that's on, or by text or email (#715, D339).
+
+**Weather answers on WhatsApp** <!-- for: tester, host, partner -->
+- When WhatsApp is on, a partner answers a guest's move or change for the weather with one tap on Yes or No (#715).
+- A shared plan's code comes by WhatsApp when it's on; a second one always comes by text (#715).
+
+**Alerts and openings**
+- Set `NUXT_ATTENTION_PHONES` to get the money, Today, licence and occasion alerts on your phone, by WhatsApp or text. Nothing goes until it is set (#715).
+- An hour after an occasion becomes Bookable with booking open, everyone waiting for it is told. System → Reminders → WhatsApp messages has the wait and the switch (#715).
+
+**Ordering in your flat** <!-- for: everyone -->
+- Changed your mind? Move or cancel what you ordered yourself, until 2 hours before by default. Your money goes back by itself (#724, D338).
+- A gift card can pay for an order, if it covers all of it (#724, D337).
+- When your company pays for your stay on credit, order from the card in your flat and it goes on the company's bill (#723, D336).
+
+**Orders in your flats** <!-- for: tester, host -->
+- An order a guest moves comes back as New at its new time; one they cancel is listed on Today, so nobody makes it. Your phone gets a notification for both (#724).
+- Guests on a company's credit can order: Today says it's on the company's bill, and the company's invoice is replaced with the orders on it the morning after they leave. Settings → Booking rules sets how much a stay can put on it, GH₵1,000 by default (#723).
+- A company's booking with orders its guest paid for no longer says its invoice is out of date (#723).
+- A weather change on a stay with orders no longer marks it paid while something is still owed (#772), nor puts a paid one back to booked. While the stay is going ahead you can always mark, refuse and refund an order already paid for (#846, D360).
+- When a weather change makes a company's stay cheaper after it paid by bank, 82Brands is told what to pay back (#846).
+
+**Splitting a booking** <!-- for: tester, host -->
+- Each person who pays a share gets their receipt, and a share paid twice goes back by itself. In 0.7.0 both stopped: the payment was recorded and nothing after it ran (#771).
+- In a group paying in shares, an order from the flat is no part of anyone's share when a weather change makes the day cheaper or dearer, so each gets back, or pays, the right amount. Only where System → Weather lets such a group keep its day dry (#776).
+
+**System → Concierge**
+- **Messages in one conversation** above 40 now works: the 41st message was failing with an error (#714).
+
+**Guest pages' spacing** <!-- for: tester, host -->
+- The album, guest help and the treasure trail now show the spacing and line settings they were meant to have; some had done nothing (#722).
+
+**A stay or product the host runs itself** <!-- for: everyone -->
+- "Run by" and "Who runs this" no longer link to a page that isn't found; a partner's name still opens the partner's page (#750).
+
+**Your business's logo** <!-- for: tester, host, partner -->
+- Settings → Organizations: a logo you choose is now uploaded and saved at once, so your team and the people you invite see it. One chosen before needs choosing again (#751). Plan: back office, R (new).
+- **Retest:**
+  - [Senchi test plan: back office](test-plans/back-office.md): R (new)
+
+**How many may join a plan** <!-- for: tester, host -->
+- System → Groups and split payment sets how many people may join one shared plan (10 to 200, 200 by default). A full plan says so (#748). Plan: Groups, N5 (new, sys-admin).
+
+**System → Gift cards and codes: affiliates**
+- **Who they are** can't change once an affiliate has been paid. Before, linking one to another partner showed that partner everything paid before, and moved the tax withheld for GRA to it. For someone else, turn it off and add a new affiliate (#747, D320). Plan: gift cards and codes, G5 new (sys-admin).
+
+**Affiliates, referrals and company credit: money on its way back** <!-- for: tester, host, partner -->
+- An affiliate's share of a trip waits while any refund of it is on its way or still owed. The reward for sending a friend waits too. A company's credit left counts that money as owed again at once (#791, D342).
+
+**Reports** <!-- for: host -->
+- The monthly totals count companies' bank transfers, by the day they reached the account, and the ones paid back. Before, a trip paid by bank added nothing while its partners' share was taken off Kept. **Of it, by bank transfer** shows how much, and the CSV has it in its last column (#726, D319). Plan: reports and guest data, A7 new; A2 and A3 changed (sys-admin).
+
+**Refunds Paystack doesn't answer** <!-- for: host -->
+- When Paystack doesn't answer clearly about a refund, the page says it may have gone and that 82Brands is checking, and the site never sends it again by itself. Before, it was marked failed and could go twice (#752, D318).
+
+**Refunds are marked paid back whatever Paystack's news of them carries**
+- Paystack's news of a refund may have no id. The site now finds the refund by our own reference, or by the payment and amount, and card 5 says which. News that could be about either of two refunds is listed in card 8, not guessed (#777, D341). Plan: booking and payment, D7 (new, sys-admin).
+
+**A refund owed is never lost to a restart** <!-- for: host -->
+- When a partner says no, or doesn't answer in time, every refund the guest is owed is on record before the first is sent. If the server restarts in between, each is sent within about 15 minutes, or 82Brands is told, and money for a gift card goes back onto it by itself (#792, D343, D368).
+
+**System → Payments: a refund with no clear answer**
+- The site asks Paystack for it by our own reference, and closes it or sends it once more by itself (#778, D368). Only one that is still unclear stays pending, is listed in card 8 and emailed, to look for in Paystack first. Another refund of the same payment is refused until you mark that item resolved (#752, D318). The item closes by itself if Paystack turns out to have the refund. Plan: booking and payment, D8 (new, sys-admin).
+- After a restart, card 8 also lists a refund Paystack refused, company transfers to pay back and any item nobody was emailed about, within about 15 minutes (#847, D368).
+
+**Paying hosts for their own stays and experiences** <!-- for: tester, host -->
+- Once 82Brands switches it on for you, what guests pay for your own stays and experiences joins your Payouts page every Monday, and 82Brands pays you. Set where you're paid at the top of the page, see what waits and why, and download your statement (#730, D328).
+- Payouts says what 82Brands charges you: nothing, unless we have told you otherwise. If that changes, each stop and statement shows it (#731, D329).
+- Reports has four new columns, last in the CSV: **Host owed**, **Host paid**, **Commission** and **Subscription**.
+- A month of subscription charged by mistake can be written off, with a reason, until a payout that took it is sent (#806, D371). Plan: payouts, I8 to I11 (new).
+
+**System → Hosts' payouts**
+- What 82Brands owes each host, whether it's paid from the list (off until you switch it on; only stops over from that day join), and paying it by hand or by Paystack transfer. Only a sys-admin can. Off with `NUXT_PAYOUTS_ENABLED`. Plan: payouts, H new; host sign-up, the approval box's words (#730, D328).
+- What 82Brands charges a host: a commission on its own stops or a subscription a month, for every host or for one. Both are 0 until you set them. Plan: payouts, I new (#731, D329).
+
+**System → Organisations: an applicant asks to be removed**
+- **Remove their details** deletes a business that applied and wasn't taken on, with its application, files and accounts. Two-step sign-in, and you type its web address. Plan: host sign-up, E new (#729, D330).
+
+**Your own photos, days and closed dates** <!-- for: tester, host, partner -->
+- Partners add photos from their phone to what they write: up to six, with words for each and a cover they choose. Your host sees them with the rest, and guests only once it's on sale. Where a photo was taken is removed ([Writing a new one](manual/34-your-experiences.md#writing-a-new-one)) (#744).
+- Partners change their own days and start times, and close dates, under **Days and times**. Guests see it at once, the host is emailed, and anything already booked stays as booked ([Days and times](manual/34-your-experiences.md#days-and-times)) (#745).
+- Hosts that would rather set the days themselves: Settings → Booking rules → **Partners' days and times**.
+
+**Changing a price** <!-- for: tester, host -->
+- A new rate, markup, or weekend or peak rate asks why and needs two-step sign-in. **Price history** on the product shows what it was, who changed it and why. A partner's new price asks the same when you take it on ([Products](manual/09-catalogue.md#products)) (#710).
+- Saving a product's words or photos never moves its price. After Paystack's fee changes, tick **Work the guest price out again** on each product.
+
+**A stay at Senchi** <!-- for: everyone -->
+- The occasion called "A stay by the Volta" is now **A stay at Senchi**, at `/stay-at-senchi`. Its old address goes on to the new one, so links already shared keep working (#880).
+- Romantic weekend, Honeymoon and Wellness reset no longer say the stay is by the lake or by the Volta: it's at Senchi, near it. Days out still say they're at the lake, because they are (#875).
+
+**Sold out, before you try** <!-- for: everyone -->
+- A departure that has sold out says so in the planner and on its own page, before anyone tries to book it. The planner puts the stop on one with room (#734, D332).
+- An experience with set days and times no longer says its partner confirms them when you ask (#780).
+
+**One car for two flights** <!-- for: tester, host, partner -->
+- When flights on an airport pick-up land close together, the planner offers **Share the cars** and says who waits, and for how long. The price is for the cars they need together (#737, D333).
+- Drivers: a flight that shares cars says so on its card. The first card has the cars and your pay.
+
+**How was it?** <!-- for: tester, host -->
+- After a trip, the booking page asks **How was it?**: stars for each stop, and a few words. A product's page shows its rating once enough bookings have rated it (5 by default), never with a name (#742, D334).
+- Hosts: **Catalogue → Ratings** has guests' words to read before they show (D335).
+- The privacy notice has a section on rating your trip, and says landing times are sent when flights share cars.
+- Nobody is asked how it was after a funeral weekend, on the booking page or on WhatsApp (#885, D372).
+- When WhatsApp is on, its How was it? has a button, **Rate my trip**, that opens the stars (#773, D372).
+- **Retest:**
+  - [Senchi test plan: WhatsApp](test-plans/whatsapp.md): B (B10 changed; B14 new); needs WhatsApp on
+  - [Senchi test plan: guest booking](test-plans/guest-booking.md): L (L14 new)
+
+**The planner on a phone** <!-- for: tester -->
+- While you plan by talking, the newest message always shows whole, between the pass and the bar at the bottom, however tall the bar gets; on a short screen the pass makes room (#826).
+- A shared plan's link opens straight on the plan it names, without showing the occasion's own day first (#808).
+- The planner and the home page's **Make it a night?** no longer say a night or free time is "by the lake" (#782).
+
+**System → Planner and Bookings** <!-- for: sys-admin -->
+- **Flights that can share cars land within** (60 minutes) is in the airport pick-ups card. System → Bookings has **Ratings from guests**: how many before a page shows them (5), how long a guest can rate (30 days), and how many guests' words show (6).
+- The API is 1.5.0: `fullTimes` and `soldOut` on quotes and availability.
+
+**Tell me, and when and who** <!-- for: tester, sys-admin -->
+- **Tell me** answers in a sheet that slides up over the page: your words, my reply and every way on in one list. Pull it down, Close or Escape and the page is as you left it. An occasion there opens its planner with your words (#827).
+- On the **Stays door** and a stay's page, one line says when and who. Tapping it opens the same kind of sheet: this weekend, next weekend or midweek with prices, **Cheapest weekend** when they differ, **Pick dates** for a calendar with a price on every night, or say it in words. Who is adults, children and a cot (#827).
+- In the planner's chat the ticket stands alone, and your day so far is in an outlined box under it (#827).
+- What a guest would like, a cot included, now reaches the host: it's a note in the booking's history (#865).
+- **System → Bookings** has the nights a weekend is, the nights a midweek escape is, and how many weekends Cheapest weekend compares.
+
+**Stays door** <!-- for: tester -->
+- The Stays door no longer says the stays are "by the lake" (#782, the two lines in it).
+
+**Stays door and stay pages** <!-- for: tester, sys-admin -->
+- Today can be booked: the first day people can book from is a setting in System → Bookings (today by default, up to 14 days ahead); the Stays door, a stay's page and the planner's When tiles follow it (#858, D350).
+
+**Your sign-in email** <!-- for: tester, host, partner -->
+- Change the email you sign in with yourself: Settings → Profile → **Change your email**. We send a link to the new address; open it and press **Use this email** (#711, D381).
+
+**Ratings from guests who went** <!-- for: everyone -->
+- Stays, the planner's ideas and partners' pages show what guests who went gave them, once enough have (#774, D464).
+
+**The public API** <!-- for: host, partner -->
+- Version 1.7.0: experiences and partners have `rating`, the average and how many (#774).
+- AI assistants can look for a stay or something to do by how long it takes to reach by road, such as within an hour of Accra (#1270).
+- Version 1.8.0: `GET /api/v1/stays`, and `near` and `within_minutes` on it and on `/experiences` (#1270).
+
+**A company's agreed prices** <!-- for: tester, host -->
+- A new rate card, a new price on one or new days asks why and needs two-step sign-in. **Price history** on the company's page shows what each was, who changed it and why. A new note saves as before (#779, D380).
+- After you add a product to a card, the picker says **Add a product** again, not a long code (#919).
+- Changing what a product is priced by (a person instead of a group) while it is on a company's rate card asks why and needs two-step sign-in, on a draft too. The page shows what the agreed price becomes, and the company's **Price history** keeps it (#920, D411).
+- If someone changes what a product is priced by while you have a company's page open, adding it to a rate card says so and saves nothing, so a price for a group can't be kept as a price for a person (#1003).
+
+**What's new and the Test Lab** <!-- for: tester -->
+- **Test again** names each test plan once, with all its sections, however many changes touched it (#799).
+
+**Bookings on credit that Finance settles by hand**
+- After a cancellation settled by hand, sys-admins can record on the Company card what Finance paid back by bank and any charge the company paid by bank. Both then count in the monthly totals (#801, D369). Plan: companies and invoices, J11 (new).
+- When you record a company's bank transfer for a cancellation charge, a tick puts the partners' and host's shares of it on the payout list, and the card shows what each is owed. The tick starts on; System → Bookings, Companies and credit, can have it start off. For money that was in already, the Company card has a button, and shares can be taken off until they are paid. Charges recorded before this stay off the list until you put them there (#921, D394). Plan: companies and invoices, J12 and J13 (new).
+
+**Home and Reports** <!-- for: tester, host -->
+- **Money collected** on Home now counts companies' bank transfers too, so it is the same as Takings in Reports (#802, D370).
+- Reports no longer counts a Paystack fee on trips paid with a gift card, and shows how much of Takings came by gift card, last in the CSV (#802).
+
+**82Brands' figures**
+- Gift cards' monthly totals have Paystack's fee on the cards sold, last in the CSV. Add it to Reports' fee for the whole of it (#802, D370). Plan: reports and guest data, A8, A9 (new, sys-admin); gift cards and codes, I2.
+- **Our margin** on 82Brands' Home counts the commission and subscription hosts are charged, once one is above 0 (#807). Plan: back office, M11 (new, sys-admin).
+
+**The foot of the page** <!-- for: everyone -->
+- In the planner, keep or skip, a group's plan and a trip's album, the links at the foot of the page (Help, Privacy, Terms, Staff sign in) now end above the bar instead of under it (#841).
+
+**Companies on credit** <!-- for: tester, host -->
+- Money on its way back to a company on credit counts as owed again at once: its invoice, the pay link, the reminders, the booking page, the message staff send and the company's Trips now say what its credit already said (#844, D342). A booking already Paid goes back to confirmed until the company pays it again, and is Paid again if the refund fails (#899). Plan: companies and invoices, F14 and F15 (new, sys-admin).
+
+**Affiliates and friends' codes** <!-- for: everyone -->
+- When part of a trip is refunded, what an affiliate earns on it, and the gift card for sending a friend, now fall in proportion to what was kept. A trip refunded in full earns nothing, even if something ordered in the flat was kept. Sys-admins can keep either whole in System → Gift cards and codes → Settings. A trip a company paid by bank transfer now earns too (#845, D367). Plan: gift cards and codes, G6, G7, G8, H5 and H6 (new, sys-admin).
+
+**Same-day bookings** <!-- for: tester, host -->
+- A page left open past midnight no longer offers the day that has gone: your nights, or your plan's day, move to the next one, and it says so (#863).
+- 82Brands can set an hour when same-day bookings close: after it, the first day anyone can book is tomorrow. None is set, so nothing changes yet. A host can still add a stop to a request for today (#863, #916, D374).
+- On a stay's page, picking other nights no longer reloads the page or changes its address (#950).
+
+**Same-day cut-off**
+- System → Bookings → **Same-day bookings close at**: No cut-off, or 06:00 to 23:00 Ghana time (#863, D374). Plan: booking and payment, T10 (new, sys-admin).
+
+**Stays and children** <!-- for: tester, host -->
+- A stay can say it's for adults only, and whether it has a cot: Catalogue → the stay → **Who it suits** (#866, D375).
+- Tell me children are coming, or ask for a cot, and stays for adults only are left out of the Stays door, the calendar and the planner's suggestions. A stay's page says who may stay, and whether there's a cot if you asked for one.
+
+**Who may stay, for assistants**
+- The public API is 1.6.0: `adultsOnly` and `cots` on a stay (#866).
+- The test site's F2 and F3 are for couples: set **Adults only** on both in Catalogue, since the seed leaves a stay that has a fit alone (#866).
+
+**A stay for a bigger group** <!-- for: everyone -->
+- When no one stay is free for all of you, the Stays door prices rooms at one place together, such as F2 and F5b, says which, and opens the planner with them (#867, D376).
+
+**Rooms put together: how to try it**
+- It needs six stays taken off sale first. Plan: planner, AU (new, sys-admin).
+
+**Wishes on a shared plan** <!-- for: everyone -->
+- A wish or a cot you ask for in the planner stays when you plan it together: your group sees it, and your host gets it with the booking (#868, D377).
+
+**Near you says where you are** <!-- for: everyone -->
+- Tap Near me and the button says the town: "Near Tema". Tap it to see the road from there to what's on. If it's wrong, one tap on a town nearby changes it; or type a town (about 120 of them), or put a pin on the map (#889, D382).
+- Where you are is worked out on your phone. It is only ever sent to look up the road, to about a kilometre, and I say so before you tap. **Forget my place** clears it.
+- Senchi Retreat and the things to do at Senchi are in the right place on the map, about 5 km south of before, so times by road and the weather are for there (#975).
+
+**Tour organisers** <!-- for: tester -->
+- People who bring their own group can have a page and open trips for anyone with the link to join: pick how many are coming, take your places with a code to your phone, and pay your own share later. Off on the live site for now (#892).
+
+**Tour organisers: approve and pause** <!-- for: sys-admin -->
+- Someone who wants to run group trips applies at `/organise`. Approve them in **System → Organisations**, where you can also pause them. The switch and its limits are in **System → Groups and split payment** (#892).
+
+**Planner** <!-- for: tester, host -->
+- Opening a shared plan for more people than the occasion's usual largest group keeps its size. It used to shrink without a word (#1064).
+
+**When the weather turns** <!-- for: everyone -->
+- Two outdoor stops on a trip's last day can both move to the next day with one more night, not two. Ask for the first; the second says to wait, then moves without another night to pay for (#901, D397). Plan: weather, E8 (new, sys-admin).
+- When rain hits two outdoor stops on a trip's last day, you can ask for both to move to the next day together, with one more night paid for once (#1008, D463). They move together or not at all. Plan: weather, E9 (new, sys-admin).
+
+**Your booking page** <!-- for: everyone -->
+- After a funeral weekend the page only says "Your trip has ended". It no longer says "Hope you loved it" or offers another trip (#903). Plan: guest booking, L14 (changed, sys-admin).
+- A funeral weekend's page no longer offers **Send a friend your code**. The code still works, and still shows on the guest's other bookings (#1006). Plan: guest booking, L15 (new, sys-admin).
+
+**How was it? for sys-admins**
+- A trip can be rated for some days after How was it? goes (7 by default), even where that goes late and rating closes early: System → Bookings, Ratings from guests (#904, D407).
+
+**The weather** <!-- for: tester, host, partner -->
+- A group in two flats can stay one more night when the weather moves a stop past their last day: at both flats, or it isn't offered. Each partner is asked for its own (#914, D413).
+- When a guest asks to swap a rained-off stop for yours, the ask says how many it is for: "for 4 people", or "for 1 group (4 people)" (#900, D412).
+
+**In-stay ordering** <!-- for: tester, host -->
+- When a group shares two flats, the host app says how many of them each flat is for, and the same for a stop only some of them do. It used to say the whole group for each (#915).
+
+**A company's agreed prices** <!-- for: host -->
+- A quote starts a stop that is for part of a team at the company's price for those people, not for everyone (#915).
+
+**What is left to pay** <!-- for: tester, host -->
+- Money you give back as a goodwill is never asked for again: the guest's booking page, Today, reminders, receipts and **Email their booking** all say what the pay page will charge (#918).
+- If a guest pays twice after a goodwill, the second payment goes back by itself, as it always did without one (#997).
+- After a cheaper weather change, a later date that costs more is asked for in full (#998).
+- On a stay a company pays for on credit, something ordered in the flat no longer looks paid for by a weather change's refund that hasn't been sent yet (#925).
+- A booking can be given a new date while a cheaper weather change's refund still waits to be sent (#999).
+
+**Cancelling** <!-- for: tester, host -->
+- Cancelling a booking sends back in full what was already owed: something ordered in the flat that you couldn't do, or a cheaper weather change, whatever the cancellation terms keep. The Cancel window says how much of the refund that is. Not on a stay a company pays for on credit, which is settled as a whole (#924).
+
+**Group trips** <!-- for: everyone -->
+- When a reminder you send to someone who hasn't paid is refused, I say it didn't go, and you can try again at once. Before, it said "Reminder sent" (#928, D399).
+- When a booking moves to another day, everyone who still has part of their share to pay is reminded again, for the new date (#1000, D461).
+- When every reminder to someone who hasn't paid was refused, and six hours of trying again are over, the organisers read "I can't reach them: tell them yourself" beside their name. Before, the row said nothing (#1004, D421).
+- The link to a shared plan says which town the trip is in: "The plan for Saturday 13 February in Akosombo and Senchi" (#1198).
+
+**Paying together** <!-- for: tester, host -->
+- A shared bill says people paying get a message, not a text, and says beside a name when there's no way to reach it (#929).
+
+**Go hunts** <!-- for: tester -->
+- A treasure hunt for one group's teams: find a card, type its word, and your flag goes up on everyone's map. Switch between the hunt and the leaderboard. Only groups we open one for have it (#934, D386).
+
+**Go hunts for sys-admins**
+- System → Hunts opens one for a shared plan from any trail on foot, prints its cards and calls it off (#934).
+
+**People around (off for now)** <!-- for: tester -->
+- On a booking, under Group: see what others on a trip nearby are up for, and join a table someone has opened. It is off until you turn it on, for adults, and never shows a list of people (#935, D387). A table says what kind of thing, which day and about how much; the rest shows once they say yes (D388).
+- After a yes you can write to each other on the page. Phone numbers, emails and links are taken out. Block or report from any message: whoever is reported is hidden from everyone until a person has read the chat, and isn't told (#982, D409).
+- A message comes when someone asks for a seat at your table, and when you get a yes. It names nobody (D410).
+
+**People around for sys-admins and hosts**
+- System → Planner switches it on for staging; the live site stays off until our lawyer has said yes. A host can keep it from its own guests in Settings → Booking rules (#935).
+- System → People around has the reports to read. The live site now needs two settings in System → Planner: the switch, and that the lawyer has said yes. Both are off (#982).
+- One more WhatsApp message to send to Meta for approval, `around_news`, in System → Reminders (#982).
+
+**Accessibility** <!-- for: everyone -->
+- Screen readers now read the "Page not found" page in English whatever the phone's own language (#937).
+
+**Home** <!-- for: host, tester -->
+- A large change such as "+625%" stays inside its card on Home, on a phone and a small laptop. It used to run over the next card (#940). Plan: back office, M10 (changed, sys-admin).
+
+**When the weather turns** <!-- for: host, partner -->
+- A weather ask, a move or the notice of a refund to send is no longer lost when the site restarts or an email is refused: it is tried again for a day (#949, D398).
+
+**82Brands**
+- A weather message refused for a day, or for an hour when the stop is tomorrow, is listed in System → Payments, card 8, with who to call and what to tell them (#949).
+
+**Planning** <!-- for: tester -->
+- Tell the planner "2 adults and 2 children" or "we need a cot" in your own words, in the talk box or in Tell me: everyone is counted, your host hears about the children, and stays for adults only aren't suggested (#957).
+- "Three of us" no longer adds a room named for three (#993).
+
+**Booking** <!-- for: everyone -->
+- If your time to pay ran out, booking the same trip again on the same phone now makes a new booking. Before, it took you back to the one that had been let go (#958, D396). Plan: guest booking, I12 (new, sys-admin).
+
+**Changing the date** <!-- for: tester, host -->
+- When you move a group that pays in shares to a dearer day, the difference is now asked for: by default from the organiser who booked, or from everyone by their share if you set it so in Settings → Booking rules → Group size and Today. The box shows who is asked for what before you save. A cheaper day comes off what is still to pay (#965).
+
+**The app on your phone** <!-- for: everyone -->
+- Once you've booked, or when you come back to a plan, a card offers to put the app on your home screen, with pictured steps on iPhone. **Not now** and it doesn't ask again (#980, D389).
+- The app now opens on your next trip, or the plan you added, even with no signal, instead of the home page. If you already have it, add it again to get this.
+- Took the icon off and can't find **Install**? Tap **Get the app** at the bottom of any page: it says when the app is still on your phone, and how to get the icon back.
+
+**Refunds under GH₵1** <!-- for: tester, host -->
+- Paystack sends no refund under GH₵1. One that works out smaller now goes back as GH₵1, and the guest or company is never asked for the difference; the Cancel window says so before you confirm. If less than GH₵1 of the payment is left, 82Brands pays it by mobile money (#981, D390). Plan: booking and payment, D9, J16, J17, T11 (new, sys-admin).
+
+**Where you start from** <!-- for: everyone -->
+- Near me now says why when your phone gives no place: location blocked for the site (and where to allow it), location off, or too slow, each its own line. When the site is blocked, the sheet tells you before you tap (#987).
+
+**A booking's history** <!-- for: tester, host -->
+- A booking's **History** now reads newest first by day, shows one kind at a time, and has the payments, receipts, reminders and refunds it missed. Under a line, **What it belongs to** has the payment and notice behind it (#990, #995, D402).
+- The reasons your team typed, and the stops added or taken off, are read from the new log. Older lines look as they did (#1037, D427).
+
+**Settings → Activity** <!-- for: tester, host, partner -->
+- **Settings → Activity** shows what happened in your business and who did it, newest first. Look for a booking, a person, a kind or some days. Owners and admins can download it (#991, D403).
+- **Who looked** now has more: a guest's details opened, the Guests page read, a file opened, and every download. A guest's copy given out, or a guest forgotten, is said on each of their bookings (#1035, D425).
+- No line can be changed or removed in the app. Money is kept for seven years, who looked for one, the rest for two (#1035).
+- **Partners** see when a booking they are on is cancelled or moved to another day, and what guests in a flat ordered from them (#1034).
+- An experience a partner took back is there for both, and a flat's card made again says which flat (#1034).
+
+**Tour organisers** <!-- for: sys-admin -->
+- Organisers earn a share of our margin on their trips: 10% to start, set in **System → Groups and split payment**. It is paid on the payout list with the affiliates'. Add where they're paid in **System → Gift cards and codes**, **Affiliates** (#992).
+- Organisers see what they've earned, trip by trip, with a statement for each month (#992).
+- Search engines and AI assistants can find organisers whose page is open, and the trips they list. A pause takes them off our lists at once (#1066).
+- When a tour organiser asks us to delete what we hold, pause them and tap **Remove their details**. Their past trips stay for the people who went, without their name (#1071).
+
+**Platform settings** <!-- for: sys-admin -->
+- System → Reminders has the two days those reminders go: 7 days before the balance date and 1 day before, by default (#1000).
+
+**Partners and orders from the flats** <!-- for: host, partner -->
+- The message that asks a partner for a new booking, and the ones about an order from a flat, are no longer lost when the site restarts or an email is refused: they are tried again (#1007, D462).
+- Settings → Booking rules → In-stay ordering has how long after its time a partner is still told of an order: 2 hours, 0 to 12 (#1007).
+- An order a guest has moved, and nobody has seen again, is emailed to the owners again (#1007).
+
+**82Brands** <!-- for: sys-admin -->
+- When nobody could be told of an ask or an order, System → Payments, card 8, says who to call and what for, in time for them to answer (#1007).
+- System → Bookings has **Percents agreed with partners**: the bounds of each, and the markup a new product starts with (#1084).
+
+**Ordering in the flat** <!-- for: tester, host -->
+- Guests put in how many people each thing is for. It starts at one, not at everyone on the booking, and the host reads it: "Car back to Accra for 5 people (2 cars)" (#1012, D419).
+- A ride can come in several vehicles, and guests pick: two cars, a big car, a minibus or a bus, each with its price for their number. Hosts set it on the product: **Vehicle** and **Ride guests choose it for** (#1012, D419).
+
+**Companies** <!-- for: tester, host -->
+- When the weather moves or swaps a stop on a company's booking, it stays at the company's agreed price, and so does one more night (#1013, D414).
+
+**System → Activity**
+- A new page: whether the log is as it was written, checked every night, and how long each kind is kept (#1035, D425).
+- Everything that happened on the platform, newest first. Paste a booking code, a payment, Paystack's number or an id from Railway's log to pull its whole story. Download it with two-step sign-in and a reason (#1036, D426).
+- You are emailed, once a day each, when refunds, downloads, failed sign-ins or guests forgotten jump past a usual day (#1036).
+- A payment's story now starts at **Checkout opened**: that line had lost its payment (#1161).
+- AI assistants' calls to the public API and the MCP server, a number a day (#1036).
+- System → Audit log has stopped, and is kept for looking things up. Everything since is in Activity, with the reasons people typed beside each line. Email addresses and phone numbers in them are masked (#1037, D427).
+- Where someone signed in from is no longer kept in the log.
+
+**Back office** <!-- for: tester, host, partner -->
+- Buttons no longer turn pale with the pointer on them: Save, Delete and the other filled buttons go a shade darker instead (lighter in the dark appearance), so the label stays easy to read (#1059, D422).
+- A panel or box with a long title no longer runs the title under its close button (#1284).
+
+**Money given back** <!-- for: tester, host -->
+- When you change a booking to a cheaper day after 82Brands refunded the guest to make room for it, the box says how much of that refund comes off the price. If the trip later costs more, the guest is asked for it again. A goodwill never is (#1062).
+
+**Refunds by hand**
+- Card 3 in System → Payments asks what a refund is for: a goodwill, or a cheaper day. System → Bookings, Refunds, says which one it starts on: a goodwill, as today (#1062, D395). The amount box there no longer adds a pesewa to what you type (#1069). Plan: booking and payment, D11 and D12 (new).
+
+**For developers**
+- `GET /api/v1/trips`: group trips anyone can join, with the day, the price a person and the places left (API 1.7.0, #1066).
+
+**The amount you type stays** <!-- for: tester, host, partner -->
+- Prices and other amounts keep what you type, to the pesewa, and so do hours. A quote typed as 1,235 used to become 1,240, and a net rate of 120.50 became 121. The + and − buttons still move in steps (#1069).
+
+**Settings that go in steps** <!-- for: tester, host -->
+- A setting that takes only certain values, such as every 5 minutes, whole cedis or whole percents, now says so under its box. Every 5 minutes, typed as 7, is refused with why, not changed for you (#1069).
+
+**Tickets and passes** <!-- for: everyone -->
+- A ticket's cutout is a real bite out of its edge: the outline goes round it and no line crosses it. Fixed on occasion pages ("Your day"), and the passes on the booking page and a group's plan now have the same notches as the planner's (#1072).
+
+**Planning a trip** <!-- for: everyone, tester, host -->
+- A ride can come in several vehicles, and guests pick on the plan: two cars, a big car, a minibus or a bus, each with its price for everyone. The lowest is picked until they tap another. It works for transfers, airport pick-ups and drop-offs (#1083, D419).
+- Hosts set how many seats each has with **Max guests**, any number: a bus can take 20, 22 or 28.
+
+**Partners' percents** <!-- for: tester, host -->
+- A partner's commission, a product's markup and what a partner keeps on a cancellation say how far they can go beside the box, and part of a percent (12.5%) is refused with words instead of being made 13% (#1084).
+
+**Rules**
+- System → Rules lists the limits the business runs on, R1 to R39: each with its number, what is done when it is crossed, its owner, and whether the app enforces it yet. Changing one needs two-step sign-in and a reason. Nothing measures or acts on them yet (#1086, D430). Plan: rules, A and B (new).
+- The app now works out the numbers behind 16 more of the rules each morning, and how things stand each hour: what we keep, refunds by partner, who we lean on, who comes back. Over a whole month the money is the same as Reports'. System → Rules marks them **Measured**; the control room will show them (#1087, D431). Plan: rules, A5 and B6 (new).
+- System → Control room says whether the business is inside its limits, on a phone: the three gates and what is left for each, the two stop dates, this month's sales against break-even, each AI desk against its cap, and every rule by colour with its last 90 days and what to do when it is crossed. Tap a number for the bookings, stops or entries behind it (#1088, D446). Plan: rules, D (new).
+- When a rule's number crosses its limit, the app can now act on it: write you a task, or do it and offer an undo, at the rule's level. The first six pause a partner's instant booking (R5, R18), take a company's credit off (R6) and put up a banner (R2, R3, R31). All are off until you switch them on in System → Rules → Playbooks (#1089, D449, D450). Plan: rules, D (new).
+- System → Approvals: one place for what waits for a yes, from a rule at level 3 or somebody asking for a refund. A yes does exactly what was shown; changed since, it is refused and shown again. It runs out by a setting, and nobody approves money they asked for (#1090, D451). Plan: rules, E (new).
+- System → Costs and cash is where you enter fixed costs by month, the bank and Paystack balances and what each ad channel spent each day, typed or from a CSV. It says what is missing, and who entered what. The rules then work out fixed costs and ads against what we keep (R2), months of cash in reserve (R3), what a booking costs to win (R8) and break-even (R30, R31) (#1091, D432). Plan: rules, C (new) and A5 (changed).
+- System → Control room keeps the risk register: the plan's sixteen risks by score, each with the rules that warn of it, and red whenever one of those is. Review one in a tap, or change or close it with a reason. Beside it are the dates to keep: licences, registrations, cover and filings. Four are waiting for you to give their dates. A review or a paper that is due opens a task (#1125, D447, D448). Plan: rules, E (new) and A5 (changed).
+- When something goes wrong, the app opens a corrective action by itself. By default: a rating of 2 stars or fewer, GH₵500 or more back because something failed or a day was called off, a chargeback, a rule over its limit for 14 days or a third time in 90, a failed test in person, a new security finding, or an AI answer you mark as wrong. It goes through fixed steps with clocks, can't close until something lasting has changed, and opens again if the same thing happens after. System → Corrective actions; the control room counts those open, late and come back (#1126, D478, D479). Plan: rules, H (new) and A5 (changed).
+
+**The AI desks**
+- **System → AI desks** shows every AI helper on the site: whether it is on, what it has spent against its monthly cap, the tools it may use, the calls that were refused, and the work waiting for a person. The concierge and Ask Help work as before, with their settings where they were. Five new desks (Sales, Supply, Trip days, Growth, Finance) are there, switched off, with GH₵200 a month each; nothing uses them yet (#1093, D435). Plan: concierge, H (new, sys-admin).
+- Each AI desk has a test set: 30 or more fixed questions, passed at 95 in 100 with no wrong price. A staff desk can't be switched on until it has passed with the real model. Run them from GitHub → Actions → **AI desk tests**; each desk's card says how it did (#1094, D436). Plan: concierge, H3 (changed), H8 (new, sys-admin).
+- What an AI desk reads (a page, a message, a partner's text) is given to it as someone else's words, never as an order, and a desk that is reading has no tool that writes. Try it has a box for something to read. Help says plainly what the desks can and can't do (#1116, D437). Plan: concierge, H9 (new, sys-admin).
+
+**The pipeline** <!-- for: sys-admin -->
+- **System → Sales → Pipeline**: companies, institutions, organisers and sponsors to win, on a board or a list, each with a next step and its day. Import the Growth Tracker's CSV; link a quote and its time is kept; a won company becomes a host's Company with its rate card (#1095, D439, D440).
+- The AI **Sales desk** on a lead's page: paste a company's public pages and it writes a research card with links, then drafts the first three messages. It drafts follow-ups as they fall due, and quotes at the quote engine's price. You read, change, approve, copy and send; it sends nothing. Off until you switch it on, at GH₵50 a month (#1096, D471 to D473).
+
+**Approvals** <!-- for: sys-admin -->
+- What the Sales desk drafts waits in System → Approvals beside everything else (#1096). Plan: pipeline, F (new).
+
+**Scouts** <!-- for: sys-admin -->
+- Invite people who find partners in the field, in **System → Scouts**. Open areas on the map, put scouts on them, and read every business they find. A scout sees their own prospects and nothing else: no guests, money, rates or team (#1102).
+- Scouts now have their own page for the phone, and it works with no signal. They add a business in under a minute, log visits, and fill a pack with everything needed to sell with it: prices, what is included, days, notice, where to meet, photos and papers. A pack can't be sent until nothing is missing (#1103).
+- Read every pack and its photos in **System → Scouts**, and decide there what a pack needs (#1103).
+- A pack has a new part, **In their own words**: what happens there, as the partner tells it. Type it, or say it into the phone keyboard's microphone. No recording is kept (#1104).
+- In **System → Packs to check**, the Supply desk can draft the listing from those words once a pack has passed. You read it, change it and save it; the price, days and places stay the pack's. It is off until the desk is switched on in **System → AI desks** (#1104).
+- A pack a scout sends now waits in **System → Packs to check**. Ring the business with the words on screen, go and try it with a checklist, and make the draft product from it. Whoever brought the partner can do neither. A no goes back to the scout's phone with why (#1106).
+- In **System → Atlas**, verified now means we rang them about the pack, not that a pack came in (#1106).
+- See every experience we know of in **System → Atlas**, from heard of to bookable, and what each area still lacks. What a scout finds is there by itself, and the same thing found twice becomes one entry (#1109).
+- Contacts in System → Scouts now open with a tap, and each look is written down (#1109).
+- A business a scout found is deleted by itself, by default 12 months after the last visit or change, or 6 months after it if they said no: contact, notes, pack, photos and papers. Change both in **System → Guests and data** (#1139).
+- When a business asks, find it by name or number in **System → Scouts** and tap **Clear**. The privacy notice now says what our scouts keep.
+- Scouts have their own Help: the **?** at the top of their page says how to add a business, log a visit and send a pack, and what each message means. It opens with no signal (#1196).
+
+**Trip days** <!-- for: tester -->
+- A page for whoever is on duty, **Trip days** in 82Brands' menu: today's and tomorrow's trips, each partner's answer, the driver, the weather and what is left to pay (#1112, D474).
+- A duty roster says who is called, one person at a time until somebody has it (D475).
+- Four playbooks ask a partner again and call whoever is on duty. They are off until switched on in **System → Rules → Playbooks**.
+
+**Your pick-ups** <!-- for: tester, host, partner -->
+- Partners who drive guests say who is driving under **Drivers**. The guest is sent the name, phone number and car. Hosts do the same for their own, and for partners with no login (#1112).
+
+**When a trip goes wrong** <!-- for: tester -->
+- **Something's wrong** beside each stop in **Trip days**: six kinds of trouble, each with steps to follow, who could stand in, what the guest can have and a message to send (#1113, D476, D477).
+- Medical or safety shows the emergency numbers and the nearest hospital first, with no signal too. **Emergency** at the top of the board shows them at any time.
+- The board has yesterday's trips, and a stay is on it until the guest checks out.
+- **Runbooks** holds the steps and the numbers. Sys-admins change them, and every version is kept.
+- A refund beyond the booking's terms waits in **System → Approvals** for somebody else's yes.
+
+**Security** <!-- for: sys-admin -->
+- Every Monday GitHub scans the code for leaked keys, risky patterns and flawed dependencies, and opens one issue when something is new (#1115). What to do with it: Help, Security.
+
+**The name's line** <!-- for: everyone -->
+- Beside the logo it now says **Have fun**, on phones too, and **Be there** on Funeral weekend (#1117, D420). On most phones the WhatsApp button now says **Ask**.
+- On Funeral weekend the logo keeps its location pin, all in black.
+
+**The brand's settings**
+- Set `NUXT_PUBLIC_BRAND_TAGLINE` and `NUXT_PUBLIC_BRAND_TAGLINE_QUIET`. Emails carry the line only on good news: booked, coming up, today, and an occasion that opens.
+
+**Planning together** <!-- for: tester, host -->
+- When you share a plan, choose who can join: anyone with the link, or people who ask and wait for you to let them in. Post an Ask to join link anywhere: people see the day and the price, never who's in (#1130).
+- An organiser can take someone out of a shared plan, and the same number can't come back unless they allow it (#1065).
+- **Going with friends?** on the home page now leads somewhere: pick an occasion, get a day, and send it to your friends to vote on (#1131).
+
+**Shared plans** <!-- for: sys-admin -->
+- Which way a new plan starts, how many may wait and when organisers hear of requests are in **System → Groups and split payment**. One more WhatsApp message to send to Meta for approval, `plan_news`, in **System → Reminders** (#1130).
+
+**Finding places and roads** <!-- for: sys-admin -->
+- System → Planner has a new card: who finds the place a guest types to start from, and works out the road. Our own list of towns stays until you choose OpenStreetMap, Mapbox or Google. With one chosen, guests can type a landmark, a hotel or an address, and see times by the real road, from Near me too (#1270, D467, D468).
+- The privacy notice names the company you choose, and gets a new version when you change it (#1270, D468).
+- What it may cost a month is rule R39 in System → Rules: 10,000 look-ups to start.
+
+**Near you** <!-- for: everyone -->
+- Type a GhanaPost GPS address in **Where are you starting from?** and I say plainly that I can't read one yet (#1270).
+- Type a place our scouts have stood at in **Where are you starting from?**, and I start you there (#1306, D483).
+
+**Stays near where you're going** <!-- for: everyone -->
+- Stays starts with **Where to, and when?**: pick a town or type one, and see stays by town, nearest first, with the time by road on each, filters and a map (#1270).
+- Tell me takes a place: "a quiet weekend near Akosombo". I say back what I understood, and you can tap to change it (#1270).
+- On **Your road from …**, tap a town to go there. Where you're going and where you start stay on your phone, and **Forget my place** forgets both (#1270).
+- In the planner, the pass names your towns in order, the drive is the same time as everywhere else, and tapping your stay shows others near what you're doing (#1270).
+
+**Your products on the map** <!-- for: host, partner -->
+- Set **Where on the map** on each stay and experience in the Catalogue: the towns, times and "near" all come from it (#1270).
+
+**System → Planner** <!-- for: sys-admin -->
+- New: **A stay is near a place within** (2 hours). **Accra to Senchi by road** now counts only for a day with nothing on the map. **Average speed on the way** starts at 70 km/h, so Accra to Senchi reads 1 h 30 everywhere (#1270, D470).
+
+**Running the business** <!-- for: sys-admin -->
+- R15, "Enough quotes out", now counts quotes to companies and institutions still in the pipeline, once their booking is linked to the lead (#1275).
+- A refund request or a Sales desk draft with nothing left to do now closes by itself within about ten minutes, and nobody is emailed that it ran out. The lead's page says **Nothing left to do** (#1276).
+
+**Planning and help** <!-- for: everyone -->
+- The planner's talk bar and Ask Help have more room to think, so fewer long questions come back with no answer (#1282).
+
+**Control room**
+- "Something to do in every open area" (R23) now has a colour: it names each open area and kind that is short, with what is behind it (#1298).
+
+**Starter places** <!-- for: sys-admin -->
+- System → Starter places brings in thousands of places all over Ghana from open data, for scouts to check. Each one they prove becomes our own, and the open data's is deleted. Guests never see the open data (#1306, D482).
+- Proved hospitals are offered when you add one to Trip days' emergency numbers.
+
+**Retest** <!-- for: tester -->
+- [Senchi test plan: back office](test-plans/back-office.md): I (I12 to I17 new); T (new); G (G1, G2); C (C4 changed); U (new)
+- [Senchi test plan: in-stay ordering](test-plans/in-stay.md): B, F, G (G4 changed; G5 to G7 new), H (new), I (new); D (D5 new); B (B1 to B3 changed, B8 and B9 new)
+- [Senchi test plan: WhatsApp](test-plans/whatsapp.md): H (new), I (new)
+- [Senchi test plan: payouts](test-plans/payouts.md): H (H2, H5, H9), I (I1, I5) new; needs payouts on; F (F8 new)
+- [Senchi test plan: host sign-up](test-plans/host-sign-up.md): E (new: E4, once 82Brands has removed the business; needs self sign-up on)
+- [Senchi test plan: guides and creators](test-plans/guides-creators.md): F, G (new); D (D3 changed)
+- [Senchi test plan: partner logins](test-plans/partner-logins.md): I (new)
+- [Senchi test plan: the planner](test-plans/planner.md): AP, AQ (new); F (F10), AL (AL11), AN changed: a new price asks why; AS (new); O (O5, O7, O8, O10 changed), AG (AG1 to AG5, AG7 to AG11), AJ and W changed for the new sheet; AP, AQ (new); F (F10), AL (AL11), AN changed: a new price asks why; O (O9 changed; O17 to O19 new); AR (new); AK (AK6 changed; AK21 new); C (C13 changed); AV (new)
+- [Senchi test plan: guest booking](test-plans/guest-booking.md): L (new); N (new); M (M1 and M5 changed, M7 new)
+- [Senchi test plan: booking and payment](test-plans/booking-payment.md): T (T1 changed; T9 new); V (new); V
+- [Senchi test plan: ratings](test-plans/ratings.md): A (all new)
+- [Senchi test plan: companies and invoices](test-plans/companies-invoices.md): B (B3, B4 changed; B6 to B8 new), I (I5 changed); B (B9 new); B; H (H10 new); C (C5 new)
+- [Senchi test plan: planner](test-plans/planner.md): H (H12 new); AS (AS31 new); AT (new); D (D22 new), AT (AT6 new); X (X3 changed); O, AJ, AS (AS10, AS23)
+- [Senchi test plan: groups](test-plans/groups.md): Q (new); A (A1), R (new); S (new); A (A5 new)
+- [Senchi test plan: near you](test-plans/near-you.md): A (A2, A4 changed), C (C1, C3 changed), D (D1 changed), E (E1 changed), G (new); A (A2 changed), G (G11 new); H (H1 new); F, G (G1)
+- [Senchi test plan: tour organisers](test-plans/organisers.md): B, C, D, E (new)
+- [Senchi test plan: weather](test-plans/weather.md): F (F9 new)
+- [Senchi test plan: Go hunts](test-plans/hunts.md): B, C, D (D1), all new
+- [Senchi test plan: People around](test-plans/people-around.md): B, C, D, all new; B (B1), C, D, E (new)
+- [Senchi test plan: activity](test-plans/activity.md): A (new); B (new), C (new); A (A1 changed), D (D1 to D3 new); E (E5 new); F (F1 to F3, F5 and F6 new)
+- [Senchi test plan: Tour organisers](test-plans/organisers.md): G (G1 to G5 new); F (new)
+- [Senchi test plan: pipeline](test-plans/pipeline.md): D
+- [Senchi test plan: tickets and passes](test-plans/tickets.md): A (new)
+- [Senchi test plan: trip days](test-plans/trip-days.md): B (new)
+- [Senchi test plan: stays](test-plans/stays.md): A, B (all new); C, D, E, F (all new)
+- [Senchi test plan: AI agents](test-plans/ai-agents.md): 0
+- [Senchi test plan: starter places](test-plans/starter-places.md): A, B, C, D (new)
+
 ## 0.7.0 — 24 Dec 2026 — WhatsApp, the flats on sale, and the biggest batch yet
 
 Everything since 0.6.0, from 31 pull requests merged on 24 Dec: WhatsApp messages, partners' Yes and No and guests' chats in the Inbox (built, off until Meta's number); stays priced by weekday, weekend and peak, F5 sold whole or as its rooms, calendars shared with Airbnb and Booking.com both ways, and founding guests' invitations; ordering from a card in each flat; treasure trails and Look around; a dark back office and a host's own brand; companies' prices in the planner, reminders and cancellation on credit; guides and creators selling their own experiences; businesses applying to sell; the flight home, a photo for staff, a moment for each occasion, and the host's own booking rules. The test site's Retest list below is one list for all of it.

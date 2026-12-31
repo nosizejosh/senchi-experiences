@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { clampTap, guestItemWords, hostRows, isUnitCode, lastFour, menuGroup, nextTap, offeredTimes, onDay, stayWindow, stayingOn, tapItem, withTaps, type HostDay, type HostItem } from '../../../layers/booking/shared/utils/inStay'
+import { asksPeople, clampTap, countOf, forPeople, guestChange, guestItemWords, hostRows, isUnitCode, lastFour, menuGroup, needFor, nextTap, offeredTimes, onDay, saidLabel, stayWindow, stayingOn, tapItem, withTaps, type HostDay, type HostItem } from '../../../layers/booking/shared/utils/inStay'
 
 // #66, D309 to D312
 const line = (productId: string, onDate: string, status = 'accepted') => ({ productId, onDate, status })
@@ -84,6 +84,40 @@ describe('the host\'s Today', () => {
   })
 })
 
+describe('a guest changing their own order (#724, D338)', () => {
+  const at = (iso: string) => ({ changeHours: 2, now: new Date(iso) })
+  const own = { status: 'new' as const, date: '2026-12-25', time: '08:30', partner: false, partnerTerms: null }
+  it('may until the setting\'s hours before its time, and not a minute after', () => {
+    expect(guestChange(own, at('2026-12-25T06:29:00Z'))).toEqual({ until: '2026-12-25T06:30:00.000Z' })
+    expect(guestChange(own, at('2026-12-25T06:30:00Z'))).toEqual({ why: 'late' })
+    // An any-time thing counts to the end of its day, as its notice does
+    expect(guestChange({ ...own, time: '' }, at('2026-12-25T21:58:00Z'))).toEqual({ until: '2026-12-25T21:59:00.000Z' })
+    expect(guestChange({ ...own, status: 'seen' }, { changeHours: 0, now: new Date('2026-12-25T08:29:00Z') })).toEqual({ until: '2026-12-25T08:30:00.000Z' })
+  })
+  it('never once it is on its way, done or refused, nor when the order was placed without the choice', () => {
+    for (const status of ['on_way', 'done', 'cant', 'waiting'] as const) expect(guestChange({ ...own, status }, at('2026-12-24T09:00:00Z'))).toEqual({ why: 'going' })
+    expect(guestChange(own, { changeHours: null, now: new Date('2026-12-24T09:00:00Z') })).toEqual({ why: 'off' })
+  })
+  it('never a partner\'s thing whose partner would keep money for it, or has no scale on file', () => {
+    const boat = { ...own, partner: true, partnerTerms: [{ minDaysBefore: 2, partnerKeepsPercent: 0 }, { minDaysBefore: 0, partnerKeepsPercent: 50 }] }
+    expect(guestChange(boat, at('2026-12-24T09:00:00Z'))).toEqual({ why: 'partner' })
+    expect(guestChange(boat, at('2026-12-23T09:00:00Z'))).toEqual({ until: '2026-12-25T06:30:00.000Z' })
+    expect(guestChange({ ...boat, partnerTerms: null }, at('2026-12-01T09:00:00Z'))).toEqual({ why: 'partner' })
+  })
+  it('shows the host what was moved as new, and never a tap made before the move', () => {
+    const moved = day([item({ movedAt: '2026-12-24T09:20:00.000Z' })])
+    expect(withTaps(moved, [{ id: '1', kind: 'on_way', item: 'a', at: '2026-12-24T09:10:00.000Z' }]).items[0]!.status).toBe('new')
+    expect(withTaps(moved, [{ id: '1', kind: 'seen', item: 'a', at: '2026-12-24T09:21:00.000Z' }]).items[0]!.status).toBe('seen')
+    // By what the phone showed, when it says: a clock ten minutes slow doesn't lose the tap
+    expect(withTaps(moved, [{ id: '1', kind: 'seen', item: 'a', at: '2026-12-24T09:10:00.000Z', moved: moved.items[0]!.movedAt }]).items[0]!.status).toBe('seen')
+    expect(withTaps(moved, [{ id: '1', kind: 'seen', item: 'a', at: '2026-12-24T09:59:00.000Z', moved: null }]).items[0]!.status).toBe('new')
+  })
+  it('lists what the guest cancelled, so nobody makes it', () => {
+    const r = hostRows(day([item({ status: 'cant', byGuest: true }), item({ id: 'b', status: 'cant', byGuest: true, owed: true }), item({ id: 'c', status: 'cant' })]))
+    expect([r.off.map(i => i.id), r.owed.map(i => i.id), r.fresh.length]).toEqual([['a', 'b'], ['b'], 0])
+  })
+})
+
 describe('what the guest reads', () => {
   const o = { host: 'Ama', unseenMinutes: 15, now: new Date('2026-12-24T09:16:00Z') }
   const i = { statusAt: '2026-12-24T09:10:00.000Z', paidAt: '2026-12-24T09:00:00.000Z', amount: 'GH₵300' }
@@ -93,6 +127,13 @@ describe('what the guest reads', () => {
   })
   it('says a cancelled booking\'s orders went with it, not that the host is still being told', () => {
     expect(guestItemWords({ ...i, status: 'new' }, { ...o, ended: true }).title).toBe('Cancelled with your booking')
+    // The stay moved to days it isn't offered on: neither the host's no nor the guest's own (#793, D366)
+    expect(guestItemWords({ ...i, status: 'cant', cantReason: 'other', stayMoved: true, refundSent: true }, o)).toEqual({ title: 'Off, as your stay moved', line: `It isn't offered on your new dates. ${i.amount} is on its way back to you.`, askPerson: false })
+  })
+  it('says nothing was paid when it is on the company\'s bill (#723)', () => {
+    expect(guestItemWords({ ...i, status: 'new', onCredit: true }, o).title).toBe('Ordered. I\'m letting Ama know')
+    expect(guestItemWords({ ...i, status: 'cant', cantReason: 'cook', onCredit: true }, o).line).toMatch(/GH₵300 is off your company's bill\.$/)
+    expect(guestItemWords({ ...i, status: 'cant', cantReason: 'other', guestCancelled: true, refundSent: true }, o)).toMatchObject({ title: 'You cancelled this', askPerson: false, line: 'GH₵300 is on its way back to you.' })
   })
   it('never says money was sent back before it was', () => {
     expect(guestItemWords({ ...i, status: 'cant', cantReason: 'cook' }, o).line).toMatch(/is coming back to you; your host is sending it/)
@@ -112,5 +153,28 @@ describe('the two workers', () => {
   it('keep apart: the guest app\'s never keeps or answers /host', () => {
     expect(readFileSync('pwa-options.ts', 'utf8')).toMatch(/host/)
     expect(readFileSync('public/host/sw.js', 'utf8')).toMatch(/pathname\.startsWith\('\/host\/'\)/)
+  })
+})
+
+describe('how many people a thing is for (#1012, D419)', () => {
+  it('asks where the price or the number of cars follows it, never for one price whoever comes', () => {
+    expect(asksPeople({ priceBasis: 'per_person', maxGuests: null })).toBe(true)
+    expect(asksPeople({ priceBasis: 'car', maxGuests: 4 })).toBe(true)
+    expect(asksPeople({ priceBasis: 'group', maxGuests: 8 })).toBe(true)
+    expect(asksPeople({ priceBasis: 'group', maxGuests: null })).toBe(false)
+  })
+  it('counts the cars', () => {
+    expect([needFor(1, 4), needFor(4, 4), needFor(5, 4), needFor(9, 4), needFor(3, null)]).toEqual([1, 1, 2, 3, 3])
+  })
+  it('says so for the guest and the host; an order from before says what it did', () => {
+    const car = { label: 'Car back to Accra', priceBasis: 'car' }
+    expect(saidLabel('2 cars', 5)).toBe('2 cars for 5 people')
+    expect(forPeople({ ...car, people: 5, unitLabel: '2 cars for 5 people' })).toBe('Car back to Accra for 5 people (2 cars)')
+    expect(forPeople({ ...car, people: 1, unitLabel: '1 car for 1 person' })).toBe('Car back to Accra for 1 person')
+    expect(forPeople({ ...car, people: 41, unitLabel: '11 cars for 41 people' })).toBe('Car back to Accra for 41 people (11 cars)')
+    expect(forPeople({ ...car, label: 'Minibus back to Accra', people: 20, unitLabel: saidLabel(countOf(2, { one: 'minibus', many: 'minibuses' }), 20) })).toBe('Minibus back to Accra for 20 people (2 minibuses)')
+    expect(forPeople({ ...car, people: 9, unitLabel: '3 cars' })).toBe('Car back to Accra')
+    expect(forPeople({ label: 'Cake', priceBasis: 'group', people: 2, unitLabel: '1 group' })).toBe('Cake')
+    expect(forPeople({ label: 'Breakfast', priceBasis: 'per_person', people: 2, unitLabel: '2 people' })).toBe('Breakfast for 2')
   })
 })

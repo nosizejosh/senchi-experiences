@@ -14,7 +14,7 @@ Decisions: D24 (model), D25 (join history, host requests, menus), D27 (page and 
 | `partnership` | `host_organization_id`, `partner_organization_id`, `status`, `signed_on`; agreement terms attach here in slice 1 |
 | `org_kind_request` | Partner → host requests: `pending` → `approved` \| `declined`, with `requested_by`, `decided_by`, `decided_at` |
 | `org_application` | A business that signed itself up applying to sell (#68, D291), one per organisation: `draft` → `submitted` → `approved` \| `changes` \| `declined`, its answers, its licence (its own file), who decided and the note. RLS: its members read it |
-| `member.role` | Tenant role per organisation: `owner` \| `admin` \| `member` |
+| `member.role` | Tenant role per organisation: `owner` \| `admin` \| `member`; `scout` is in it but not on its team (D441, [74](74-scouts.md)) |
 | `user.role` | Platform role: `sys-admin` \| `user` |
 
 **Rule for every new business table (slice 1 on):** add `organization_id` (the owning tenant) and RLS policies on membership (`rls.is_org_member/admin/owner`). Themes and policy presets are platform-wide. Booking lines name the supplying organisation; payouts go to organisations.
@@ -42,6 +42,7 @@ Change kinds only through `setOrgKinds()` (`server/utils/orgKinds.ts`): it stamp
 | `PUT /api/org/application` | owner/admin | Saves it, finished or not; 409 unless `draft` or `changes` |
 | `POST /api/org/application/submit` | owner/admin | Sends it (422 with what's missing); emails the attention addresses |
 | `GET /api/admin/organizations/applications` | sys-admin | Every application that isn't approved, the longest wait first |
+| `POST /api/admin/organizations/:id/remove-application` | sys-admin with two-step sign-in | `{confirmSlug}`: removes an applicant that asked us to (`server/utils/removeApplicant.ts`, #729, D330), or a paused tour organiser with nobody on a trip of theirs still to come (#1071, D459); 400 for another address, 409 when approved, waiting or with records, 502 when a stored file can't be deleted |
 | `POST /api/admin/organizations/:id/application` | sys-admin with two-step sign-in | `{action: approve, checks}` (makes it a host through `setOrgKinds()`), `{action: changes\|decline, note}`, each with `readAt`; 409 unless `submitted` (or `declined`, for `changes`) |
 | `GET /api/org/check-slug` | public while the switch is on, else signed in | Whether an address can be used (`slugProblem()`); 60 a minute |
 | `GET /api/admin/organizations` | sys-admin | All organisations, kinds, history, member counts, pending requests |
@@ -71,7 +72,7 @@ Invitation-only unless `NUXT_TENANT_SIGNUP_ENABLED=true`:
 - **Addresses:** `slugProblem()` (`server/utils/orgSlug.ts`) is the one rule, for sign-up (before the account is made), Better-Auth's create and update, `/api/org/update` and 82Brands' own form.
 - **A guide, cook or maker (#138, D292)** is the same application with `kind = 'creator'`. The owner may change the kind until it is sent, and `joined_as` follows it until 82Brands approves. Approving needs `hostId` and writes the partner profile, the partnership (D9's scale) and `is_partner`; never `is_host`.
 - **No organisation yet** (Google sign-in, or a sign-up that stopped halfway): `/admin` sends them to `/signup/business`, after testers have gone to `/lab`.
-- **Deleting:** an organisation with a sent or decided application can't be deleted by its owner, nor can one with files; a draft can (#728).
+- **Deleting:** an organisation with a sent or decided application can't be deleted by its owner, nor can one with files; a draft can (#728). When an applicant asks, a sys-admin removes it with its files and accounts (#729, D330).
 - Checked by `scripts/host-signup-check.mjs`, which starts its own server with the switch on.
 
 ## Pages, menus and organisation context
@@ -82,4 +83,4 @@ Invitation-only unless `NUXT_TENANT_SIGNUP_ENABLED=true`:
   - Inbox and Customers only for hosts;
   - Your application only while the organisation has one that isn't approved.
 - **System pages** are enforced server-side; see `16-security-baseline.md`.
-- **System menus** (#296): `layers/shared/app/utils/systemPages.ts` lists every System page in two groups (System maintenance, System configuration). The tab bar (`system.vue`) and the sidebar (`layers/shell/app/layouts/admin.vue`) both read it; `tests/unit/system-pages.test.ts` fails if a page file under `system/` isn't on it. A new System page goes on that list.
+- **System menus** (#296): `layers/shared/app/utils/systemPages.ts` lists every System page in three groups (System maintenance, System configuration, Sales). The tab bar (`system.vue`) and the sidebar (`layers/shell/app/layouts/admin.vue`) both read it; `tests/unit/system-pages.test.ts` fails if a page file under `system/` isn't on it. A new System page goes on that list.

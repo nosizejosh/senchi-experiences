@@ -9,22 +9,26 @@
  * email. Off until NUXT_WEATHER_USER_AGENT is set: MET Norway's terms need an
  * identifying User-Agent with a contact.
  */
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
-import { booking, bookingLine, hold, member, partnerProfile, product, scheduleException, scheduleRule, slot, user as userTable } from '~~/server/database/schema'
+import { and, eq, isNull, sql, type SQL } from 'drizzle-orm'
+import { booking, bookingLine, hold, partnerProfile, product, scheduleException, scheduleRule, slot } from '~~/server/database/schema'
 import { slotsFor } from '../../../catalogue/shared/utils/slots'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { resendInstance } from '~~/server/utils/drivers'
-import { gsmText, sendSms } from '~~/server/utils/sms'
+import { gsmText } from '~~/server/utils/sms'
+import { sendTemplate, sendToPhone } from '~~/server/utils/messageLog'
 import { weatherWhatsApp } from '../../../messaging/shared/utils/guestMessages'
-import { safeSubject } from '~~/server/utils/outbox'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { notifyGuest, type Ledger } from '~~/server/utils/notify'
+import { whatsappOn } from '~~/server/utils/whatsapp'
 import { receiptSettings } from '../../shared/utils/receipt'
 import { shortDay } from '../../shared/utils/partnerPortal'
 import { lineWeather, moveAnswerMessage, moveNotice, moveStaffNotice, parseMetCompact, weatherClashes, weatherDue, weatherWarning, weatherWords, type WeatherHour } from '../../shared/utils/weather'
+import { TRY_AGAIN_MINUTES } from '../../shared/utils/weatherChange'
 import { attentionRecipients } from './attention'
+import { changeCovers } from './changeCovers'
+import { emailOnce, needsCall, oneEmail, ownerEmails, phoneOnce, raiseUntold, type Sent } from './sendOnce'
 import { bookingToken } from './bookingLink'
 import { linkKeep } from './retentionPeriods'
+import { moveTemplate } from '../../../messaging/shared/utils/partnerMessages'
 import { BookingError } from './submitBooking'
 
 export const WEATHER_QUEUE = 'booking.weather'
@@ -82,8 +86,8 @@ export async function ensureSlots(productId: string, onDate: string, db: Pick<Re
   if (made.length) await db.insert(slot).values(made.map(m => ({ organizationId: p.organizationId, productId, ...m }))).onConflictDoNothing({ target: [slot.productId, slot.onDate, slot.startTime] })
 }
 
-/** The departures of a product on a day, each with whether `quantity` more fit (the line's own places count as its) */
-export async function departuresWithRoom(productId: string, onDate: string, quantity: number, ownLineId: string): Promise<Array<{ time: string, room: boolean }>> {
+/** The departures of a product on a day, each with whether `quantity` more fit and how many are free (the line's own places count as its) */
+export async function departuresWithRoom(productId: string, onDate: string, quantity: number, ownLineId: string): Promise<Array<{ time: string, room: boolean, free: number }>> {
   await ensureSlots(productId, onDate)
   const rows = (await getAdminDB().execute(sql`
     select s.start_time, s.closed, s.capacity, s.booked,
@@ -91,7 +95,10 @@ export async function departuresWithRoom(productId: string, onDate: string, quan
       coalesce((select sum(h.quantity) from hold h where h.slot_id = s.id and h.status = 'converted' and h.booking_line_id = ${ownLineId}::uuid), 0)::int as own
     from slot s where s.product_id = ${productId}::uuid and s.on_date = ${onDate}::date and s.start_time <> ''
     order by s.start_time`)).rows as Array<{ start_time: string, closed: boolean, capacity: number, booked: number, held_live: number, own: number }>
-  return rows.map(r => ({ time: r.start_time.slice(0, 5), room: !r.closed && r.capacity - (r.booked - r.own) - r.held_live >= quantity }))
+  return rows.map((r) => {
+    const free = r.closed ? 0 : Math.max(0, r.capacity - (r.booked - r.own) - r.held_live)
+    return { time: r.start_time.slice(0, 5), room: !r.closed && free >= quantity, free }
+  })
 }
 
 /**
@@ -116,25 +123,139 @@ async function lineQuantity(lineId: string, units: number | null): Promise<numbe
   return r?.q || units || 1
 }
 
-/** A message to the guest about one stop, once per channel, recorded on the line: the warning (weather_told) or the move's answer (move_answer_told, #536) */
-function lineLedger(lineId: string, column: 'weather_told' | 'move_answer_told' = 'weather_told', again: string[] = ['failed', 'not_configured']): Ledger {
+/** A message to the guest about one stop, once per channel, recorded on the line: the warning (weather_told) or the move's answer (move_answer_told, #536). `at`: the day and time it is about */
+function lineLedger(lineId: string, at: { date: string, time: string }, column: 'weather_told' | 'move_answer_told' = 'weather_told', again: string[] = ['failed', 'not_configured']): Ledger {
   const db = getAdminDB()
   const col = sql.raw(column)
   const retry = sql.join(again.map(a => sql`${a}`), sql`, `)
+  // Not on a stop that moved meanwhile: its record was cleared, and its new time has its own news (#817, D349)
+  const still = sql`id = ${lineId}::uuid and on_date = ${at.date}::date and start_time = ${at.time}`
   return {
     async claim(channel) {
       const got = (await db.execute(sql`
         update booking_line set ${col} = coalesce(${col}, '{}'::jsonb) || jsonb_build_object(${channel}::text, 'sending')
-        where id = ${lineId}::uuid and (${col} is null or ${col}->>${channel}::text is null or ${col}->>${channel}::text in (${retry}))
+        where ${still} and (${col} is null or ${col}->>${channel}::text is null or ${col}->>${channel}::text in (${retry}))
         returning id`)).rows[0]
       if (got) return { claimed: true }
       const [now] = (await db.execute(sql`select ${col}->>${channel}::text as s from booking_line where id = ${lineId}::uuid`)).rows as Array<{ s: string | null }>
       return { claimed: false, status: now?.s ?? 'sending' }
     },
     async mark(channel, status) {
-      await db.execute(sql`update booking_line set ${col} = coalesce(${col}, '{}'::jsonb) || jsonb_build_object(${channel}::text, ${status}::text) where id = ${lineId}::uuid`)
+      await db.execute(sql`update booking_line set ${col} = coalesce(${col}, '{}'::jsonb) || jsonb_build_object(${channel}::text, ${status}::text) where ${still}`)
+    },
+    /**
+     * Else the job finds nothing on the line and takes it up again every run
+     * (#817, D349). A text refused before isn't tried again, so its `failed`
+     * goes.
+     */
+    async noteWhatsApp(status) {
+      await db.execute(sql`
+        update booking_line set ${col} = (case when ${col}->>'sms' = 'failed' then ${col} - 'sms' else coalesce(${col}, '{}'::jsonb) end) || jsonb_build_object('whatsapp', ${status}::text)
+        where ${still}`)
     }
   }
+}
+
+/**
+ * A weather message WhatsApp still owes the guest (#831, D362): Meta said to
+ * wait and no text covered it (a number outside Ghana has no text to fall
+ * back on), or the send crashed. The jobs find their work in their own
+ * record, which has nothing left to do, so they look here too, 10 minutes
+ * after the last try as `toTell()` does. Not to a number that replied STOP.
+ */
+const whatsappOwes = (kind: 'weather_alert' | 'weather_move_answer' | 'weather_change', subject: SQL): SQL => whatsappOn()
+  ? sql`exists (select 1 from message_log m where ${left(kind, subject)})`
+  : sql`false`
+
+const uncovered = (kind: string, subject: SQL) => sql`m.kind = ${kind} and m.channel = 'whatsapp' and m.subject = ${subject} and m.cover is null
+  and not exists (select 1 from whatsapp_stop w where w.contact_hash = m.to_hash)`
+const left = (kind: string, subject: SQL) => sql`${uncovered(kind, subject)}
+  and m.updated_at < now() - make_interval(mins => ${TRY_AGAIN_MINUTES}) and (m.status = 'sending' or (m.status = 'failed' and m.retry))`
+
+/**
+ * Whether a message a job has begun is due again (#831, D362): a text or
+ * email was refused, as before, unless Meta said to wait too: then all of it
+ * waits its 10 minutes, or Meta would be asked every minute.
+ */
+export const dueAgain = (kind: Parameters<typeof whatsappOwes>[0], subject: SQL, told: SQL): SQL => sql`(
+  (exists (select 1 from jsonb_each_text(${told}) t where t.value = 'failed') and not ${whatsappOn() ? sql`exists (select 1 from message_log m where ${uncovered(kind, subject)} and m.status = 'failed' and m.retry)` : sql`false`})
+  or ${whatsappOwes(kind, subject)})`
+
+/** The same for one message, taking what WhatsApp owes; `failed`: a text or email of it was refused */
+export async function takeAgain(kind: Parameters<typeof whatsappOwes>[0], subject: string, failed: boolean): Promise<boolean> {
+  if (failed) {
+    const [r] = whatsappOn() ? (await getAdminDB().execute(sql`select 1 from message_log m where ${uncovered(kind, sql`${subject}`)} and m.status = 'failed' and m.retry`)).rows : []
+    if (!r) return true
+  }
+  return takeOwed(kind, subject)
+}
+
+/**
+ * Takes such a message for this run, once in 10 minutes whatever comes of it
+ * and however many servers run the job. A crashed send becomes one Meta put
+ * off, which `sendTemplate()` may claim again.
+ */
+async function takeOwed(kind: Parameters<typeof whatsappOwes>[0], subject: string): Promise<boolean> {
+  if (!whatsappOn()) return false
+  return !!(await getAdminDB().execute(sql`update message_log m set status = 'failed', retry = true, updated_at = now() where ${left(kind, sql`${subject}`)} returning m.id`)).rows[0]
+}
+
+type Warned = Pick<DueRow, 'line_id' | 'booking_id' | 'code' | 'on_date' | 'start_time' | 'label' | 'contact_email' | 'contact_phone' | 'booking_date'>
+const warningSubject = (r: Pick<DueRow, 'line_id' | 'on_date' | 'start_time'>) => `${r.line_id}:${r.on_date}:${r.start_time ?? ''}`
+
+/** The warning (D181), on the channels it hasn't gone by; the job log's words */
+async function warnGuest(r: Warned, w: Parameters<typeof weatherWords>[0] & { better: { time: string } | null, askable: boolean }, lines: Parameters<typeof weatherWords>[1], s: ReturnType<typeof receiptSettings>): Promise<string> {
+  const bookingLink = `${s.base}/booking/${r.code}?token=${encodeURIComponent(bookingToken(r.booking_id, r.booking_date, await linkKeep()))}`
+  const msg = weatherWarning({
+    label: r.label,
+    day: shortDay(r.on_date),
+    time: r.start_time.slice(0, 5),
+    words: weatherWords(w, lines),
+    better: w.better?.time ?? null,
+    askable: w.askable,
+    link: bookingLink,
+    brand: s.brand
+  })
+  const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
+  const { summary } = await notifyGuest({
+    kind: 'weather_alert',
+    // The day and time too: a stop that moved is warned about afresh
+    subject: warningSubject(r),
+    booking: { id: r.booking_id, code: r.code, contactEmail: r.contact_email, contactPhone: r.contact_phone },
+    payer: { isOrganiser: true, email: null, phone: null },
+    ledger: lineLedger(r.line_id, { date: r.on_date, time: r.start_time }),
+    content: {
+      email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.brand.name} <${s.from}>`, idempotencyKey: `weather-${r.line_id}-${r.on_date}-${r.start_time}` },
+      sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Weather for ${r.code}` },
+      whatsapp: () => weatherWhatsApp(r.code, msg.sms, s.brand, bookingLink)
+    }
+  }).catch((err: Error) => ({ summary: `warning failed: ${String(err.message).slice(0, 60)}` }))
+  return summary
+}
+
+/**
+ * Every minute (#831, D362): a warning WhatsApp still owes the guest, since
+ * the hourly job looks at a stop only once a day. From the forecast on the
+ * stop, and only while it still says so: before the stop starts, on a booking
+ * going ahead, and not once the guest kept the time or asked for anything.
+ */
+export async function tellWarningsAgain(now = new Date()): Promise<string[]> {
+  if (!whatsappOn() || !weatherConfig().on) return []
+  const rows = (await getAdminDB().execute(sql`
+    select l.id as line_id, l.booking_id, b.code, l.on_date::text as on_date, l.start_time, l.label, l.weather, p.weather_rain_mm as rain, p.weather_wind_kmh as wind, b.contact_email, b.contact_phone, b.on_date::text as booking_date
+    from booking_line l join booking b on b.id = l.booking_id join product p on p.id = l.product_id
+    where b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid') and l.status not in ('cancelled', 'declined')
+      and (l.weather->>'over')::boolean and l.weather_kept_at is null and l.move_asked_at is null and l.start_time <> '' and l.on_date + l.start_time::time > now() at time zone 'UTC'
+      and not exists (select 1 from weather_change c where ${changeCovers(sql`l.id`)} and c.status in ('asked', 'held'))
+      and ${whatsappOwes('weather_alert', sql`l.id::text || ':' || l.on_date::text || ':' || l.start_time`)}
+    order by l.on_date, l.start_time limit 50`)).rows as unknown as Array<Warned & { weather: Parameters<typeof warnGuest>[1] & { askable?: boolean }, rain: number | null, wind: number | null }>
+  const s = receiptSettings()
+  const out: string[] = []
+  for (const r of rows) {
+    if (!await takeOwed('weather_alert', warningSubject(r))) continue
+    out.push(`${r.code}: ${await warnGuest(r, { ...r.weather, askable: !!r.weather.askable && r.on_date > today(now) }, { rainMm: r.rain == null ? null : Number(r.rain), windKmh: r.wind }, s)}`)
+  }
+  return out
 }
 
 /**
@@ -191,32 +312,7 @@ export async function checkWeather(now = new Date()): Promise<string[]> {
     // Told once: only a channel that failed is tried again on the next run (the ledger keeps the rest)
     const sent = Object.values(r.weather_told ?? {})
     if (w.over && !r.weather_kept_at && !r.move_asked_at && (!sent.length || sent.includes('failed'))) {
-      const bookingLink = `${s.base}/booking/${r.code}?token=${encodeURIComponent(bookingToken(r.booking_id, r.booking_date, await linkKeep()))}`
-      const msg = weatherWarning({
-        label: r.label,
-        day: shortDay(r.on_date),
-        time: r.start_time.slice(0, 5),
-        words: weatherWords(w, lines),
-        better: w.better?.time ?? null,
-        askable,
-        link: bookingLink,
-        appName: s.appName || 'Senchi Experiences'
-      })
-      const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
-      const { summary } = await notifyGuest({
-        kind: 'weather_alert',
-        // The day and time too: a stop that moved is warned about afresh
-        subject: `${r.line_id}:${r.on_date}:${r.start_time ?? ''}`,
-        booking: { id: r.booking_id, code: r.code, contactEmail: r.contact_email, contactPhone: r.contact_phone },
-        payer: { isOrganiser: true, email: null, phone: null },
-        ledger: lineLedger(r.line_id),
-        content: {
-          email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.appName} <${s.from}>`, idempotencyKey: `weather-${r.line_id}` },
-          sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Weather for ${r.code}` },
-          whatsapp: () => weatherWhatsApp(r.code, msg.sms, s.appName || 'Senchi Experiences', bookingLink)
-        }
-      }).catch((err: Error) => ({ summary: `warning failed: ${String(err.message).slice(0, 60)}` }))
-      told = `; ${summary}`
+      told = `; ${await warnGuest(r, w, lines, s)}`
     }
     out.push(`${r.code} ${r.product_slug}: ${w.over ? 'over' : 'fine'}${w.better ? `, better ${w.better.time}` : ''}${told}`)
   }
@@ -241,14 +337,14 @@ export async function guestWeatherChoice(b: { id: string, organizationId: string
   if (!l || l.status === 'cancelled' || l.status === 'declined') throw new BookingError(404, 'That stop isn\'t on this booking.')
   if ('keep' in choice) {
     await db.update(bookingLine).set({ weatherKeptAt: now }).where(eq(bookingLine.id, l.id))
-    await logAuditEvent({ category: 'booking', action: 'booking.weather_kept', targetType: 'booking', targetId: b.code, details: JSON.stringify({ product: stop.product, day: stop.day }) })
+    await trace({ action: 'booking.weather_kept', subject: { type: 'booking', id: b.code }, facts: { product: stop.product, day: stop.day } })
     return { kept: true }
   }
   const [p] = await db.select({ outdoors: product.outdoors, minutes: product.durationMinutes, noticeHours: product.noticeHours }).from(product).where(eq(product.id, l.productId!)).limit(1)
   if (!p?.outdoors || !l.weather?.over) throw new BookingError(409, 'Moves are for outdoor stops whose forecast crosses the partner\'s line.')
   if (l.moveAskedAt) throw new BookingError(409, 'A move has already been asked for this stop. Ask us if you\'d like to change anything else.')
   // One change ask per stop at a time (#590, D261)
-  const [open] = (await db.execute(sql`select 1 from weather_change where line_id = ${l.id}::uuid and status in ('asked', 'held') limit 1`)).rows
+  const [open] = (await db.execute(sql`select 1 from weather_change c where ${changeCovers(sql`${l.id}::uuid`)} and c.status in ('asked', 'held') limit 1`)).rows
   if (open) throw new BookingError(409, 'A change is already asked for this stop. I\'ll show the answer here.')
   if (l.onDate <= today(now)) throw new BookingError(409, 'The day has started: ask us to change anything now.')
   if (!l.supplierOrganizationId) throw new BookingError(409, 'This one can\'t be moved here. Ask us and we\'ll arrange it.')
@@ -260,59 +356,92 @@ export async function guestWeatherChoice(b: { id: string, organizationId: string
   const [asked] = await db.update(bookingLine).set({ moveTo: choice.to, moveAskedAt: now, moveNotifiedAt: null, moveAnswer: null, moveAnsweredAt: null })
     .where(and(eq(bookingLine.id, l.id), sql`${bookingLine.moveAskedAt} is null`)).returning({ id: bookingLine.id })
   if (!asked) throw new BookingError(409, 'A move has already been asked for this stop.')
-  await logAuditEvent({ category: 'booking', action: 'booking.move_asked', targetType: 'booking', targetId: b.code, details: JSON.stringify({ product: stop.product, day: stop.day, from: (l.startTime ?? '').slice(0, 5), to: choice.to }) })
+  await trace({ action: 'booking.move_asked', subject: { type: 'booking', id: b.code }, facts: { product: stop.product, day: stop.day, from: (l.startTime ?? '').slice(0, 5), to: choice.to } })
   return { asked: true, to: choice.to }
 }
+
+interface MoveRow { id: string, booking_id: string, label: string, on_date: string, start_time: string, move_to: string, code: string, partner_slug: string, asked: string, surprise: boolean }
+/** A move ask on WhatsApp (#715): once for each time it is asked */
+const moveTarget = (r: MoveRow) => ({ bookingId: r.booking_id, code: r.code, audience: 'partner' as const, kind: 'partner_move', subject: `${r.id}:${r.asked}`, lineId: r.id })
+const moveWords = (r: MoveRow) => moveTemplate({ lineId: r.id, askedAt: Number(r.asked), label: r.label, day: shortDay(r.on_date), from: r.start_time.slice(0, 5), to: r.move_to, code: r.code, surprise: !!r.surprise, slug: r.partner_slug })
 
 /**
  * Every minute: whoever answers a move is told once (D181). A partner with a
  * login, by email to its owners and admins and SMS to its business number;
  * otherwise, the host's owners and admins by email, to call the partner and
- * record the answer on the booking (#536, D229). Through the outbox.
+ * record the answer on the booking (#536, D229). Through the outbox. Each
+ * message has its own row first, and one a stop or a refusal left out is
+ * tried again for a day, then raised for a person (`sendOnce.ts`, #949, D398);
+ * `move_notified_at` says nothing is left to try.
  */
 export async function notifyPartnerMoves(): Promise<string[]> {
   const db = getAdminDB()
   const rows = (await db.execute(sql`
-    select l.id, l.label, l.on_date::text as on_date, l.start_time, l.move_to, l.product_slug, b.code, p.id as partner_id, p.slug as partner_slug, p.name as partner_name,
-      extract(epoch from l.move_asked_at)::bigint::text as asked,
+    select l.id, b.id as booking_id, l.label, l.on_date::text as on_date, l.start_time, l.move_to, l.product_slug, b.code, p.id as partner_id, p.slug as partner_slug, p.name as partner_name,
+      floor(extract(epoch from l.move_asked_at))::bigint::text as asked,
       b.organization_id as host_id, h.slug as host_slug,
       (p.id <> b.organization_id and p.is_partner and exists (select 1 from member m where m.organization_id = p.id and m.role in ('owner', 'admin'))) as has_login,
       exists (select 1 from group_plan gp where gp.id = b.group_plan_id and gp.surprise is not null) as surprise
     from booking_line l join booking b on b.id = l.booking_id join organization p on p.id = l.supplier_organization_id join organization h on h.id = b.organization_id
     where l.move_asked_at is not null and l.move_answer is null and l.move_notified_at is null
       and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid') and l.on_date > current_date
-    order by l.move_asked_at limit 50`)).rows as Array<{ id: string, label: string, on_date: string, start_time: string, move_to: string, product_slug: string, code: string, partner_id: string, partner_slug: string, partner_name: string, asked: string, host_id: string, host_slug: string, has_login: boolean, surprise: boolean }>
+    order by l.move_asked_at limit 200`)).rows as unknown as PartnerMoveRow[]
   const s = receiptSettings()
   const told: string[] = []
   for (const r of rows) {
-    const [claimed] = (await db.execute(sql`update booking_line set move_notified_at = now() where id = ${r.id}::uuid and move_notified_at is null returning id`)).rows
-    if (!claimed) continue
-    if (!r.has_login) {
-      told.push(await tellStaffOfMove(r, s))
-      continue
+    const { email, tried } = r.has_login ? await emailPartnerOfMove(r, s) : await tellStaffOfMove(r, s)
+    const result: Record<string, string> = tried ? { email: tried } : {}
+    const [profile] = r.partner_id === r.host_id ? [] : await db.select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, r.partner_id)).limit(1)
+    // WhatsApp first while it is on, with Yes and No to tap (#715); a text when it is off or doesn't get there.
+    // No login, but Yes and No in WhatsApp need none (as the ask, D301): no text in its place then, since its link would need one
+    const phone = profile?.phone
+      ? await phoneOnce(moveTarget(r), async () => r.has_login ? sendToPhone(moveTarget(r), profile.phone!, moveWords(r), partnerMoveNotice(r, s).sms) : { channel: 'whatsapp', ...await sendTemplate(moveTarget(r), profile.phone!, moveWords(r), null) })
+      : null
+    if (phone?.tried) {
+      const [channel, ...outcome] = phone.tried.split(' ')
+      result[channel!] = outcome.join(' ')
     }
-    const msg = moveNotice({ label: r.label, day: shortDay(r.on_date), from: r.start_time.slice(0, 5), to: r.move_to, code: r.code, link: `${s.base}/admin/${r.partner_slug}/partner`, appName: s.appName || 'Senchi Experiences', surprise: !!r.surprise })
-    const result: Record<string, string> = {}
-    const emails = (await db.select({ email: userTable.email }).from(member).innerJoin(userTable, eq(userTable.id, member.userId))
-      .where(and(eq(member.organizationId, r.partner_id), inArray(member.role, ['owner', 'admin'])))).map(e => e.email).filter(Boolean)
-    if (!emails.length) result.email = 'no_address'
-    else if (s.missing.length) result.email = 'not_configured'
-    else {
-      const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: emails, subject: msg.subject, text: msg.text }, { idempotencyKey: `partner-move-${r.id}` })
-        .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
-      result.email = res.error ? ((res.error as { name?: string }).name === 'missing_api_key' ? 'not_configured' : `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}`) : res.data?.id === 'outbox' ? 'held' : 'sent'
+    else if (!phone && r.has_login && tried) result.sms = 'no_address'
+    if (Object.keys(result).length) {
+      await trace({ action: 'partner.move_told', subject: { type: 'booking', id: r.code }, outcome: Object.values(result).some(v => v === 'sent' || v === 'held') ? 'success' : 'failure', facts: { product: r.product_slug, partner: r.partner_slug, ...(r.has_login ? {} : { staff: true }), ...result } })
+      told.push(`${r.code} ${r.product_slug}: ${Object.entries(result).map(([k, v]) => `${r.has_login || k !== 'email' ? '' : 'staff '}${k} ${v}`).join(', ')}`)
     }
-    const [profile] = await db.select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, r.partner_id)).limit(1)
-    if (!profile?.phone) result.sms = 'no_address'
-    else {
-      const sms = await sendSms(profile.phone, gsmText(msg.sms), `Move for ${r.code}`)
-      result.sms = sms.status === 'unclear' ? 'sent' : sms.status
+    const sent = [email, ...(phone ? [phone] : [])]
+    if (!sent.some(x => x.went) && sent.some(x => needsCall(x, r.on_date))) {
+      if (!await raiseUntold(`move:${r.id}:${r.asked}`, r.code, `A guest asked to move ${r.label} from ${r.start_time.slice(0, 5)} to ${r.move_to} on ${shortDay(r.on_date)} because of the weather, and ${r.partner_name} couldn't be told: every message was refused. Call them, then record their yes or no on the booking's page.`)) continue
     }
-    await logAuditEvent({ category: 'booking', action: 'partner.move_told', targetType: 'booking', targetId: r.code, status: Object.values(result).some(v => v === 'sent' || v === 'held') ? 'success' : 'failure', details: JSON.stringify({ product: r.product_slug, partner: r.partner_slug, ...result }) })
-    told.push(`${r.code} ${r.product_slug}: ${Object.entries(result).map(([k, v]) => `${k} ${v}`).join(', ')}`)
+    if (sent.some(x => x.state === 'waiting')) continue
+    // Only for the ask these were about: one asked since has its own
+    await db.execute(sql`update booking_line set move_notified_at = now() where id = ${r.id}::uuid and move_notified_at is null and floor(extract(epoch from move_asked_at))::bigint::text = ${r.asked}`)
   }
   return told
 }
+
+interface PartnerMoveRow extends MoveRow { product_slug: string, partner_id: string, partner_name: string, host_id: string, host_slug: string, has_login: boolean }
+
+const partnerMoveNotice = (r: PartnerMoveRow, s: ReturnType<typeof receiptSettings>) =>
+  moveNotice({ label: r.label, day: shortDay(r.on_date), from: r.start_time.slice(0, 5), to: r.move_to, code: r.code, link: `${s.base}/admin/${r.partner_slug}/partner`, brand: s.brand, surprise: !!r.surprise })
+
+/** One email about a move, by `emailOnce()`: what came of it, and this run's try in words */
+async function emailOfMove(r: PartnerMoveRow, s: ReturnType<typeof receiptSettings>, audience: 'partner' | 'staff', to: string[], msg: { subject: string, text: string }, key: string): Promise<{ email: Sent, tried: string | null }> {
+  const email = await emailOnce({ bookingId: r.booking_id, code: r.code, audience, kind: 'move_ask', subject: `${r.id}:${r.asked}`, lineId: r.id }, oneEmail(s, to, msg, key))
+  return { email, tried: email.tried }
+}
+
+const emailPartnerOfMove = async (r: PartnerMoveRow, s: ReturnType<typeof receiptSettings>) =>
+  emailOfMove(r, s, 'partner', await ownerEmails(r.partner_id), partnerMoveNotice(r, s), `partner-move-${r.id}-${r.asked}`)
+
+/** Staff's notice of a move no partner can answer here (#536, D229): the host's owners and admins by email (else D83's attention addresses) */
+async function tellStaffOfMove(r: PartnerMoveRow, s: ReturnType<typeof receiptSettings>) {
+  const msg = moveStaffNotice({ label: r.label, day: shortDay(r.on_date), from: r.start_time.slice(0, 5), to: r.move_to, code: r.code, supplier: r.partner_id === r.host_id ? null : r.partner_name, link: `${s.base}/admin/${r.host_slug}/bookings/${r.code}`, brand: s.brand, surprise: !!r.surprise })
+  // The host's owners and admins run the booking; with none, the attention addresses (D83: NUXT_ATTENTION_EMAILS, else the super admins)
+  const staff = await ownerEmails(r.host_id)
+  return emailOfMove(r, s, 'staff', staff.length ? staff : attentionRecipients(), msg, `staff-move-${r.id}-${r.asked}`)
+}
+
+/** A booked group's plan is drawn from its booking (#753): when a stop moves, its pages that are open look again */
+export const groupLooksAgain = (tx: Pick<ReturnType<typeof getAdminDB>, 'execute'>, bookingId: string) =>
+  tx.execute(sql`update group_plan g set version = g.version + 1 from booking b where b.id = ${bookingId}::uuid and g.id = b.group_plan_id`)
 
 /**
  * The answer to a move (D181), before the day: the partner's own on their
@@ -324,7 +453,7 @@ export async function notifyPartnerMoves(): Promise<string[]> {
  * was. Either way the forecast is looked at again, and the guest is told by
  * the minute job (`tellMoveAnswers()`).
  */
-export async function answerMove(lineId: string, who: { partnerId: string } | { hostId: string }, answer: 'yes' | 'no', by: { userId: string }, now = new Date()) {
+export async function answerMove(lineId: string, who: { partnerId: string } | { hostId: string }, answer: 'yes' | 'no', by: { userId?: string, /** The partner's tap in WhatsApp (#715), and the ask its message was about */ via?: 'whatsapp', askedAt?: number }, now = new Date()) {
   const db = getAdminDB()
   const mine = 'partnerId' in who ? eq(bookingLine.supplierOrganizationId, who.partnerId) : eq(bookingLine.organizationId, who.hostId)
   const [found] = await db.select({ bookingId: bookingLine.bookingId }).from(bookingLine).where(and(eq(bookingLine.id, lineId), mine)).limit(1)
@@ -334,6 +463,7 @@ export async function answerMove(lineId: string, who: { partnerId: string } | { 
     const [l] = await tx.select().from(bookingLine).where(and(eq(bookingLine.id, lineId), mine)).for('update')
     if (!b || !l) throw new BookingError(404, 'Not one of your stops.')
     if (!l.moveAskedAt || l.moveAnswer || !l.moveTo) throw new BookingError(409, 'There is no move waiting for an answer on this stop.')
+    if (by.askedAt != null && Math.floor(l.moveAskedAt.getTime() / 1000) !== by.askedAt) throw new BookingError(409, 'That was an earlier ask, which has ended.')
     if (!GOING_AHEAD.includes(b.status)) throw new BookingError(409, 'This booking isn\'t going ahead.')
     if (l.onDate <= today(now)) throw new BookingError(409, 'partnerId' in who ? 'The day has started, so this move can\'t be answered here. Call 82Brands.' : 'The day has started, so this move can\'t be recorded. Change the stop with the guest.')
     if (answer === 'yes') {
@@ -362,9 +492,11 @@ export async function answerMove(lineId: string, who: { partnerId: string } | { 
       moveAnswerTold: null,
       ...(answer === 'yes' ? { startTime: l.moveTo, weather: null, weatherTold: null, weatherKeptAt: null } : {})
     }).where(eq(bookingLine.id, l.id))
+    // The group's open pages look again: their plan lists the stop at its new time (#753)
+    if (answer === 'yes') await groupLooksAgain(tx, found.bookingId)
     return { code: b.code, product: l.productSlug, from: (l.startTime ?? '').slice(0, 5), to: l.moveTo }
   })
-  await logAuditEvent({ userId: by.userId, category: 'booking', action: `booking.move_${answer === 'yes' ? 'accepted' : 'declined'}`, targetType: 'booking', targetId: result.code, details: JSON.stringify({ product: result.product, from: result.from, to: result.to, by: 'partnerId' in who ? 'partner' : 'staff' }) })
+  await trace({ action: `booking.move_${answer === 'yes' ? 'accepted' : 'declined'}`, userId: by.userId, subject: { type: 'booking', id: result.code }, facts: { product: result.product, from: result.from, to: result.to, by: 'partnerId' in who ? 'partner' : 'staff', ...(by.via ? { through: by.via } : {}) } })
   return result
 }
 
@@ -380,31 +512,13 @@ export async function partnerMoves(partnerId: string) {
     order by l.on_date, l.start_time`)).rows as Array<{ lineId: string, code: string, label: string, onDate: string, startTime: string, moveTo: string, askedAt: string, surprise: boolean }>
 }
 
-/** Staff's notice of a move no partner can answer here (#536, D229): the host's owners and admins by email (else D83's attention addresses), audited as `partner.move_told` with no address */
-async function tellStaffOfMove(r: { id: string, label: string, on_date: string, start_time: string, move_to: string, product_slug: string, code: string, partner_id: string, partner_name: string, partner_slug: string, asked: string, host_id: string, host_slug: string, surprise: boolean }, s: ReturnType<typeof receiptSettings>): Promise<string> {
-  const db = getAdminDB()
-  const msg = moveStaffNotice({ label: r.label, day: shortDay(r.on_date), from: r.start_time.slice(0, 5), to: r.move_to, code: r.code, supplier: r.partner_id === r.host_id ? null : r.partner_name, link: `${s.base}/admin/${r.host_slug}/bookings/${r.code}`, appName: s.appName || 'Senchi Experiences', surprise: !!r.surprise })
-  // The host's owners and admins run the booking; with none, the attention addresses (D83: NUXT_ATTENTION_EMAILS, else the super admins)
-  const staff = (await db.select({ email: userTable.email }).from(member).innerJoin(userTable, eq(userTable.id, member.userId))
-    .where(and(eq(member.organizationId, r.host_id), inArray(member.role, ['owner', 'admin'])))).map(e => e.email).filter(Boolean)
-  const emails = staff.length ? staff : attentionRecipients()
-  let email: string
-  if (!emails.length) email = 'no_address'
-  else if (s.missing.length) email = 'not_configured'
-  else {
-    const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: emails, subject: msg.subject, text: msg.text }, { idempotencyKey: `staff-move-${r.id}-${r.asked}` })
-      .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
-    email = res.error ? ((res.error as { name?: string }).name === 'missing_api_key' ? 'not_configured' : `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}`) : res.data?.id === 'outbox' ? 'held' : 'sent'
-  }
-  await logAuditEvent({ category: 'booking', action: 'partner.move_told', targetType: 'booking', targetId: r.code, status: email === 'sent' || email === 'held' ? 'success' : 'failure', details: JSON.stringify({ product: r.product_slug, partner: r.partner_slug, staff: true, email }) })
-  return `${r.code} ${r.product_slug}: staff email ${email}`
-}
-
 /**
  * Every minute: the guest is told once, by text and email, when the move they
  * asked for is answered (#536, D229), each channel claimed on
- * `move_answer_told`; only a channel that failed is tried again (one that
- * can't be sent, such as SMS outside Ghana, isn't, every minute). Answers
+ * `move_answer_told`, where WhatsApp is noted once it has it (#817, D349);
+ * only a channel that failed is tried again (one that
+ * can't be sent, such as SMS outside Ghana, isn't, every minute), and one
+ * WhatsApp still owes, every 10 minutes (`whatsappOwes()`, #831, D362). Answers
  * from the last two days, before the stop's day has passed, on a booking
  * still going ahead; one log line per stop, no contacts.
  */
@@ -416,11 +530,12 @@ export async function tellMoveAnswers(): Promise<string[]> {
     from booking_line l join booking b on b.id = l.booking_id
     where l.move_answer is not null and l.move_answered_at > now() - interval '2 days' and l.on_date >= current_date
       and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid')
-      and (l.move_answer_told is null or exists (select 1 from jsonb_each_text(l.move_answer_told) t where t.value = 'failed'))
+      and (l.move_answer_told is null or ${dueAgain('weather_move_answer', sql`l.id::text || ':' || extract(epoch from l.move_asked_at)::bigint::text`, sql`l.move_answer_told`)})
     order by l.move_answered_at limit 50`)).rows as Array<{ id: string, label: string, on_date: string, start_time: string, move_to: string, move_answer: 'yes' | 'no', product_slug: string, move_answer_told: Record<string, string> | null, asked: string, booking_id: string, code: string, contact_email: string | null, contact_phone: string | null, booking_date: string }>
   const s = receiptSettings()
   const out: string[] = []
   for (const r of rows) {
+    if (r.move_answer_told && !await takeAgain('weather_move_answer', `${r.id}:${r.asked}`, Object.values(r.move_answer_told).includes('failed'))) continue
     // After a yes the line's start is already the new departure, so a yes names only that
     const bookingLink = `${s.base}/booking/${r.code}?token=${encodeURIComponent(bookingToken(r.booking_id, r.booking_date, await linkKeep()))}`
     const msg = moveAnswerMessage({
@@ -430,7 +545,7 @@ export async function tellMoveAnswers(): Promise<string[]> {
       to: r.move_to,
       answer: r.move_answer,
       link: bookingLink,
-      appName: s.appName || 'Senchi Experiences'
+      brand: s.brand
     })
     const smsMissing = s.missing.filter(m => m !== 'NUXT_APP_NOTIFY_EMAIL')
     const { summary } = await notifyGuest({
@@ -438,11 +553,11 @@ export async function tellMoveAnswers(): Promise<string[]> {
       subject: `${r.id}:${r.asked}`,
       booking: { id: r.booking_id, code: r.code, contactEmail: r.contact_email, contactPhone: r.contact_phone },
       payer: { isOrganiser: true, email: null, phone: null },
-      ledger: lineLedger(r.id, 'move_answer_told', ['failed']),
+      ledger: lineLedger(r.id, { date: r.on_date, time: r.start_time }, 'move_answer_told', ['failed']),
       content: {
-        email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.appName} <${s.from}>`, idempotencyKey: `move-answer-${r.id}-${r.asked}` },
+        email: () => s.missing.length ? { missing: s.missing } : { subject: msg.subject, text: msg.text, from: `${s.brand.name} <${s.from}>`, idempotencyKey: `move-answer-${r.id}-${r.asked}` },
         sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(msg.sms), label: `Move for ${r.code}` },
-        whatsapp: () => weatherWhatsApp(r.code, msg.sms, s.appName || 'Senchi Experiences', bookingLink)
+        whatsapp: () => weatherWhatsApp(r.code, msg.sms, s.brand, bookingLink)
       }
     }).catch((err: Error) => ({ summary: `answer message failed: ${String(err.message).slice(0, 60)}` }))
     out.push(`${r.code} ${r.product_slug}: ${r.move_answer}; ${summary}`)

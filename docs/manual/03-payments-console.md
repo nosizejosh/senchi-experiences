@@ -23,10 +23,21 @@ Shown after you come back from Paystack: the reference, status (success, failed,
 ## 3. Refund
 
 - **Full refund:** use **Refund** on the payment's row in card 5; nothing to type.
-- **Partial refund:** the reference box fills in with your latest payment. Enter an amount and click **Refund**.
+- **Partial refund:** the reference box fills in with your latest payment. Enter an amount of GH₵1 or more and click **Refund**. Paystack sends nothing smaller, so less is refused.
 - References are exact: letters, numbers and dashes only. Never type the example text.
 
+**What it is for** (#1062, D395) matters only if the trip later costs more:
+
+- **A goodwill:** never asked for again.
+- **For a cheaper day:** a booking can't move to a day that costs less than the guest has paid, so refund the difference first with this picked, then change the date. The refund then comes off the price, and is asked for again if the trip later moves to a dearer day.
+
+System → Bookings, **Refunds**, says which one it starts on. **Refund** on a row in card 5 uses the one picked in card 3.
+
 A booking's payment (reference `SNCH-…-1`) can't be refunded for more than is left of it after earlier refunds, and the refund is recorded on the booking (D70). Card 3 shows the refund ID and status (usually `pending`). Paystack confirms later with a `refund.processed` (or `refund.failed`) event in card 5.
+
+**"No clear answer"** means Paystack didn't reply, even when the site asked it for the refund by our own reference, so it may have gone (D318, D368). Don't send it again: look for it in Paystack by the payment's reference. The site refuses another refund of that payment until you mark its item resolved in card 8. If Paystack doesn't have it, refund it in Paystack. The site keeps asking once an hour and closes the item by itself if Paystack has the refund.
+
+**Refunds under GH₵1** (#981, D390). When a cancellation or a weather change owes a guest less than GH₵1, the site sends GH₵1, and nobody is asked for the difference. If less than GH₵1 of the payment is left, it can't go at all: card 8 lists it. Pay the guest by mobile money, then mark it resolved. [System → Bookings](04-platform-switches.md#bookings-and-holds) can leave every small one for a person instead.
 
 ## 4. Pay a partner (mobile money)
 
@@ -42,9 +53,10 @@ Keep Paystack's transfer approval switched on: in live mode it means every payou
 
 ## 5. Webhook events received
 
-The last 25 events Paystack sent that passed the signature check: `charge.success`, `refund.processed` / `refund.failed`, `transfer.success` / `transfer.failed` / `transfer.reversed`. Each is stored once and then handled by a background job, usually within a few seconds (D71). Each row shows reference, amount, Paystack's status and **Handled**:
+The last 25 events Paystack sent that passed the signature check: `charge.success`, `refund.processed` / `refund.failed`, `transfer.success` / `transfer.failed` / `transfer.reversed`, and `charge.dispute.create`, a chargeback: answer it in Paystack, and follow it in **System → Corrective actions**. Each is stored once and then handled by a background job, usually within a few seconds (D71). Each row shows reference, amount, Paystack's status and **Handled**:
 
 - **processed**, with what happened underneath, e.g. "booking confirmed", "booking paid", "refunding: late_payment";
+- for a refund, how it was found: "by Paystack's id", "by our own reference" or "by its payment and amount", and "the notice had no id" when it had none (D341);
 - **ignored**: not a booking's payment (card 1's `TEST-…` charges, or a refund made outside the site);
 - **received**: still waiting for the job (refresh);
 - **failed**: the job gave up after about an hour of retries; the note says why.
@@ -83,6 +95,6 @@ Pick a day and tap **Check this day now** to run it again (it replaces that day'
 
 ## 8. Needs attention
 
-Money the site handled on its own or couldn't finish (D83): refunds it made automatically (a late payment whose places had gone, a second payment, money for a cancelled booking), payments that didn't match their booking, Paystack notices it gave up on, partners who said no or didn't answer, refunds Paystack refused or failed, and what the daily check found. Each line shows its kind, the booking code, the Paystack reference, the amount, what happened, and whether you were emailed about it. The email goes to the super admins (or the addresses in `NUXT_ATTENTION_EMAILS`) as soon as it happens, and says what to do next.
+Money the site handled on its own or couldn't finish (D83): refunds it made automatically (a late payment whose places had gone, a second payment, money for a cancelled booking), payments that didn't match their booking, Paystack notices it gave up on, partners who said no or didn't answer, refunds Paystack refused or failed, refunds it gave no clear answer to (a gift card's buyer included, D343, D368), money owed that a restart kept you from hearing about (#847), news of a refund that could be about more than one (D341), a message about the weather that couldn't be sent to a partner or the host's staff (#949: it says who to call and what to tell them), a partner nobody could ask for a booking or tell of an order from a flat, and an order at a host nobody has seen (#1007), and what the daily check found. Each line shows its kind, the booking code, the Paystack reference, the amount, what happened, and whether you were emailed about it. The email goes to the super admins (or the addresses in `NUXT_ATTENTION_EMAILS`) as soon as it happens, and says what to do next.
 
-Tap **Mark resolved** once it's handled; **Show resolved** brings resolved items back. "not sent: Email is not configured" means the Resend key isn't set on that server; the item is still listed. WhatsApp alerts come with the WhatsApp messages (#43).
+Tap **Mark resolved** once it's handled; **Show resolved** brings resolved items back. "not sent: Email is not configured" means the Resend key isn't set on that server; the item is still listed. These alerts can come to your phone too: [WhatsApp, Alerts on your phone](35-whatsapp.md#alerts-on-your-phone).

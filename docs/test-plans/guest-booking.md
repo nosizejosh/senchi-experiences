@@ -349,6 +349,13 @@ After #342, #345 and #351 are on staging. The booking page from section B is now
 
 **Expected:** Next up: "Your places were let go", "The time to pay ran out, and nothing was paid.", and a **Plan it again** button to the occasion's planner.
 
+### I12. Book the same trip again · 6 min · sysadmin
+**Steps:** On the same phone, after I11:
+1. In the planner put back the same day, people and stops as the booking that was let go. Tap **Book**, give the same name and phone, tick the terms and hold the places.
+2. At Paystack go back without paying, and do step 1 once more.
+
+**Expected:** after 1: Paystack opens, and Senchi Retreat's **Bookings** has a new booking beside the one that was let go. After 2, within 15 minutes of step 1: the same new booking, not a third.
+
 ## J. No signal and slow 3G (#52, PR #353)
 
 After #353 is on staging. Use a phone. For slow 3G, use a laptop's Chrome: open the developer tools (F12), then the Network tab, and pick **Slow 3G** in the throttling list. Turn on the phone view with the phone-and-tablet icon.
@@ -436,3 +443,175 @@ After #358 is merged. Make the booking as an assistant from the browser's consol
 **Steps:** Open a booking you made in the planner's Book sheet (section A).
 
 **Expected:** No tick on its booking page: those terms were agreed in the sheet.
+
+## L. How was it? Ratings from guests who went (#742, D334, D335)
+
+After a trip, its booking page asks for stars and a few words for each stop. A product's page shows its rating only once enough bookings have rated it. The tests need trips that have happened, so L1 is on a Friday or Saturday and the rest from the Sunday on. "The walk" is **Guided gorge walk**.
+
+### L1. Trips to rate · 25 min · sysadmin
+**Steps:**
+1. System → Bookings → **Ratings from guests**: set **Ratings a product needs before guests see them** to 3 (reason "Section L").
+2. Book the walk for Saturday four times, 1 person each (A, B, C and D), and once for the Saturday after (E). Pay with the test card and accept each for the partner in Bookings. Keep the five booking links.
+3. Cancel D.
+
+**Expected:** 3 is the least that box takes. On the Saturday itself, A's booking page has no **How was it?**
+
+### L2. The card · 3 min · sysadmin
+**Steps:** On the Sunday, open A's link on a phone. Then D's and E's.
+
+**Expected:** A: **How was it?** near the top, the walk with five stars, none filled, and "Open until \<30 days after the trip>. A stop's page shows its average once 3 bookings have rated it." **Send my rating** can't be pressed yet. D and E have no card.
+
+### L3. Stars and a few words · 4 min · sysadmin
+**Steps:** On A, tap the fourth star, write "Atta waited for us. Ring me on 024 123 4567" and send it.
+
+**Expected:** "Thank you, I've got it. You can change it here until the time runs out." The words now read "Atta waited for us. Ring me on [number removed]", with "A person reads your words before they show." under them. The button says **Save my changes**. Reloading keeps it all.
+
+### L4. No signal · 2 min · sysadmin
+**Steps:** On A, turn on aeroplane mode, tap the third star and save. Turn the signal back on and reload.
+
+**Expected:** "No signal. Try again when you're back online." After the reload it is still four stars.
+
+### L5. With a keyboard and a screen reader · 4 min · sysadmin
+**Steps:** On a laptop, open B's link. Tab to the stars and use the arrow keys, then Tab on and send 5 stars with no words.
+
+**Expected:** The stars are one group named for the walk, read as "1 star" to "5 stars", with a clear ring on the one in focus. It sends.
+
+### L6. Two ratings aren't enough · 2 min · guest
+**Steps:** Open `/experiences/test-gorge-walk`.
+
+**Expected:** No stars, no average and no "Guests who went" anywhere on the page.
+
+### L7. The third one · 4 min · sysadmin
+**Steps:** Rate C 4 stars, no words. Open the walk's page.
+
+**Expected:** Under its name, "4.3 out of 5, from 3 guests who went". Lower down, **Guests who went**: "4.3 out of 5, from 3 ratings. Only someone who booked it and went can rate it." No words yet, and no name, date or booking.
+
+### L8. The host reads the words · 5 min · sysadmin
+**Steps:** Catalogue → **Ratings**. Press **Show the words** on A's.
+
+**Expected:** The tab says "Ratings (1 to read)" and the walk "4.3 out of 5, from 3 ratings. On its page." A's has a "To read" badge; after the press, "On the page". The walk's page now has the words in quotes.
+
+### L9. Changed words wait again · 4 min · sysadmin
+**Steps:** On A's booking page change the words to "Atta waited for us, and the view was worth it" and save. Look at the walk's page and the Ratings tab.
+
+**Expected:** The old words are gone from the page, the new ones aren't there, and the tab has 1 to read. The average hasn't changed.
+
+### L10. Kept off the page, with a reason · 4 min · sysadmin
+**Steps:** On A's, press **Keep off the page**.
+
+**Expected:** "The stars still count. A low rating or a complaint isn't a reason: answer the guest, and put it right.", and three reasons to choose from. It can't be pressed until one is chosen. Then: "Kept off the page", the reason under the words, 4.3 still on the walk's page, and on A's booking page "Your host has read your words and kept them off the page."
+
+### L11. Leaving a rating out · 5 min · sysadmin
+**Steps:** On B's, press **Leave it out**, write "A test booking of ours" and confirm (two-step sign-in must be on). Look at the walk's page, then press **Count it again**.
+
+**Expected:** B's says "Left out of the average by 82Brands: A test booking of ours". With two left the walk's page shows no rating; counted again, 4.3 is back. A host's owner sees no Leave it out button.
+
+### L12. Not asked at all · 4 min · sysadmin
+**Steps:** System → Reminders: set **Ask guests how it was** to **Don't ask**. Open A's link. Then set it back.
+
+**Expected:** No **How was it?** card while it's off; back when it's on. Ratings already given stay on the walk's page throughout.
+
+### L13. Put it back · 4 min · sysadmin
+**Steps:** Leave out A's, B's and C's ratings ("Test booking"), and set **Ratings a product needs** back to 5.
+
+**Expected:** The walk's page shows no rating.
+
+### L14. Not after a funeral · 8 min · sysadmin
+**Steps:** In **Funeral weekend**'s planner take off every stop, the stay too, and add the walk. Book it for the same Saturday as L1, 1 person, pay with the test card and accept it for the partner. On the Saturday, once the walk has started, open its page. On the Sunday open it again, then A's from L1. On the Tuesday open both once more.
+
+**Expected:** The funeral's page never says "Have a wonderful time", "Hope you loved it", "Thank you for coming" or **Plan another trip**. From three hours after the walk starts (by default) it says "Your trip has ended" and "What was booked and paid stays on this page, if you need it." A says "Hope you loved it" and asks **How was it?**; the funeral's page doesn't ask. On the Tuesday A has **Plan another trip**.
+
+### L15. No code to send a friend after a funeral · 6 min · sysadmin
+**Steps:** On the Tuesday, in System → Gift cards and codes → **Settings**, switch **Referral codes** on (reason "Section L"). Wait until 20 past the next hour, when codes are made. Open A's page from L1 and the funeral's from L14, and look under **Group** on each. Switch referral codes off again.
+
+**Expected:** A's page has **Send a friend your code** with a code. The funeral's page has no such card and no code anywhere on it.
+
+## M. The platform's name (#870)
+
+The platform trades as **Show Up And Go**, **ShowUpGo** where there is little room (D355). Senchi Retreat is a host and keeps its own name. Set `NUXT_PUBLIC_BRAND_NAME`, `NUXT_PUBLIC_BRAND_SHORT`, `NUXT_PUBLIC_BRAND_TAGLINE` (`Have fun`) and `NUXT_PUBLIC_BRAND_TAGLINE_QUIET` (`Be there`) on staging first.
+
+### M1. The header and the browser tab · 3 min · guest
+**Steps:** Open the home page, Lake day-out, a stay, Help and Gift cards. Look at the top left of each page and at the browser tab.
+
+**Expected:** The top left has the logo, a green G with a tilted green location pin at its top right and an orange dot under the pin's tip, then "Show Up / And Go" on two lines in black, with no exclamation mark after "Go", then beside them two dots, orange over green, and "Have fun" in green, on a phone and on a laptop. The name is whole and nothing touches the heart. On a phone the WhatsApp button says **Ask**, or shows its icon alone on the smallest. Tabs that carry the site's name say it once: "Help · Show Up And Go", "Gift cards · Show Up And Go". "Senchi Experiences" is nowhere. "Senchi and the Volta, Ghana" is still above the home page's question.
+
+### M2. A text message · 6 min · guest
+**Steps:** Book and pay a deposit with a phone number on the allowlist, as in section B.
+
+**Expected:** The text starts "ShowUpGo: " and says "Sold by" with the seller's name, not the platform's.
+
+### M3. Add to my calendar · 3 min · guest
+**Steps:** Plan a Lake day-out, tap **Add to my calendar** and open the file on your phone.
+
+**Expected:** Each stop's note starts "Planned on Show Up And Go."
+
+### M4. Share a list · 2 min · guest
+**Steps:** Save two things to a list, open **Saved** and share the list by WhatsApp.
+
+**Expected:** The message reads: My list "<the list's name>" on Show Up And Go: and the link.
+
+### M5. The logo on a funeral page · 2 min · guest
+**Steps:** From the home page open Funeral weekend, then go back to the home page and open Lake day-out.
+
+**Expected:** On Funeral weekend the logo is calm: the same G, pin and dot, all in black, and the line beside the name is "Be there" in grey. On the home page and Lake day-out it is green and orange, with the pin and the dot, and the line is "Have fun". Nothing in the header jumps as the page loads.
+
+### M6. The icon · 3 min · guest
+**Steps:** If the site says a new version is ready, tap **Refresh** first. On a laptop look at the browser tab in a private window. On a phone tap **Get the app** and add it to the home screen (remove the old one first).
+
+**Expected:** The tab and the home screen show a white G and a white location pin with a yellow dot between them, on green, and the phone's label is **ShowUpGo**. Neither the G nor the pin is cut off by the phone's rounded or circular shape.
+
+### M7. The line in emails · 10 min · guest
+**Steps:** Only where WhatsApp is on (System → WhatsApp): without it, these emails aren't sent. Use an address on the test list (`NUXT_MESSAGES_ALLOWLIST`). Book and pay a Lake day-out, have the partners accept it, and wait for "You're booked". Do the same for Funeral weekend: 82Brands sends its quote first. Look at the last line of each email, and of each receipt.
+
+**Expected:** "You're booked" for Lake day-out ends "Show Up And Go: Have fun", and for Funeral weekend "Show Up And Go: Be there". The receipts end with "Show Up And Go" alone.
+
+## N. The app on your phone (#980)
+
+You need a phone. The card shows only on phones, only when the app isn't on it yet, and not again after **Not now**: to see it again, clear the browser's data for the site. Uninstall ShowUpGo first (Android: hold the icon, **Uninstall**).
+
+### N1. Once booked, on Android · 8 min · guest
+**Steps:**
+1. In Chrome on the phone, book and pay a deposit as in section B, and stay on the booking page.
+2. Read the page for half a minute, then tap **Add to home screen** on the card.
+3. Open ShowUpGo from the home screen.
+4. Close the app, turn on flight mode and open it again.
+5. Signal back on: in Chrome, open an older booking's page if you have one, then the app.
+
+**Expected:** 1: under **Next up**, a card "Your trip, one tap away" with the icon in a yellow pocket. Nothing jumps as the page loads. 2: Chrome asks to install; say yes, and it says "Done. ShowUpGo is on your home screen." and the card goes. (Tapped sooner, it may show "Two taps in your browser" instead: follow them.) 3: it opens on the booking, full screen, with no card and no **Get the app**. 4: the booking again, with a line saying there is no signal. 5: still the trip to come, not the old one.
+
+### N2. A plan you come back to · 6 min · guest
+**Steps:**
+1. On an Android phone with no ShowUpGo, open Lake day-out's planner, take a stop off and scroll to the end.
+2. Close the tab, open the same planner again and scroll to the end.
+3. Tap **Add to home screen** and open the app.
+
+**Expected:** 1: no card. 2: after "What happens when you book", a card "Keep this plan in your pocket". 3: it opens on your plan as you left it.
+
+### N3. On an iPhone · 10 min · guest
+**Steps:**
+1. In Safari, start at the home page and tap through to Lake day-out and its planner. Do the rest of N2's first two steps, then tap **Add to home screen**. Follow the three steps with the sheet open.
+2. Open ShowUpGo from the home screen. Change how many of you there are, close it and open it again.
+3. In Safari, open a paid booking's page, tap **Add to home screen** on its card and follow the steps. Open the new icon.
+4. Close it, turn on flight mode and open both icons again.
+
+**Expected:** 1: "Three taps on iPhone": the three dots, Share, Add to Home Screen. 2: your plan, with your change kept. 3: it opens on the booking. 4: the booking and the plan open again; the plan shows no price until the signal is back.
+
+### N4. Not now · 3 min · guest
+**Steps:** On a booking's page tap **Not now**. Reload. Then open a plan you have come back to (N2).
+
+**Expected:** The card goes and doesn't come back on the booking. The plan still offers its own. **Get the app** is still at the bottom of both.
+
+### N5. The icon taken off · 4 min · guest
+**Steps:** On Android with ShowUpGo installed, hold its icon and choose **Remove** (not Uninstall). Open the site in Chrome, scroll to the bottom and tap **Get the app**.
+
+**Expected:** "It's still on this phone.", how to drag it back from the full list of apps, and to uninstall it if the old icon shows. There is no card on a booking.
+
+### N6. A funeral and a laptop · 4 min · guest
+**Steps:** On a phone, come back to a Funeral weekend plan you changed. Then open any paid booking on a laptop.
+
+**Expected:** No card on either. (Once booked, a funeral's card on a phone says "Keep the plan on your phone", with no picture.)
+
+### N7. The settings · 5 min · sysadmin
+**Steps:** System → Planner → **The app on the home screen**: set **Show the card** to **Once booked only**, with a reason. On a phone, reload a plan you came back to and a paid booking. Then **Never**. Put it back.
+
+**Expected:** With the first, only the booking has the card. With **Never**, neither does, and **Get the app** is still at the bottom.

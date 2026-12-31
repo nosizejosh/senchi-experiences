@@ -1,17 +1,23 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
-import { booking, bookingPayer, corporateAccount, groupPlan, invoice, payment, paymentRefund, rateCard, rateCardPrice, theme, type InvoiceContent } from '~~/server/database/schema'
+import { booking, bookingPayer, corporateAccount, groupPlan, invoice, payment, paymentRefund, product, rateCard, rateCardPrice, theme, type InvoiceContent } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
+import type { ActivityOutcome } from '../../../activity/shared/utils/activity'
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
 import { taxBreakdown, taxesFor } from '../../../catalogue/shared/utils/tax'
 import { units } from '../../../catalogue/shared/utils/quote'
 import { accountProblems, belowFloor, cardOn, cardProblems, floorPrice, invoiceEmail, invoiceKey, invoiceLines, invoiceNumber, invoicePaid, INVOICE_RESEND_MINUTES, chargeInvoice, shareInvoice, shareNote, tidyAccount, type AccountInput, type CardInput, type FloorInput } from '../../shared/utils/corporate'
-import { bookingMoney } from '../../shared/utils/payments'
+import { groupShares } from '../../shared/utils/groupShares'
+import { bookingMoney, ownedAmounts, paidForTrip, tripMoney } from '../../shared/utils/payments'
+import { paidBy } from '../../shared/utils/split'
 import { cedis, ghanaDate, receiptSettings } from '../../shared/utils/receipt'
 import { bookingTaxTerms } from './bookingTaxes'
 import { bookingToken } from './bookingLink'
 import { linkKeep } from './retentionPeriods'
-import { transfersPesewas } from './transfers'
+import { receivedFor } from './transfers'
+import { changesGaveBack, changesOwedBack, unsentSql } from './changesOwedBack'
+import { keepCardChange, type CardSaid } from './rateCards'
+import { unitsMoved } from '../../shared/utils/rateCardChange'
 import { resendInstance } from '~~/server/utils/drivers'
 import { sendStatus } from '~~/server/utils/outbox'
 import { textPdf } from '~~/server/utils/simplePdf'
@@ -100,6 +106,7 @@ export async function getAccount(orgId: string, id: string) {
       validFrom: c.validFrom,
       validTo: c.validTo,
       note: c.note,
+      updatedAt: c.updatedAt.toISOString(),
       inForce: c.validFrom <= today() && today() <= c.validTo,
       prices: prices.filter(p => p.rateCardId === c.id).map((p) => {
         const pr = byId.get(p.productId)
@@ -113,7 +120,7 @@ export async function getAccount(orgId: string, id: string) {
 
 /**
  * A company's trips, the latest 100 (#614, D253): each booking named for it,
- * with what the company paid towards it, less refunds. On a team trip split
+ * with what the company paid towards it, less refunds, and on credit those on their way too (#844, D342). On a team trip split
  * by its budget that is the company's own share (payer 1's payments); on any
  * other booking, everything the booking received.
  */
@@ -121,10 +128,11 @@ export async function tripsOf(orgId: string, accountId: string) {
   const r = await getAdminDB().execute(sql`
     select b.code, b.on_date::text as on_date, b.status, b.total_pesewas - b.in_stay_pesewas as total_pesewas, b.guests,
       (b.team_budget is not null and b.split is not null) as team,
-      coalesce((select sum(p.amount_pesewas - coalesce((select sum(f.amount_pesewas) from payment_refund f where f.payment_id = p.id and f.status = 'processed'), 0))
+      coalesce((select sum(p.amount_pesewas - coalesce((select sum(f.amount_pesewas) from payment_refund f where f.payment_id = p.id and (f.status = 'processed' or (f.status = 'pending' and b.on_credit_at is not null))), 0))
         from payment p where p.booking_id = b.id and p.status = 'success' and p.stay_order_id is null and p.refund_held_at is null
           and (b.team_budget is null or b.split is null or p.payer_id = (select y.id from booking_payer y where y.booking_id = b.id and y.number = 1))), 0)::int
-      + coalesce((select sum(case t.direction when 'out' then -t.amount_pesewas else t.amount_pesewas end) from bank_transfer t where t.booking_id = b.id and t.status = 'received'), 0)::int as paid,
+      + coalesce((select sum(case t.direction when 'out' then -t.amount_pesewas else t.amount_pesewas end) from bank_transfer t where t.booking_id = b.id and t.status = 'received'), 0)::int
+      - case when b.on_credit_at is null then 0 else ${unsentSql(sql`b.id`)} end as paid,
       b.on_credit_at is not null as on_credit, b.credit_due_on::text as credit_due_on
     from booking b where b.corporate_account_id = ${accountId}::uuid and b.organization_id = ${orgId}::uuid
     order by b.on_date desc, b.created_at desc limit 100`)
@@ -157,8 +165,7 @@ export async function saveAccount(orgId: string, id: string | null, input: Accou
     if (same) throw new CorporateError(409, `${a.name} is already a company here.`, { id: same.id })
     ;[{ id }] = await db.insert(corporateAccount).values({ ...a, organizationId: orgId, createdBy: by }).returning({ id: corporateAccount.id }) as [{ id: string }]
   }
-  // The company's name and TIN only: never the billing email (a person's)
-  await logAuditEvent({ userId: by, category: 'booking', action: isNew ? 'company.added' : 'company.saved', targetType: 'corporate_account', targetId: id!, details: JSON.stringify({ name: a.name, tin: a.tin, active: a.active, defaultAllowancePesewas: a.defaultAllowancePesewas }) })
+  await trace({ action: isNew ? 'company.added' : 'company.saved', userId: by, subject: { type: 'corporate_account', id: id! }, facts: { active: a.active, defaultAllowancePesewas: a.defaultAllowancePesewas } })
   return { id: id! }
 }
 
@@ -169,7 +176,7 @@ export async function saveAccount(orgId: string, id: string | null, input: Accou
  * (the partner's share, Paystack's fee and the taxes in it): 422 names each
  * one with its lowest price.
  */
-export async function saveCard(orgId: string, accountId: string, cardId: string | null, input: CardInput, by: string) {
+export async function saveCard(orgId: string, accountId: string, cardId: string | null, input: CardInput, by: string, said: CardSaid = {}) {
   const db = getAdminDB()
   const prices = (input.prices ?? []).map(p => ({ productId: String(p.productId), unitPricePesewas: Number(p.unitPricePesewas) }))
   const card = { validFrom: input.validFrom, validTo: input.validTo, note: input.note?.trim() || null, prices }
@@ -191,15 +198,22 @@ export async function saveCard(orgId: string, accountId: string, cardId: string 
     const problems = cardProblems(card, others, cardId, sameDates ? COMPANY_LIMITS.cardMaxMonths : cardMaxMonths)
     if (problems.length) throw new CorporateError(422, problems[0]!.message, { problems })
     if (low.length) throw new CorporateError(422, `Below what it costs us: ${low.map(l => `${l.name} (at least GH₵${(l.minPesewas / 100).toFixed(2)})`).join(', ')}.`, { below: low })
-    let id = cardId
-    if (id) await tx.update(rateCard).set({ validFrom: card.validFrom, validTo: card.validTo, note: card.note }).where(eq(rateCard.id, id))
-    else [{ id }] = await tx.insert(rateCard).values({ organizationId: orgId, accountId, validFrom: card.validFrom, validTo: card.validTo, note: card.note, createdBy: by }).returning({ id: rateCard.id }) as [{ id: string }]
-    await tx.delete(rateCardPrice).where(eq(rateCardPrice.rateCardId, id!))
-    await tx.insert(rateCardPrice).values(prices.map(p => ({ organizationId: orgId, rateCardId: id!, productId: p.productId, unitPricePesewas: p.unitPricePesewas })))
-    return { id: id!, name: a.name }
+    // What each price is for, read again under a lock the product's own save waits for (after the company's, as it takes them): a draft on no card can change it unasked (#1003)
+    const now = prices.length ? await tx.select({ id: product.id, name: product.name, priceBasis: product.priceBasis }).from(product).where(inArray(product.id, prices.map(p => p.productId))).orderBy(asc(product.id)).for('share') : []
+    // Nothing watched over the unit of a card that is over, so each price says what it is for, as on a new card
+    const over = !!stored && stored.validTo < new Date().toISOString().slice(0, 10)
+    const onCard = new Set(cardId && !over ? (await tx.select({ id: rateCardPrice.productId }).from(rateCardPrice).where(eq(rateCardPrice.rateCardId, cardId))).map(r => r.id) : [])
+    const { missing, moved } = unitsMoved(input.prices, new Map(now.map(p => [p.id, p])), onCard)
+    if (missing) throw new CorporateError(400, 'Reload the page, then save the card again.')
+    if (moved.length) throw new CorporateError(409, `${moved.join(' ')} Reload the page and look at ${moved.length === 1 ? 'its price' : 'their prices'} again.`)
+    const { id, changes } = await keepCardChange(tx, { accountId, cardId, card, names: now, by, said })
+    if (cardId) await tx.update(rateCard).set({ validFrom: card.validFrom, validTo: card.validTo, note: card.note }).where(eq(rateCard.id, id))
+    else await tx.insert(rateCard).values({ id, organizationId: orgId, accountId, validFrom: card.validFrom, validTo: card.validTo, note: card.note, createdBy: by })
+    await tx.delete(rateCardPrice).where(eq(rateCardPrice.rateCardId, id))
+    await tx.insert(rateCardPrice).values(prices.map(p => ({ organizationId: orgId, rateCardId: id, productId: p.productId, unitPricePesewas: p.unitPricePesewas })))
+    return { id, name: a.name, changes }
   })
-  const slugOf = new Map(costs.map(c => [c.id, c.slug]))
-  await logAuditEvent({ userId: by, category: 'booking', action: cardId ? 'company.card_changed' : 'company.card_added', targetType: 'corporate_account', targetId: accountId, details: JSON.stringify({ company: out.name, validFrom: card.validFrom, validTo: card.validTo, prices: Object.fromEntries(prices.map(p => [slugOf.get(p.productId) ?? p.productId, p.unitPricePesewas])) }) })
+  await trace({ action: cardId ? 'company.card_changed' : 'company.card_added', userId: by, subject: { type: 'corporate_account', id: accountId }, facts: { validFrom: card.validFrom, validUntil: card.validTo, items: prices.length, ...(out.changes.length ? { reason: said.reason?.trim() } : {}) } })
   return { id: out.id }
 }
 
@@ -209,7 +223,8 @@ export interface CardStop { unitPesewas: number, units: number | null, unitLabel
  * The card prices for a company's booking, by product slug, on the trip's day
  * (D223), with the units each stop needs for the group: a draft stop on the
  * quote path has none laid out yet, so they come from the product's own price
- * basis (the quote engine's `units()`), a stay for the nights from its own day. Empty with no company or no card that day.
+ * basis (the quote engine's `units()`), for those of the group it is for
+ * (#915), a stay for the nights from its own day. Empty with no company or no card that day.
  */
 export async function cardPricesFor(b: { id: string, organizationId: string, corporateAccountId: string | null, onDate: string, guests: number, nights: number | null }): Promise<Record<string, CardStop>> {
   if (!b.corporateAccountId) return {}
@@ -218,8 +233,11 @@ export async function cardPricesFor(b: { id: string, organizationId: string, cor
   const card = cardOn(cards, b.onDate)
   if (!card) return {}
   const r = await db.execute(sql`select p.slug, p.price_basis, p.min_guests, p.max_guests, c.unit_price_pesewas, (select min(l.day) from booking_line l where l.booking_id = ${b.id}::uuid and l.product_slug = p.slug) as day from rate_card_price c join product p on p.id = c.product_id where c.rate_card_id = ${card.id}::uuid`)
+  // Which of them are beds, by the product: a draft stop's line has no price basis yet
+  const lines = (await db.execute(sql`select l.product_slug as "productSlug", coalesce(l.price_basis, p.price_basis) as "priceBasis", l.guests from booking_line l left join product p on p.slug = l.product_slug and p.organization_id = l.organization_id where l.booking_id = ${b.id}::uuid and l.status not in ('cancelled', 'declined') order by l.sort_order`)).rows as Parameters<typeof groupShares>[0]
+  const few = groupShares(lines, b.guests)
   return Object.fromEntries((r.rows as Array<{ slug: string, price_basis: string, min_guests: number, max_guests: number | null, unit_price_pesewas: number, day: number | null }>).map((x) => {
-    const u = units({ priceBasis: x.price_basis as never, minGuests: Number(x.min_guests), maxGuests: x.max_guests == null ? null : Number(x.max_guests) }, b.guests, x.price_basis === 'night' ? Math.max(1, (b.nights ?? 1) - Number(x.day ?? 0)) : b.nights ?? 1)
+    const u = units({ priceBasis: x.price_basis as never, minGuests: Number(x.min_guests), maxGuests: x.max_guests == null ? null : Number(x.max_guests) }, few.get(x.slug) ?? b.guests, x.price_basis === 'night' ? Math.max(1, (b.nights ?? 1) - Number(x.day ?? 0)) : b.nights ?? 1)
     return [x.slug, { unitPesewas: Number(x.unit_price_pesewas), units: u.units, unitLabel: u.unitLabel }]
   }))
 }
@@ -267,7 +285,7 @@ export async function setBookingCompany(orgId: string, code: string, accountId: 
     else if (plan) await tx.update(groupPlan).set({ version: sql`${groupPlan.version} + 1` }).where(eq(groupPlan.id, plan.id))
     return { name, budgetSet, allowance }
   })
-  if (out) await logAuditEvent({ userId: by, category: 'booking', action: out.name ? 'booking.company_set' : 'booking.company_removed', targetType: 'booking', targetId: code, details: JSON.stringify(out.name ? { company: out.name, ...(out.budgetSet ? { teamAllowancePesewas: out.allowance } : {}) } : {}) })
+  if (out) await trace({ action: out.name ? 'booking.company_set' : 'booking.company_removed', userId: by, subject: { type: 'booking', id: code }, facts: out.name ? { company: out.name, ...(out.budgetSet ? { teamAllowancePesewas: out.allowance } : {}) } : {} })
   return { company: out?.name ?? undefined, teamBudgetSet: out?.budgetSet ?? false }
 }
 
@@ -296,7 +314,9 @@ async function contentFor(tx: Tx | Db, b: typeof booking.$inferSelect, po: strin
   }
   const lines = (await tx.execute(sql`
     select l.label, l.on_date::text as on_date, l.units, l.unit_label, l.amount_pesewas, p.kind from booking_line l left join product p on p.id = l.product_id
-    where l.booking_id = ${b.id}::uuid and l.status not in ('cancelled', 'declined') and l.stay_order_id is null order by l.created_at, l.id`)).rows as Array<{ label: string, on_date: string, units: number | null, unit_label: string | null, amount_pesewas: number | null, kind: string | null }>
+    where l.booking_id = ${b.id}::uuid and l.status not in ('cancelled', 'declined')
+      -- What a guest paid for in their flat is their own (#66); on the company's credit it is the company's (#723, D336)
+      and (l.stay_order_id is null or exists (select 1 from stay_order o where o.id = l.stay_order_id and o.on_credit)) order by l.created_at, l.id`)).rows as Array<{ label: string, on_date: string, units: number | null, unit_label: string | null, amount_pesewas: number | null, kind: string | null }>
   // The same split the booking keeps (refreshBookingTaxes), worked out under its own terms
   const terms = bookingTaxTerms(b.taxTerms)
   const split = taxBreakdown(lines.map(l => ({ kind: l.kind, amountPesewas: l.amount_pesewas })), b.discountPesewas, terms)
@@ -322,7 +342,7 @@ async function contentFor(tx: Tx | Db, b: typeof booking.$inferSelect, po: strin
       depositPesewas: null,
       balancePesewas: null,
       balanceDueDate: null,
-      payBy: ['quoted', 'awaiting_payment'].includes(b.status) && b.holdExpiresAt ? b.holdExpiresAt.toISOString().slice(0, 10) : null,
+      payBy: ['quoted', 'awaiting_payment'].includes(b.status) ? b.holdExpiresAt?.toISOString().slice(0, 10) ?? null : ['confirmed', 'balance_due'].includes(b.status) ? b.balanceDueDate /* more to pay after a move (#965) */ : null,
       terms: b.policy?.wording?.summary ?? null,
       note: shareNote(a!.name),
       share: { payer: 1 }
@@ -430,14 +450,52 @@ export async function settleCreditCancel(tx: Tx, b: typeof booking.$inferSelect,
 
 /** The history of what `settleCreditCancel()` did, after the commit */
 export async function auditCreditCancel(code: string, done: Awaited<ReturnType<typeof settleCreditCancel>>, by: string | null) {
-  if (done.voided) await logAuditEvent({ userId: by ?? undefined, category: 'booking', action: 'invoice.voided', targetType: 'booking', targetId: code, details: JSON.stringify({ invoice: done.voided, reason: 'cancelled, nothing to charge' }) })
+  if (done.voided) await trace({ action: 'invoice.voided', userId: by ?? undefined, subject: { type: 'booking', id: code }, facts: { invoice: done.voided, reason: 'nothing_to_charge' } })
   if (done.invoice) await auditInvoice(code, done.invoice, by)
 }
 
 async function auditInvoice(code: string, out: PlacedInvoice, by: string | null) {
   const o = { by: by ?? undefined }
-  if (out.replaced) await logAuditEvent({ userId: o.by, category: 'booking', action: 'invoice.voided', targetType: 'booking', targetId: code, details: JSON.stringify({ invoice: out.replaced, reason: `replaced by ${out.number}` }) })
-  await logAuditEvent({ userId: o.by, category: 'booking', action: 'invoice.issued', targetType: 'booking', targetId: code, details: JSON.stringify({ invoice: out.number, company: out.company, totalPesewas: out.totalPesewas }) })
+  if (out.replaced) await trace({ action: 'invoice.voided', userId: o.by, subject: { type: 'booking', id: code }, facts: { invoice: out.replaced, reason: `replaced by ${out.number}` } })
+  await trace({ action: 'invoice.issued', userId: o.by, subject: { type: 'booking', id: code }, facts: { invoice: out.number, company: out.company, totalPesewas: out.totalPesewas } })
+}
+
+/**
+ * The company's invoice with what its guests ordered (#723, D336): the
+ * morning after a stay on credit ends, the invoice in force is replaced once
+ * by one that says everything. During the stay it is left alone, so a company
+ * isn't sent a new number for each breakfast; staff can issue it by hand at
+ * any time. One voided by hand is never brought back. Run every minute.
+ */
+/** The same lines, whatever order their keys were stored in */
+const inOrder = (x: unknown): unknown => Array.isArray(x) ? x.map(inOrder) : x && typeof x === 'object' ? Object.entries(x).sort(([p], [q]) => p < q ? -1 : 1).map(([k, v]) => [k, inOrder(v)]) : x
+const sameLines = (a: object[], b: object[]) => JSON.stringify(inOrder(a)) === JSON.stringify(inOrder(b))
+export async function invoiceStayOrders(now = new Date()): Promise<string[]> {
+  if (!receiptSettings().sellerName) return []
+  const db = getAdminDB()
+  const day = now.toISOString().slice(0, 10)
+  const due = (await db.execute(sql`
+    select b.id, b.code from booking b join invoice i on i.booking_id = b.id and i.status = 'issued'
+    where b.on_credit_at is not null and b.status in ('confirmed', 'balance_due', 'paid', 'completed') and b.on_date + coalesce(b.nights, 0) < ${day}::date
+      and b.on_date + coalesce(b.nights, 0) >= ${day}::date - 31
+      and exists (select 1 from stay_order o where o.booking_id = b.id and o.on_credit and o.status = 'paid')
+    order by b.on_date limit 50`)).rows as Array<{ id: string, code: string }>
+  const out: string[] = []
+  for (const d of due) {
+    const placed = await db.transaction(async (tx) => {
+      await tx.execute(sql`select id from booking where id = ${d.id}::uuid for update`)
+      const [b] = await tx.select().from(booking).where(eq(booking.id, d.id)).limit(1)
+      const [open] = await tx.select().from(invoice).where(and(eq(invoice.bookingId, d.id), eq(invoice.status, 'issued'))).limit(1)
+      if (!open || !INVOICEABLE.includes(b!.status) || open.content.cancellation) return null
+      const content = await contentFor(tx, b!, open.content.po ?? null)
+      if (content.totalPesewas <= 0 || (content.totalPesewas === open.totalPesewas && sameLines(content.lines, open.content.lines))) return null
+      return placeInvoice(tx, b!, content, open, 'Replaced: it now lists what was ordered during the stay.', null)
+    })
+    if (!placed) continue
+    await auditInvoice(d.code, placed, null)
+    out.push(`${d.code}: ${placed.number} with the stay's orders`)
+  }
+  return out
 }
 
 /** Voids an invoice in force, with the reason (3 to 300 characters); a void invoice is kept and still downloads, marked void */
@@ -455,51 +513,51 @@ export async function voidInvoice(orgId: string, number: string, reason: string,
     if (!done) throw new CorporateError(409, 'This invoice is already void.')
     return b!.code
   })
-  await logAuditEvent({ userId: by, category: 'booking', action: 'invoice.voided', targetType: 'booking', targetId: code, details: JSON.stringify({ invoice: number, reason: why }) })
+  await trace({ action: 'invoice.voided', userId: by, subject: { type: 'booking', id: code }, facts: { invoice: number, reason: why } })
   return { number, status: 'void' as const }
 }
 
-/** What a booking has received, less refunds paid back; with `payer`, only that payer's payments (a company's share, #614, D253) */
+/**
+ * What counts as paid on an invoice, as checkout counts it (#918, D391): what
+ * was paid for the trip, a goodwill given back since included, never an order
+ * from the flat (#66); with `payer`, that payer's payments towards their share
+ * (a company's, #614, D253); on credit what is in by Paystack and by bank
+ * after every refund, sent or on its way, as its pay link asks for it (D342).
+ */
 async function received(bookingId: string, payer: number | null = null) {
   const db = getAdminDB()
-  const [all, refunds, payers] = await Promise.all([
+  const [b] = await db.select({ at: booking.onCreditAt, inStay: booking.inStayPesewas, status: booking.status }).from(booking).where(eq(booking.id, bookingId)).limit(1)
+  // Orders the guest paid for themselves aren't on the company's invoice, nor in its total
+  if (b?.at && payer == null) return await receivedFor(db, bookingId) - b.inStay
+  const [payments, refunds] = await Promise.all([
     db.select().from(payment).where(eq(payment.bookingId, bookingId)),
-    db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, bookingId)),
-    payer == null ? Promise.resolve([]) : db.select({ id: bookingPayer.id }).from(bookingPayer).where(and(eq(bookingPayer.bookingId, bookingId), eq(bookingPayer.number, payer)))
+    db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, bookingId))
   ])
-  // What a guest ordered in their flat is their own (#66), never the company's
-  const payments = (payer == null ? all : all.filter(p => payers.some(x => x.id === p.payerId))).filter(p => !p.stayOrderId)
-  // The whole booking's: bank transfers a sys-admin recorded on credit count too (#583, D254)
-  const transfers = payer == null ? await transfersPesewas(db, bookingId) : 0
-  return bookingMoney(payments, refunds.filter(r => payments.some(p => p.id === r.paymentId))).netPesewas + transfers
+  // Once it has ended nothing is asked for: what is still in, after every refund
+  if (payer == null && b && ENDED.includes(b.status)) {
+    const trip = tripMoney(payments, refunds)
+    return bookingMoney(trip.payments, trip.refunds).netPesewas
+  }
+  if (payer == null) return paidForTrip(payments, refunds, await changesGaveBack(db, bookingId))
+  const [p] = await db.select({ id: bookingPayer.id }).from(bookingPayer).where(and(eq(bookingPayer.bookingId, bookingId), eq(bookingPayer.number, payer))).limit(1)
+  const trip = tripMoney(payments, [...refunds, ...await changesOwedBack(db, bookingId)])
+  return p ? paidBy(ownedAmounts(trip.payments, trip.refunds), p.id) : 0
 }
 
 /** A booking's invoices for staff, newest first, with where the one in force stands */
 export async function invoicesOf(bookingId: string) {
-  const rows = await getAdminDB().select({ number: invoice.number, status: invoice.status, totalPesewas: invoice.totalPesewas, issuedAt: invoice.issuedAt, voidReason: invoice.voidReason, replacedBy: invoice.replacedBy, lastSentAt: invoice.lastSentAt, sentCount: invoice.sentCount, po: sql<string | null>`${invoice.content}->>'po'`, sharePayer: sql<number | null>`(${invoice.content}->'share'->>'payer')::int`, cancellation: sql<boolean>`coalesce((${invoice.content}->>'cancellation')::boolean, false)` })
+  const rows = await getAdminDB().select({ number: invoice.number, status: invoice.status, totalPesewas: invoice.totalPesewas, issuedAt: invoice.issuedAt, voidReason: invoice.voidReason, replacedBy: invoice.replacedBy, lastSentAt: invoice.lastSentAt, /** What the last email did (#584, D255): sent, or held in the outbox */ lastSendResult: invoice.lastSendResult, sentCount: invoice.sentCount, po: sql<string | null>`${invoice.content}->>'po'`, sharePayer: sql<number | null>`(${invoice.content}->'share'->>'payer')::int`, cancellation: sql<boolean>`coalesce((${invoice.content}->>'cancellation')::boolean, false)` })
     .from(invoice).where(eq(invoice.bookingId, bookingId)).orderBy(desc(invoice.issuedAt), desc(invoice.seq))
   const inForce = rows.find(r => r.status === 'issued')
   const got = inForce ? await received(bookingId, inForce.sharePayer ?? null) : 0
-  const [b] = await getAdminDB().select({ status: booking.status, code: booking.code, totalPesewas: booking.totalPesewas, cancelChargePesewas: booking.cancelChargePesewas }).from(booking).where(eq(booking.id, bookingId)).limit(1)
+  const [b] = await getAdminDB().select({ status: booking.status, code: booking.code, totalPesewas: sql<number | null>`${booking.totalPesewas} - ${booking.inStayPesewas}`.mapWith(v => v == null ? null : Number(v)), cancelChargePesewas: booking.cancelChargePesewas }).from(booking).where(eq(booking.id, bookingId)).limit(1)
   const nowShare = inForce?.sharePayer != null ? await shareNow(bookingId, inForce.sharePayer) : null
-  // What the last email of each invoice did (#584, D255): sent, or held in the outbox
-  const lastResult = new Map<string, string>()
-  if (rows.some(r => r.lastSentAt) && b) {
-    const sends = (await getAdminDB().execute(sql`select details from audit_log where action = 'invoice.sent' and target_type = 'booking' and target_id = ${b.code} order by created_at desc limit 50`)).rows as Array<{ details: string | null }>
-    for (const x of sends) {
-      try {
-        const d = JSON.parse(x.details ?? '{}') as { invoice?: string, result?: string }
-        if (d.invoice && !lastResult.has(d.invoice) && (d.result === 'sent' || d.result === 'held')) lastResult.set(d.invoice, d.result)
-      }
-      catch { /* not ours */ }
-    }
-  }
   return rows.map(({ sharePayer, ...r }) => {
     // The company's share changed since (an organiser covered or dropped one, D178): issue it again (#614, D253)
     const outOfDate = r.status === 'issued' && sharePayer != null && nowShare != null && nowShare !== r.totalPesewas
     // An invoice for the whole booking whose total moved since (a new quote, a move): it can't be emailed as it is
     const staleTotal = r.status === 'issued' && sharePayer == null && b?.totalPesewas != null && (r.cancellation ? b.cancelChargePesewas : b.totalPesewas) !== r.totalPesewas
-    return { ...r, lastSendResult: lastResult.get(r.number) ?? null, emailable: r.status === 'issued' && !outOfDate && !staleTotal, share: sharePayer != null, outOfDate, sharePesewas: outOfDate ? nowShare : null, paid: outOfDate ? { state: got > 0 ? 'part' as const : 'unpaid' as const, leftPesewas: Math.max(0, nowShare! - Math.max(0, got)) } : invoicePaid(r.status, r.totalPesewas, got, !!b && ENDED.includes(b.status) && !r.cancellation) }
+    return { ...r, emailable: r.status === 'issued' && !outOfDate && !staleTotal, share: sharePayer != null, outOfDate, sharePesewas: outOfDate ? nowShare : null, paid: outOfDate ? { state: got > 0 ? 'part' as const : 'unpaid' as const, leftPesewas: Math.max(0, nowShare! - Math.max(0, got)) } : invoicePaid(r.status, r.totalPesewas, got, !!b && ENDED.includes(b.status) && !r.cancellation) }
   })
 }
 
@@ -576,16 +634,16 @@ export async function sendInvoice(orgId: string, number: string, by: string) {
   })
   const giveBack = () => db.execute(sql`update invoice set last_sent_at = ${claim.last ? claim.last.toISOString() : null}::timestamptz, sent_count = greatest(0, sent_count - 1) where id = ${claim.id}::uuid`)
   let result: 'sent' | 'held' | 'failed' | 'not_configured' | 'void'
-  let status: string = 'failure'
+  let status: ActivityOutcome = 'failure'
   try {
     const doc = await invoiceDocument({ orgId, number }, s.base)
     // Voided or replaced between the claim and now: never email a VOID PDF
     if (doc.status !== 'issued') result = 'void'
     else {
       const c = claim.content
-      const mail = invoiceEmail({ number, company: c.buyer.name, seller: c.seller.name, appName: s.appName, code: claim.code, occasion: c.booking.occasion, date: ghanaDate(c.booking.date), totalPesewas: c.totalPesewas, leftPesewas: doc.leftPesewas, dueOn: doc.dueOn ? ghanaDate(doc.dueOn) : null, link: doc.link, cancellation: !!c.cancellation })
+      const mail = invoiceEmail({ number, company: c.buyer.name, seller: c.seller.name, brand: s.brand, code: claim.code, occasion: c.booking.occasion, date: ghanaDate(c.booking.date), totalPesewas: c.totalPesewas, leftPesewas: doc.leftPesewas, dueOn: doc.dueOn ? ghanaDate(doc.dueOn) : null, link: doc.link, cancellation: !!c.cancellation })
       const pdf = textPdf({ title: `Invoice ${number}`, lines: doc.lines, footer: doc.footer })
-      const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: claim.to, subject: mail.subject, text: mail.text, attachments: [{ filename: `Invoice ${number}.pdf`, content: pdf }] }, { idempotencyKey: `invoice-${number}-${claim.count}` })
+      const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to: claim.to, subject: mail.subject, text: mail.text, attachments: [{ filename: `Invoice ${number}.pdf`, content: pdf }] }, { idempotencyKey: `invoice-${number}-${claim.count}` })
       status = sendStatus(res)
       result = res.error ? ((res.error as { name?: string }).name === 'missing_api_key' ? 'not_configured' : 'failed') : status === 'held' ? 'held' : 'sent'
     }
@@ -595,7 +653,8 @@ export async function sendInvoice(orgId: string, number: string, by: string) {
   }
   // One that didn't go gives the claim back, so staff can try again at once
   if (result !== 'sent' && result !== 'held') await giveBack()
-  await logAuditEvent({ userId: by, category: 'booking', action: 'invoice.sent', targetType: 'booking', targetId: claim.code, status, details: JSON.stringify({ invoice: number, result }) })
+  else await db.update(invoice).set({ lastSendResult: result }).where(eq(invoice.id, claim.id))
+  await trace({ action: 'invoice.sent', userId: by, subject: { type: 'booking', id: claim.code }, outcome: status, facts: { invoice: number, result } })
   if (result === 'void') throw new CorporateError(409, `${number} was voided a moment ago, so it wasn't sent. Email the one in force.`)
   if (result === 'not_configured') throw new CorporateError(409, 'Email isn\'t set up here (NUXT_RESEND_API_KEY), so the invoice wasn\'t sent.')
   if (result === 'failed') throw new CorporateError(502, 'The email didn\'t go. Try again, or download the PDF and send it yourself.', { result })

@@ -1,15 +1,19 @@
 /**
- * What's new (#333, D93): docs/unreleased.md and docs/releases.md read the
+ * What's new (#333, D93): docs/unreleased/ (D379) and docs/releases.md read the
  * way the app reads them. Behaviour is tested on a fixture, so it holds
  * after any release; the real files are checked only for shape.
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseReleases, releaseDate, releasesFor } from '../../../layers/manual/server/lib/releases'
+import { foldUnreleased } from '../../../layers/shared/shared/utils/unreleased'
 import type { Audience } from '../../../layers/manual/server/lib/manualDoc'
 
-const read = (f: string) => readFileSync(join(__dirname, '../../../docs', f), 'utf8')
+const docs = join(__dirname, '../../../docs')
+const read = (f: string) => readFileSync(join(docs, f), 'utf8')
+/** Everything not released yet, as the app folds it (D379) */
+const notes = foldUnreleased(existsSync(join(docs, 'unreleased.md')) ? read('unreleased.md') : '', readdirSync(join(docs, 'unreleased')).map(file => ({ file, md: read(`unreleased/${file}`) })))
 
 const fixture = parseReleases(`# Unreleased
 
@@ -86,12 +90,17 @@ describe('What\'s new from the release notes (#333, D93)', () => {
 })
 
 describe('the real files keep their shape (D93)', () => {
-  const unreleased = parseReleases(read('unreleased.md'))
+  const unreleased = parseReleases(notes)
   const released = parseReleases(read('releases.md'))
 
-  it('unreleased.md has one section, Unreleased; releases.md has none', () => {
+  it('what is not released is one section, Unreleased; releases.md has none', () => {
     expect(unreleased.map(r => r.version)).toEqual(['Unreleased'])
     expect(released.some(r => r.unreleased)).toBe(false)
+  })
+
+  it('docs/unreleased.md is gone once a release after 0.7.0 has folded it (D379)', () => {
+    const { version } = JSON.parse(readFileSync(join(docs, '../package.json'), 'utf8')) as { version: string }
+    if (version !== '0.7.0') expect(existsSync(join(docs, 'unreleased.md')), 'node scripts/fold-unreleased.mjs removes it; new lines go in docs/unreleased/').toBe(false)
   })
 
   it('every release has a version and a date', () => {
@@ -102,16 +111,16 @@ describe('the real files keep their shape (D93)', () => {
   })
 
   it('every reader comment names known readers', () => {
-    for (const f of ['unreleased.md', 'releases.md']) {
-      for (const m of read(f).matchAll(/^\*\*.+\*\*\s*<!--\s*for:\s*([^>]*?)\s*-->\s*$/gm)) {
+    for (const [f, md] of [['unreleased', notes], ['releases.md', read('releases.md')]] as const) {
+      for (const m of md.matchAll(/^\*\*.+\*\*\s*<!--\s*for:\s*([^>]*?)\s*-->\s*$/gm)) {
         for (const a of m[1]!.split(',').map(s => s.trim())) expect(['everyone', 'tester', 'host', 'partner', 'sys-admin'], `${f}: ${a}`).toContain(a)
       }
     }
   })
 
   it('every Retest line names its plan: its file in docs/test-plans (D159), or a Claude Doc before #484', () => {
-    for (const f of ['unreleased.md', 'releases.md']) {
-      const lines = read(f).split('\n')
+    for (const [f, md] of [['unreleased', notes], ['releases.md', read('releases.md')]] as const) {
+      const lines = md.split('\n')
       lines.forEach((line, i) => {
         if (!/^\*\*Retest\*\*/.test(line)) return
         for (const l of lines.slice(i + 1)) {

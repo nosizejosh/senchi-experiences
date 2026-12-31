@@ -61,8 +61,8 @@ export function bundleAlertMessage(first: OpenGap[], again: OpenGap[], base: str
   const one = (first[0] ?? again[0])!
   return {
     subject: n === 1
-      ? `Senchi: ${name(one)} is bookable but ${one.label} is not on sale`
-      : `Senchi: ${n} bundle items of bookable occasions are not on sale`,
+      ? `${name(one)} is bookable but ${one.label} is not on sale`
+      : `${n} bundle items of bookable occasions are not on sale`,
     text: [
       ...(first.length ? [`${first.length === 1 ? 'This item' : 'These items'} in a bookable occasion's default bundle ${first.length === 1 ? 'is' : 'are'} not on sale in Catalogue, so guests see ${first.length === 1 ? 'that stop' : 'those stops'} without a price:`, ...first.map(line), ''] : []),
       ...(again.length ? [`Still not on sale ${againDays === 1 ? '1 day' : `${againDays} days`} after the last email (this is the only reminder):`, ...again.map(line), ''] : []),

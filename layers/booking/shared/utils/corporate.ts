@@ -6,6 +6,8 @@ import { PAYSTACK_FEE_GH } from '../../../catalogue/shared/utils/pricing'
 import { percentOf, splitInclusive, type TaxKey } from '../../../catalogue/shared/utils/tax'
 import { PDF_LINE } from './payouts'
 import { amountRange, COMPANY_DEFAULTS, type CompanyRules } from './companyRules'
+import type { BrandNames } from '../../../themes/shared/utils/siteBrand'
+import { brandSignOff } from '../../../themes/shared/utils/siteBrand'
 
 export interface Problem { field: string, message: string }
 
@@ -61,7 +63,8 @@ const isDay = (d: string) => DAY.test(d) && !Number.isNaN(Date.parse(`${d}T00:00
 /** Days from a to b inclusive */
 export const daysInclusive = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000) + 1
 
-export interface CardInput { validFrom: string, validTo: string, note?: string | null, prices: Array<{ productId: string, unitPricePesewas: number }> }
+/** `priceBasis`: what the page said the price is for (#1003) */
+export interface CardInput { validFrom: string, validTo: string, note?: string | null, prices: Array<{ productId: string, unitPricePesewas: number, priceBasis?: string }> }
 export interface CardSpan { id: string, validFrom: string, validTo: string }
 
 /** What's wrong with a card's dates, note and prices (not their floors: `belowFloor()`); `others` are the company's other cards */
@@ -201,7 +204,7 @@ export function chargeInvoice(o: { chargePesewas: number, totalPesewas: number, 
 
 export type InvoicePaid = 'paid' | 'part' | 'unpaid' | 'void' | 'ended'
 
-/** Paid, part paid or unpaid, from what the booking has received less refunds (read live, never stored); nothing is left on a booking that has ended */
+/** Paid, part paid or unpaid, from what counts as paid (`received()`: read live, never stored); nothing is left on a booking that has ended */
 export function invoicePaid(status: string, totalPesewas: number, receivedPesewas: number, ended = false): { state: InvoicePaid, leftPesewas: number } {
   if (status === 'void') return { state: 'void', leftPesewas: 0 }
   if (ended) return { state: 'ended', leftPesewas: 0 }
@@ -286,7 +289,7 @@ export function invoiceLines(i: { number: string, issuedOn: string, status: stri
     '',
     head,
     rule,
-    ...c.lines.map(l => `${l.date.padEnd(11)}${cut(l.label, 39)} ${cut(l.unitLabel ?? (l.units != null ? String(l.units) : ''), 12).trimEnd().padStart(12)} ${grouped(l.amountPesewas).padStart(14)}`),
+    ...c.lines.map(l => `${l.date.padEnd(11)}${cut(l.label, 39)} ${cut(l.unitLabel?.replace(/ for \d+ (person|people)$/, '') ?? (l.units != null ? String(l.units) : ''), 12).trimEnd().padStart(12)} ${grouped(l.amountPesewas).padStart(14)}`),
     rule,
     ...(c.discountPesewas ? [money('Before money off', c.totalPesewas + c.discountPesewas), money('Money off', -c.discountPesewas)] : []),
     money('Total', c.totalPesewas),
@@ -339,7 +342,7 @@ export const INVOICE_RESEND_MINUTES = 10
  * due on credit), and the pay link while money is left. Never the guest's
  * name or contact. Plain text; the PDF goes as an attachment.
  */
-export function invoiceEmail(i: { number: string, company: string, seller: string, appName: string, code: string, occasion: string, date: string, totalPesewas: number, leftPesewas: number, dueOn: string | null, link: string | null, /** The charge of a cancelled booking on credit (#632) */ cancellation?: boolean }) {
+export function invoiceEmail(i: { number: string, company: string, seller: string, brand: BrandNames, code: string, occasion: string, date: string, totalPesewas: number, leftPesewas: number, dueOn: string | null, link: string | null, /** The charge of a cancelled booking on credit (#632) */ cancellation?: boolean }) {
   const gh = (p: number) => `GH₵${grouped(p)}`
   const text = [
     `Hello ${i.company},`,
@@ -352,7 +355,7 @@ export function invoiceEmail(i: { number: string, company: string, seller: strin
     '',
     `Sold by ${i.seller}.`,
     '',
-    i.appName
+    brandSignOff(i.brand)
   ].join('\n')
   return { subject: `Invoice ${i.number} for ${i.code} from ${i.seller}`, text }
 }

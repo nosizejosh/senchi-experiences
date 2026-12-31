@@ -17,14 +17,15 @@ definePageMeta({ path: '/g/:code/memories', layout: 'guest', auth: false })
 
 const route = useRoute()
 const code = String(route.params.code ?? '')
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 // The server reads the album's cookie: a member's wall comes in the first paint. Anyone else gets nothing here
 const { data } = await useFetch<AlbumView>(`/api/memories/${code}`, { key: `album-${code}`, retry: false })
 const view = ref<AlbumView | null>(data.value && 'items' in data.value ? data.value : null)
 type State = 'album' | 'checking' | 'stranger' | 'before' | 'ended'
 const state = ref<State>(view.value ? 'album' : 'checking')
 const opensOn = ref('')
-useThemeSkin(computed(() => view.value?.tokens ? { slug: view.value.theme, tokens: view.value.tokens as Partial<ThemeTokens> } : null))
+useThemeSkin(computed(() => view.value ? { slug: view.value.theme, tokens: view.value.tokens as Partial<ThemeTokens> | null } : null))
+useNoLine(() => !view.value)
 
 const api = useMemoriesApi(code)
 const day = (iso: string, o: Intl.DateTimeFormatOptions) => !iso ? '' : formatDate(new Date(`${iso}T00:00:00Z`), { ...o, timeZone: 'UTC' })
@@ -101,6 +102,10 @@ onBeforeUnmount(() => {
   window.removeEventListener('online', onOnline)
 })
 
+/** The footer ends above the bar at the bottom (#841) */
+const dock = ref<HTMLElement | null>(null)
+useDockSpace(dock, { guess: '11rem', on: () => !!view.value && state.value === 'album' })
+
 /* Sheets, each loaded only when opened */
 const adding = ref(false)
 const open = ref<string | null>(null)
@@ -148,7 +153,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 </script>
 
 <template>
-  <div class="pb-44 font-sans">
+  <div class="pb-6 font-sans">
     <div class="mx-auto max-w-xl px-4">
       <div class="flex min-h-[52px] items-center justify-between gap-2 text-sm">
         <!-- The guest of honour isn't in the group's plan (D258): the group's page has nothing for them -->
@@ -163,7 +168,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <template v-if="view && state === 'album'">
         <h1 class="font-heading text-[1.375rem] font-extrabold leading-tight tracking-[-0.02em]">{{ view.title }}</h1>
         <p class="note mt-0.5">{{ shortDay(view.date) }} · {{ view.people === 1 ? 'just you' : `${view.people} of you` }} · {{ countWords }}</p>
-        <p class="note mt-2 flex items-center gap-1.5"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg> {{ view.people === 1 ? 'Only you can see this' : `Only the ${view.people} of you can see this` }}. Not Senchi, not our partners.</p>
+        <p class="note mt-2 flex items-center gap-1.5"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg> {{ view.people === 1 ? 'Only you can open this' : `Only the ${view.people} of you can open this` }}. Not our team, the host or our partners.</p>
         <p v-if="view.honour" class="waiting mt-3">{{ view.honour.inAlbum ? `${view.honour.name} has opened the album.` : `${view.honour.name} isn't in the group's plan, so they can't see this yet.` }} <button type="button" class="inline-link" @click="inviting = true">{{ view.honour.inAlbum ? 'Invite them on another phone' : `Invite ${view.honour.name}` }}</button></p>
         <OfflineNote text="No signal. This is the album as it was when you last opened it." class="mt-3" @back="refresh()" />
         <p v-if="waiting" class="waiting mt-3" role="status">{{ waiting === 1 ? '1 photo is' : `${waiting} photos are` }} waiting on this phone. I'll send {{ waiting === 1 ? 'it' : 'them' }} when the signal returns.</p>
@@ -260,7 +265,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
     </div>
 
     <!-- The dock -->
-    <div v-if="view && state === 'album'" class="dock">
+    <div v-if="view && state === 'album'" ref="dock" class="dock">
       <div class="mx-auto max-w-xl px-4">
         <div class="flex gap-2.5">
           <button type="button" class="btn flex-1" @click="adding = true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg> Add photos</button>

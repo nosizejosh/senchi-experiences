@@ -64,16 +64,16 @@ interface RefRow { code: string, active: boolean, since: string, firstName: stri
 const { data: referrals } = await useFetch<RefRow[]>('/api/admin/codes/referrals', { key: 'admin-referrals', default: () => [] })
 
 // ---------------------------------------------------------------- affiliates
-interface Aff { id: string, slug: string, name: string, active: boolean, partnerOrganizationId: string | null, shareKind: 'margin_percent' | 'fixed' | null, shareValue: number | null, hasPayoutRecipient: boolean, bookings: number, earned: number, owedPesewas: number, byHandPesewas: number, onPayoutPesewas: number, paidPesewas: number, whtRateBp: number, toSendPesewas: number }
+interface Aff { id: string, slug: string, name: string, active: boolean, partnerOrganizationId: string | null, shareKind: 'margin_percent' | 'fixed' | null, shareValue: number | null, hasPayoutRecipient: boolean, bookings: number, earned: number, owedPesewas: number, byHandPesewas: number, onPayoutPesewas: number, paidPesewas: number, whtRateBp: number, toSendPesewas: number, fixed: boolean, /** A tour organiser removed because they asked (D459): what they were paid, nothing to change */ gone: boolean, /** A tour organiser (#992, D429) */ organiser: boolean }
 const { data: affiliates, refresh: refreshAffiliates } = await useFetch<Aff[]>('/api/admin/affiliates', { key: 'admin-affiliates', default: () => [] })
 const { data: orgs } = await useFetch<Array<{ id: string, name: string, isHost: boolean, isPartner: boolean }>>('/api/admin/organizations', { key: 'admin-orgs-for-codes', default: () => [] })
 const partnerItems = computed(() => [{ label: 'A person (no organisation)', value: 'none' }, ...orgs.value.filter(o => o.isPartner).map(o => ({ label: o.name, value: o.id }))])
 const hostItems = computed(() => orgs.value.filter(o => o.isHost).map(o => ({ label: o.name, value: o.id })))
-const affEdit = ref<{ id: string | null, slug: string, name: string, partner: string, share: 'setting' | 'margin_percent' | 'fixed', value: number, recipient: string, active: boolean, reason: string } | null>(null)
+const affEdit = ref<{ id: string | null, slug: string, name: string, partner: string, fixed: boolean, organiser: boolean, share: 'setting' | 'margin_percent' | 'fixed', value: number, recipient: string, active: boolean, reason: string } | null>(null)
 function editAffiliate(a?: Aff) {
   affEdit.value = a
-    ? { id: a.id, slug: a.slug, name: a.name, partner: a.partnerOrganizationId ?? 'none', share: a.shareKind ?? 'setting', value: a.shareKind === 'margin_percent' ? (a.shareValue ?? 0) / 100 : (a.shareValue ?? 0) / 100, recipient: '', active: a.active, reason: '' }
-    : { id: null, slug: '', name: '', partner: 'none', share: 'setting', value: 0, recipient: '', active: true, reason: '' }
+    ? { id: a.id, slug: a.slug, name: a.name, partner: a.partnerOrganizationId ?? 'none', fixed: a.fixed, organiser: a.organiser, share: a.shareKind ?? 'setting', value: a.shareKind === 'margin_percent' ? (a.shareValue ?? 0) / 100 : (a.shareValue ?? 0) / 100, recipient: '', active: a.active, reason: '' }
+    : { id: null, slug: '', name: '', partner: 'none', fixed: false, organiser: false, share: 'setting', value: 0, recipient: '', active: true, reason: '' }
 }
 async function saveAffiliate() {
   const a = affEdit.value!
@@ -278,7 +278,7 @@ async function saveSettings() {
 
     <!-- Referral codes -->
     <section v-else-if="tab === 'referral'" class="space-y-3" aria-label="Referral codes">
-      <p class="max-w-3xl text-sm text-muted">A guest gets a code after {{ current?.settings.referral.codeAfter === 'paid_booking' ? 'their first paid booking' : 'their first completed trip' }}. A friend gets {{ money(current?.settings.referral.friendOffPesewas) }} off a first booking of {{ money(current?.settings.referral.friendMinPesewas) }} or more; once the friend's trip is done, the guest gets a {{ money(current?.settings.referral.referrerRewardPesewas) }} gift card, up to {{ current?.settings.referral.referrerCapPerYear }} a year. {{ current?.settings.referral.enabled ? '' : 'Referral codes are off.' }}</p>
+      <p class="max-w-3xl text-sm text-muted">A guest gets a code after {{ current?.settings.referral.codeAfter === 'paid_booking' ? 'their first paid booking' : 'their first completed trip' }}. A friend gets {{ money(current?.settings.referral.friendOffPesewas) }} off a first booking of {{ money(current?.settings.referral.friendMinPesewas) }} or more; once the friend's trip is done, the guest gets a {{ money(current?.settings.referral.referrerRewardPesewas) }} gift card{{ current?.settings.referral.partRefund === 'whole' ? '' : ' (smaller if part of the trip was refunded)' }}, up to {{ current?.settings.referral.referrerCapPerYear }} a year. {{ current?.settings.referral.enabled ? '' : 'Referral codes are off.' }}</p>
       <p v-if="!referrals.length" class="rounded-lg border border-default p-4 text-sm text-muted">No codes yet.</p>
       <ul v-else class="divide-y divide-default rounded-lg border border-default text-sm">
         <li v-for="r in referrals" :key="r.code" class="flex flex-wrap justify-between gap-2 p-3">
@@ -298,13 +298,13 @@ async function saveSettings() {
       <ul v-else class="divide-y divide-default rounded-lg border border-default text-sm">
         <li v-for="a in affiliates" :key="a.id" class="flex flex-wrap items-center justify-between gap-2 p-3">
           <span class="min-w-0">
-            <span class="font-medium text-highlighted">{{ a.name }}</span> · <span class="font-mono">?ref={{ a.slug }}</span><span v-if="!a.active" class="text-muted"> · off</span>
-            <span class="block text-xs text-muted">{{ a.shareKind === 'margin_percent' ? `${(a.shareValue ?? 0) / 100}% of margin` : a.shareKind === 'fixed' ? `${money(a.shareValue)} a booking` : 'the general share' }} · {{ a.bookings }} bookings · not on a payout yet {{ money(a.owedPesewas) }} · on the payout list {{ money(a.onPayoutPesewas) }} · paid {{ money(a.paidPesewas) }}{{ a.hasPayoutRecipient ? '' : ' · no payout recipient yet' }}</span>
+            <span class="font-medium text-highlighted">{{ a.name }}</span><template v-if="a.organiser || a.gone"> · tour organiser{{ a.gone ? ', removed when they asked' : '' }}</template><template v-else> · <span class="font-mono">?ref={{ a.slug }}</span></template><span v-if="!a.active && !a.gone" class="text-muted"> · off</span>
+            <span class="block text-xs text-muted">{{ a.gone ? 'the record of what they were paid' : a.shareKind === 'margin_percent' ? `${(a.shareValue ?? 0) / 100}% of margin` : a.shareKind === 'fixed' ? `${money(a.shareValue)} a booking` : a.organiser ? 'the organisers\' share' : 'the general share' }} · {{ a.bookings }} bookings · not on a payout yet {{ money(a.owedPesewas) }} · on the payout list {{ money(a.onPayoutPesewas) }} · paid {{ money(a.paidPesewas) }}{{ a.hasPayoutRecipient ? '' : ' · no payout recipient yet' }}</span>
           </span>
           <span class="flex flex-wrap gap-1">
-            <UButton size="xs" color="neutral" variant="ghost" label="Copy link" @click="copyLink(a)" />
+            <UButton v-if="!a.organiser && !a.gone" size="xs" color="neutral" variant="ghost" label="Copy link" @click="copyLink(a)" />
             <UButton size="xs" color="neutral" variant="ghost" label="Earnings" @click="showEarnings(a)" />
-            <UButton size="xs" color="neutral" variant="ghost" label="Edit" @click="editAffiliate(a)" />
+            <UButton v-if="!a.gone" size="xs" color="neutral" variant="ghost" label="Edit" @click="editAffiliate(a)" />
             <UButton size="xs" label="Mark paid by hand" :disabled="!a.byHandPesewas" @click="paying = { affiliate: a, reference: '', sure: false }" />
           </span>
         </li>
@@ -343,8 +343,8 @@ async function saveSettings() {
           <USwitch v-model="draft.giftCards.selling" label="Sell gift cards" />
           <UFormField label="Amounts offered (cedis)" help="Up to 6, inside the range"><UInput v-model="presets" /></UFormField>
           <div class="grid grid-cols-2 gap-3">
-            <UFormField label="Smallest (GH₵)"><UInputNumber v-model="fields.min.value" :min="50" :step="10" /></UFormField>
-            <UFormField label="Largest (GH₵)"><UInputNumber v-model="fields.max.value" :min="50" :step="50" /></UFormField>
+            <UFormField label="Smallest (GH₵)" help="Whole cedis"><UInputNumber v-model="fields.min.value" :min="50" :step="10" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
+            <UFormField label="Largest (GH₵)" help="Whole cedis"><UInputNumber v-model="fields.max.value" :min="50" :step="50" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
             <UFormField label="Use within (months)" help="0 for no end date"><UInputNumber v-model="draft.giftCards.validMonths" :min="0" :max="36" /></UFormField>
             <UFormField label="Buyer refund (days)" help="0 for none"><UInputNumber v-model="draft.giftCards.refundDays" :min="0" :max="30" /></UFormField>
             <UFormField label="After a refund, at least (days)"><UInputNumber v-model="draft.giftCards.extendDays" :min="0" :max="365" /></UFormField>
@@ -352,7 +352,7 @@ async function saveSettings() {
             <UFormField label="Code tries a minute"><UInputNumber v-model="draft.giftCards.triesPerMinute" :min="1" :max="60" /></UFormField>
             <UFormField label="Tries a booking a day"><UInputNumber v-model="draft.giftCards.triesPerDayPerBooking" :min="1" :max="200" /></UFormField>
           </div>
-          <UFormField label="Email me when a day's sales pass (GH₵)" help="0 for never"><UInputNumber v-model="fields.alert.value" :min="0" :step="1000" /></UFormField>
+          <UFormField label="Email me when a day's sales pass (GH₵)" help="Whole cedis; 0 for never"><UInputNumber v-model="fields.alert.value" :min="0" :step="1000" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
           <UFormField label="Where cards can be spent" help="Every host, or only the hosts chosen">
             <USelect v-model="spendWhere" :items="[{ label: 'Every host', value: 'all' }, { label: 'Chosen hosts', value: 'some' }]" class="w-full" />
           </UFormField>
@@ -363,13 +363,16 @@ async function saveSettings() {
           <legend class="px-1 text-sm font-semibold">Referral codes</legend>
           <USwitch v-model="draft.referral.enabled" label="Give guests referral codes" />
           <div class="grid grid-cols-2 gap-3">
-            <UFormField label="Friend's money off (GH₵)"><UInputNumber v-model="fields.friendOff.value" :min="0" :step="10" /></UFormField>
-            <UFormField label="Friend's minimum (GH₵)"><UInputNumber v-model="fields.friendMin.value" :min="0" :step="50" /></UFormField>
-            <UFormField label="Referrer's gift card (GH₵)"><UInputNumber v-model="fields.reward.value" :min="0" :step="10" /></UFormField>
+            <UFormField label="Friend's money off (GH₵)" help="Whole cedis"><UInputNumber v-model="fields.friendOff.value" :min="0" :step="10" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
+            <UFormField label="Friend's minimum (GH₵)" help="Whole cedis"><UInputNumber v-model="fields.friendMin.value" :min="0" :step="50" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
+            <UFormField label="Referrer's gift card (GH₵)" help="Whole cedis"><UInputNumber v-model="fields.reward.value" :min="0" :step="10" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
             <UFormField label="Cards a year, at most"><UInputNumber v-model="draft.referral.referrerCapPerYear" :min="1" :max="100" /></UFormField>
           </div>
           <UFormField label="A code is given after">
             <USelect v-model="draft.referral.codeAfter" :items="[{ label: 'The first completed trip', value: 'completed_trip' }, { label: 'The first paid booking', value: 'paid_booking' }]" class="w-full" />
+          </UFormField>
+          <UFormField label="When part of the friend's trip is refunded" help="Refunded in full, it earns nothing">
+            <USelect v-model="draft.referral.partRefund" :items="[{ label: 'The gift card falls in proportion', value: 'in_proportion' }, { label: 'The gift card stays whole', value: 'whole' }]" class="w-full" />
           </UFormField>
         </fieldset>
         <fieldset class="space-y-3 rounded-lg border border-default p-4">
@@ -379,18 +382,21 @@ async function saveSettings() {
             <USelect v-model="draft.affiliate.shareKind" :items="[{ label: 'A share of margin', value: 'margin_percent' }, { label: 'A fixed amount a booking', value: 'fixed' }]" class="w-full" />
           </UFormField>
           <div class="grid grid-cols-2 gap-3">
-            <UFormField :label="draft.affiliate.shareKind === 'margin_percent' ? 'Share (%)' : 'Amount (GH₵)'"><UInputNumber v-model="share" :min="0" :step="draft.affiliate.shareKind === 'margin_percent' ? 0.5 : 10" /></UFormField>
-            <UFormField label="Guest's money off (GH₵)"><UInputNumber v-model="fields.guestOff.value" :min="0" :step="10" /></UFormField>
+            <UFormField :label="draft.affiliate.shareKind === 'margin_percent' ? 'Share (%)' : 'Amount (GH₵)'"><UInputNumber v-model="share" :min="0" :step="draft.affiliate.shareKind === 'margin_percent' ? 0.5 : 10" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
+            <UFormField label="Guest's money off (GH₵)" help="Whole cedis"><UInputNumber v-model="fields.guestOff.value" :min="0" :step="10" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
             <UFormField label="A link counts for (days)"><UInputNumber v-model="draft.affiliate.linkDays" :min="1" :max="90" /></UFormField>
-            <UFormField label="Smallest payout (GH₵)"><UInputNumber v-model="fields.minPayout.value" :min="0" :step="10" /></UFormField>
+            <UFormField label="Smallest payout (GH₵)" help="Whole cedis"><UInputNumber v-model="fields.minPayout.value" :min="0" :step="10" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
           </div>
+          <UFormField label="When part of the trip is refunded" help="Refunded in full, it earns nothing">
+            <USelect v-model="draft.affiliate.partRefund" :items="[{ label: 'Their share falls in proportion', value: 'in_proportion' }, { label: 'Their share stays whole', value: 'whole' }]" class="w-full" />
+          </UFormField>
           <p class="text-xs text-muted">The link window is also how long a campaign link's tags count, and the privacy notice says so.</p>
         </fieldset>
         <fieldset class="space-y-3 rounded-lg border border-default p-4">
           <legend class="px-1 text-sm font-semibold">Founding guests</legend>
           <USwitch v-model="draft.founding.enabled" label="Accept founding guest codes" />
           <div class="grid grid-cols-2 gap-3">
-            <UFormField label="Off the room (%)" help="The host's own rooms only"><UInputNumber v-model="draft.founding.percentOff" :min="5" :max="50" /></UFormField>
+            <UFormField label="Off the room (%)" help="Whole percents, the host's own rooms only"><UInputNumber v-model="draft.founding.percentOff" :step-snapping="false" :min="5" :max="50" /></UFormField>
             <UFormField label="Stays, at most"><UInputNumber v-model="draft.founding.maxStays" :min="1" :max="200" /></UFormField>
           </div>
           <div class="grid gap-3 sm:grid-cols-2">
@@ -454,13 +460,14 @@ async function saveSettings() {
     <UModal :open="!!affEdit" :title="affEdit?.id ? 'Change affiliate' : 'Add an affiliate'" @update:open="v => { if (!v) affEdit = null }">
       <template #body>
         <div v-if="affEdit" class="space-y-3">
-          <UFormField label="Name"><UInput v-model="affEdit.name" class="w-full" maxlength="80" /></UFormField>
-          <UFormField label="Link name" :help="`${site}/?ref=${affEdit.slug || 'name'}`"><UInput v-model="affEdit.slug" class="w-full" maxlength="41" /></UFormField>
-          <UFormField label="Who they are"><USelect v-model="affEdit.partner" :items="partnerItems" class="w-full" /></UFormField>
+          <p v-if="affEdit.organiser" class="text-sm">{{ affEdit.name }} is a tour organiser. Their general share is in System, Groups and split payment.</p>
+          <UFormField v-if="!affEdit.organiser" label="Name"><UInput v-model="affEdit.name" class="w-full" maxlength="80" /></UFormField>
+          <UFormField v-if="!affEdit.organiser" label="Link name" :help="`${site}/?ref=${affEdit.slug || 'name'}`"><UInput v-model="affEdit.slug" class="w-full" maxlength="41" /></UFormField>
+          <UFormField v-if="!affEdit.organiser" label="Who they are" :help="affEdit.fixed ? 'They have been paid, or a payment is on its way, so this can\'t change. For someone else, turn this one off and add a new affiliate.' : affEdit.id ? 'Anything they are owed goes to whoever you choose, once you give their own payout recipient below. After they are paid, this can\'t change.' : undefined"><USelect v-model="affEdit.partner" :items="partnerItems" :disabled="affEdit.fixed" class="w-full" /></UFormField>
           <UFormField label="Their share">
-            <USelect v-model="affEdit.share" :items="[{ label: 'The general share (Settings)', value: 'setting' }, { label: 'Their own share of margin', value: 'margin_percent' }, { label: 'Their own amount a booking', value: 'fixed' }]" class="w-full" />
+            <USelect v-model="affEdit.share" :items="[{ label: affEdit.organiser ? 'The organisers\' share' : 'The general share (Settings)', value: 'setting' }, { label: 'Their own share of margin', value: 'margin_percent' }, { label: 'Their own amount a booking', value: 'fixed' }]" class="w-full" />
           </UFormField>
-          <UFormField v-if="affEdit.share !== 'setting'" :label="affEdit.share === 'margin_percent' ? 'Share (%)' : 'Amount (GH₵)'"><UInputNumber v-model="affEdit.value" :min="0" /></UFormField>
+          <UFormField v-if="affEdit.share !== 'setting'" :label="affEdit.share === 'margin_percent' ? 'Share (%)' : 'Amount (GH₵)'"><UInputNumber v-model="affEdit.value" :min="0" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
           <UFormField label="Paystack payout recipient" help="The RCP_ code from Paystack, never a phone number. Leave empty to keep the one on file."><UInput v-model="affEdit.recipient" class="w-full" placeholder="RCP_…" /></UFormField>
           <UCheckbox v-model="affEdit.active" label="Active" />
           <UFormField label="Why"><UInput v-model="affEdit.reason" class="w-full" maxlength="300" /></UFormField>
@@ -481,7 +488,7 @@ async function saveSettings() {
           <li v-for="e in earningsOf.rows" :key="e.bookingCode" class="py-2">
             <div class="flex justify-between gap-2"><span>{{ e.onDate }} · {{ e.bookingCode }}</span><span>{{ money(e.amountPesewas) }} · {{ e.status }}</span></div>
             <!-- How the margin was worked out (#549, D215): sold, the taxes in it, partners, money off, Paystack's fee -->
-            <p v-if="e.marginParts" class="text-xs text-muted">Sold {{ money(e.marginParts.soldPesewas) }} − taxes {{ money(e.marginParts.taxesPesewas) }} − partners {{ money(e.marginParts.partnersPesewas) }} − money off {{ money(e.marginParts.discountPesewas) }} − Paystack {{ money(e.marginParts.feePesewas) }} = margin {{ money(e.marginPesewas) }}</p>
+            <p v-if="e.marginParts" class="text-xs text-muted">Sold {{ money(e.marginParts.soldPesewas) }} − taxes {{ money(e.marginParts.taxesPesewas) }} − partners {{ money(e.marginParts.partnersPesewas) }} − money off {{ money(e.marginParts.discountPesewas) }} − Paystack {{ money(e.marginParts.feePesewas) }}<template v-if="e.marginParts.refundedPesewas"> − for what was refunded {{ money(e.marginParts.refundedPesewas) }}</template> = margin {{ money(e.marginPesewas) }}<template v-if="e.marginParts.keptPesewas != null && e.marginParts.totalPesewas != null && e.marginParts.keptPesewas < e.marginParts.totalPesewas">. {{ money(e.marginParts.keptPesewas) }} of the trip's {{ money(e.marginParts.totalPesewas) }} was kept</template></p>
             <p v-if="e.withheldPesewas" class="text-xs text-muted">Withholding tax {{ percentOf(e.whtRateBp) }}: −{{ money(e.withheldPesewas) }}, sent {{ money(e.amountPesewas - e.withheldPesewas) }}</p>
           </li>
         </ul>
@@ -514,8 +521,8 @@ async function saveSettings() {
             <tbody>
               <tr v-for="t in occasions" :key="t.slug">
                 <td class="py-1 pr-2">{{ t.name }}</td>
-                <td class="py-1 pr-2"><UInputNumber v-model="offerEdit.off[t.slug]" :min="0" :step="10" placeholder="none" /></td>
-                <td class="py-1"><UInputNumber v-model="offerEdit.min[t.slug]" :min="0" :step="50" placeholder="none" /></td>
+                <td class="py-1 pr-2"><UInputNumber v-model="offerEdit.off[t.slug]" :min="0" :step="10" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" placeholder="none" /></td>
+                <td class="py-1"><UInputNumber v-model="offerEdit.min[t.slug]" :min="0" :step="50" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" placeholder="none" /></td>
               </tr>
             </tbody>
           </table>

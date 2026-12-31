@@ -65,7 +65,7 @@ export function lateAlertMessage(host: { name: string, slug: string }, items: La
   const n = items.length
   const today = `${base}/admin/${host.slug}`
   return {
-    subject: `Senchi: ${n === 1 ? `${SAYS[items[0]!.kind]} (${items[0]!.code})` : `${n} items turned red on Today`} at ${host.name}`,
+    subject: `${n === 1 ? `${SAYS[items[0]!.kind]} (${items[0]!.code})` : `${n} items turned red on Today`} at ${host.name}`,
     text: [
       `${n === 1 ? 'This item' : 'These items'} turned red on Today at ${host.name}:`,
       '',
@@ -73,7 +73,7 @@ export function lateAlertMessage(host: { name: string, slug: string }, items: La
       '',
       `Today: ${today}`,
       '',
-      'Each item is emailed once, when it turns red. WhatsApp alerts take over when they exist (#43).'
+      'Each item is told once, when it turns red.'
     ].join('\n')
   }
 }

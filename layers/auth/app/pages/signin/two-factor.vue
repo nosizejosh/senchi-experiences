@@ -13,7 +13,8 @@ definePageMeta({
 
 useHead({ title: 'Enter your code' })
 
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+// The short form, as the authenticator app lists it (server/utils/auth.ts, issuer)
+const appName = useSiteBrand().short
 const auth = useAuth()
 const toast = useToast()
 const route = useRoute()

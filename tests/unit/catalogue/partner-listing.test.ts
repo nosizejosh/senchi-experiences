@@ -34,6 +34,18 @@ describe('a change', () => {
   it('and what the host has already made the same', () => {
     expect(partnersChanges(walk, { ...walk, pricePesewas: 25_000 }, { ...walk, pricePesewas: 25_000 })).toEqual([])
   })
+  it('sees another picture under the same words, the same pictures in another order, and new words (#744)', () => {
+    const [a, b, c] = ['a', 'b', 'c'].map(n => ({ src: `https://x.com/${n}.jpg`, alt: 'The ridge at sunrise' }))
+    const had = { ...walk, photos: [a!, b!] }
+    for (const photos of [[a!, c!], [b!, a!], [a!], [a!, { ...b!, alt: 'Breakfast' }]]) expect(listingChanges(had, { ...walk, photos }).map(x => x.key)).toEqual(['photos'])
+    expect(listingChanges(had, { ...walk, photos: [{ ...a!, credit: 'Ato' }, b!] })).toEqual([])
+    expect(listingChanges(walk, { ...walk, photos: [a!] })).toEqual([{ key: 'photos', label: 'Photos', from: 'None', to: '1. The ridge at sunrise' }])
+  })
+})
+
+it('asks what each photo shows, and never for a photo (#744)', () => {
+  expect(listingProblems({ ...walk, photos: [{ src: 'x', alt: 'The ridge' }, { src: 'y', alt: ' ' }] }, 'new')).toEqual([{ field: 'photos', message: 'Say what each photo shows.' }])
+  expect(listingProblems({ ...walk, photos: undefined }, 'change')).toEqual([])
 })
 
 it('says when a new one runs, and never on a change', () => {

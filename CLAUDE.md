@@ -1,6 +1,6 @@
-# CLAUDE.md — Senchi Experiences
+# CLAUDE.md — Show Up And Go (repository `senchi-experiences`)
 
-Themed booking and experiences site for the Senchi retreat in Ghana. Phase 0 live by 28 Feb 2027.
+Themed booking and experiences platform; Senchi Retreat in Ghana is its first host and keeps its own name. Phase 0 live by 28 Feb 2027.
 
 ## Commands
 
@@ -12,18 +12,22 @@ npm run lint         # ESLint: errors fail, and warnings may not rise above the 
 npm run test:run     # unit tests
 npm run db:generate  # generate drizzle migrations
 npm run db:migrate   # apply drizzle migrations
+node scripts/ai-test.mjs --desk all   # the AI desks' test sets with a real model (needs its key): pass rate, wrong prices, cost (D436)
+node scripts/ready.mjs <pull request>  # before marking it ready: suite, lint, docs guard, trial merges; its lines go in Proof (#964)
 ```
 
 ## Before any task
 
+**Start from today's `develop` (#851):** `git fetch origin develop`, then branch from `origin/develop`. A session's clone can be hundreds of commits behind.
+
 1. Read `docs/decisions.md` (D1 to D213) and `docs/decisions/` (D214 onward, one file each; `ls` it) and the doc for the area you are changing: `docs/PRD.md`, `docs/TRD.md`, `docs/build-plan.md` (approved in D14; the Claude Doc drafts are superseded). Before touching auth, the database connection, deployment or payments, also read `docs/learnings.md`.
 2. If the code needs to differ from a decision or doc, add a dated entry in the same pull request: a new file `docs/decisions/D<n>-<short-title>.md` (D214; `docs/decisions.md` stops at D213) (decision, why, what it replaces). Never change course silently. Numbers are unique and in order; one reserved by a pull request that merges late goes in its place by number (docs guard, D87).
 3. The docs guard fails any pull request that touches schema, seeds, pricing, policies or payments without a `docs/` change.
-4. **Git flow (D28, `docs/code/18-git-flow.md`).** Branch `feature/<issue>-<name>` from `develop` and open the pull request into `develop` (the docs guard fails anything else into `master`); releases go `release/X.Y.Z` → `master`, urgent fixes `hotfix/X.Y.Z` → `master`. Make small single-purpose commits (each builds and passes tests; docs in their own commit). Pull requests are merged with a merge commit, never squashed. Josh merges on GitHub. This session cannot merge, tag, publish releases or change repository settings (GitHub refuses them); those are Josh's clicks or GitHub Actions. Releases: open `release/X.Y.Z` → `master` with the version bump and a `docs/releases.md` section; `release.yml` tags, publishes and back-merges (D29). A pull request that changes something a person can do adds its line to `docs/unreleased.md`, in a group whose `<!-- for: … -->` names its readers, and the test-plan sections testers can run under **Retest**; the release pull request moves them into `releases.md` (D93: the app's What's new). The docs guard fails a ready pull request that changes pages, components or server routes, names a test plan and leaves `docs/unreleased.md` alone, unless its What's new line says "no person-facing change" (D142).
-5. CI runs these checks on pull requests: lint, build and unit tests, the docs guard, the migration guard, and the **smoke test** (`.github/workflows/smoke.yml`: production build against real Postgres, sign-in, pages, a request burst, a restart; one build, then five groups in parallel, D233: a new step names its group in its `if`, and runs where any file it reads is written). **GitHub minutes are limited (D68):** open each pull request as a draft (`-F draft=true`) while you are still pushing, and mark it ready only when it's done and your local checks pass (`POST /repos/{owner}/{repo}/pulls/{n}/ccr/ready_for_review`). The smoke test runs only on ready pull requests that change more than docs; a newer push cancels the older run. Push fixes in one go, not one commit at a time. When you fix a bug the smoke test missed, add a check for it to the smoke test and an entry to `docs/learnings.md` in the same pull request.
+4. **Git flow (D28, `docs/code/18-git-flow.md`).** Branch `feature/<issue>-<name>` from `develop` and open the pull request into `develop` (the docs guard fails anything else into `master`); releases go `release/X.Y.Z` → `master`, urgent fixes `hotfix/X.Y.Z` → `master`. Make small single-purpose commits (each builds and passes tests; docs in their own commit). Pull requests are merged with a merge commit, never squashed. Josh merges on GitHub, once the status **All checks passed** is green (D357, `scripts/merge-gate.mjs`). This session cannot merge, tag, publish releases or change repository settings (GitHub refuses them); those are Josh's clicks or GitHub Actions. Releases: open `release/X.Y.Z` → `master` with the version bump and a `docs/releases.md` section; `release.yml` tags, publishes and back-merges (D29). A pull request that changes something a person can do adds its own file, `docs/unreleased/<issue>-<short-title>.md` (D379), in groups whose `<!-- for: … -->` names its readers, and the test-plan sections testers can run under **Retest**; the release pull request moves them into `releases.md` (D93: the app's What's new). The docs guard fails a ready pull request that changes pages, components or server routes, names a test plan and adds nothing to `docs/unreleased/`, unless its What's new line says "no person-facing change" (D142).
+5. CI runs these checks on pull requests: lint, build and unit tests, the docs guard, the migration guard, and, where it is asked for, the **full smoke test** (`.github/workflows/smoke.yml`: production build against real Postgres, sign-in, pages, a request burst, a restart; one build, then ten groups in parallel, D233, D400, D424: a new step names its group in its `if`, and runs where any file it reads is written). **GitHub minutes are limited (D68):** open each pull request as a draft (`-F draft=true`) while you are still pushing, and mark it ready only when it's done and your local checks pass (`POST /repos/{owner}/{repo}/pulls/{n}/ccr/ready_for_review`). The full smoke test bills about 155 minutes, so it runs only on a ready pull request labelled `smoke` (the last of a chain; the Site chat adds it), on `release/*` and `hotfix/*`, and at night on `develop` (D423). Any other pull request goes green on CI and the guards, so run the smoke steps for what you changed yourself (`node scripts/smoke-step.mjs`) and put them in Proof. Push fixes in one go, not one commit at a time. When you fix a bug the smoke test missed, add a check for it to the smoke test and an entry to `docs/learnings.md` in the same pull request.
    **Done means proven (D86).** Mark a pull request ready only with the template's **Proof** filled in: the commands you ran with their result lines, red-first evidence, phone and laptop screenshots for UI, and the test-plan sections run on the production build with the pass count. "Tests pass" is not proof. **Red first:** when a fix adds a check, revert the fix, run the check, paste its failing line into Proof, then restore. The docs guard fails a ready pull request whose Proof is empty or the placeholder (docs-only pull requests are exempt).
    **A second pair of eyes (D89).** Before marking a feature or one-way-door pull request ready, run `.claude/skills/verify` (production build, each role, screenshots) and `.claude/skills/fresh-review` (a reviewer that sees only the diff, the issue, this file and the decisions); fix or answer its findings and report them in Proof's "Fresh review" line (the docs guard checks it). Skip both for chores and docs-only pull requests. Hard bugs: `.claude/skills/diagnosing-bugs`.
-6. Migrations apply to Supabase automatically when `develop` changes (`migrate.yml`, D29); never ask Josh to run them. Migrations must keep the old code working (add, don't rename); the migration guard fails drops, renames, retypes and truncates. After `db:generate`, run all migrations on an empty database before opening the pull request.
+6. Migrations apply to Supabase automatically when `develop` changes (`migrate.yml`, D29); never ask Josh to run them. Migrations must keep the old code working (add, don't rename); the migration guard fails drops, renames, retypes and truncates, and a new journal entry whose `when` isn't later than every one on the base branch (D345: a migration merged after a later-made one is otherwise skipped without a sound; after merging, set its `when` to a later time), or whose number or parent snapshot doesn't follow the entry before it (D424). After `db:generate`, run all migrations on an empty database before opening the pull request.
 7. Reproduce production problems locally with the production build before changing code (`docs/learnings.md`, last section). Don't fix from logs alone.
 8. Josh works on Windows (PowerShell; WSL there has no network). Give him browser steps, Sourcetree steps or PowerShell commands, not bash.
 9. **Work is tracked in GitHub Issues (D26).** In a Claude Code session `gh issue view` and other GraphQL calls are refused: read with `gh api repos/nosizejosh/senchi-experiences/issues/<n>`. Start from an issue in the current slice's milestone; put "Closes #n" in the pull request. Open a `bug` issue for any bug you find before fixing it, and a `later` issue for anything you defer. Don't keep status in docs or chat.
@@ -36,7 +40,8 @@ The older files in `docs/code/`, `docs/implementation/` and `docs/migration/` co
 ## Working efficiently (Josh, 6 Dec 2026)
 
 - One small batch of issues per chat; start a new chat when a batch is done or replies slow down. Status lives in GitHub issues and pull requests, so a new chat needs no hand-over beyond the next issue numbers.
-- CI is the full check. Locally, build and run only the checks for what you changed (the smoke step or script that covers it); run Lighthouse and axe only when guest UI changes; don't rebuild the whole CI database and suite for every pull request.
+- **A chat's start prompt reserves its numbers (#763):** the decision (D<n>) and migration numbers it may use. The chat uses only those and lists the ones it used in its pull request's **Decisions** line; if it has none, or needs more, it asks Josh before writing one. Drizzle applies only migrations whose journal `when` is later than the last one a database ran, so one that merges after a later-made migration needs a new `when`, or it is silently skipped. A migration number is a count, not a name (D424): the Site chat renumbers a chain to its merge order (`scripts/migration-renumber.mjs`), so never name a migration by its number in code.
+- CI checks the code; the running site is checked by the full smoke test, once per chain (D423). Locally, build and run only the checks for what you changed (the smoke step or script that covers it); run Lighthouse and axe only when guest UI changes; don't rebuild the whole CI database and suite for every pull request.
 - Keep pull request descriptions, replies and docs short and to the point. Add a test-plan section only when Josh has something to try.
 - **Retro at the end of each batch (D87):** `.claude/skills/retro`. Each correction Josh made becomes a check, or the chat says why it can't.
 - Model: Sonnet is enough for routine chores (lint, merges, small fixes); use Opus for design, hard bugs and new features. Josh switches models; Claude can't, but says when a task would suit the other one.
@@ -44,7 +49,7 @@ The older files in `docs/code/`, `docs/implementation/` and `docs/migration/` co
 ## Critical rules — read first
 
 **Guest pages stay fast and accessible: hard bars, never lowered (D52, D53).**
-Every guest page scores at least 90 for Lighthouse performance (phone profile, median of three runs), 95 for accessibility and 100 for SEO where indexable, with no axe problems, and the first page downloads under 200 KB of compressed JavaScript. The smoke test fails any pull request below these, and a failing gate is fixed in the page, never by lowering a bar, skipping a page or adding a retry. Before opening a pull request that touches guest UI, run `scripts/axe-check.mjs` and `npx lhci autorun` on the production build (`docs/code/30-quality-gates.md`). Keep the patterns that got us here: guest pages render without Nuxt UI's `<UApp>` and stylesheet (#243), so no Nuxt UI components, `useToast()` (use `useGuestToast()`) or Nuxt UI colour utilities in guest files; no `useI18n()` or `$t()` in guest files either (vue-i18n loads only in the back office, D58, `docs/code/32-i18n.md`; use `useSiteLocale()` for the language); leave headroom (about 93 locally, `docs/code/30-quality-gates.md`); reading sections that need no JavaScript as `hydrate-never` components (#248), stylesheets inside the page, never a new `<link rel="stylesheet">` the browser fetches before first paint (#252), heavy or below-the-fold pieces as `Lazy…` components (with `hydrate-on-interaction` or `hydrate-on-visible` only where a first tap can't be lost), no new global plugins or middleware that import big libraries at the top, server-rendered headings and first content.
+Every guest page scores at least 90 for Lighthouse performance (phone profile, median of three runs), 95 for accessibility and 100 for SEO where indexable, with no axe problems, and the first page downloads under 200 KB of compressed JavaScript. The full smoke test fails anything below these (D423 says when it runs), and a failing gate is fixed in the page, never by lowering a bar, skipping a page or adding a retry. Before opening a pull request that touches guest UI, run `scripts/axe-check.mjs` and `npx lhci autorun` on the production build (`docs/code/30-quality-gates.md`). Keep the patterns that got us here: guest pages render without Nuxt UI's `<UApp>` and stylesheet (#243), so no Nuxt UI components, `useToast()` (use `useGuestToast()`) or Nuxt UI colour utilities in guest files; no `useI18n()` or `$t()` in guest files either (vue-i18n loads only in the back office, D58, `docs/code/32-i18n.md`; use `useSiteLocale()` for the language); leave headroom (about 93 locally, `docs/code/30-quality-gates.md`); reading sections that need no JavaScript as `hydrate-never` components (#248), stylesheets inside the page, never a new `<link rel="stylesheet">` the browser fetches before first paint (#252), heavy or below-the-fold pieces as `Lazy…` components (with `hydrate-on-interaction` or `hydrate-on-visible` only where a first tap can't be lost), no new global plugins or middleware that import big libraries at the top, server-rendered headings and first content.
 
 
 **The browser never marks anything paid:** only the server, after re-verifying with Paystack (`tests/unit/platform/browser-never-paid.test.ts`).
@@ -56,9 +61,17 @@ If you need to know which env vars exist, read `.env.example`.
 
 **The content security policy forbids eval and other sites' scripts** (D109; `csp-check.mjs` in the smoke test). Import `z` from the shared util, never `zod`.
 
+**The platform's name comes from `siteBrand()` (server) or `useSiteBrand()` (pages), never written in code** (D355, `site-brand.test.ts`): `name` where there is room, `short` in texts and tight places; never test which brand it is.
+
+**A model is asked only through `askDesk()`** (D435, `docs/code/72-ai-gateway.md`; `tests/ai/one-door.test.ts`), for a named desk and with only the tools on its list. Text written by someone else (a page, a message, a partner's words) goes in `outside`, never in the question (D437). A changed prompt is a new version's file, and its desk's test set passes first (D436).
+
+**What happens is written with `trace()`** (D402, `docs/code/69-traceability.md`): ids, codes and amounts; a reason or an error someone typed goes beside the event by itself (D427). Never search the log to decide something: give it its own state.
+
 **No guest contact details in logs, audit logs or stored webhook payloads** (the smoke test greps the server log for its guests).
 
 **Business rules are settings with sensible defaults (D267, #650).** An amount, percentage, time window, limit or choice the business could want different is a setting (today's value as the default, bounds on the server, two-step sign-in, a reason, audited, applied forward), never a number in code; fixed guarantees that keep money, data or the law safe stay code (D193). List each in `docs/code/55-business-rules.md`.
+
+**A business limit is read from the rulebook by its id, never written as a number** (D430, `docs/code/71-rulebook.md`): `ruleLimits('R5')` on the server; `rulebook.test.ts` fails an id that isn't registered.
 
 **One-way doors** (money, messages, destructive migrations, deletes, publishing, auth, secrets) have hard blocks and Josh's review: `docs/code/35-one-way-doors.md` (D88; the docs guard labels them, `one-way-doors.test.ts` and the smoke test prove the blocks).
 
@@ -67,7 +80,7 @@ If you need to know which env vars exist, read `.env.example`.
 - One app owned by 82Brands (the seller of record): engine, back office, and guest site/PWA.
 - Organisations have kind flags: `is_platform` (82Brands, slug `82brands`), `is_host` (tenants such as Senchi Retreat), `is_partner` (Dodi World and others). `partnership` links a host to each partner. One business can be both.
 - **Platform role** `user.role = 'sys-admin'` (only value besides `user`): System pages, `/api/admin/*`, creating organisations. Check with `isSystemAdmin()` / `requireSysAdmin()`.
-- **Tenant roles** `member.role = owner | admin | member` per organisation: check with `requirePermission()`; never use `user.role` for tenant access.
+- **Tenant roles** `member.role = owner | admin | member` per organisation: check with `requirePermission()`; never use `user.role` for tenant access. `scout` (D441) is in the organisation but not on its team: the shared guards refuse it, and a query on `member` that decides who may read adds `onTheTeam` (`docs/code/74-scouts.md`).
 - **Every tenant-owned table gets `organization_id` and RLS policies on membership.** Themes and policy presets are platform-wide. Catalogue tables and the rules the database enforces: `docs/code/20-catalogue-schema.md`. Add each new tenant table to `scripts/rls-cross-tenant.mjs`; `tests/unit/schema/rls-coverage.test.ts` fails a tenant table without RLS. Bookings belong to the host; booking lines name the supplying organisation; payouts go to organisations.
 - Sign-up is invitation-only unless `NUXT_TENANT_SIGNUP_ENABLED=true`; enforced in Better-Auth's `databaseHooks.user.create.before`. A business that signs itself up is no host until a sys-admin approves its application (D291, `server/utils/orgApplications.ts`).
 - Join history (D25): `joined_as`, `joined_via`, `created_at` are written once and never changed (`joined_as` follows an application until it is approved, D292); change kinds only through `setOrgKinds()` (stamps `host_since`/`partner_since`, audits). Partner → host requests: `org_kind_request`, decided in System → Organisations.
@@ -96,9 +109,16 @@ nuxt.config.ts extends: [
   layers/files,          # S3/R2 file manager
   layers/testlab,        # Test Lab: paid remote testers, plans, /lab (D64, docs/code/33)
   layers/groups,         # shared trip plans /g/<code>: votes, comments, organisers (D160, D161, docs/code/44)
-  layers/trails,         # AR treasure trails /trail/<product>, their editor and clips (D306, D307, docs/code/56)
-  layers/concierge,      # the AI concierge in the planner's talk bar, System → Concierge (D248 to D252, docs/code/53); off unless its switch and key are set
+  layers/trails,         # AR treasure trails /trail/<product>, their editor and clips (D306, D307, docs/code/56); Go hunts /hunt/<plan code> (D383, D386, docs/code/67)
+  layers/around,         # People around /around/<booking code>: what guests are up for, open tables, a chat after a yes (D384, D387, D388, D409, docs/code/68); off, and on the live site only once System → Planner has the lawyer's yes too
+  layers/organisers,     # tour organisers /o/<slug>, /organise; shared plans open to join by link (D415 to D418, docs/code/70); off by default
+  layers/field,          # scouts /scout/<organisation>: areas, prospects, visits, packs, all with or without signal; System → Scouts (D441 to D444, docs/code/74); the call and the test of a sent pack, System → Packs to check (D456, docs/code/78); the atlas, every experience we know of, System → Atlas (D453 to D455, docs/code/77); starter places, open data scouts prove into our own and no guest sees, System → Starter places (D482, D483, docs/code/84)
+  layers/tripdays,       # Trip days: the board for whoever is on duty, the duty roster and calls, drivers; incidents, their runbooks and the emergency numbers (D474 to D477, docs/code/82)
+  layers/pipeline,       # 82Brands' own leads, their quotes' times, won as Companies (D439, D440, docs/code/73)
+  layers/concierge,      # the AI concierge in the planner's talk bar, System → Concierge (D248 to D252, docs/code/53); off unless its switch and key are set; the AI gateway every model call goes through, System → AI desks (D435, docs/code/72)
+  layers/activity,       # the one event log, trace(), a booking's history (D402, docs/code/69)
   layers/messaging,      # WhatsApp: templates, notices, partners' Yes/No, chats (D299 to D302, docs/code/58); off unless its switch and settings are there
+  layers/rules,          # the rulebook: business limits as numbered rules R1…, System → Rules (D430, docs/code/71); System → Control room and the risk register (D446 to D448, docs/code/75)
   layers/auth            # Better-Auth (must be last)
 ]
 ```
@@ -143,7 +163,7 @@ server/services/payouts/         types, index (routing, master switch), adapters
 **Currency:** `GHS`. **Channels:** `['mobile_money', 'card']`.
 
 Webhook dual-signature: `Paystack-Signature` (new, 300 s window) → `X-Paystack-Signature` (legacy fallback).
-Notices are stored in `payment_event` (unique `${eventName}:${data.id}`), answered 200, and processed by the `payments.event` job (`layers/booking/server/utils/settleCharge.ts`, D71). Tests use a stand-in Paystack via `NUXT_PAYSTACK_API_BASE` (test key and localhost only).
+Notices are stored in `payment_event` (unique `${eventName}:${data.id}`; a refund notice may have no id, D341), answered 200, and processed by the `payments.event` job (`layers/booking/server/utils/settleCharge.ts`, D71). Tests use a stand-in Paystack via `NUXT_PAYSTACK_API_BASE` (test key and localhost only).
 
 ## Runtime config keys
 
@@ -154,20 +174,23 @@ Notices are stored in `payment_event` (unique `${eventName}:${data.id}`), answer
 | `NUXT_PAYSTACK_WEBHOOK_SIGNING_SECRET` | Paystack webhook signing secret (new format) |
 | `NUXT_PAYOUTS_ENABLED` | Partner payouts master switch; default false |
 | `NUXT_CSP` | Content security policy: `enforce` (default), `report-only`, `off` (D109) |
+| `NUXT_PUBLIC_BRAND_NAME` (required), `NUXT_PUBLIC_BRAND_SHORT`, `_URL`, `_CAMPAIGN_URL`, `_TAGLINE` | The platform's brand (D355); receipts wait for the name. `NUXT_APP_NAME` and `NUXT_PUBLIC_APP_NAME` are retired |
 | `NUXT_MESSAGES_LIVE`, `NUXT_MESSAGES_ALLOWLIST` | Email to anyone only when live; otherwise super-admins and the allowlist, the rest held in the outbox (D88) |
 | `NUXT_PAYOUT_GATEWAY_GH`, `NUXT_PAYOUT_GATEWAY_DEFAULT` | Optional payout gateway overrides: paystack, flutterwave, pawapay |
 | `NUXT_DATABASE_URL` | Postgres (Supabase, London region) |
 | `NUXT_REDIS_URL` | Optional cache driver from the starter; falls back to in-memory. Not needed in Phase 0. pg-boss keeps its jobs in Postgres, not Redis |
 | `NUXT_BETTER_AUTH_SECRET` | Better-Auth JWT secret |
-| `NUXT_GITHUB_ISSUES_TOKEN` | Test Lab: opens GitHub issues for accepted tester failures (D64, #283); optional |
+| `NUXT_GITHUB_ISSUES_TOKEN` | Test Lab: opens GitHub issues for accepted tester failures (D64, #283), and corrective actions read the security scan's issues (D478); optional |
 | `NUXT_GROUP_JOIN_CODE` | Shared trip plans: an SMS code to start or join (D161); default `true`, `false` turns it off |
 | `NUXT_CONCIERGE_ENABLED`, `NUXT_CONCIERGE_API_KEY` | The AI concierge (D250): on only with both; off, the planner is unchanged |
 | `NUXT_CONCIERGE_PROVIDER`, `NUXT_CONCIERGE_MODEL` | `anthropic` and `claude-haiku-5-5` by default; set to the model test's winner (D252). `NUXT_CONCIERGE_API_BASE`: a stand-in model, localhost outside production only |
 | `NUXT_HELP_ASK_ENABLED` | Ask Help in the manual (D269): on only with this and the concierge's key; its cap and who is offered it in System → Concierge |
 | `NUXT_CHANNEL_TEST_BASE` | Tests only: a stand-in Airbnb on localhost for `scripts/channel-check.mjs` (D316); ignored in production |
+| `NUXT_PLACES_MAPBOX_TOKEN`, `NUXT_PLACES_GOOGLE_KEY`, `NUXT_PLACES_OSM_SEARCH_URL` with `NUXT_PLACES_OSM_ROADS_URL`, `NUXT_PLACES_GEOAPIFY_KEY` | Map companies for places and roads (D467, `docs/code/79-places.md`); one answers only once chosen in System → Planner, otherwise our own list does |
 | `NUXT_WHATSAPP_ENABLED` and the other `NUXT_WHATSAPP_*` | WhatsApp (D299): on only with the switch, the token, the phone number id, the app secret and the verify token; off, messages go by SMS and email (`docs/code/58-whatsapp.md`) |
 | `NUXT_CONCIERGE_WHATSAPP_ENABLED` | The concierge answers guests who write on WhatsApp (D302); off, a person does |
 | `NUXT_ATTENTION_EMAILS` | Who is emailed when money needs attention (D83, #313); comma separated; defaults to `NUXT_SUPER_ADMIN_EMAILS` |
+| `NUXT_ATTENTION_PHONES` | The same alerts by WhatsApp or text, up to five numbers (D339, #715); empty: email alone |
 
 Full list: `.env.example`.
 

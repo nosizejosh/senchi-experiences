@@ -12,7 +12,7 @@ Decisions D168 and D169 (#64). A partner organisation's members sign in to the b
 | --- | --- |
 | `booking_line.supplier_organization_id` | The partner who supplies the stop (already there); indexed with `on_date` (`booking_line_supplier_idx`) for the partner's lists |
 | `booking_line.partner_reason` | Why the partner said no: `full`, `closed`, `too_many`, `other` (`PARTNER_REASONS`); null for staff's answers and timeouts |
-| `booking_line.partner_notified_at` | When the partner was told about the ask; set once, before the send |
+| `booking_line.partner_notified_at` | When nothing was left to try for the partner's notice of the ask (#1007, D462); each message has its row in `message_log` (`partner_ask`) |
 
 Migration `0046_partner_logins.sql` only adds.
 
@@ -36,17 +36,21 @@ The route finds the line by id among the partner's own (`partnerLine()`; 404 oth
 
 ## The notice
 
-`notifyPartnerAsks()` runs at the start of the `bookings.partner-timeouts` job (every minute, `layers/booking/server/plugins/partnerTimeouts.ts`); a failure is logged and never stops the timeouts. It takes up to 50 asked lines on `awaiting_partner` bookings, supplied by a partner other than the host, whose deadline hasn't passed and that haven't been told. For each it claims the line (`update … set partner_notified_at = now() where … is null returning id`), so two instances tell once, then:
+`notifyPartnerAsks()` runs at the start of the `bookings.partner-timeouts` job (every minute, `layers/booking/server/plugins/partnerTimeouts.ts`); a failure is logged and never stops the timeouts. It takes up to 200 asked lines on `awaiting_partner` bookings, supplied by a partner other than the host, whose deadline hasn't passed and that haven't been told. Each message has its own row first and goes once (`emailOnce()`, `phoneOnce()` in `sendOnce.ts`, D398), so two instances tell once:
 
-- **Email** to the partner's owners' and admins' addresses through `resendInstance` (outbox, D88), idempotency key `partner-ask-<line id>`. Not sent without `NUXT_APP_NOTIFY_EMAIL`, `NUXT_APP_NAME`, `NUXT_PUBLIC_SELLER_NAME` and `NUXT_APP_URL` (`receiptSettings()`).
+- **Email** to the partner's owners' and admins' addresses through `resendInstance` (outbox, D88), idempotency key `partner-ask-<line id>`. Not sent without `NUXT_APP_NOTIFY_EMAIL`, `NUXT_PUBLIC_BRAND_NAME`, `NUXT_PUBLIC_SELLER_NAME` and `NUXT_APP_URL` (`receiptSettings()`).
 - **WhatsApp** to `partner_profile.whatsapp_contact` first while it is on, with Yes and No (#507, D301, `docs/code/58-whatsapp.md`); the SMS below goes only if that didn't reach.
 - **SMS** to `partner_profile.whatsapp_contact` through `sendSms()` (outbox, D102), in GSM characters (`gsmText()`).
 
-The text is `askNotice()`: stop, day, time, units, what they're paid, the deadline in Ghana time ("14:30 today", "10:00 tomorrow"), the link to their To answer page (`/admin/<partner>/partner`), and that no answer counts as no. It is audited `partner.ask_told` with each channel's result (`sent`, `held`, `not_configured`, `no_address`, `failed: …`), never an address. Nothing is retried: Today lists the ask for staff (D104).
+The text is `askNotice()`: stop, day, time, units, what they're paid, the deadline in Ghana time ("14:30 today", "10:00 tomorrow"), the link to their To answer page (`/admin/<partner>/partner`), and that no answer counts as no. It is audited `partner.ask_told` with each channel's result (`sent`, `held`, `not_configured`, `no_address`, `failed: …`), never an address. One left out by a stop or a refusal is tried again (`messageState()`), and `partner_notified_at` is set when nothing is left to try. When nobody has it after an hour, or half the time that was left (`callSoon()`), `raiseUntold()` tells a person to call them (`untold:partner_ask:<line>`). Today lists the ask for staff meanwhile (D104).
 
 ## Pages
 
 `layers/booking/app/components/PartnerHome.vue` (Home and To answer), `layers/booking/app/pages/admin/[tenant_slug]/partner/{index,trips,money}.vue`. The dashboard's Home shows `PartnerHome` for a partner-only organisation. The menu (`layers/shell/app/layouts/admin.vue`) shows Trips and Your money for a partner, plus To answer when the organisation is a host too; pages under `/admin/<org>/partner` are in partner mode either way. Home refetches every minute and the countdown moves every 30 seconds; once an ask's time is up its buttons go.
+
+## Its listings, photos, days and closed dates
+
+In the catalogue layer: listings (#138, D292), photos ([10 Files](10-file-management.md), D324), days and closed dates ([23 Catalogue admin](23-catalogue-admin.md), D325).
 
 ## Checks
 

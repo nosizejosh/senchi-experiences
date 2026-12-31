@@ -53,7 +53,8 @@ export const conciergeConversation = pgTable('concierge_conversation', {
   index('concierge_conversation_last_idx').on(t.lastAt),
   index('concierge_conversation_device_idx').on(t.deviceHash, t.startedAt),
   check('concierge_conversation_outcome_check', sql`${t.outcome} in ('open', 'plan_changed', 'plan_link', 'person', 'english_only', 'limit', 'cap', 'error')`),
-  check('concierge_conversation_turns_check', sql`${t.turns} >= 0 and ${t.turns} <= 40`)
+  // The top of System → Concierge's "Messages in one conversation" (conciergeRules.ts); a unit test keeps them the same (#714)
+  check('concierge_conversation_turns_max_check', sql`${t.turns} >= 0 and ${t.turns} <= 50`)
 ])
 
 export const conciergeSpend = pgTable('concierge_spend', {

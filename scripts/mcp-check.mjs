@@ -93,7 +93,7 @@ try {
   check(r.status === 202 && r.text === '', `the initialized notice → 202, no body (got ${r.status})`)
   r = await mcp('tools/list', undefined, { headers: { 'mcp-protocol-version': '2025-06-18' } })
   const names = r.json?.result?.tools?.map(t => t.name) ?? []
-  check(names.join() === 'list_occasions,get_occasion,search_experiences,get_experience,check_availability,build_quote,hold_and_get_payment_link,get_booking_status', `eight tools (${names.join(', ')})`)
+  check(names.join() === 'list_occasions,get_occasion,search_experiences,search_stays,get_experience,check_availability,build_quote,hold_and_get_payment_link,get_booking_status', `nine tools (${names.join(', ')})`)
 
   console.log('== a modern client: discover, headers, versions')
   r = await mcp('server/discover', {}, { modern: true })
@@ -116,6 +116,21 @@ try {
   t = await tool('search_experiences', { query: 'FOR two flat', kind: 'stay_night' })
   const flats = (await (await fetch(`${H}/api/v1/experiences?kind=stay_night`)).json()).experiences.filter(e => /flat for two/i.test(e.name))
   check(flats.length >= 2 && JSON.stringify(t.out?.experiences) === JSON.stringify(flats), `search finds the flats for two by their words, as v1 lists them (${t.out?.experiences?.map(e => e.slug).join(', ')})`)
+  // By road from a place (#1270, D469): the tools answer what v1 does
+  const near = await (await fetch(`${H}/api/v1/stays?near=accra`)).json()
+  t = await tool('search_stays', { near: 'accra', limit: 50 })
+  check(near.stays?.length >= 2 && near.stays.some(s => s.travel?.minutes > 0) && JSON.stringify(t.out) === JSON.stringify({ ...near, stays: near.stays.slice(0, 50) }), `search_stays near Accra answers what GET /api/v1/stays does (${t.out?.stays?.map(s => `${s.slug} ${s.travel?.minutes}`).join(', ')})`)
+  // F2 is 20 minutes from Akosombo: a limit that was dropped would bring it back
+  const close = await (await fetch(`${H}/api/v1/stays?near=akosombo&within_minutes=15`)).json()
+  t = await tool('search_stays', { near: 'akosombo', within_minutes: 15, limit: 50 })
+  check(close.stays?.length > 0 && !close.stays.some(s => s.slug === 'senchi-f2') && near.stays.some(s => s.slug === 'senchi-f2') && JSON.stringify(t.out) === JSON.stringify(close), `search_stays within 15 minutes answers what v1 does, without F2 (${t.out?.stays?.map(s => s.slug).join(', ')})`)
+  t = await tool('search_stays', { near: 'akosombo', within_minutes: 60, query: 'chalet' })
+  check(t.out?.near?.name === 'Akosombo' && t.out.stays.length > 0 && t.out.stays.every(s => /chalet/i.test(`${s.name} ${s.description}`) && s.travel.minutes <= 60), `search_stays keeps the words and the minutes together (${t.out?.stays?.map(s => s.slug).join(', ')})`)
+  t = await tool('search_experiences', { near: '5.6037,-0.187', limit: 50 })
+  const mins = (t.out?.experiences ?? []).filter(e => e.travel).map(e => e.travel.minutes)
+  check(t.out?.near?.lat === 5.6 && mins.length > 1 && mins.every((m, i) => !i || m >= mins[i - 1]), `search_experiences near a spot: rounded to about a kilometre, nearest first (${mins.join(', ')})`)
+  t = await tool('search_stays', { near: 'No Such Town 12' })
+  check(t.isError === true && t.out?.error?.statusCode === 400 && !/such/i.test(t.text), `a place we don't know is the API's 400, without repeating it (got ${t.text})`)
   t = await tool('search_experiences', { kind: 'boat' })
   check(t.isError === true && /kind is one of/.test(t.text), 'a kind that isn\'t one is the API\'s 400 sentence')
   const v1 = await (await fetch(`${H}/api/v1/experiences/${STOP}`)).json()

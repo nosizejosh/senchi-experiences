@@ -8,20 +8,44 @@ import { LIVE_DAY_RULES } from '../../../layers/booking/shared/utils/liveDayRule
 import { RULE_GROUPS } from '../../../server/utils/ruleGroups'
 import { GROUP_RULES } from '../../../layers/groups/shared/utils/groupRules'
 import { MEMORY_RULES } from '../../../layers/memories/shared/utils/memoryRules'
+import { KEEP_RULES } from '../../../layers/themes/shared/utils/keepOnPhone'
 import { TRAIL_RULES } from '../../../layers/trails/shared/utils/trailRules'
+import { HUNT_RULES } from '../../../layers/trails/shared/utils/huntRules'
+import { AROUND_HOST_RULES, AROUND_RULES } from '../../../layers/around/shared/utils/aroundRules'
+import { ORGANISER_RULES } from '../../../layers/organisers/shared/utils/organiserRules'
+import { SCOUT_RULES } from '../../../layers/field/shared/utils/scoutRules'
+import { PACK_RULES } from '../../../layers/field/shared/utils/packRules'
+import { VERIFY_RULES } from '../../../layers/field/shared/utils/verifyRules'
+import { ATLAS_RULES } from '../../../layers/field/shared/utils/atlasRules'
+import { STARTER_RULES } from '../../../layers/field/shared/utils/starterRules'
+import { PIPELINE_RULES } from '../../../layers/pipeline/shared/utils/pipelineRules'
+import { SALES_DESK_RULES } from '../../../layers/pipeline/shared/utils/salesDeskRules'
+import { TRIP_DAY_RULES } from '../../../layers/tripdays/shared/utils/tripDayRules'
+import { AI_DESK_RULES } from '../../../layers/concierge/shared/utils/aiDeskRules'
 import { CONCIERGE_LIMIT_RULES } from '../../../layers/concierge/shared/utils/conciergeRules'
 import { DAY_RULES, DECK_RULES, PICKUP_RULES, ROAD_RULES, layoutRulesOf } from '../../../layers/catalogue/shared/utils/plannerRules'
+import { RATING_RULES } from '../../../layers/booking/shared/utils/ratings'
+import { APPROVAL_RULES } from '../../../layers/rules/server/approvals/settings'
+import { PLAYBOOK_RULES } from '../../../layers/rules/server/playbooks/registry'
 import { DAY_DEFAULTS, ROAD_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
 import { BOOKING_RULES } from '../../../layers/booking/shared/utils/bookingRules'
 import { CHANNEL_RULES } from '../../../layers/booking/shared/utils/channels'
 import { HOST_BOOKING_RULES } from '../../../layers/booking/shared/utils/hostBookingRules'
 import { PARTNER_ANSWER_RULES } from '../../../layers/booking/shared/utils/partnerAnswerRules'
+import { PLACE_RULES } from '../../../layers/catalogue/shared/utils/placeRules'
+import { PERCENT_RULES } from '../../../layers/catalogue/shared/utils/percentRules'
+import { PARTNER_SCHEDULE_RULES } from '../../../layers/catalogue/shared/utils/partnerScheduleRules'
 import { RETENTION_RULES } from '../../../layers/booking/shared/utils/retentionRules'
 import { LAUNCH_TERMS_RULES, PAYSTACK_RULES } from '../../../layers/booking/shared/utils/termsFeesRules'
 import { IN_STAY_RULES } from '../../../layers/booking/shared/utils/inStayRules'
+import { ACTIVITY_ALERT_RULES, ACTIVITY_KEEP_RULES } from '../../../layers/activity/shared/utils/activityRules'
 import { MESSAGE_RULES } from '../../../layers/messaging/shared/utils/messageRules'
+import { CONTROL_ROOM_RULES } from '../../../layers/rules/shared/utils/controlRoom'
+import { CORRECTIVE_RULES } from '../../../layers/rules/shared/utils/correctiveAction'
+import { HOST_CHARGE_RULES, HOST_PAY_RULES } from '../../../layers/booking/shared/utils/hostPayRules'
 import { PARTNER_PAYOUT_RULES } from '../../../layers/booking/shared/utils/partnerPayoutRules'
 import { COMPANY_RULES } from '../../../layers/booking/shared/utils/companyRules'
+import { REFUND_RULES } from '../../../layers/booking/shared/utils/refundRules'
 
 // D267, #650: business rules as settings
 const G: RuleGroup<{ [k: string]: number | string, hours: number, mode: string, cash: number }> = {
@@ -105,9 +129,9 @@ describe('a host\'s own rules (#658)', () => {
 
 describe('every group of rules', () => {
   it('every group is registered for System, under its own key', () => {
-    expect(Object.keys(RULE_GROUPS).sort()).toEqual([WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, GROUP_RULES, MEMORY_RULES, TRAIL_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES, BOOKING_RULES, HOST_BOOKING_RULES, PARTNER_ANSWER_RULES, CHANNEL_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, PARTNER_PAYOUT_RULES, COMPANY_RULES, RETENTION_RULES, MESSAGE_RULES, IN_STAY_RULES].map(g => g.key).sort())
+    expect(Object.keys(RULE_GROUPS).sort()).toEqual([WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PLACE_RULES, PICKUP_RULES, DECK_RULES, KEEP_RULES, GROUP_RULES, MEMORY_RULES, TRAIL_RULES, HUNT_RULES, AROUND_RULES, AROUND_HOST_RULES, ORGANISER_RULES, SCOUT_RULES, PACK_RULES, VERIFY_RULES, ATLAS_RULES, STARTER_RULES, PIPELINE_RULES, SALES_DESK_RULES, TRIP_DAY_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES, BOOKING_RULES, HOST_BOOKING_RULES, PARTNER_ANSWER_RULES, PARTNER_SCHEDULE_RULES, PERCENT_RULES, CHANNEL_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, PARTNER_PAYOUT_RULES, HOST_PAY_RULES, HOST_CHARGE_RULES, COMPANY_RULES, REFUND_RULES, RETENTION_RULES, ACTIVITY_KEEP_RULES, ACTIVITY_ALERT_RULES, MESSAGE_RULES, IN_STAY_RULES, RATING_RULES, PLAYBOOK_RULES, APPROVAL_RULES, CONTROL_ROOM_RULES, CORRECTIVE_RULES, ...Object.values(AI_DESK_RULES)].map(g => g.key).sort())
   })
-  for (const g of [WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PICKUP_RULES, DECK_RULES, GROUP_RULES, MEMORY_RULES, TRAIL_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES, BOOKING_RULES, HOST_BOOKING_RULES, PARTNER_ANSWER_RULES, CHANNEL_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, PARTNER_PAYOUT_RULES, COMPANY_RULES, IN_STAY_RULES, MESSAGE_RULES, RETENTION_RULES]) {
+  for (const g of [WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PLACE_RULES, PICKUP_RULES, DECK_RULES, KEEP_RULES, GROUP_RULES, MEMORY_RULES, TRAIL_RULES, HUNT_RULES, AROUND_RULES, AROUND_HOST_RULES, ORGANISER_RULES, SCOUT_RULES, PACK_RULES, VERIFY_RULES, ATLAS_RULES, STARTER_RULES, PIPELINE_RULES, SALES_DESK_RULES, TRIP_DAY_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES, BOOKING_RULES, HOST_BOOKING_RULES, PARTNER_ANSWER_RULES, PARTNER_SCHEDULE_RULES, PERCENT_RULES, CHANNEL_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, PARTNER_PAYOUT_RULES, HOST_PAY_RULES, HOST_CHARGE_RULES, COMPANY_RULES, REFUND_RULES, IN_STAY_RULES, MESSAGE_RULES, RETENTION_RULES, RATING_RULES, PLAYBOOK_RULES, APPROVAL_RULES, CONTROL_ROOM_RULES, ...Object.values(AI_DESK_RULES), CORRECTIVE_RULES]) {
     it(`${g.key}: its defaults pass its own check, and every field has a default`, () => {
       expect(checkRules(g, g.defaults)).toEqual({ settings: g.defaults })
       expect(Object.keys(g.defaults).sort()).toEqual(g.fields.map(f => f.key).sort())
@@ -124,7 +148,8 @@ describe('the planner\'s rules (#661, D275)', () => {
     expect(checkRules(DAY_RULES, { ...DAY_DEFAULTS, pickup: 425 })).toEqual({ error: 'A transfer from Accra picks up at: in 15-minute steps.' })
   })
   it('a booking lays out with the rules it kept; one made before reads the defaults', () => {
-    expect(layoutRulesOf(null)).toEqual({ rules: DAY_DEFAULTS, road: ROAD_DEFAULTS, airportWait: 45, airportLead: 180 })
+    // Made before the day was a setting: the 90 minutes and the 60 km/h it was shown, not today's defaults (D470)
+    expect(layoutRulesOf(null)).toEqual({ rules: { ...DAY_DEFAULTS, driveMinutes: 90 }, road: { ...ROAD_DEFAULTS, roadKmh: 60 }, airportWait: 45, airportLead: 180 })
     expect(layoutRulesOf({ planner_day: { ...DAY_DEFAULTS, driveMinutes: 120 }, airport_pickup: { waitMinutes: 60 } })).toMatchObject({ rules: { driveMinutes: 120 }, airportWait: 60 })
     expect(ruleValueWords(ROAD_RULES.fields[1]!, 60)).toBe('60 km/h')
   })

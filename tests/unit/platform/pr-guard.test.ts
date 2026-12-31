@@ -2,11 +2,12 @@
  * The pull request guard (scripts/pr-guard.mjs) that the docs guard runs.
  * Each rule is shown failing on a bad description before passing a good one.
  */
+import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 // @ts-expect-error plain ES module without types
-import { checkBase, checkBranchIssue, fields, checkDecisions, checkDoors, checkFreshReview, doorsOpened, isFeature, checkProof, checkPullRequest, checkTestPlanSections, checkUnreleased, isDocsOnly, section } from '../../../scripts/pr-guard.mjs'
+import { checkBase, checkBranchIssue, fields, checkDecisions, checkDoors, checkFreshReview, doorsOpened, isFeature, checkProof, checkPullRequest, checkTestPlanSections, checkUnreleased, checkUnreleasedFiles, DOORS, isDocsOnly, section } from '../../../scripts/pr-guard.mjs'
 
 const template = readFileSync(join(__dirname, '../../../.github/pull_request_template.md'), 'utf8')
 const code = ['scripts/pr-guard.mjs', 'docs/decisions.md']
@@ -82,6 +83,13 @@ describe('one file per decision from D214 (#459)', () => {
     expect(checkDecisions(log + '## 2026-12-17 — D214: Late\n', {})).toEqual([expect.stringMatching(/goes in its own file docs\/decisions\/D214/)])
     expect(checkDecisions(log, { 'D190-x.md': file(190) })).toEqual([expect.stringMatching(/before D214 stay in docs\/decisions\.md/)])
     expect(checkDecisions(log + '## 2026-12-16 — D188: Old\n', { 'D188-x.md': file(188) }).join()).toMatch(/already used/)
+  })
+})
+
+describe('a Proof label that isn\'t the template\'s (#1214)', () => {
+  it('is quoted, with the label to write, not called empty', () => {
+    const body = '## Proof\n- Commands run, with their result lines (production build): 640 passed\n- Red first: no new check\n- Screenshots: no UI change\n- Test plan on the production build: none\n'
+    expect(checkProof({ body, files: ['server/a.ts'], draft: false })).toEqual(['Proof: "Commands run, with their result lines (production build)" isn\'t the template\'s label (D86). Write "Commands run, with their result lines:".'])
   })
 })
 
@@ -177,16 +185,38 @@ describe('one-way doors (D88, #329)', () => {
   it('finds each door from the files a pull request changes', () => {
     expect(doorsOpened(['layers/payments/server/utils/paystack.ts'])).toEqual(['Money moving'])
     expect(doorsOpened(['layers/booking/server/utils/refundPayment.ts'])).toEqual(['Money moving'])
+    // Moving a booking writes what a partner is paid (#835, D364) and refunds in-stay orders that can't move (#793, D366; #932)
+    for (const f of ['layers/booking/server/utils/moveBooking.ts', 'layers/booking/server/utils/moveOrders.ts', 'layers/booking/shared/utils/move.ts']) expect(doorsOpened([f]), f).toEqual(['Money moving'])
+    // What works out an amount, or whether something is paid or refunded (#896)
+    for (const f of [...['settle', 'split', 'cancel', 'payouts', 'payments'].map(n => `booking/shared/utils/${n}`), ...['partnerAnswers', 'transfers', 'corporate'].map(n => `booking/server/utils/${n}`), 'catalogue/shared/utils/pricing', 'catalogue/shared/utils/cancellation']) expect(doorsOpened([`layers/${f}.ts`]), f).toEqual(['Money moving'])
     // Gift cards are money 82Brands holds (#62, D170)
     for (const f of ['layers/booking/server/utils/giftCards.ts', 'layers/booking/server/utils/giftCardLedger.ts', 'layers/booking/server/utils/referrals.ts', 'layers/booking/server/utils/codeSettings.ts', 'layers/booking/server/api/bookings/[code]/gift-card.post.ts', 'layers/booking/server/api/gift/index.post.ts', 'layers/booking/server/api/admin/gift-cards/[id]/action.post.ts', 'layers/booking/server/api/admin/affiliates/[id]/paid.post.ts', 'layers/booking/shared/utils/codes.ts']) {
       expect(doorsOpened([f])).toEqual(['Money moving'])
     }
+    // Which refund a notice settles (D341), and whether a changed booking is paid (#848)
+    for (const f of ['refundNotice', 'weatherChange', 'weatherRules', 'termsFeesRules', 'companyRules']) expect(doorsOpened([`layers/booking/shared/utils/${f}.ts`]), f).toEqual(['Money moving'])
+    // Two that sat inside the booking layer's brackets and so matched nothing (#895)
+    for (const f of ['layers/catalogue/shared/utils/plannerRules.ts', 'layers/manual/shared/utils/askHelpRules.ts']) expect(doorsOpened([f]), f).toEqual(['Money moving'])
+    expect(doorsOpened(['layers/manual/shared/utils/askHelp.ts'])).toEqual(['Money moving', 'Guests\' words to an AI provider'])
+    // The part of the taxes the planner reads, moved out of tax.ts (#1166)
+    for (const f of ['tax', 'taxIncluded']) expect(doorsOpened([`layers/catalogue/shared/utils/${f}.ts`]), f).toEqual(['Money moving'])
     expect(doorsOpened(['server/utils/outbox.ts'])).toEqual(['Messages to real people'])
     expect(doorsOpened(['server/utils/sms.ts'])).toEqual(['Messages to real people'])
+    // When a message to a partner or the team is sent again, though neither file sends one (D398, #1019)
+    expect(doorsOpened(['layers/booking/server/utils/sendOnce.ts'])).toEqual(['Messages to real people'])
+    expect(doorsOpened(['layers/booking/shared/utils/tryAgain.ts'])).toEqual(['Messages to real people'])
+    // What the list left out: sign-in's own routes and in-stay money (#1177)
+    for (const f of ['server/api/auth/[...all].ts', 'server/database/schema/auth.ts', 'server/plugins/bootstrap.ts', 'server/api/permissions/check.post.ts', 'server/api/org/invite.post.ts']) expect(doorsOpened([f]), f).toEqual(['Auth, permissions and RLS'])
+    for (const f of ['layers/booking/server/api/host/[slug]/in-stay/items/[id]/refund.post.ts', 'layers/booking/server/api/host/[slug]/in-stay/items/[id]/cant.post.ts', 'layers/booking/server/api/in-stay/[code]/items/[id]/cancel.post.ts', 'layers/booking/server/api/in-stay/[code]/orders/[id]/pay.post.ts', 'layers/booking/server/api/admin/host-payouts/[slug]/write-off.post.ts', 'layers/booking/server/plugins/payouts.ts', 'layers/booking/server/utils/chargeShares.ts', 'layers/booking/server/utils/moneyIn.ts']) expect(doorsOpened([f]), f).toEqual(['Money moving'])
+    expect(doorsOpened(['layers/booking/server/api/in-stay/[code]/menu.get.ts'])).toEqual([])
     const r = 'layers/booking/server/utils/receipts.ts'
     expect(doorsOpened([r], { [r]: ['    const r = await sendSms(phone, text, label)'] })).toEqual(['Messages to real people'])
     expect(doorsOpened(['server/api/org/delete.delete.ts'])).toEqual(['Deleting guest or tenant data'])
     expect(doorsOpened(['layers/files/server/api/admin/files/destroy.post.ts'])).toEqual(['Deleting guest or tenant data'])
+    // A business a scout found, for good (#1139)
+    expect(doorsOpened(['layers/field/server/utils/prospectClear.ts'])).toEqual(['Deleting guest or tenant data'])
+    expect(doorsOpened(['server/utils/removeApplicant.ts'])).toEqual(['Deleting guest or tenant data'])
+    expect(doorsOpened(['server/api/admin/organizations/[id]/remove-application.post.ts'])).toEqual(['Deleting guest or tenant data'])
     expect(doorsOpened(['layers/catalogue/server/api/v1/themes/index.get.ts', '.github/workflows/release.yml'])).toEqual(['Publishing'])
     expect(doorsOpened(['layers/catalogue/shared/utils/apiV1.ts'])).toEqual(['Publishing'])
     // The MCP server and the cores it shares with /api/v1 (#120, D152)
@@ -202,6 +232,24 @@ describe('one-way doors (D88, #329)', () => {
     // Production's backup reads its database and uploads a copy (D245): any change to it, with or without a secret
     expect(doorsOpened(['.github/workflows/backup.yml'])).toEqual(['Secrets and env'])
     expect(doorsOpened(['scripts/db-backup.sh'])).toEqual(['Secrets and env'])
+  })
+
+  it('every name in a door\'s paths still finds a file, so a misplaced bracket or a renamed file can\'t close a door unnoticed (#895)', () => {
+    const tracked = execFileSync('git', ['ls-files'], { cwd: join(__dirname, '../../..'), encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }).split('\n')
+    // Listed ahead of the code: publishing a memory (#133) isn't built, and is a door the day it is
+    const notBuilt = /publishStory|\(link\|publish\)/
+    const dead: string[] = []
+    for (const d of DOORS) {
+      for (const p of d.paths) {
+        const found = tracked.filter(f => p.test(f)).length
+        for (const m of p.source.matchAll(/[A-Za-z][\w-]+/g)) {
+          // With the name spoilt the pattern must find fewer files; if it doesn't, the name does nothing
+          const without = new RegExp(`${p.source.slice(0, m.index)}~~${p.source.slice(m.index + m[0].length)}`)
+          if (tracked.filter(f => without.test(f)).length === found && !(notBuilt.test(m[0]) || (!found && notBuilt.test(p.source)))) dead.push(`${d.door}: ${m[0]}`)
+        }
+      }
+    }
+    expect(dead).toEqual([])
   })
 
   it('finds doors from added lines: destructive SQL, policies, deletes, sends, secrets', () => {
@@ -271,14 +319,16 @@ describe('What\'s new before ready (D93, #357)', () => {
   const planned = filled.replace('- Plan:', '- Plan: Senchi test plan: the planner (link)').replace('- Changed sections:', '- Changed sections: C (C4)')
   const page = ['layers/booking/app/pages/booking/[code].vue', 'tests/unit/booking/x.test.ts', 'docs/decisions.md']
 
-  it('fails a ready pull request that changes a page and names a plan but leaves docs/unreleased.md alone', () => {
-    expect(checkUnreleased({ body: planned, files: page, draft: false })).toEqual([expect.stringMatching(/booking\/\[code\]\.vue.*docs\/unreleased\.md is unchanged/)])
+  it('fails a ready pull request that changes a page and names a plan but adds nothing to docs/unreleased/', () => {
+    expect(checkUnreleased({ body: planned, files: page, draft: false })).toEqual([expect.stringMatching(/booking\/\[code\]\.vue.*adds nothing to docs\/unreleased\//)])
     for (const f of ['app/components/BookSheet.vue', 'layers/themes/app/layouts/guest.vue', 'layers/booking/server/api/bookings/index.post.ts', 'server/routes/robots.txt.ts']) {
       expect(checkUnreleased({ body: planned, files: [f, 'docs/decisions.md'], draft: false }), f).toHaveLength(1)
     }
   })
 
-  it('passes when docs/unreleased.md changed, or the line says no person-facing change', () => {
+  it('passes with a file of its own in docs/unreleased/ (D379), a line in the old file, or no person-facing change', () => {
+    expect(checkUnreleased({ body: planned, files: [...page, 'docs/unreleased/711-change-your-email.md'], draft: false })).toEqual([])
+    for (const f of ['docs/unreleased/README.md', 'docs/unreleased/notes.md']) expect(checkUnreleased({ body: planned, files: [...page, f], draft: false }), f).toHaveLength(1)
     expect(checkUnreleased({ body: planned, files: [...page, 'docs/unreleased.md'], draft: false })).toEqual([])
     expect(checkUnreleased({ body: planned.replace("- What's new:", "- What's new: no person-facing change"), files: page, draft: false })).toEqual([])
   })
@@ -299,6 +349,36 @@ describe('What\'s new before ready (D93, #357)', () => {
   it('runs with the other rules', () => {
     const body = planned.replace('- Commands run, with their result lines:', '- Commands run, with their result lines: 3 passed').replace('- Red first:', '- Red first: no new check').replace('- Screenshots:', '- Screenshots: no UI change').replace('- Test plan on the production build:', '- Test plan on the production build: none')
     expect(checkPullRequest({ body, files: page, draft: false, base: 'develop', head: 'feature/1-x', doors: [] }).join('\n')).toMatch(/unreleased/)
+  })
+})
+
+describe('the files in docs/unreleased/ (D379, #799)', () => {
+  const good = '**Your profile** <!-- for: tester, host, partner -->\n- Something new (#711).\n\n**Platform**\n- A setting.\n'
+  const one = (name: string, md = good) => checkUnreleasedFiles({ unreleased: { [name]: md }, base: 'develop', head: 'feature/711-x' })
+
+  it('passes one written as the README says', () => {
+    expect(one('711-change-your-email.md')).toEqual([])
+    expect(checkUnreleasedFiles({ base: 'develop', head: 'feature/1-x' })).toEqual([])
+  })
+
+  it('fails a name, a start, a heading or a reader the app would not read', () => {
+    for (const name of ['change-your-email.md', '711.md', '711-Change.md', '711-x.txt']) expect(one(name), name).toEqual([expect.stringMatching(/name it <issue>-<short-title>\.md/)])
+    expect(one('711-x.md', '- Something new.\n')).toEqual([expect.stringMatching(/start with a group/)])
+    expect(one('711-x.md', '')).toEqual([expect.stringMatching(/start with a group/)])
+    expect(one('711-x.md', `${good}\n## 0.9.0\n`)).toEqual([expect.stringMatching(/no headings/)])
+    expect(one('711-x.md', '**Retest** <!-- for: tester -->\n- x\n')).toEqual([expect.stringMatching(/say what changed first/)])
+    for (const tag of ['for: hosts', 'for:', 'tester']) expect(one('711-x.md', `**A** <!-- ${tag} -->\n- B\n`), tag).toEqual([expect.stringMatching(/names no reader/)])
+  })
+
+  it('a release leaves none behind; a hotfix may, since they aren\'t on master', () => {
+    const left = { unreleased: { '711-x.md': good }, base: 'master' }
+    expect(checkUnreleasedFiles({ ...left, head: 'release/0.8.0' })).toEqual([expect.stringMatching(/leaves 1 in docs\/unreleased\/ \(711-x\.md\)/)])
+    expect(checkUnreleasedFiles({ ...left, unreleased: {}, head: 'release/0.8.0' })).toEqual([])
+    expect(checkUnreleasedFiles({ ...left, head: 'hotfix/0.7.1' })).toEqual([])
+  })
+
+  it('runs with the other rules', () => {
+    expect(checkPullRequest({ body: '', files: ['docs/x.md'], draft: true, unreleased: { 'x.md': good } }).join()).toMatch(/docs\/unreleased\/x\.md/)
   })
 })
 

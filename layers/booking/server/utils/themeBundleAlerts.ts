@@ -3,11 +3,13 @@ import { and, inArray, isNull } from 'drizzle-orm'
 import { theme, themeBundleAlert } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { resendInstance } from '~~/server/utils/drivers'
+import { alertTeam } from '~~/server/utils/teamAlert'
 import { bookableThemesMissingProducts } from '../../../themes/server/utils/themeAdmin'
 import { bundleAlertMessage, dueGaps, planGaps, type OpenGap } from '../../../themes/shared/utils/themeBundleAlerts'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { REMINDER_RULES } from '../../shared/utils/reminderRules'
 import { attentionRecipients } from './attention'
+import { brandSubject, siteBrand } from '../../../themes/shared/utils/siteBrand'
 
 export const THEME_BUNDLE_QUEUE = 'themes.bundle-alerts'
 
@@ -26,14 +28,15 @@ let retryAfter = 0
 export async function runThemeBundleAlerts(now = new Date()): Promise<{ raised: number, cleared: number, told: number, notSent: number }> {
   const db = getAdminDB()
   const missing = Object.entries(await bookableThemesMissingProducts()).flatMap(([theme, list]) => list.map(b => ({ theme, product: b.product, label: b.label, reason: b.reason })))
-  const rows = await db.select().from(themeBundleAlert).where(isNull(themeBundleAlert.clearedAt))
-  const open: OpenGap[] = rows.map(r => ({ id: r.id, themeSlug: r.themeSlug, productSlug: r.productSlug, label: r.label, reason: r.reason, notifiedAt: r.notifiedAt, notifiedVia: r.notifiedVia, remindedAt: r.remindedAt }))
+  const readOpen = async (): Promise<OpenGap[]> => (await db.select().from(themeBundleAlert).where(isNull(themeBundleAlert.clearedAt)).orderBy(themeBundleAlert.firstSeenAt)).map(r => ({ id: r.id, themeSlug: r.themeSlug, productSlug: r.productSlug, label: r.label, reason: r.reason, notifiedAt: r.notifiedAt, notifiedVia: r.notifiedVia, remindedAt: r.remindedAt }))
+  const open = await readOpen()
   const plan = planGaps(missing, open)
   if (plan.raise.length) {
     await db.insert(themeBundleAlert).values(plan.raise.map(g => ({ themeSlug: g.theme, productSlug: g.product, label: g.label.slice(0, 200), reason: g.reason.slice(0, 200) }))).onConflictDoNothing()
   }
   if (plan.clear.length) await db.update(themeBundleAlert).set({ clearedAt: now }).where(and(inArray(themeBundleAlert.id, plan.clear), isNull(themeBundleAlert.clearedAt)))
-  const stillOpen = (await db.select().from(themeBundleAlert).where(isNull(themeBundleAlert.clearedAt)).orderBy(themeBundleAlert.firstSeenAt)).map(r => ({ id: r.id, themeSlug: r.themeSlug, productSlug: r.productSlug, label: r.label, reason: r.reason, notifiedAt: r.notifiedAt, notifiedVia: r.notifiedVia, remindedAt: r.remindedAt }))
+  // Read again only when this run changed them: it runs every minute (#1241)
+  const stillOpen = plan.raise.length || plan.clear.length ? await readOpen() : open
   const { themeBundleAgainDays } = await rulesNow(REMINDER_RULES)
   const { first, again } = dueGaps(stillOpen, now, themeBundleAgainDays)
   if (!first.length && !again.length) return { raised: plan.raise.length, cleared: plan.clear.length, told: 0, notSent: 0 }
@@ -49,18 +52,19 @@ export async function runThemeBundleAlerts(now = new Date()): Promise<{ raised: 
   const config = useRuntimeConfig()
   const base = String(config.public.baseURL || process.env.NUXT_APP_URL || '').replace(/\/$/, '')
   const from = String(config.public.appNotifyEmail || process.env.NUXT_APP_NOTIFY_EMAIL || '')
-  if (!to.length || !from) {
-    await mark(first, true, 'none', 'No address to send from or to')
-    await mark(again, false, 'none', 'No address to send from or to')
-    return { raised: plan.raise.length, cleared: plan.clear.length, told: 0, notSent: first.length + again.length }
-  }
   // The occasions by their names, as staff know them (D265)
   const slugs = [...new Set([...first, ...again].map(g => g.themeSlug))]
   const names = Object.fromEntries((await db.select({ slug: theme.slug, name: theme.name }).from(theme).where(inArray(theme.slug, slugs))).map(t => [t.slug, t.name]))
   const msg = bundleAlertMessage(first, again, base, undefined, names, themeBundleAgainDays)
   const idem = createHash('sha256').update([...first, ...again].map(g => g.id).sort().join(',') + (again.length ? 'again' : '')).digest('hex').slice(0, 32)
+  await alertTeam({ key: `bundle:${idem}`, title: msg.subject, what: '', path: '82brands/system/themes', base })
+  if (!to.length || !from) {
+    await mark(first, true, 'none', 'No address to send from or to')
+    await mark(again, false, 'none', 'No address to send from or to')
+    return { raised: plan.raise.length, cleared: plan.clear.length, told: 0, notSent: first.length + again.length }
+  }
   const res = await resendInstance.emails.send(
-    { from: `${config.public.appName || 'Senchi Experiences'} <${from}>`, to, subject: msg.subject, text: msg.text },
+    { from: `${siteBrand().name} <${from}>`, to, subject: brandSubject(msg.subject), text: msg.text },
     { idempotencyKey: `bundle-${idem}` }
   )
   if (res.error) {

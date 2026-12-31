@@ -50,7 +50,7 @@ describe('the email', () => {
 
   it('names the partner, the check, the products and the stops after that day', () => {
     const m = reminderMessage(host, [{ stage: 'warn', check: check('2027-02-09') }], base, TODAY)
-    expect(m.subject).toBe('Senchi: Dodi World: Public liability insurance runs out in 30 days (on 2027-02-09)')
+    expect(m.subject).toBe('Dodi World: Public liability insurance runs out in 30 days (on 2027-02-09)')
     expect(m.text).toContain('- Dodi World: Public liability insurance runs out in 30 days (on 2027-02-09)')
     expect(m.text).toContain('Products that need it: Dodi Island cruise (on sale: it comes off sale when this runs out). 3 booked stops after that day.')
     expect(m.text).toContain('https://senchi.example/admin/senchi')
@@ -58,7 +58,7 @@ describe('the email', () => {
 
   it('says so when no product needs it, and says one stop in the singular', () => {
     const m = reminderMessage(host, [{ stage: 'day', check: check('2027-01-10', { products: [], stopsAfter: 1 }) }], base, TODAY)
-    expect(m.subject).toBe('Senchi: Dodi World: Public liability insurance runs out today')
+    expect(m.subject).toBe('Dodi World: Public liability insurance runs out today')
     expect(m.text).toContain('No product needs it yet. 1 booked stop after that day.')
   })
 
@@ -67,7 +67,7 @@ describe('the email', () => {
       { stage: 'warn', check: check('2027-02-09') },
       { stage: 'day', check: check('2027-01-10', { partnerId: 'p-boat', partnerName: 'Volta Boats', kind: 'boat_registration', label: 'Boat registration (Ghana Maritime Authority)', products: [{ id: 'b', name: 'Lake day-out', status: 'unpublished' }] }) }
     ], base, TODAY)
-    expect(m.subject).toBe('Senchi: 2 partner checks run out today or soon at Senchi Retreat')
+    expect(m.subject).toBe('2 partner checks run out today or soon at Senchi Retreat')
     expect(m.text).toContain('- Volta Boats: Boat registration (Ghana Maritime Authority) runs out today')
     expect(m.text).toContain('Products that need it: Lake day-out.')
   })
@@ -77,7 +77,7 @@ describe('the email', () => {
       { stage: 'day', check: check('2027-01-08') },
       { stage: 'day', check: check('2027-01-09', { partnerId: 'p-boat', partnerName: 'Volta Boats', kind: 'boat_registration', label: 'Boat registration (Ghana Maritime Authority)' }) }
     ], base, TODAY)
-    expect(m.subject).toBe('Senchi: 2 partner checks ran out or run out soon at Senchi Retreat')
+    expect(m.subject).toBe('2 partner checks ran out or run out soon at Senchi Retreat')
   })
 })
 

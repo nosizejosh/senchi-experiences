@@ -7,7 +7,8 @@ const loading = ref(false)
 
 // ── Profile ───────────────────────────────────────────────────────────────────
 // The name is saved here (#472, D175) and the photo as it is chosen
-// (SettingsProfilePhoto, #501, D296). The email you sign in with and closing an account go through 82Brands.
+// (SettingsProfilePhoto, #501, D296). The email you sign in with has its own card
+// (SettingsChangeEmailCard, #711, D381); closing an account goes through 82Brands.
 
 const profileSchema = z.object({
   name: z.string().trim().min(2, 'Too short').max(80, 'Too long')
@@ -135,7 +136,7 @@ async function onSubmitPassword(event: FormSubmitEvent<PasswordSchema>): Promise
       <USeparator />
       <UFormField
         label="Email"
-        description="You sign in with it, and receive sign-in and password emails there. To change it, ask 82Brands."
+        description="You sign in with it, and receive sign-in and password emails there. Change it below."
         class="flex max-sm:flex-col justify-between items-start gap-4"
       >
         <UInput
@@ -148,6 +149,8 @@ async function onSubmitPassword(event: FormSubmitEvent<PasswordSchema>): Promise
       </UFormField>
     </UPageCard>
   </UForm>
+
+  <SettingsChangeEmailCard />
 
   <!-- ── Password ────────────────────────────────────────────────────────────── -->
   <UPageCard

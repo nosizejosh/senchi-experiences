@@ -5,10 +5,13 @@
  * Requires authentication.
  */
 
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { getAuthSession } from '../../../../utils/auth'
 import { useDB } from '../../../../utils/db'
 import { invitation, member } from '../../../../database/schema'
 import { eq, and } from 'drizzle-orm'
+import { isScoutRole } from '../../../../utils/permissions'
+import { clearScoutAreas } from '../../../../utils/teamGate'
 import { v7 as uuidv7 } from 'uuid'
 
 export default defineEventHandler(async (event) => {
@@ -89,6 +92,8 @@ export default defineEventHandler(async (event) => {
     })
   }
   
+  if (isScoutRole(inv!.role)) await clearScoutAreas(session.user.id, inv!.organizationId)
+
   // Add user as member
   await db.insert(member).values({
     id: uuidv7(),
@@ -103,6 +108,8 @@ export default defineEventHandler(async (event) => {
     .set({ status: 'accepted' })
     .where(eq(invitation.id, invitationId))
   
+  await trace({ action: 'team.joined', subject: { type: 'organization', id: inv!.organizationId }, userId: session.user.id, facts: { role: inv!.role, person: session.user.id } })
+
   return {
     success: true,
     message: 'Invitation accepted successfully'

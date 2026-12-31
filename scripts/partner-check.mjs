@@ -21,7 +21,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
-import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, person, refundNotice, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 
 if (process.env.NODE_ENV === 'production') {
@@ -132,9 +132,9 @@ try {
   check(bookedAfter === bookedBefore - 3, `its 3 places went back (${bookedBefore} → ${bookedAfter})`)
   const rf = (await db.query(`SELECT r.reason, r.status, r.amount_pesewas, r.paystack_refund_id FROM payment_refund r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1`, [b2.code])).rows
   check(rf.length === 1 && rf[0].reason === 'partner_declined' && rf[0].amount_pesewas === b2.depositPesewas && paystack.state.refunds.length === refundsBefore + 1, `the deposit is refunded in full (${rf.map(x => `${x.reason} ${x.amount_pesewas}`).join(', ')})`)
-  const rp = await notify(H, sk, 'refund.processed', { id: Number(rf[0]?.paystack_refund_id), transaction_reference: `${b2.code}-1`, amount: b2.depositPesewas, currency: 'GHS', status: 'processed' })
-  eventKeys.push(`refund.processed:${rf[0]?.paystack_refund_id}`)
-  ev = await handled(db, `refund.processed:${rf[0]?.paystack_refund_id}`)
+  const rp = await refundNotice(H, sk, db, 'refund.processed', { reference: `${b2.code}-1`, amount: b2.depositPesewas })
+  eventKeys.push(rp.key)
+  ev = rp.row
   check(rp.status === 200 && (await view(b2)).status === 'refunded', `refund.processed: refunded (${ev?.note})`)
 
   console.log('== no answer in time does the same on its own (up to 75 s)')

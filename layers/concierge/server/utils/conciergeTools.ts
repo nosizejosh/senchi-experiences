@@ -1,8 +1,9 @@
 import { v1Availability, v1ExperienceBySlug, v1Experiences, v1ThemeBySlug, v1Themes } from '../../../catalogue/server/utils/v1Read'
-import { planDay, planRequest, PLAN_REQUEST_HELP, type PlannedDay } from '../../../catalogue/server/utils/planQuote'
+import { planDay, planRequest, PLAN_REQUEST_HELP } from '../../../catalogue/server/utils/planQuote'
 import { planShareUrl } from '../../../catalogue/shared/utils/tripShare'
 import { searchExperiences } from '../../../booking/server/mcp/tools'
 import { availabilityDaysFor, cedisText } from '../../shared/utils/concierge'
+import { AVAILABILITY_WORDS, SOLD_OUT, quoteForModel, short } from '../lib/quoteWords'
 
 /**
  * What each concierge tool does (#61, D249): the same functions the planner,
@@ -39,10 +40,6 @@ export interface ToolContext {
 const KIND_WORDS: Record<string, string> = { experience: 'experience', meal: 'meal', day_pass: 'day pass', stay_night: 'stay', transfer: 'transfer', add_on: 'extra' }
 const BASIS_WORDS: Record<string, string> = { per_person: 'a person', group: 'a group', car: 'a car', night: 'a night' }
 const MODE_WORDS: Record<string, string> = { instant: 'confirmed at once', on_request: 'the partner confirms within hours', quote: 'priced by the host for the group', mixed: 'confirmed at once, or on request when busy' }
-const AVAILABILITY_WORDS: Record<string, string> = { open: 'open', on_request: 'on request (the partner confirms)', closed: 'closed that day', full: 'full that day', too_short: 'needs more nights' }
-
-const short = (s: unknown, n = 240) => (typeof s === 'string' ? (s.length > n ? `${s.slice(0, n - 1)}…` : s) : null)
-
 /** A stop list as the quote engine takes it: slugs, or { product, day } */
 function stopsFrom(raw: unknown): ConciergeStop[] | null {
   if (!Array.isArray(raw)) return null
@@ -55,35 +52,6 @@ function stopsFrom(raw: unknown): ConciergeStop[] | null {
     }
   }
   return out
-}
-
-/** A priced day, in words and GH₵, for the model */
-export function quoteForModel(d: PlannedDay) {
-  const q = d.quote
-  return {
-    occasion: d.theme.slug,
-    date: q.date,
-    guests: q.guests,
-    ...(q.nights && q.lines.some(l => l.kind === 'stay_night') ? { nights: q.nights } : {}),
-    stops: q.lines.map(l => ({
-      product: l.product,
-      name: l.label,
-      ...(l.day ? { day: l.day, date: l.date } : {}),
-      for: l.unitLabel,
-      price: cedisText(l.amountPesewas) ?? 'to confirm',
-      availability: AVAILABILITY_WORDS[l.availability] ?? l.availability,
-      ...(l.startTimes.length ? { startTimes: l.startTimes } : {}),
-      ...(l.note ? { note: l.note } : {})
-    })),
-    total: cedisText(q.totalPesewas) ?? `${cedisText(q.pricedTotalPesewas) ?? 'GH₵0'} so far, some prices to confirm`,
-    ...(q.perPersonPesewas != null ? { perPerson: cedisText(q.perPersonPesewas) } : {}),
-    ...(q.depositPesewas != null ? { payNow: cedisText(q.depositPesewas) } : {}),
-    ...(q.balancePesewas ? { balance: cedisText(q.balancePesewas), balanceDue: q.balanceDueDate } : {}),
-    hostPricesIt: d.hostPrices,
-    ...(d.hostPrices && q.guests > d.quoteAboveGuests ? { whyHostPricesIt: `groups over ${d.quoteAboveGuests} are priced by the host` } : {}),
-    canBook: q.bookable,
-    cancellation: short(d.policy?.wording?.cancellation, 400)
-  }
 }
 
 /** A refusal the model can read and pass on in its own words */
@@ -132,7 +100,7 @@ export async function runConciergeTool(name: string, args: Record<string, unknow
         })
       }
       case 'search_experiences': {
-        const { experiences } = await v1Experiences(args.kind, ctx.origin)
+        const { experiences } = await v1Experiences({ kind: args.kind }, ctx.origin)
         const found = searchExperiences(experiences, { query: args.query, limit: 10 })
         return JSON.stringify(found.map(e => ({
           slug: e.slug,
@@ -143,6 +111,7 @@ export async function runConciergeTool(name: string, args: Record<string, unknow
           booking: MODE_WORDS[e.bookingMode] ?? e.bookingMode,
           ...(e.durationMinutes ? { minutes: e.durationMinutes } : {}),
           ...(e.maxGuests ? { maxGuests: e.maxGuests } : {}),
+          ...(e.adultsOnly != null ? { adultsOnly: e.adultsOnly, cots: e.cots } : {}),
           about: short(e.description, 160)
         })))
       }
@@ -154,6 +123,7 @@ export async function runConciergeTool(name: string, args: Record<string, unknow
           by: e.partner.name,
           price: e.guestPricePesewas != null ? `${e.priceFrom ? 'from ' : ''}${cedisText(e.guestPricePesewas)} ${BASIS_WORDS[e.priceBasis] ?? ''}`.trim() : 'priced for the group',
           booking: MODE_WORDS[e.bookingMode] ?? e.bookingMode,
+          ...(e.adultsOnly != null ? { adultsOnly: e.adultsOnly, cots: e.cots } : {}),
           included: e.included,
           notIncluded: e.excluded,
           meetingPoint: e.meetingPoint,
@@ -167,7 +137,7 @@ export async function runConciergeTool(name: string, args: Record<string, unknow
         // Never more days than System → Concierge allows, whatever the model asked (#665)
         const days = availabilityDaysFor(args.days, ctx.availabilityDays)
         const a = await v1Availability({ product: args.product, date: args.date, days, guests: args.guests, nights: args.nights })
-        return JSON.stringify({ product: a.product, guests: a.guests, days: a.days.map(d => ({ date: d.date, status: AVAILABILITY_WORDS[d.availability] ?? d.availability, ...(d.minNights ? { minNights: d.minNights } : {}), ...(d.startTimes?.length ? { startTimes: d.startTimes } : {}), price: cedisText(d.amountPesewas) ?? 'to confirm' })) })
+        return JSON.stringify({ product: a.product, guests: a.guests, days: a.days.map(d => ({ date: d.date, status: d.soldOut ? SOLD_OUT : AVAILABILITY_WORDS[d.availability] ?? d.availability, ...(d.minNights ? { minNights: d.minNights } : {}), ...(d.startTimes?.length ? { startTimes: d.startTimes } : {}), ...(d.fullTimes && d.availability !== 'full' ? { timesWithoutRoom: d.fullTimes } : {}), price: cedisText(d.amountPesewas) ?? 'to confirm' })) })
       }
       case 'price_plan': {
         const d = await priced(ctx.channel === 'whatsapp' ? String(args.occasion ?? '') : ctx.theme.slug, { date: args.date, guests: args.guests, nights: args.nights, stops: args.stops })

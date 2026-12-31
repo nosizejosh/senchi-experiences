@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { brandStyle } from '../../../../themes/shared/utils/hostBrand'
+import { brandStyle } from '../../../../themes/shared/utils/hostBrandStyle'
 /**
  * A partner's public page, /partners/<slug> (#26): who they are and what
  * they run for our guests. Shown once they have a published product; a
@@ -14,12 +14,14 @@ interface PartnerPage {
   draft: boolean
   /** Checks in date (#136): the guest sentence, until when, who issues it */
   checks?: { kind: string, line: string, until: string, issuer: string | null }[]
-  products: { slug: string, name: string, kind: string, bookingMode: string, guestPricePesewas: number | null, priceFrom?: boolean, priceBasis: string, draft: boolean }[]
+  products: { slug: string, name: string, kind: string, bookingMode: string, guestPricePesewas: number | null, priceFrom?: boolean, priceBasis: string, draft: boolean, rating?: { average: number, count: number } | null }[]
+  /** From its products that show theirs (#774, D464) */
+  rating?: { average: number, count: number } | null
 }
 
 
 const route = useRoute()
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 const preview = computed(() => route.query.preview === '1')
 const { data: p, error } = await useFetch<PartnerPage>(() => `/api/partners/${route.params.slug}`, { query: computed(() => (preview.value ? { preview: '1' } : {})) })
 if (error.value || !p.value) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
@@ -47,6 +49,7 @@ useHead(() => ({
     </p>
     <p class="text-sm text-theme-muted">{{ PARTNER_TYPE_LABEL[p.partnerType] ?? 'Partner' }}</p>
     <h1 class="font-heading text-3xl sm:text-4xl leading-tight mt-1">{{ p.name }}</h1>
+    <p v-if="p.rating" class="mt-2 text-sm"><b>{{ p.rating.average }}</b> out of 5, from {{ p.rating.count }} ratings of what they run. Only someone who booked it and went can rate it.</p>
 
     <!-- What's on file and in date (#136) -->
     <ul v-if="p.checks?.length" class="mt-4 space-y-2 text-sm">
@@ -63,6 +66,7 @@ useHead(() => ({
           <span>
             {{ x.name }}
             <span v-if="x.draft" class="ml-1 rounded-ds-m border border-ds-line px-1.5 text-xs font-semibold text-ds-ink">Draft</span>
+            <RatedMark v-if="x.rating" :rating="x.rating" class="ml-1 text-sm" />
           </span>
           <span class="text-sm text-theme-muted shrink-0">
             {{ x.priceFrom ? unitPriceWords(x) : formatCedis(x.guestPricePesewas) ?? bookingModeLabel(x.bookingMode) }}

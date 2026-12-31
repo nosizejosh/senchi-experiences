@@ -5,6 +5,8 @@
  * Locationforecast (compact), hour by hour in UTC, which is Ghana time.
  */
 import type { LineWeather } from '../../../../server/database/schema/booking'
+import type { BrandNames } from '../../../themes/shared/utils/siteBrand'
+import { brandLead, brandSignOff } from '../../../themes/shared/utils/siteBrand'
 
 export type { LineWeather }
 
@@ -118,7 +120,7 @@ export function weatherWords(w: { rainMm: number | null, windKmh: number | null 
 }
 
 /** The guest's warning, once per stop (#135): plain words, the suggestion, and the booking link */
-export function weatherWarning(a: { label: string, day: string, time: string, words: string, better: string | null, askable: boolean, link: string, appName: string }): { subject: string, text: string, sms: string } {
+export function weatherWarning(a: { label: string, day: string, time: string, words: string, better: string | null, askable: boolean, link: string, brand: BrandNames }): { subject: string, text: string, sms: string } {
   const move = !a.askable ? 'Ask us if you\'d like to change anything.' : a.better ? `I'd move it to ${a.better}: it looks dry then.` : 'Have a look at your booking for other times.'
   return {
     subject: `Weather for ${a.label}, ${a.day} ${a.time}`,
@@ -129,14 +131,14 @@ export function weatherWarning(a: { label: string, day: string, time: string, wo
       '',
       `Your booking: ${a.link}`,
       '',
-      a.appName
+      brandSignOff(a.brand)
     ].join('\n'),
-    sms: `${a.appName}: ${a.words} forecast for ${a.label}, ${a.day} ${a.time}. ${a.askable && a.better ? `Move to ${a.better}? ` : ''}${a.link}`
+    sms: `${brandLead(a.brand)}: ${a.words} forecast for ${a.label}, ${a.day} ${a.time}. ${a.askable && a.better ? `Move to ${a.better}? ` : ''}${a.link}`
   }
 }
 
 /** The partner's notice of a move a guest asked for (#135): what, from when to when, and the link; no guest details */
-export function moveNotice(a: { label: string, day: string, from: string, to: string, code: string, link: string, appName: string, surprise?: boolean }): { subject: string, text: string, sms: string } {
+export function moveNotice(a: { label: string, day: string, from: string, to: string, code: string, link: string, brand: BrandNames, surprise?: boolean }): { subject: string, text: string, sms: string } {
   return {
     subject: `${a.surprise ? 'Surprise · ' : ''}Weather: move ${a.label} on ${a.day} from ${a.from} to ${a.to}? (${a.code})`,
     text: [
@@ -147,9 +149,9 @@ export function moveNotice(a: { label: string, day: string, from: string, to: st
       a.link,
       '',
       `Booking ${a.code}.`,
-      a.appName
+      brandSignOff(a.brand)
     ].join('\n'),
-    sms: `${a.appName}: weather.${a.surprise ? ' SURPRISE: don\'t contact the person it\'s for.' : ''} Move ${a.label} ${a.day} from ${a.from} to ${a.to}? ${a.code}. ${a.link}`
+    sms: `${brandLead(a.brand)}: weather.${a.surprise ? ' SURPRISE: don\'t contact the person it\'s for.' : ''} Move ${a.label} ${a.day} from ${a.from} to ${a.to}? ${a.code}. ${a.link}`
   }
 }
 
@@ -171,7 +173,7 @@ export function weatherClashes(time: string, minutes: number | null, others: Arr
  * itself. Staff call the partner and record the answer on the booking's page.
  * No guest details.
  */
-export function moveStaffNotice(a: { label: string, day: string, from: string, to: string, code: string, supplier: string | null, link: string, appName: string, surprise?: boolean }): { subject: string, text: string } {
+export function moveStaffNotice(a: { label: string, day: string, from: string, to: string, code: string, supplier: string | null, link: string, brand: BrandNames, surprise?: boolean }): { subject: string, text: string } {
   return {
     subject: `${a.surprise ? 'Surprise · ' : ''}Weather: move ${a.label} on ${a.day} from ${a.from} to ${a.to}? (${a.code})`,
     text: [
@@ -181,20 +183,20 @@ export function moveStaffNotice(a: { label: string, day: string, from: string, t
       a.link,
       '',
       'Nothing moves until you record a yes.',
-      a.appName
+      brandSignOff(a.brand)
     ].join('\n')
   }
 }
 
 /** The guest's message once the move they asked for is answered (#536, D229): yes with the new time, or no with the time kept (`from`, the stop's time now) */
-export function moveAnswerMessage(a: { label: string, day: string, from: string, to: string, answer: 'yes' | 'no', link: string, appName: string }): { subject: string, text: string, sms: string } {
+export function moveAnswerMessage(a: { label: string, day: string, from: string, to: string, answer: 'yes' | 'no', link: string, brand: BrandNames }): { subject: string, text: string, sms: string } {
   const yes = a.answer === 'yes'
   const line = yes
     ? `Good news: ${a.label} on ${a.day} now starts at ${a.to}, as you asked.`
     : `${a.label} on ${a.day} can't move to ${a.to}, so it stays at ${a.from}. Ask us if you'd like to change anything else.`
   return {
     subject: yes ? `${a.label} moved to ${a.to}, ${a.day}` : `${a.label} stays at ${a.from}, ${a.day}`,
-    text: [line, ...(yes ? ['Nothing else in your plan changes, and the price is the same.'] : []), '', `Your booking: ${a.link}`, '', a.appName].join('\n'),
-    sms: `${a.appName}: ${yes ? `${a.label} ${a.day} moved to ${a.to}.` : `${a.label} ${a.day} stays at ${a.from}; it can't be moved.`} ${a.link}`
+    text: [line, ...(yes ? ['Nothing else in your plan changes, and the price is the same.'] : []), '', `Your booking: ${a.link}`, '', brandSignOff(a.brand)].join('\n'),
+    sms: `${brandLead(a.brand)}: ${yes ? `${a.label} ${a.day} moved to ${a.to}.` : `${a.label} ${a.day} stays at ${a.from}; it can't be moved.`} ${a.link}`
   }
 }

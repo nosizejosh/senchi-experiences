@@ -1,7 +1,8 @@
 import { and, eq, sql } from 'drizzle-orm'
 import { booking, corporateAccount, invoice } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
+import type { ActivityOutcome } from '../../../activity/shared/utils/activity'
 import { resendInstance } from '~~/server/utils/drivers'
 import { sendStatus } from '~~/server/utils/outbox'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -77,7 +78,7 @@ async function remindOne(bookingId: string, kind: CompanyReminderKind, now: Date
     return { code: b.code, orgId: b.organizationId, to: a!.billingEmail!, invoice: i!, dueOn: b.creditDueOn, why: null, first: before?.status !== 'failed' }
   })
   if (!claim) return null
-  const audit = (details: Record<string, unknown>, status = 'success') => logAuditEvent({ category: 'booking', action: 'invoice.reminded', targetType: 'booking', targetId: claim.code, status, details: JSON.stringify({ when: kind, ...details }) })
+  const audit = (details: Record<string, unknown>, status: ActivityOutcome = 'success') => trace({ action: 'invoice.reminded', subject: { type: 'booking', id: claim.code }, outcome: status, facts: { when: kind, ...details } })
   if (claim.why) {
     // Said once for each reason, not every hour
     if (claim.first) await audit({ result: 'not_sent', why: claim.why }, 'failure')
@@ -92,10 +93,10 @@ async function remindOne(bookingId: string, kind: CompanyReminderKind, now: Date
     // Paid or voided since the claim: nothing to ask for
     if (doc.status !== 'issued' || doc.leftPesewas <= 0) result = 'paid'
     else {
-      const mail = companyReminderEmail({ kind, number: i.number, company: i.content.buyer.name, seller: i.content.seller.name, appName: s.appName, code: claim.code, occasion: i.content.booking.occasion, date: i.content.booking.date, leftPesewas: doc.leftPesewas, dueOn, link: doc.link, cancellation: !!i.content.cancellation })
+      const mail = companyReminderEmail({ kind, number: i.number, company: i.content.buyer.name, seller: i.content.seller.name, brand: s.brand, code: claim.code, occasion: i.content.booking.occasion, date: i.content.booking.date, leftPesewas: doc.leftPesewas, dueOn, link: doc.link, cancellation: !!i.content.cancellation })
       const pdf = textPdf({ title: `Invoice ${i.number}`, lines: doc.lines, footer: doc.footer })
       asked = true
-      const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: claim.to!, subject: mail.subject, text: mail.text, attachments: [{ filename: `Invoice ${i.number}.pdf`, content: pdf }] }, { idempotencyKey: `credit-reminder-${bookingId}-${kind}` })
+      const res = await resendInstance.emails.send({ from: `${s.brand.name} <${s.from}>`, to: claim.to!, subject: mail.subject, text: mail.text, attachments: [{ filename: `Invoice ${i.number}.pdf`, content: pdf }] }, { idempotencyKey: `credit-reminder-${bookingId}-${kind}` })
       result = res.error ? ((res.error as { name?: string }).name === 'missing_api_key' ? 'not_sent' : refused(res.error) ? 'failed' : 'unclear') : sendStatus(res) === 'held' ? 'held' : 'sent'
     }
   }

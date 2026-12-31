@@ -7,8 +7,9 @@
  *
  * Rules:
  * - A transfer from Accra means a day from Accra: pick-up at 07:00 (or the
- *   departure the booking holds, #566), about 90 minutes
- *   each way (the brief's Accra–Senchi time), and the drive back no earlier
+ *   departure the booking holds, #566), then the travel estimate to the day's
+ *   first stop with a place, each way (`driveByRoad()`, #1270, D470: about 1 h 30 to
+ *   Senchi), or System → Planner's own minutes when none has one, and the drive back no earlier
  *   than 17:00, leaving any spare hour as free time before it.
  * - Experiences and day passes follow each other with 15 minutes between,
  *   starting on the half hour, or at the stop's first scheduled start time
@@ -33,7 +34,7 @@
  *   landing time. The first day's arrivals open the day, earliest first; each
  *   arrival's car leaves after the partner's wait (System → Planner's when
  *   not set) and drives for the travel estimate to the day's first stop with
- *   a place (D182), or about 90 minutes when none has one; the day goes on
+ *   a place (D182), or the setting (1 h 30) when none has one; the day goes on
  *   once the last car is in. An arrival on a later day sits at its landing
  *   time on that day.
  * - Airport drop-offs (#644, D298): each departure is its own stop at the
@@ -61,6 +62,8 @@ export interface LayoutOpts {
   airportWait?: number
   /** Minutes a drop-off gets to the airport before the flight when the partner doesn't say (#644) */
   airportLead?: number
+  /** The town the drive from Accra goes to, for its words (#1270) */
+  driveTo?: string | null
 }
 
 export type StopKind = 'experience' | 'meal' | 'day_pass' | 'stay_night' | 'transfer' | 'add_on'
@@ -72,6 +75,9 @@ export interface LayoutStop {
   durationMinutes: number | null
   /** 'HH:MM' start times from the schedule, if any */
   startTimes?: string[]
+  /** Its departures that day without room for the group, and those of them that are sold out (#734): never picked, and said when the guest picks one */
+  fullTimes?: string[]
+  soldOutTimes?: string[]
   /** 'HH:MM' the guest chose by dragging or nudging (shape it, D40) */
   at?: string
   /** Which day of a trip with nights: 0 is the arrival day (#201) */
@@ -79,7 +85,7 @@ export interface LayoutStop {
   /** Where it happens, for the drive from the airport (#540) */
   place?: { lat: number, lng: number } | null
   /** An airport pick-up's arrivals (#540, D262): each its own stop at its landing time ('' until set) */
-  arrivals?: Array<{ at: string, day?: number, /** a booked departure: when its car leaves, on `day` */ carAt?: string, /** and its flight is the next day's */ nextDay?: boolean }>
+  arrivals?: Array<{ at: string, day?: number, /** shares cars with the arrivals of the same number (#737) */ ride?: number, /** a booked departure: when its car leaves, on `day` */ carAt?: string, /** and its flight is the next day's */ nextDay?: boolean }>
   /** An airport drop-off (#644): its arrivals are departures, `at` when the flight leaves on its own day */
   out?: boolean
   /** A drop-off: the partner's minutes at the airport before the flight; System → Planner's when not said */
@@ -87,6 +93,8 @@ export interface LayoutStop {
   /** Set by the layout, from a booked departure */
   carAt?: string
   nextDay?: boolean
+  /** Set by the layout: the ride it shares (#737) */
+  ride?: number
   /** Set by the layout: which arrival this stop is */
   arrival?: number
   /** An airport pick-up: the partner's minutes from landing to the car leaving (#540, D262); System → Planner's when not said */
@@ -126,6 +134,8 @@ export const toClock = (minutes: number) => {
   const m = Math.max(0, Math.round(minutes)) % (24 * 60)
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 }
+/** "About 1 h 30", as every other time by road is said; a setting that isn't in tens is said to the minute */
+const aboutWords = (m: number) => shownMinutes(m) === m ? travelWords(m).replace(/^a/, 'A') : `About ${m} minutes`
 const upToHalfHour = (m: number) => Math.ceil(m / 30) * 30
 
 /** A stop's length when the product doesn't give one: experiences, meals and day passes by the rules; the rest take none */
@@ -159,8 +169,29 @@ export function expandArrivals(input: LayoutStop[]): LayoutStop[] {
   return input.flatMap((s): LayoutStop | LayoutStop[] => {
     if (!s.arrivals?.length) return s
     const { arrivals, ...rest } = s
-    return arrivals.map((a, i) => ({ ...rest, kind: 'transfer' as const, arrival: i, at: a.at || undefined, day: a.day ?? s.day, ...(a.carAt ? { carAt: a.carAt, nextDay: a.nextDay } : {}) }))
+    return arrivals.map((a, i) => ({ ...rest, kind: 'transfer' as const, arrival: i, at: a.at || undefined, day: a.day ?? s.day, ...(a.carAt ? { carAt: a.carAt, nextDay: a.nextDay } : {}), ...(a.ride != null ? { ride: a.ride } : {}) }))
   })
+}
+
+const ACCRA = START_PLACES.find(p => p.slug === 'accra')!
+
+/**
+ * The rules with the drive from Accra as the site says it everywhere else
+ * (#1270, D470): the travel estimate to the first day's first stop with a
+ * place, else to the stay. A day with nothing on the map keeps System →
+ * Planner's own minutes. Called where a plan is laid out and once when it is
+ * booked, so a booking keeps the drive it was made with (D267, D275).
+ */
+export function driveByRoad(R: DayRules, stops: LayoutStop[], road: RoadRules): DayRules {
+  const first = driveStop(stops)
+  // A stop in Accra itself is still a drive across town
+  return first?.place ? { ...R, driveMinutes: Math.max(15, shownMinutes(travelMinutes(ACCRA, first.place, road))) } : R
+}
+
+/** The stop the drive from Accra goes to: the page names its town, so the time and the name are always one place's */
+export function driveStop(stops: LayoutStop[]): LayoutStop | null {
+  const placed = stops.map(s => s.kind ? s : { ...s, kind: guessKind(s.product, s.label) }).filter(s => s.place && !s.out && s.kind !== 'transfer' && s.kind !== 'add_on')
+  return placed.filter(s => s.kind !== 'stay_night' && !s.day).sort((a, b) => Number(isDinner(a)) - Number(isDinner(b)))[0] ?? placed.find(s => s.kind === 'stay_night') ?? null
 }
 
 /**
@@ -245,7 +276,7 @@ export function layoutDay(input: LayoutStop[], opts: LayoutOpts = {}): LayoutIte
   }
 
   if (landing.length) {
-    // To the day's first stop with a place, else the stay's; as the guest reads it ("about 1 h 50"), so the times after it add up
+    // To the day's first stop with a place, else the stay's; as the guest reads it ("about 1 h 30"), so the times after it add up
     const to = [...daytime.filter(s => !s.day && s.kind !== 'add_on' && s.kind !== 'transfer'), ...stops.filter(s => s.kind === 'stay_night')].find(s => s.place)?.place
     const drive = to ? shownMinutes(travelMinutes(AIRPORT, to, opts.road ?? ROAD_DEFAULTS)) : R.driveMinutes
     const words = travelWords(drive)
@@ -257,6 +288,8 @@ export function layoutDay(input: LayoutStop[], opts: LayoutOpts = {}): LayoutIte
       shown = s.at ? landsAt(s, R) : shown
       items.push({ type: 'stop', product: s.product, label: s.label, kind: 'transfer', start: toClock(shown), end: null, day: 0, arrival: s.arrival })
       // Each arrival with a time has its own car: it leaves after the partner's wait and drives on (while none has a time, the last one does)
+      // Flights sharing cars (#737) drive on once, after the last of them lands
+      if (s.ride != null && landing.slice(i + 1).some(x => x.product === s.product && x.ride === s.ride)) return
       if (s.at || (!timed && i === landing.length - 1)) {
         const leave = shown + (s.waitMinutes ?? opts.airportWait ?? PICKUP_DEFAULTS.waitMinutes)
         items.push({ type: 'travel', label: `${words.charAt(0).toUpperCase()}${words.slice(1)} by road from the airport`, start: toClock(leave), minutes: drive })
@@ -270,7 +303,7 @@ export function layoutDay(input: LayoutStop[], opts: LayoutOpts = {}): LayoutIte
     // The departure the booking holds wins over the layout's 07:00 (#566)
     const pickup = transfer.at ? toMinutes(transfer.at) : R.pickup
     items.push({ type: 'stop', product: transfer.product, label: transfer.label, kind: 'transfer', start: toClock(pickup), end: null, day: 0 })
-    items.push({ type: 'travel', label: `About ${R.driveMinutes} minutes on the Akosombo road`, start: toClock(pickup), minutes: R.driveMinutes })
+    items.push({ type: 'travel', label: `${aboutWords(R.driveMinutes)} ${opts.driveTo ? `to ${opts.driveTo}` : 'on the Akosombo road'}`, start: toClock(pickup), minutes: R.driveMinutes })
     cursor = pickup + R.driveMinutes + buffer
   }
 
@@ -401,9 +434,13 @@ function clashFor(s: LayoutStop, start: number, cursor: number, prev: { label: s
   if (s.kind === 'meal' && !isDinner(s) && start > R.lunchLastStart) return `Lunch is usually served until ${toClock(R.lunchLastStart + 30)}; I'd check with the kitchen`
   if (s.kind === 'meal' && isDinner(s) && start < R.dinnerFrom) return `Dinner is served from ${toClock(R.dinnerFrom)}`
   const times = s.startTimes ?? []
+  const gone = fullWords(s, toClock(start))
+  if (gone) return `The ${toClock(start)} ${gone}${times.length ? `; there's room at ${listTimes(times)}` : ''}`
   if (times.length && !times.includes(toClock(start))) return `This starts at ${listTimes(times)} only`
   return null
 }
+/** Why a departure can't take the group (#734): "is sold out", or some places but too few; null when it can */
+const fullWords = (s: LayoutStop, at: string) => s.soldOutTimes?.includes(at) ? 'is sold out' : s.fullTimes?.includes(at) ? 'has too few places left for all of you' : null
 /** A stop a flight pushes too late (#540): into the night, or a lunch at dinnertime */
 function afterFlight(s: LayoutStop, at: number, minutes: number, landed: { at: number, later: boolean }, R: DayRules): string | null {
   const fix = `${landed.later ? 'Put it on another day' : 'Take it out'}, or pick an earlier flight.`
@@ -416,7 +453,9 @@ function afterFlight(s: LayoutStop, at: number, minutes: number, landed: { at: n
 function missedLastStart(s: LayoutStop, earliest: number, scheduled: number | undefined): string | null {
   const times = (s.startTimes ?? []).map(toMinutes).sort((x, y) => x - y)
   if (!times.length || scheduled != null || earliest <= times.at(-1)!) return null
-  return `The last start that day is ${toClock(times.at(-1)!)}; the stops before run past it`
+  const last = toClock(times.at(-1)!)
+  const later = [...new Set([...(s.soldOutTimes ?? []), ...(s.fullTimes ?? [])])].sort().find(t => toMinutes(t) >= earliest)
+  return later ? `The ${later} ${fullWords(s, later)}, and the stops before run past the ${last}` : `The last start that day is ${last}; the stops before run past it`
 }
 const listTimes = (t: string[]) => t.length === 1 ? t[0]! : `${t.slice(0, -1).join(', ')} or ${t.at(-1)}`
 
@@ -485,6 +524,8 @@ export interface StartOption extends StartPreview {
   current: boolean
   /** The time I'd suggest at this place in the day */
   suggested: boolean
+  /** A departure without room for the group (#734): "sold out" or "too few places" */
+  full?: string
 }
 
 /** What moving a stop to `at` would do: its clash, and a late return */
@@ -508,7 +549,7 @@ export function startOptions(stops: LayoutStop[], product: string, opts: LayoutO
   const kind = stop.kind ?? guessKind(stop.product, stop.label)
   if (kind === 'transfer' || kind === 'stay_night' || kind === 'add_on') return []
   let times: number[]
-  if (stop.startTimes?.length) times = stop.startTimes.map(toMinutes)
+  if (stop.startTimes?.length) times = [...stop.startTimes, ...(stop.fullTimes ?? [])].map(toMinutes)
   else {
     const R = opts.rules ?? DAY_DEFAULTS
     const [from, to] = kind === 'meal' ? (isDinner(stop) ? [R.dinnerFrom, 21 * 60] : [R.lunchFrom, R.lunchLastStart]) : [7 * 60, 19 * 60]
@@ -518,6 +559,7 @@ export function startOptions(stops: LayoutStop[], product: string, opts: LayoutO
   const all = [...new Set([...times, toMinutes(now.start), ...(now.suggested ? [toMinutes(now.suggested)] : [])])].sort((a, b) => a - b)
   return all.map((t) => {
     const at = toClock(t)
-    return { at, ...previewStart(stops, product, at, opts), current: at === now.start, suggested: at === now.suggested }
+    const full = stop.soldOutTimes?.includes(at) ? 'sold out' : stop.fullTimes?.includes(at) ? 'too few places' : null
+    return { at, ...previewStart(stops, product, at, opts), current: at === now.start, suggested: at === now.suggested, ...(full ? { full } : {}) }
   })
 }

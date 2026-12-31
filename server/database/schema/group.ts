@@ -20,6 +20,7 @@
 import { boolean, check, date, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
+import { organization } from './organization'
 
 /** A stop as the planner keeps it (`SavedPlan` in usePlanStore) */
 export interface GroupPlanStop {
@@ -87,16 +88,46 @@ export const groupPlan = pgTable('group_plan', {
   surprisePhoneKey: text('surprise_phone_key'),
   /** Split payment (#102, D217): members see each other's amounts only when an organiser shows them; who has paid is always shown */
   showAmounts: boolean('show_amounts').notNull().default(false),
+  /** What the group would like from its host (#868, D377), as an organiser left it in the planner; null when nothing. Cleared when the plan is forgotten */
+  wishes: jsonb('wishes').$type<GroupWish[]>(),
+  /**
+   * Who can join (#1130, D428). `link`: whoever has the link reads the plan and
+   * joins by themselves (D160). `ask`: they are shown the day alone, and an
+   * organiser lets each one in. A tour organiser's trip has its own way (D416)
+   */
+  joinBy: text('join_by').notNull().default('link'),
   /** A team budget (#103, D219): the company pays up to an allowance per person; null when none */
   budget: jsonb('budget').$type<GroupBudget>(),
   /** The album's limits as they were when its first photo or clip came (#662, D276); null until then, or for an album filled before, which reads as the defaults */
   memoryRules: jsonb('memory_rules').$type<Record<string, number | string>>(),
+  /**
+   * A tour organiser's trip, open to join by link (#892, D416). `openedAt` is
+   * set the first time and never cleared: from then on someone who hasn't
+   * joined is never shown who has. `openNow` is the organiser's own switch.
+   */
+  organiserId: uuid('organiser_id').references(() => organization.id, { onDelete: 'set null' }),
+  openedAt: timestamp('opened_at', { withTimezone: true }),
+  /** The member who opened it: their key and the organiser's sign-in together change it or read a number; when they leave it takes nobody new */
+  openedBy: uuid('opened_by'),
+  openNow: boolean('open_now').notNull().default(false),
+  /** People the list can name while it is a trip to join */
+  openPlaces: integer('open_places'),
+  /** The last day to join, Ghana time */
+  openUntil: date('open_until'),
+  /** Shown on their page; off, only people with the link find it */
+  openListed: boolean('open_listed').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
   index('group_plan_ends_on_idx').on(t.endsOn),
+  index('group_plan_organiser_idx').on(t.organiserId, t.onDate),
+  check('group_plan_join_by_check', sql`${t.joinBy} in ('link', 'ask')`),
+  check('group_plan_open_check', sql`not ${t.openNow} or (${t.openedAt} is not null and ${t.openPlaces} between 1 and 200 and ${t.openUntil} is not null and ${t.surprise} is null)`),
   check('group_plan_surprise_code_check', sql`(${t.surprise} is null) = (${t.surpriseCode} is null)`)
 ])
+
+/** A wish on a shared plan (#868, D377): `at` is the gap it is for (HH:MM), or empty for the whole trip; `by` the organiser who wrote it, never shown, so forgetting them takes it too */
+export interface GroupWish { at: string, text: string, by: string | null }
 
 /** One flight as a member gives it (#644): its own date, so moving the plan never moves the flight */
 export interface MemberFlight { flight: string, at: string, date: string, people: number, childSeats: number, bags: number }
@@ -111,6 +142,8 @@ export const groupMember = pgTable('group_member', {
   /** true when the number answered an SMS code (D161) */
   phoneChecked: boolean('phone_checked').notNull().default(false),
   role: text('role').notNull().default('member'),
+  /** They let the tour organiser of this trip have their number (#892, D417); false until they tick it */
+  sharePhone: boolean('share_phone').notNull().default(false),
   /** sha256 of the member's token, which only their phone holds */
   tokenHash: text('token_hash').unique(),
   /** Their own flights in and home (#644, D298): seen by them and the organisers only; null once they leave or are forgotten */
@@ -123,6 +156,46 @@ export const groupMember = pgTable('group_member', {
   index('group_member_group_idx').on(t.groupId),
   check('group_member_role_check', sql`${t.role} in ('organiser', 'member')`),
   check('group_member_first_name_check', sql`char_length(${t.firstName}) between 1 and 30`)
+])
+
+/**
+ * Someone who asked to join a plan, or may not (#1130, #1065, D428):
+ * `waiting` for an organiser; `opened`, waiting when the organisers let anyone
+ * with the link join, kept only until they are told; `declined`, not this time;
+ * `taken_out`, a member an organiser took out. The last two hold that number
+ * out of this plan, by its keyed hash, for as long as the plan is kept. Letting
+ * someone in makes them a member and deletes this row.
+ *
+ * Personal data: the first name, the line they wrote for the organisers, and
+ * the number, which is needed to tell them the answer and to make them a
+ * member. The number goes a day after the answer; a name and a line some days after
+ * the answer (System → Groups and split payment), and all of it with the plan.
+ */
+export const groupAsk = pgTable('group_ask', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  groupId: uuid('group_id').notNull().references(() => groupPlan.id, { onDelete: 'cascade' }),
+  state: text('state').$type<'waiting' | 'opened' | 'declined' | 'taken_out'>().notNull().default('waiting'),
+  firstName: text('first_name').notNull(),
+  /** For the organisers alone: who they are, in their own words. No links or numbers (cleanNote) */
+  note: text('note'),
+  /** +233… or another E.164 number, until a day after they are answered. Never returned or logged */
+  phone: text('phone'),
+  phoneChecked: boolean('phone_checked').notNull().default(false),
+  /** Keyed hash of the number (phoneKey), which is what a no holds for */
+  phoneKey: text('phone_key').notNull(),
+  /** sha256 of the key on the phone that asked: it becomes their member's token when they are let in */
+  tokenHash: text('token_hash').unique(),
+  /** When the organisers were sent word of it */
+  toldAt: timestamp('told_at', { withTimezone: true }),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  // One word a number for a plan, whatever it is: a no can't be asked round
+  unique('group_ask_group_phone_unique').on(t.groupId, t.phoneKey),
+  index('group_ask_phone_idx').on(t.phoneKey),
+  check('group_ask_state_check', sql`${t.state} in ('waiting', 'opened', 'declined', 'taken_out')`),
+  check('group_ask_first_name_check', sql`char_length(${t.firstName}) <= 30 and (${t.firstName} <> '' or ${t.state} in ('declined', 'taken_out'))`),
+  check('group_ask_note_check', sql`${t.note} is null or char_length(${t.note}) <= 200`)
 ])
 
 /** One option of a question: a time for the stop, another product in its place, or keep / skip */

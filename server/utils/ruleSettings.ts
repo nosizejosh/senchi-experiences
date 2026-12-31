@@ -1,8 +1,9 @@
-import { asc, desc, eq, sql } from 'drizzle-orm'
+import { asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import { platformSetting, settingChange, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { checkRules, rulesAsMade, rulesDiff, rulesFrom, rulesKey, titleInSentence, type RuleEra, type RuleGroup, type RuleValues } from '../../layers/shared/shared/utils/ruleSettings'
+import { trace } from '../../layers/activity/server/utils/trace'
+import { settingStore } from '~~/server/utils/settingStore'
+import { checkRules, rulesAsMade, rulesAtFrom, rulesDiff, rulesFrom, rulesKey, titleInSentence, type RuleEra, type RuleGroup, type RuleValues } from '../../layers/shared/shared/utils/ruleSettings'
 
 /**
  * Business rules as settings (D267, #650): each group is the platform
@@ -12,7 +13,8 @@ import { checkRules, rulesAsMade, rulesDiff, rulesFrom, rulesKey, titleInSentenc
  * (409), one save at a time, the history and the audit log. Forward only:
  * whatever was made under the old rules keeps them.
  */
-const cache = new Map<string, { at: number, value: { settings: RuleValues, updatedAt: string | null, found: boolean, valid: boolean } }>()
+interface StoredRules { settings: RuleValues, updatedAt: string | null, found: boolean, valid: boolean }
+const store = settingStore<StoredRules>(15_000)
 
 export async function getRules<T extends RuleValues>(g: RuleGroup<T>, opts: { fresh?: boolean, host?: string | null } = {}): Promise<{ settings: T, updatedAt: string | null, own?: boolean }> {
   // A host rule (D267, #658): the host's own row, else the platform's
@@ -28,14 +30,10 @@ export async function getRules<T extends RuleValues>(g: RuleGroup<T>, opts: { fr
   return { settings: row.settings as T, updatedAt: row.updatedAt }
 }
 
-async function readRow<T extends RuleValues>(g: RuleGroup<T>, key: string, fresh?: boolean): Promise<{ settings: RuleValues, updatedAt: string | null, found: boolean, valid: boolean }> {
-  const hit = cache.get(key)
-  if (!fresh && hit && Date.now() - hit.at < 15_000) return structuredClone(hit.value)
+const readRow = <T extends RuleValues>(g: RuleGroup<T>, key: string, fresh?: boolean): Promise<StoredRules> => store.get(key, async () => {
   const [row] = await getAdminDB().select().from(platformSetting).where(eq(platformSetting.key, key)).limit(1)
-  const value = { settings: rulesFrom(g, row?.value), updatedAt: row ? row.updatedAt.toISOString() : null, found: !!row, valid: !!row && 'settings' in checkRules(g, row.value, true) }
-  cache.set(key, { at: Date.now(), value })
-  return structuredClone(value)
-}
+  return { settings: rulesFrom(g, row?.value), updatedAt: row ? row.updatedAt.toISOString() : null, found: !!row, valid: !!row && 'settings' in checkRules(g, row.value, true) }
+}, fresh)
 
 /** The rules now, without the version; for a host rule, the host's (its own, else the platform's) */
 export const rulesNow = async <T extends RuleValues>(g: RuleGroup<T>, host?: string | null) => (await getRules(g, { host })).settings
@@ -57,8 +55,20 @@ export async function rulesEras<T extends RuleValues>(g: RuleGroup<T>): Promise<
   ]
 }
 
+/** What a host was under at any moment (#730): its own, the platform's or the defaults, from both histories, with the moments either changed. Always read fresh; `db`: the transaction that asks, so it needs no second connection */
+export async function hostRulesOverTime<T extends RuleValues>(g: RuleGroup<T>, host: string, db: Pick<ReturnType<typeof getAdminDB>, 'select'> = getAdminDB()): Promise<{ at: (d: Date) => T, changes: Date[] }> {
+  const keys = [rulesKey(g), rulesKey(g, host)]
+  const [changes, now] = await Promise.all([
+    db.select({ key: settingChange.key, before: settingChange.before, after: settingChange.after, at: settingChange.createdAt }).from(settingChange).where(inArray(settingChange.key, keys)).orderBy(asc(settingChange.createdAt), asc(settingChange.id)),
+    db.select({ key: platformSetting.key, value: platformSetting.value }).from(platformSetting).where(inArray(platformSetting.key, keys))
+  ])
+  const of = (key: string) => ({ changes: changes.filter(c => c.key === key), now: now.find(r => r.key === key)?.value ?? null })
+  const [platform, own] = [of(keys[0]!), of(keys[1]!)]
+  return { at: rulesAtFrom(g, { platform: platform.changes, host: own.changes, platformNow: platform.now, hostNow: own.now }), changes: changes.map(c => c.at) }
+}
+
 export function clearRules() {
-  cache.clear()
+  store.drop()
 }
 
 export async function saveRules<T extends RuleValues>(g: RuleGroup<T>, input: unknown, opts: { userId: string, reason: string, basedOn: string | null, host?: string | null }) {
@@ -68,13 +78,14 @@ export async function saveRules<T extends RuleValues>(g: RuleGroup<T>, input: un
   const reason = checkReason(opts.reason)
   const host = g.hostOwned ? opts.host ?? null : null
   const key = rulesKey(g, host)
+  let was: T | undefined
   const out = await getAdminDB().transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`platform_setting:${key}`}))`)
     const [row] = await tx.select().from(platformSetting).where(eq(platformSetting.key, key)).limit(1)
     if ((row ? row.updatedAt.toISOString() : null) !== opts.basedOn) throw createError({ statusCode: 409, statusMessage: `Someone saved ${titleInSentence(g)} since you opened them. Open them again to see their change.` })
     // A host's first own rules change from the platform's, which it followed until now
     const [platform] = host && !row ? await tx.select().from(platformSetting).where(eq(platformSetting.key, rulesKey(g))).limit(1) : []
-    const before = rulesFrom(g, row?.value ?? platform?.value)
+    const before = was = rulesFrom(g, row?.value ?? platform?.value)
     const changes = rulesDiff(g, before, next)
     if (!changes.length && (row || !host)) throw createError({ statusCode: 400, statusMessage: 'Nothing changed.' })
     const now = new Date()
@@ -84,7 +95,7 @@ export async function saveRules<T extends RuleValues>(g: RuleGroup<T>, input: un
     return { changes, updatedAt: now.toISOString() }
   })
   clearKey(key)
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: 'rules.settings_changed', targetType: 'platform_setting', targetId: key, details: JSON.stringify({ reason, changes: out.changes.map(c => `${c.field}: ${c.before} → ${c.after}`) }) })
+  await trace({ action: 'rules.settings_changed', userId: opts.userId, subject: { type: 'platform_setting', id: key }, facts: { reason, changes: out.changes.map(c => `${c.field}: ${c.before} → ${c.after}`) }, change: valuesOf(out.changes, was, next) })
   return { ok: true, settings: next, ...out }
 }
 
@@ -96,22 +107,26 @@ export async function clearHostRules<T extends RuleValues>(g: RuleGroup<T>, host
   if (!g.hostOwned) throw createError({ statusCode: 404, statusMessage: 'No such rules' })
   const reason = checkReason(opts.reason)
   const key = rulesKey(g, host)
+  let was: T | undefined
   const out = await getAdminDB().transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`platform_setting:${key}`}))`)
     const [row] = await tx.select().from(platformSetting).where(eq(platformSetting.key, key)).limit(1)
     if (!row) throw createError({ statusCode: 400, statusMessage: 'These already follow the platform\'s.' })
     if (row.updatedAt.toISOString() !== opts.basedOn) throw createError({ statusCode: 409, statusMessage: `Someone saved ${titleInSentence(g)} since you opened them. Open them again to see their change.` })
     const [platform] = await tx.select().from(platformSetting).where(eq(platformSetting.key, rulesKey(g))).limit(1)
-    const before = rulesFrom(g, row.value)
+    const before = was = rulesFrom(g, row.value)
     const after = rulesFrom(g, platform?.value)
     await tx.delete(platformSetting).where(eq(platformSetting.key, key))
-    await tx.insert(settingChange).values({ key, before, after, reason, changedBy: opts.userId })
+    await tx.insert(settingChange).values({ key, before, after: { ...after, cleared: true }, reason, changedBy: opts.userId })
     return { changes: rulesDiff(g, before, after), settings: after }
   })
   clearKey(key)
-  await logAuditEvent({ userId: opts.userId, category: 'settings', action: 'rules.host_settings_cleared', targetType: 'platform_setting', targetId: key, details: JSON.stringify({ reason, changes: out.changes.map(c => `${c.field}: ${c.before} → ${c.after}`) }) })
+  await trace({ action: 'rules.host_settings_cleared', userId: opts.userId, subject: { type: 'platform_setting', id: key }, facts: { reason, changes: out.changes.map(c => `${c.field}: ${c.before} → ${c.after}`) }, change: valuesOf(out.changes, was, out.settings) })
   return { ok: true, ...out }
 }
+
+/** The values themselves for the event log (#990), which keeps numbers and choices, not their words on the page */
+const valuesOf = (changes: Array<{ field: string }>, before: RuleValues | undefined, after: RuleValues) => changes.map(c => ({ field: c.field, before: before?.[c.field], after: after[c.field] }))
 
 function checkReason(raw: string) {
   const reason = raw.trim()
@@ -122,7 +137,7 @@ function checkReason(raw: string) {
 /** A save drops its own copy; a platform save also drops the hosts' copies, which may be following it */
 function clearKey(key: string) {
   const platform = key.split('@')[0]!
-  for (const k of [...cache.keys()]) if (k === key || (key === platform && k.startsWith(`${platform}@`))) cache.delete(k)
+  store.drop(k => k === key || (key === platform && k.startsWith(`${platform}@`)))
 }
 
 /** The group's changes, newest first, with who and why */

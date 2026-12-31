@@ -9,6 +9,7 @@
  * seconds while the page is open and showing. Guest page: no Nuxt UI.
  */
 import { currentStop, dayOver, farWords, latest, nowWords, statusLabel, thenList, UNDO_MS, type LiveStop, type LiveTimings, type TripEvent } from '../../shared/utils/liveDay'
+import { AFTER } from '../../shared/utils/guestBooking'
 import type { ArrivalWatch } from '../utils/arrivalWatch'
 import { LIVE_DAY_RULES } from '../../shared/utils/liveDayRules'
 
@@ -16,7 +17,7 @@ interface Stop extends LiveStop { lat: number | null, lng: number | null, phone:
 interface Share { on: boolean, path: string | null, endsAt: string | null, opened: number }
 type Live = { live: false } | { live: true, now: string, stops: Stop[], events: TripEvent[], share: Share, canShare: boolean, timings?: LiveTimings }
 
-const props = defineProps<{ code: string, token: string, occasion: string, ask: string | null }>()
+const props = defineProps<{ code: string, token: string, occasion: string, ask: string | null, /** A quiet occasion, a funeral (#903) */ quiet?: boolean }>()
 
 // The booking page fetched this already (same key), so it decides Next up or Now before its first render
 const { data, refresh } = await useFetch<Live>(`/api/bookings/${props.code}/live`, { query: { token: props.token }, key: `live-${props.code}` })
@@ -56,7 +57,7 @@ const cur = computed(() => currentStop(stops.value, events.value, at.value) as S
 const over = computed(() => dayOver(stops.value, events.value, at.value, timings.value))
 const words = computed(() => {
   if (!cur.value) return null
-  if (over.value) return { title: 'Hope you loved it', line: 'That\'s the day. Thank you for coming.', step: null, late: false, updated: null }
+  if (over.value) return { title: AFTER[props.quiet ? 'quiet' : 'lively'].title, line: AFTER[props.quiet ? 'quiet' : 'lively'].live, step: null, late: false, updated: null }
   return nowWords(cur.value, events.value, at.value, timings.value)
 })
 const then = computed(() => thenList(stops.value, cur.value, at.value).slice(0, 4))

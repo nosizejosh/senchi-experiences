@@ -115,8 +115,8 @@ The words below come from the code. The day, code and amounts are booking T's an
 
 **Expected:** No balance reminder for it (nothing is left to pay).
 
-### B8. Reminder rows and audit rows hold no address · 5 min · sysadmin
-**Steps:** In Supabase, open `push_reminder` and `audit_log` (category `messages`).
+### B8. Reminder rows and the log hold no address · 5 min · sysadmin
+**Steps:** In Supabase, open `push_reminder` and `activity_event` (kind `message`).
 
 **Expected:** One row per reminder sent: booking, kind (trip or balance), date, status `sent`, phones. No email, phone number or push address anywhere in either.
 
@@ -216,9 +216,9 @@ On a phone with the app's worker running: open the site once with a signal, then
 **Expected:** Not Chrome's "No internet" page. The page says **No signal right now.** with "Here's what's saved on your phone." under it, and a **Try again** button. The address bar still shows `/terms`.
 
 ### E2. It lists your saved plan and the pages kept · 5 min · guest
-**Steps:** With a signal: open **Lake day out**'s planner (`/plan/lake-day-out`) and tap **One more person** once, so a plan is saved on the phone. Turn on airplane mode, then go to `/terms` as in E1.
+**Steps:** With a signal: open **Lake day-out**'s planner (`/plan/lake-day-out`) and tap **One more person** once, so a plan is saved on the phone. Turn on airplane mode, then go to `/terms` as in E1.
 
-**Expected:** Under **Your plans** one card: **Lake day out**, and under it the date you picked and the group size, for example "Sat 19 Dec · 3 people" (if you changed the stops, also how many, for example "· 3 stops"). Under **Pages I kept** the pages you opened, each by its title (pages the phone has kept for more than 7 days are not listed), for example "Plan your lake day-out · Senchi Experiences". The offline page does not list itself. Tap the plan card: the planner opens with no signal, with your change in it.
+**Expected:** Under **Your plans** one card: **Lake day-out**, and under it the date you picked and the group size, for example "Sat 19 Dec · 3 people" (if you changed the stops, also how many, for example "· 3 stops"). Under **Pages I kept** the pages you opened, each by its title (pages the phone has kept for more than 7 days are not listed; a booking, a plan or a trail for more than 60), for example "Plan your lake day-out · Show Up And Go". The offline page does not list itself. Tap the plan card: the planner opens with no signal, with your change in it.
 
 ### E3. Try again · 3 min · guest
 **Steps:** On the offline page (E1) tap **Try again** with airplane mode still on. Then turn airplane mode off and tap **Try again** again.
@@ -248,14 +248,14 @@ Defaults are the values above (two days, 08:00 to 20:00, and so on). Put every s
 **Steps:**
 1. In the platform organisation, open **System → Reminders**.
 
-**Expected:** two cards. **Reminders and alerts**, thirteen settings, each with "Default …" under it: **Push reminders: days before the trip and a balance's day** 2 days (1 day to 7 days); **Push reminders go from** 08:00 (06:00 to 10:00); **…until before** 20:00 (18:00 to 22:00); **A split payer's last reminder, before the deadline** 3 hours (1 hour to 12 hours); **…at least this long after their first** 60 minutes (15 minutes to 180 minutes); **An organiser can remind one payer once in** 6 hours (1 hour to 24 hours); **A partner's check counts as running out** 30 days (7 days to 90 days); **A check that ran out is still emailed up to** 3 days (1 day to 7 days); **An occasion's missing bundle item is emailed again after** 3 days (1 day to 14 days); **A company with a booking on credit is reminded, before the due day** 7 days (0 days to 30 days); **…and after the due day** 1 day (0 days to 14 days); **…from this time of day** 08:00 (00:00 to 12:00); **…the one after the due day still up to this many days late** 3 days (1 day to 7 days). **The trip on the day**, three: **A pick-up shows as late after** 15 minutes (5 minutes to 60 minutes); **A phone this close to the meeting place has arrived** 300 metres (100 metres to 2,000 metres); **The day ends this long after the last stop starts** 3 hours (1 hour to 12 hours). Each card says "Nothing changed" and **History (0)**.
+**Expected:** two cards. **Reminders and alerts**, fifteen settings, each with "Default …" under it: **Push reminders: days before the trip and a balance's day** 2 days (1 day to 7 days); **Push reminders go from** 08:00 (06:00 to 10:00); **…until before** 20:00 (18:00 to 22:00); **A split payer's last reminder, before the deadline** 3 hours (1 hour to 12 hours); **…at least this long after their first** 60 minutes (15 minutes to 180 minutes); **A split payer is reminded of the rest of their share, before the balance date** 7 days (3 days to 14 days); **…and once more** 1 day (1 day to 2 days); **An organiser can remind one payer once in** 6 hours (1 hour to 24 hours); **A partner's check counts as running out** 30 days (7 days to 90 days); **A check that ran out is still emailed up to** 3 days (1 day to 7 days); **An occasion's missing bundle item is emailed again after** 3 days (1 day to 14 days); **A company with a booking on credit is reminded, before the due day** 7 days (0 days to 30 days); **…and after the due day** 1 day (0 days to 14 days); **…from this time of day** 08:00 (00:00 to 12:00); **…the one after the due day still up to this many days late** 3 days (1 day to 7 days). **The trip on the day**, three: **A pick-up shows as late after** 15 minutes (5 minutes to 60 minutes); **A phone this close to the meeting place has arrived** 300 metres (100 metres to 2,000 metres); **The day ends this long after the last stop starts** 3 hours (1 hour to 12 hours). Each card says "Nothing changed" and **History (0)**.
 
 ### F2. Saving needs two-step sign-in and a reason · 4 min · sysadmin
 **Steps:**
 1. With two-step sign-in off, set **Push reminders: days before…** to 3, tap **Review and save**, write "Test" and tap **Save**.
 2. Turn two-step sign-in on and save again with "Testing F2".
 
-**Expected:** 1: "Not saved" and "Two-step sign-in required". 2: the review lists "Push reminders: days before the trip and a balance's day: 2 days → **3 days**"; then "Reminders and alerts saved", and History shows your name, "Testing F2" and the change. The audit log has **rules.settings_changed** for rules.reminders.
+**Expected:** 1: "Not saved" and "Two-step sign-in required". 2: the review lists "Push reminders: days before the trip and a balance's day: 2 days → **3 days**"; then "Reminders and alerts saved", and History shows your name, "Testing F2" and the change. System → Activity has **rules.settings_changed** for rules.reminders.
 
 ### F3. Times are picked from a list; bounds hold · 3 min · sysadmin
 **Steps:**
@@ -295,3 +295,11 @@ Defaults are the values above (two days, 08:00 to 20:00, and so on). Put every s
 **Steps:** Set every setting changed in F2 to F7 back to its default, with the reason "Back to defaults".
 
 **Expected:** each card says "Nothing changed" when it matches the defaults, and History lists every change with its reason.
+
+### F9. How was it? asked late, rating closed early · 6 min · sysadmin
+**Steps:**
+1. Find a paid booking whose trip ended 8 days ago (System → Bookings). Open its page.
+2. In System → Bookings, **Ratings from guests**, set **A guest can rate a trip for** to 7 days (reason "F9"), and in System → Reminders set **…this long after the trip ends** to 7 days. Reload the booking's page.
+3. Put both back: 30 days and 1 day.
+
+**Expected:** after 1: **How was it?** is there, "Open until" 30 days after the trip ended. After 2: it is still there, "Open until" 14 days after the trip ended, 7 after the message went.

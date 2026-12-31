@@ -21,8 +21,10 @@ export interface StayCardData {
   bestFor?: number | null
   tooSmall?: boolean
   sleepsUpTo?: number | null
+  /** From guests who went, once enough have (#774, D464) */
+  rating?: { average: number, count: number } | null
 }
-const props = defineProps<{ stay: StayCardData, to: string | Record<string, unknown>, nights: number, guests: number, firstDay: string }>()
+const props = defineProps<{ stay: StayCardData, to: string | Record<string, unknown>, nights: number, guests: number, firstDay: string, /** Its one line of travel: "in Akosombo", "Senchi, about 1 h 30 from Accra" (#1270, D470) */ where?: string | null }>()
 const emit = defineEmits<{ nights: [n: number] }>()
 
 const photos = computed(() => props.stay.photos?.length ? props.stay.photos.slice(0, 6) : props.stay.photo ? [props.stay.photo] : [])
@@ -89,7 +91,8 @@ const nightsText = computed(() => props.nights === 1 ? '1 night' : `${props.nigh
       <h3 class="font-bold leading-snug">
         <NuxtLink :to="to" class="card-link">{{ stay.name }}</NuxtLink>
       </h3>
-      <p class="text-sm text-ds-ink-muted">{{ stay.partnerName }}</p>
+      <p class="text-sm text-ds-ink-muted">{{ stay.partnerName }}<RatedMark v-if="stay.rating" :rating="stay.rating" class="ml-2 text-ds-ink" /></p>
+      <p v-if="where" class="text-sm font-bold" data-travel>{{ where }}</p>
       <p v-if="off && stay.tooSmall" class="mt-1 text-sm font-semibold text-ds-danger">Sleeps {{ stay.sleepsUpTo === 1 ? 'one' : `up to ${stay.sleepsUpTo}` }}, so it can't take {{ guests }} of you.</p>
       <template v-else-if="stay.availability === 'too_short' && stay.minNights">
         <p class="mt-1 text-sm font-semibold">{{ stay.note }}.</p>

@@ -1,13 +1,17 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
-import { and, asc, desc, eq, gt, inArray, isNull, lt, notInArray, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import type { H3Event } from 'h3'
-import { booking, bookingLine, groupComment, groupJoinCode, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, theme, type GroupBudget, type GroupPlanBody, type MemberFlight, type MemberFlights } from '~~/server/database/schema'
+import { booking, bookingLine, groupAsk, groupComment, groupJoinCode, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, theme, weatherChange, type GroupBudget, type GroupPlanBody, type MemberFlight, type MemberFlights } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { gsmText, sendSms, ghanaMobile } from '~~/server/utils/sms'
 import { normaliseAddress } from '~~/server/utils/outbox'
-import { layoutDay, type LayoutStop, type StopKind } from '../../../catalogue/shared/utils/dayLayout'
+import { keepCode } from '~~/server/utils/codeCover'
+import { hasStopped } from '~~/server/utils/messageLog'
+import { sendWhatsApp, whatsappOn } from '~~/server/utils/whatsapp'
+import { CODE_MINUTES, template } from '../../../messaging/shared/utils/templates'
+import { driveByRoad, layoutDay, type LayoutStop, type StopKind } from '../../../catalogue/shared/utils/dayLayout'
 import { planDay, planRequest } from '../../../catalogue/server/utils/planQuote'
-import { meetPoint, tripStops, type TripStop } from '../../../booking/shared/utils/tripCard'
+import { groupDayLines, linesToLayout, meetPoint, TRIP_STATUSES, tripStops, type TripStop } from '../../../booking/shared/utils/tripCard'
 import { splitView } from '../../../booking/server/utils/splitPayment'
 import { lastReminded } from '../../../booking/server/utils/splitReminders'
 import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
@@ -19,10 +23,14 @@ import { allowanceOf } from '../../../booking/shared/utils/split'
 import { paidCount, trackPayers, type TrackedPayer } from '../../shared/utils/groupMoney'
 import { bookingToken } from '../../../booking/server/utils/bookingLink'
 import { linkKeep, retentionEras, retentionOf } from '../../../booking/server/utils/retentionPeriods'
-import { GROUP_CODE_ALPHABET, GROUP_MEMBER_HEADER, cleanFirstName, faceLetters, questionOpen, questionPrompt, tally, type GroupOptionShape, type GroupQuestionKind } from '../../shared/utils/groupPlan'
+import { GROUP_CODE_ALPHABET, GROUP_MEMBER_HEADER, cleanFirstName, faceLetters, questionOpen, questionPrompt, tally, type GroupOptionShape, type GroupQuestionKind, type PlanWish } from '../../shared/utils/groupPlan'
 import { applyRoster, partsByChoices, plannedOf, plannerView, GUESTS_MAX, sizeAfter, type RosterPerson } from '../../shared/utils/groupRoster'
 import { endSurpriseInAlbum } from '../../../memories/server/utils/memoryHonour'
+import { dropHuntPlayers, forgetHunts, huntOnPlan } from '../../../trails/server/utils/huntPeople'
+import { openViewOf, strangerTrip, type OpenTripView } from '../../../organisers/server/utils/openTrips'
+import { asksFirst, askViewOf, doorOf, forgetOldAsks, keepOut, type AskRow, type AskView, type DoorView } from './groupAsks'
 import { surpriseView, type GroupSurprise, type SurpriseView } from '../../shared/utils/surprise'
+import { planTown } from './planTown'
 
 /**
  * Shared trip plans (#99, D160, D161). Everything the group routes share:
@@ -60,7 +68,7 @@ export const logTag = (code: string) => createHash('sha256').update(`group-log:$
 /** The guest of honour's number on a surprise plan that names it (D180) */
 export const isGuestOfHonour = (g: { surprisePhoneKey: string | null }, key: string) => !!g.surprisePhoneKey && g.surprisePhoneKey === key
 /** What the guest of honour's number is told when it tries to join: the same words as a wrong code, so nothing says why (D180) */
-export const WRONG_CODE = 'That code didn\'t work. Check the text, or ask for a new code.'
+export const WRONG_CODE = 'That code didn\'t work. Check the message, or ask for a new code.'
 
 export const notFound = () => createError({ statusCode: 404, statusMessage: 'This plan isn\'t here any more' })
 
@@ -100,8 +108,10 @@ export function endsOn(plan: GroupPlanBody): string {
  * group never holds a plan the planner couldn't (unknown occasion, past
  * date, more than 12 stops, a stop twice, an unpublished stop added).
  * Labels are kept as the planner sent them, cut to 80 characters.
+ * `day` is the day the group's plan has already: keeping it isn't a new
+ * booking, so the first day people can book from doesn't apply (#916, D374).
  */
-export async function checkPlan(input: unknown): Promise<GroupPlanBody> {
+export async function checkPlan(input: unknown, day?: string): Promise<GroupPlanBody> {
   const p = (input ?? {}) as Partial<GroupPlanBody>
   const stops = Array.isArray(p.stops) ? p.stops.slice(0, 12) : []
   const request = {
@@ -113,7 +123,7 @@ export async function checkPlan(input: unknown): Promise<GroupPlanBody> {
   }
   const parsed = planRequest.safeParse(request)
   if (!parsed.success || !stops.length) throw createError({ statusCode: 400, statusMessage: 'Give the plan\'s occasion, date, group size and 1 to 12 different stops.' })
-  await planDay(parsed.data)
+  await planDay(parsed.data, {}, { exists: parsed.data.date === day })
   return {
     theme: parsed.data.theme,
     ...(typeof p.name === 'string' && p.name.trim() ? { name: p.name.trim().slice(0, 60) } : {}),
@@ -131,9 +141,8 @@ export async function checkPlan(input: unknown): Promise<GroupPlanBody> {
   }
 }
 
-/* ----- The SMS code (D161) ----- */
+/* ----- The code (D161) ----- */
 
-const CODE_MINUTES = 10
 const CODE_TRIES = 5
 
 /**
@@ -145,10 +154,23 @@ export async function sendJoinCode(phone: string, occasion: string | null): Prom
   if (!ghanaMobile(phone)) return { sent: false, why: 'not_ghana' }
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0')
   const db = getAdminDB()
+  // Asked again while one still works: the first may be on a phone with no data, so this one is a text
+  const [again] = await db.select({ id: groupJoinCode.id }).from(groupJoinCode).where(and(eq(groupJoinCode.phoneHash, phoneKey(phone)), isNull(groupJoinCode.usedAt), gt(groupJoinCode.expiresAt, new Date()))).limit(1)
   await db.insert(groupJoinCode).values({ phoneHash: phoneKey(phone), codeHash: codeKey(phone, code), expiresAt: new Date(Date.now() + CODE_MINUTES * 60_000) })
   // The words come from the database (the occasion's name), never from the request, so nobody can text their own message
   // A surprise plan's text says only "a plan" (D180)
-  const r = await sendSms(phone, gsmText(`${code} is your code to plan ${occasion ? `a ${occasion}` : 'a trip'} together. It works for ${CODE_MINUTES} minutes.`), 'Group plan code')
+  const byText = () => sendSms(phone, gsmText(`${code} is your code to plan ${occasion ? `a ${occasion}` : 'a trip'} together. It works for ${CODE_MINUTES} minutes.`), 'Group plan code')
+  // WhatsApp first while it is on (#715, D339). It isn't in the message ledger, which keeps words: a code is stored nowhere but as a hash
+  if (!again && whatsappOn() && !(await hasStopped(phone))) {
+    const w = await sendWhatsApp(phone, template('plan_code', [code], { link: code }), 'Group plan code')
+    if (w.status === 'sent') {
+      if (w.id) keepCode(w.id, CODE_MINUTES, byText)
+      return { sent: true }
+    }
+    if (w.status === 'held') return { sent: false, why: 'held' }
+  }
+  // With no clear answer from WhatsApp the same code goes by text: it works once
+  const r = await byText()
   if (r.status === 'sent' || r.status === 'unclear') return { sent: true }
   return { sent: false, why: r.status }
 }
@@ -248,28 +270,30 @@ export function keepPlanned(prev: GroupPlanBody, next: GroupPlanBody): GroupPlan
  * nobody; then nothing changes.
  */
 export async function changeRoster(groupId: string, change: (tx: Tx, people: TravellerRow[]) => Promise<void>, opts: { keepPlaceIfStuck?: boolean } = {}) {
-  const db = getAdminDB()
-  await db.transaction(async (tx) => {
-    const [g] = await tx.select({ plan: groupPlan.plan }).from(groupPlan).where(eq(groupPlan.id, groupId)).for('update')
-    if (!g) throw notFound()
-    const before = await rosterOf(tx, groupId)
-    await change(tx, before)
-    const after = await rosterOf(tx, groupId)
-    const guests = sizeAfter(g.plan.guests, before.length, after.length)
-    // System → Groups and split payment's limit stops adding (#662, D276); a list already longer keeps its names and can still be edited
-    if (after.length > before.length) {
-      const { rosterMax } = await rulesNow(GROUP_RULES)
-      if (after.length > rosterMax) throw rosterError(`The list is full: a plan can name ${rosterMax} people.`)
-    }
-    if (after.length > guests) throw rosterError(`The list is full: a plan can name ${GUESTS_MAX} people.`)
-    const stays = await staysAmong(tx, g.plan.stops.map(s => s.product))
-    let next = applyRoster({ ...g.plan, guests }, after, stays)
-    // Taking someone off who was the last on a stop: their place stays in the group, unnamed, as when a member leaves
-    if ('error' in next && opts.keepPlaceIfStuck && guests < g.plan.guests) next = applyRoster(g.plan, after, stays)
-    if ('error' in next) throw rosterError(next.error)
-    if (JSON.stringify(next.plan) !== JSON.stringify(g.plan)) await tx.update(groupPlan).set({ plan: next.plan as GroupPlanBody }).where(eq(groupPlan.id, groupId))
-    await bump(tx as unknown as Db, groupId)
-  })
+  await getAdminDB().transaction(tx => changeRosterIn(tx, groupId, change, opts))
+}
+/** The same inside a caller's transaction: joining an open trip takes its places as it joins (#892, D416) */
+export async function changeRosterIn(tx: Tx, groupId: string, change: (tx: Tx, people: TravellerRow[]) => Promise<void>, opts: { keepPlaceIfStuck?: boolean } = {}) {
+  const [g] = await tx.select({ plan: groupPlan.plan, openNow: groupPlan.openNow }).from(groupPlan).where(eq(groupPlan.id, groupId)).for('update')
+  if (!g) throw notFound()
+  const before = await rosterOf(tx, groupId)
+  await change(tx, before)
+  const after = await rosterOf(tx, groupId)
+  // While a trip is open to join its size is its places (#892, D416): one given up is there for someone else
+  const guests = g.openNow ? Math.max(g.plan.guests, after.length) : sizeAfter(g.plan.guests, before.length, after.length)
+  // System → Groups and split payment's limit stops adding (#662, D276); a list already longer keeps its names and can still be edited
+  if (after.length > before.length) {
+    const { rosterMax } = await rulesNow(GROUP_RULES)
+    if (after.length > rosterMax) throw rosterError(`The list is full: a plan can name ${rosterMax} people.`)
+  }
+  if (after.length > guests) throw rosterError(`The list is full: a plan can name ${GUESTS_MAX} people.`)
+  const stays = await staysAmong(tx, g.plan.stops.map(s => s.product))
+  let next = applyRoster({ ...g.plan, guests }, after, stays)
+  // Taking someone off who was the last on a stop: their place stays in the group, unnamed, as when a member leaves
+  if ('error' in next && opts.keepPlaceIfStuck && guests < g.plan.guests) next = applyRoster(g.plan, after, stays)
+  if ('error' in next) throw rosterError(next.error)
+  if (JSON.stringify(next.plan) !== JSON.stringify(g.plan)) await tx.update(groupPlan).set({ plan: next.plan as GroupPlanBody }).where(eq(groupPlan.id, groupId))
+  await bump(tx as unknown as Db, groupId)
 }
 
 /** Who may change a person's choices, note or place on the list: themselves, whoever put them on, or an organiser */
@@ -284,7 +308,9 @@ export interface GroupViewStop extends TripStop {
   units: number | null
   unitLabel: string | null
   availability: string | null
+  /** Departures with room for the group, and those without (#734) */
   startTimes: string[]
+  fullTimes: string[]
 }
 export interface GroupViewQuestion {
   id: string
@@ -327,8 +353,12 @@ export interface GroupView {
   date: string
   nights: number | null
   guests: number
+  /** The trip is booked: the stops, date and nights are the booking's, and the plan can't be changed here (#753) */
+  booked: boolean
   plan: GroupPlanBody
   stops: GroupViewStop[]
+  /** The town the trip is in, in words, for its link (#1198); null when no stop's place is known, and on a locked plan */
+  town: string | null
   total: { totalPesewas: number | null, pricedTotalPesewas: number, perPersonPesewas: number | null, toConfirm: number } | null
   members: Array<{ id: string, firstName: string, face: string, organiser: boolean }>
   questions: GroupViewQuestion[]
@@ -344,6 +374,8 @@ export interface GroupView {
   unnamed: { places: number, pesewas: number | null }
   /** The plan as the planner opens it: each stop with the planner's own count, not the list's (D176) */
   plannerPlan: GroupPlanBody
+  /** What the group would like from its host (#868, D377): members only, never who wrote it */
+  wishes: PlanWish[]
   /** The stops a person can skip: everything but stays */
   skippable: string[]
   /** I'm on the list (my own entry's id) */
@@ -363,7 +395,7 @@ export interface GroupView {
     /** The organisers showed everyone's amounts to the whole group */
     showAmounts: boolean
     /** When reminders go, as System → Reminders has them now (#660, D274): the last one's hours before the deadline, and how often an organiser may remind one payer */
-    reminders: { lastHours: number, nudgeHours: number }
+    reminders: { lastHours: number, nudgeHours: number, /** Days before the rest is due (#1000) */ balanceDays: [number, number] }
   }) | null
   /**
    * Surprise mode (#134, D180). Members see the settings; organisers also
@@ -387,6 +419,16 @@ export interface GroupView {
     added: number
     all: Array<{ memberId: string, firstName: string } & MemberFlightsView> | null
   } | null
+  /** The group's hunt (#934), for members: its page is /hunt/<code> */
+  hunt: Awaited<ReturnType<typeof huntOnPlan>>
+  /** A tour organiser's trip, open to join by link or once so (#892, D416). To someone who hasn't joined, the rest of this answer holds the day and nothing about anyone going */
+  open: OpenTripView | null
+  /** Ask to join (#1130, D428), to someone outside: the day (nothing at all on a surprise), who to ask, and what this phone asked. Null for a member, and on a plan anyone with the link joins */
+  ask: AskView | null
+  /** Who can join (#1130): anyone with the link, or only people an organiser lets in. A tour organiser's trip has places instead (`open`) */
+  joinBy: 'link' | 'ask'
+  /** For organisers: who is asking to join, and who may not. Null for everyone else */
+  door: DoorView | null
   /** A surprise plan asked for without a member's token: nothing of the plan is in this answer */
   locked: boolean
 }
@@ -406,9 +448,12 @@ export async function linkedCompany(groupId: string): Promise<string | null> {
   return (r.rows[0] as { name?: string } | undefined)?.name ?? null
 }
 
+/** A plan's booking that stands: not ended, and not a hold that ran out. `b`: the booking's alias in the caller's query */
+export const heldOrBooked = (b: SQL) => sql`${b}.status not in ('cancelled', 'refunded', 'expired') and not (${b}.status = 'awaiting_payment' and ${b}.hold_expires_at < now())`
+
 /** The group has a booking that still stands, a held one included */
 export async function linkedBooking(tx: Pick<Db, 'execute'>, groupId: string): Promise<boolean> {
-  const r = await tx.execute(sql`select 1 from booking where group_plan_id = ${groupId}::uuid and status not in ('cancelled', 'refunded', 'expired') and not (status = 'awaiting_payment' and hold_expires_at < now()) limit 1`)
+  const r = await tx.execute(sql`select 1 from booking b where b.group_plan_id = ${groupId}::uuid and ${heldOrBooked(sql`b`)} limit 1`)
   return r.rows.length > 0
 }
 
@@ -430,20 +475,68 @@ export async function bookingFor(g: GroupRow, me: MemberRow | null): Promise<Gro
   // Parts of a weather change (#642, D288): who has paid is everyone's; the amounts follow the same rule
   const mine = v.payers.find(p => p.me)?.number
   const changes = v.changes.map(c => ({ ...c, minePesewas: c.parts.find(p => p.number === mine && !p.paid)?.payPesewas ?? 0, parts: c.parts.map(p => ({ number: p.number, firstName: v.payers.find(x => x.number === p.number)?.firstName ?? 'Guest', paid: p.paid, me: p.number === mine, payPesewas: shown || p.number === mine ? p.payPesewas : null })) }))
-  return { ...rest, payers, changes, paidPesewas: shown ? v.paidPesewas : null, refundedPesewas: shown ? v.refundedPesewas : null, paidCount: paidCount(payers, v.phase === 'deposit'), showAmounts: g.showAmounts, reminders: { lastHours: r.splitLastHours, nudgeHours: r.splitNudgeGapHours }, stamp: moneyStamp(v), link: row ? `/booking/${v.code}?token=${encodeURIComponent(bookingToken(row.id, row.onDate, await linkKeep()))}` : null }
+  return { ...rest, payers, changes, paidPesewas: shown ? v.paidPesewas : null, refundedPesewas: shown ? v.refundedPesewas : null, paidCount: paidCount(payers, v.phase === 'deposit'), showAmounts: g.showAmounts, reminders: { lastHours: r.splitLastHours, nudgeHours: r.splitNudgeGapHours, balanceDays: [r.splitBalanceFirstDays, r.splitBalanceLastDays] }, stamp: moneyStamp(v), link: row ? `/booking/${v.code}?token=${encodeURIComponent(bookingToken(row.id, row.onDate, await linkKeep()))}` : null }
 }
 
-/** The plan's stops laid out on the day as the planner would, each with its date, time and meeting point */
-export async function planStops(plan: GroupPlanBody, groupId?: string): Promise<TripStop[]> {
+/** A booked group's day: its booking's lines, and what a weather change did to them (#753) */
+export interface BookedDay {
+  id: string
+  onDate: string
+  nights: number | null
+  rules: unknown
+  lines: Array<{ productId: string | null, slug: string, label: string, day: number, startTime: string | null, arrival: { at: string, out?: boolean, nextDay?: boolean } | null, amountPesewas: number | null, unitPricePesewas: number | null, units: number | null, unitLabel: string | null }>
+  /** A stop swapped for the weather: the one it was, and the one it is now */
+  swaps: Array<{ from: string, to: string }>
+  /** What a weather change repriced, or added a night to: the plan's own price for these isn't the trip's any more */
+  repriced: string[]
+}
+
+/** The group's booking as it stands, once it is booked as the trip page counts it; null while it is planned, held or ended */
+export async function bookedDay(groupId: string): Promise<BookedDay | null> {
+  const db = getAdminDB()
+  const [b] = await db.select({ id: booking.id, onDate: booking.onDate, nights: booking.nights, rules: booking.rules }).from(booking)
+    .where(and(eq(booking.groupPlanId, groupId), inArray(booking.status, [...TRIP_STATUSES] as Array<typeof booking.$inferSelect.status>))).orderBy(desc(booking.createdAt)).limit(1)
+  if (!b) return null
+  const [lines, changes] = await Promise.all([
+    db.select({ productId: bookingLine.productId, slug: bookingLine.productSlug, label: bookingLine.label, day: bookingLine.day, startTime: bookingLine.startTime, arrival: bookingLine.arrival, amountPesewas: bookingLine.amountPesewas, unitPricePesewas: bookingLine.unitPricePesewas, units: bookingLine.units, unitLabel: bookingLine.unitLabel }).from(bookingLine)
+      // What a guest ordered in their flat isn't a stop of the trip (#66)
+      .where(and(eq(bookingLine.bookingId, b.id), notInArray(bookingLine.status, ['cancelled', 'declined']), isNull(bookingLine.stayOrderId))).orderBy(asc(bookingLine.sortOrder), asc(bookingLine.day)),
+    db.select({ kind: weatherChange.kind, to: weatherChange.swapProductSlug, difference: weatherChange.differencePesewas, from: bookingLine.productSlug, stays: sql<string[] | null>`(select array_agg(s.product_slug) from booking_line s where s.id = ${weatherChange.stayLineId} or s.id::text in (select n->>'lineId' from jsonb_array_elements(coalesce(${weatherChange.priced}->'nights', '[]'::jsonb)) n))`, also: sql<string[] | null>`(select array_agg(a->>'product') from jsonb_array_elements(coalesce(${weatherChange.priced}->'also', '[]'::jsonb)) a)` }).from(weatherChange).innerJoin(bookingLine, eq(bookingLine.id, weatherChange.lineId))
+      .where(and(eq(weatherChange.bookingId, b.id), eq(weatherChange.status, 'applied'))).orderBy(asc(weatherChange.appliedAt))
+  ])
+  return { ...b, lines, swaps: changes.flatMap(c => c.kind === 'swap' && c.to ? [{ from: c.from, to: c.to }] : []), repriced: [...new Set(changes.flatMap(c => [...(c.kind === 'swap' ? (c.to ? [c.to] : []) : c.difference !== 0 ? [c.from, ...(c.also ?? [])] : []), ...(c.stays ?? [])]))] }
+}
+
+/** A booked day as the trip page lays it out (`/api/trips/:token`): the lines as they are now, so a stop the weather moved or swapped shows where it went */
+async function bookedStops(b: BookedDay): Promise<TripStop[]> {
+  const ids = b.lines.map(l => l.productId).filter((x): x is string => !!x)
+  const products = ids.length ? await getAdminDB().select({ id: product.id, kind: product.kind, durationMinutes: product.durationMinutes, meetingPoint: product.meetingPoint, lat: product.lat, lng: product.lng, waitMinutes: product.pickupWaitMinutes, airportDropoff: product.airportDropoff }).from(product).where(and(inArray(product.id, ids), eq(product.status, 'published'))) : []
+  const byId = new Map(products.map(p => [p.id, p]))
+  const layout = linesToLayout(groupDayLines(b.lines.map((l) => {
+    const p = byId.get(l.productId ?? '')
+    return { slug: l.slug, label: l.label, day: l.day, startTime: l.startTime, kind: (p?.kind ?? null) as StopKind | null, durationMinutes: p?.durationMinutes ?? null, place: p?.lat != null && p?.lng != null ? { lat: p.lat, lng: p.lng } : null, waitMinutes: p?.waitMinutes ?? null, out: p?.airportDropoff ?? false, arrival: l.arrival ? { at: l.arrival.at, out: l.arrival.out, nextDay: l.arrival.nextDay } : null }
+  })))
+  return tripStops(layoutDay(layout, { nights: b.nights ?? undefined, ...layoutRulesOf(b.rules) }), b.onDate, Object.fromEntries(b.lines.map(l => [l.slug, byId.get(l.productId ?? '')?.meetingPoint ?? null])))
+}
+
+/**
+ * The plan's stops laid out on the day, each with its date, time and meeting
+ * point: as the planner would until the group is booked, then from the
+ * booking's lines as the trip page does (#753), so a stop a weather change
+ * moved or swapped is never listed where it was.
+ */
+export async function planStops(plan: GroupPlanBody, groupId?: string, day?: BookedDay | null): Promise<TripStop[]> {
+  const booked = day === undefined ? (groupId ? await bookedDay(groupId) : null) : day
+  if (booked) return bookedStops(booked)
   const db = getAdminDB()
   const slugs = plan.stops.map(s => s.product)
-  const products = slugs.length ? await db.select({ slug: product.slug, kind: product.kind, durationMinutes: product.durationMinutes, meetingPoint: product.meetingPoint, airportDropoff: product.airportDropoff }).from(product).where(and(inArray(product.slug, slugs), eq(product.status, 'published'))) : []
+  const products = slugs.length ? await db.select({ slug: product.slug, kind: product.kind, durationMinutes: product.durationMinutes, meetingPoint: product.meetingPoint, lat: product.lat, lng: product.lng, airportDropoff: product.airportDropoff }).from(product).where(and(inArray(product.slug, slugs), eq(product.status, 'published'))) : []
   const bySlug = new Map(products.map(p => [p.slug, p]))
-  // Booked: the day as its booking was made (#661, D275); not booked yet: System → Planner's rules now
-  const booked = groupId ? (await getAdminDB().execute(sql`select id, rules from booking where group_plan_id = ${groupId}::uuid and status not in ('cancelled', 'refunded', 'expired') order by created_at desc limit 1`)).rows[0] as { id: string, rules: unknown } | undefined : undefined
-  // The drive to the airport (#644) ends the trip: once booked, when its first car leaves; until then after the last day's stops, with no flight said
-  const cars = booked && products.some(p => p.airportDropoff)
-    ? (await db.select({ slug: bookingLine.productSlug, day: bookingLine.day, startTime: bookingLine.startTime, arrival: bookingLine.arrival }).from(bookingLine).where(and(eq(bookingLine.bookingId, booked.id), notInArray(bookingLine.status, ['cancelled', 'declined'])))).filter(l => l.arrival?.out && l.startTime)
+  // Held while its shares come in: the day as its booking was made (#661, D275); not booked yet: System → Planner's rules now
+  const held = groupId ? (await getAdminDB().execute(sql`select id, rules from booking where group_plan_id = ${groupId}::uuid and status not in ('cancelled', 'refunded', 'expired') order by created_at desc limit 1`)).rows[0] as { id: string, rules: unknown } | undefined : undefined
+  // The drive to the airport (#644) ends the trip: once held, when its first car leaves; until then after the last day's stops, with no flight said
+  const cars = held && products.some(p => p.airportDropoff)
+    ? (await db.select({ slug: bookingLine.productSlug, day: bookingLine.day, startTime: bookingLine.startTime, arrival: bookingLine.arrival }).from(bookingLine).where(and(eq(bookingLine.bookingId, held.id), notInArray(bookingLine.status, ['cancelled', 'declined'])))).filter(l => l.arrival?.out && l.startTime)
         .sort((x, y) => x.day - y.day || x.startTime.localeCompare(y.startTime))
     : []
   const layout: LayoutStop[] = plan.stops.map((s) => {
@@ -454,21 +547,27 @@ export async function planStops(plan: GroupPlanBody, groupId?: string): Promise<
       label: s.label,
       kind: (p?.kind ?? null) as StopKind | null,
       durationMinutes: p?.durationMinutes ?? null,
+      place: p?.lat != null && p?.lng != null ? { lat: p.lat, lng: p.lng } : null,
       ...(s.at ? { at: s.at } : {}),
       ...(s.day ? { day: s.day } : {}),
       ...(p?.airportDropoff ? { out: true, arrivals: [car ? { at: car.arrival!.at, day: car.day, carAt: car.startTime.slice(0, 5), nextDay: !!car.arrival!.nextDay } : { at: '', day: s.day ?? plan.nights ?? 0 }] } : {})
     }
   })
-  const opts = booked
-    ? layoutRulesOf(booked.rules)
-    : await Promise.all([rulesNow(DAY_RULES), rulesNow(ROAD_RULES), rulesNow(PICKUP_RULES)]).then(([rules, road, pickup]) => ({ rules, road, airportWait: pickup.waitMinutes }))
+  const opts = held
+    ? layoutRulesOf(held.rules)
+    : await Promise.all([rulesNow(DAY_RULES), rulesNow(ROAD_RULES), rulesNow(PICKUP_RULES)]).then(([rules, road, pickup]) => ({ rules: driveByRoad(rules, layout, road), road, airportWait: pickup.waitMinutes }))
   return tripStops(layoutDay(layout, { nights: plan.nights, ...opts }), plan.date, Object.fromEntries(plan.stops.map(s => [s.product, bySlug.get(s.product)?.meetingPoint ?? null])))
 }
 
-/** Everything the group page needs, for whoever is asking (`me` null for a reader) */
-export async function groupView(g: GroupRow, me: MemberRow | null): Promise<GroupView> {
+/** Everything the group page needs, for whoever is asking (`me` null for a reader; `asked`, what a reader's phone asked of it) */
+export async function groupView(g: GroupRow, me: MemberRow | null, asked: AskRow | null = null): Promise<GroupView> {
+  const ask = !me && asksFirst(g) ? await askViewOf(g, asked) : null
   // A surprise plan shows nothing of itself to someone who hasn't joined: the guest of honour may have the link (D180)
-  if (g.surprise && !me) return lockedView(g)
+  if (g.surprise && !me) return { ...lockedView(g), ask }
+  // A trip ever opened to join is read by strangers: they get its day, never who is going, what they say or where to meet (D416)
+  if (g.openedAt && !me) return { ...lockedView(g), ...await strangerTrip(g), open: await openViewOf(g, null), locked: false }
+  // Nor does someone who has to ask: the link may be in a status or a wide group (D428)
+  if (ask) return { ...lockedView(g), ...await strangerTrip(g), ask, locked: false }
   const db = getAdminDB()
   const plan = g.plan
   const [[t], members, questions, comments, suggestions, roster, stays] = await Promise.all([
@@ -486,21 +585,30 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
   const allNames = members.map(m => m.firstName)
 
   // Prices and times, as the planner would show them; a plan that can't be priced now still shows its stops
-  let quoteLines = new Map<string, { amountPesewas: number | null, unitPricePesewas: number | null, units: number | null, unitLabel: string, availability: string, startTimes: string[] }>()
+  let quoteLines = new Map<string, { amountPesewas: number | null, unitPricePesewas: number | null, units: number | null, unitLabel: string, availability: string, startTimes: string[], fullTimes: string[] }>()
   let total: GroupView['total'] = null
   try {
     const parsed = planRequest.parse({ theme: plan.theme, date: plan.date, guests: plan.guests, ...(plan.nights ? { nights: plan.nights } : {}), stops: plan.stops.map(s => (s.day || s.guests) ? { product: s.product, ...(s.day ? { day: s.day } : {}), ...(s.guests ? { guests: s.guests } : {}) } : s.product) })
     // The plan's own booking doesn't make its own nights full (#274)
     const { quote } = await planDay(parsed, { groupPlanId: g.id })
-    quoteLines = new Map(quote.lines.map(l => [l.product, { amountPesewas: l.amountPesewas, unitPricePesewas: l.unitPricePesewas, units: l.units, unitLabel: l.unitLabel, availability: l.availability, startTimes: l.startTimes }]))
+    quoteLines = new Map(quote.lines.map(l => [l.product, { amountPesewas: l.amountPesewas, unitPricePesewas: l.unitPricePesewas, units: l.units, unitLabel: l.unitLabel, availability: l.availability, startTimes: l.availability === 'full' ? [] : l.startTimes, fullTimes: l.fullTimes ?? [] }]))
     total = { totalPesewas: quote.totalPesewas ?? null, pricedTotalPesewas: quote.pricedTotalPesewas, perPersonPesewas: quote.perPersonPesewas ?? null, toConfirm: quote.lines.filter(l => l.amountPesewas == null).length }
   }
   catch { /* a past date or a stop no longer offered: shown without prices */ }
 
-  const laid = await planStops(plan, g.id)
+  // Booked: the list is the booking's own lines (#753)
+  const booked = await bookedDay(g.id)
+  const laid = await planStops(plan, g.id, booked)
+  // What a weather change swapped in, moved to another price or added a night to costs what its lines say; the rest what the plan's quote did
+  const repriced = new Map((booked?.repriced ?? []).flatMap((slug) => {
+    const ls = booked!.lines.filter(l => l.slug === slug)
+    return ls.length ? [[slug, { amountPesewas: ls.some(l => l.amountPesewas == null) ? null : ls.reduce((n, l) => n + l.amountPesewas!, 0), unitPricePesewas: ls.length === 1 ? ls[0]!.unitPricePesewas : null, units: ls.length === 1 ? ls[0]!.units : null, unitLabel: ls[0]!.unitLabel ?? '', availability: 'open', startTimes: [] as string[] }] as const] : []
+  }))
+  // The plan's price isn't the trip's once a weather change or a new date moved it: what was paid is under the group's booking
+  if (booked && (booked.repriced.length || booked.onDate !== plan.date)) total = null
   const stops: GroupViewStop[] = laid.map(s => {
-    const l = quoteLines.get(s.product)
-    return { ...s, amountPesewas: l?.amountPesewas ?? null, unitPricePesewas: l?.unitPricePesewas ?? null, units: l?.units ?? null, unitLabel: l?.unitLabel ?? null, availability: l?.availability ?? null, startTimes: l?.startTimes ?? [] }
+    const l = repriced.get(s.product) ?? quoteLines.get(s.product)
+    return { ...s, amountPesewas: l?.amountPesewas ?? null, unitPricePesewas: l?.unitPricePesewas ?? null, units: l?.units ?? null, unitLabel: l?.unitLabel ?? null, availability: l?.availability ?? null, startTimes: l?.startTimes ?? [], fullTimes: l?.fullTimes ?? [] }
   })
 
   // A question's comments stay with its stop; after a swap, with the stop that took its place
@@ -508,7 +616,9 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
     const swapped = q.kind === 'swap' && q.settledOption ? q.options.find(o => o.id === q.settledOption)?.product : null
     return [q.id, swapped ?? q.stop]
   }))
-  const commentStop = (target: string) => target.startsWith('stop:') ? target.slice(5) : (questionStop.get(target.slice(9)) ?? null)
+  // …and after a weather swap, with the stop that took its place (#753)
+  const nowAt = (slug: string | null) => booked && slug ? booked.swaps.reduce((at, x) => at === x.from ? x.to : at, slug) : slug
+  const commentStop = (target: string) => nowAt(target.startsWith('stop:') ? target.slice(5) : (questionStop.get(target.slice(9)) ?? null))
 
   // Each person's part, from the same quote lines the page shows (D176); unpriced stops are left out
   const people: RosterPerson[] = roster.map(r => ({ id: r.id, skips: r.skips }))
@@ -541,14 +651,18 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
     occasion: t?.name ?? 'Your trip',
     tokens: t?.tokens ?? null,
     name: plan.name ?? null,
-    date: plan.date,
-    nights: plan.nights ?? null,
+    // Booked: the booking's day, which staff may have changed since (#753)
+    date: booked?.onDate ?? plan.date,
+    nights: (booked ? booked.nights : plan.nights) ?? null,
     guests: plan.guests,
+    booked: !!booked,
     plan,
     stops,
+    town: await planTown(stops.map(s => s.product)),
     total,
     members: members.map(m => ({ id: m.id, firstName: m.firstName, face: faceLetters(m.firstName, allNames), organiser: m.role === 'organiser' })),
-    questions: questions.filter(q => !q.withdrawnAt).map((q) => {
+    // Booked: nothing is left to decide, and its stop may be gone (#753)
+    questions: questions.filter(q => !q.withdrawnAt && (!booked || q.settledOption)).map((q) => {
       const vs = votes.filter(v => v.questionId === q.id)
       const label = plan.stops.find(s => s.product === q.stop)?.label ?? q.options[0]?.label ?? 'This stop'
       const closesAt = q.closesAt?.toISOString() ?? null
@@ -588,11 +702,17 @@ export async function groupView(g: GroupRow, me: MemberRow | null): Promise<Grou
     flights,
     unnamed: { places: Math.max(0, plan.guests - roster.length), pesewas: parts && plan.guests > roster.length ? parts.unnamedPesewas : null },
     plannerPlan: plannerView(plan) as GroupPlanBody,
-    skippable: plan.stops.map(s => s.product).filter(p => !stays.has(p)),
+    wishes: me ? (g.wishes ?? []).map(({ at, text }) => ({ at, text })) : [],
+    skippable: plan.stops.map(s => s.product).filter(p => !stays.has(p) && (!booked || stops.some(s => s.product === p))),
     myPlace: me ? (roster.find(r => r.memberId === me.id)?.id ?? null) : null,
     booking: await bookingFor(g, me),
     surprise: g.surprise ? { ...g.surprise, openBefore: g.surprise.openBefore ?? GROUP_RULES.defaults.surpriseOpenBeforeMinutes, link: me?.role === 'organiser' ? g.surpriseCode : null, hasPhone: !!g.surprisePhoneKey } : null,
     surpriseOpensBefore: (await rulesNow(GROUP_RULES)).surpriseOpenBeforeMinutes,
+    hunt: me ? await huntOnPlan(g.id) : null,
+    open: await openViewOf(g, me),
+    ask: null,
+    joinBy: g.joinBy === 'ask' ? 'ask' : 'link',
+    door: me?.role === 'organiser' ? await doorOf(g) : null,
     locked: false
   }
 }
@@ -615,8 +735,10 @@ function lockedView(g: GroupRow): GroupView {
     date: '',
     nights: null,
     guests: 0,
+    booked: false,
     plan: { theme: '', date: '', guests: 0, stops: [] },
     stops: [],
+    town: null,
     total: null,
     members: [],
     questions: [],
@@ -628,12 +750,18 @@ function lockedView(g: GroupRow): GroupView {
     budget: null,
     unnamed: { places: 0, pesewas: null },
     plannerPlan: { theme: '', date: '', guests: 0, stops: [] },
+    wishes: [],
     skippable: [],
     myPlace: null,
     booking: null,
     surprise: null,
     surpriseOpensBefore: 0,
     flights: null,
+    hunt: null,
+    open: null,
+    ask: null,
+    joinBy: g.joinBy === 'ask' ? 'ask' : 'link',
+    door: null,
     locked: true
   }
 }
@@ -641,9 +769,10 @@ function lockedView(g: GroupRow): GroupView {
 /** What the guest of honour's link shows now (D180); null when the plan isn't a surprise any more */
 export async function surpriseFor(g: GroupRow, now = new Date()): Promise<SurpriseView | null> {
   if (!g.surprise || g.forgottenAt) return null
-  const stops = await planStops(g.plan, g.id)
+  const booked = await bookedDay(g.id)
+  const stops = await planStops(g.plan, g.id, booked)
   // The minutes the surprise was made with (#662, D276); one made before has none: the default then
-  return surpriseView(g.surprise, { date: g.plan.date, stops, pickup: meetPoint(stops)?.time ?? null }, now, g.surprise.openBefore)
+  return surpriseView(g.surprise, { date: booked?.onDate ?? g.plan.date, stops, pickup: meetPoint(stops)?.time ?? null }, now, g.surprise.openBefore)
 }
 
 /* ----- Forgetting (D160) ----- */
@@ -654,7 +783,7 @@ export const GROUP_FORGET_QUEUE = 'groups.forget'
  * Every group whose trip ended longer ago than the days it was shared under
  * (60 by default, #664, D282): members and the people
  * on the list become "Guest" with no phone, token, flights, choices or note, comments
- * are emptied, codes older than a
+ * are emptied, the wishes for the host cleared (#868), codes older than a
  * day go. The plan's stops stay (no personal data). Counts only.
  */
 export async function forgetOldGroups(today = new Date()): Promise<{ groups: number, members: number, codes: number }> {
@@ -667,52 +796,75 @@ export async function forgetOldGroups(today = new Date()): Promise<{ groups: num
   let members = 0
   for (const g of old) {
     await db.transaction(async (tx) => {
-      const m = await tx.update(groupMember).set({ firstName: 'Guest', phone: null, tokenHash: null, flights: null }).where(eq(groupMember.groupId, g.id)).returning({ id: groupMember.id })
+      await forgetHunts(tx, g.id)
+      const m = await tx.update(groupMember).set({ firstName: 'Guest', phone: null, tokenHash: null, flights: null, sharePhone: false }).where(eq(groupMember.groupId, g.id)).returning({ id: groupMember.id })
       members += m.length
       await tx.update(groupComment).set({ body: '', deletedAt: new Date() }).where(eq(groupComment.groupId, g.id))
       // The list too (D176): names, choices and notes go; the stops stay
       await tx.update(groupTraveller).set({ firstName: 'Guest', note: null, skips: [] }).where(eq(groupTraveller.groupId, g.id))
       // The guest of honour's name, the organisers' words and their link go too (D180)
-      await tx.update(groupPlan).set({ forgottenAt: new Date(), surprise: null, surpriseCode: null, surprisePhoneKey: null }).where(eq(groupPlan.id, g.id))
+      await tx.update(groupPlan).set({ forgottenAt: new Date(), surprise: null, surpriseCode: null, surprisePhoneKey: null, wishes: null }).where(eq(groupPlan.id, g.id))
       await endSurpriseInAlbum(tx as never, g.id)
+      // And who asked to join, was told no or was taken out (#1130)
+      await tx.delete(groupAsk).where(eq(groupAsk.groupId, g.id))
     })
   }
+  await forgetOldAsks(today)
   const codes = await db.delete(groupJoinCode).where(lt(groupJoinCode.createdAt, new Date(today.getTime() - 86_400_000))).returning({ id: groupJoinCode.id })
   return { groups: old.length, members, codes: codes.length }
 }
 
+/** A plan's wishes without the ones these members wrote (#868, D377): on leaving, and on being forgotten. Null when none are left */
+export const wishesWithout = (members: string[]) => sql`(select jsonb_agg(w) from jsonb_array_elements(${groupPlan.wishes}) w where not (coalesce(w->>'by', '') in (${sql.join(members.map(id => sql`${id}`), sql`, `)})))`
+
 /**
  * A member leaving: gone from the group, name and phone forgotten, their
  * votes on undecided questions taken back, their comments kept as "Guest",
- * and off the list of who's coming (D176). People they put on the list stay.
+ * and off the list of who's coming (D176). People they put on the list stay,
+ * but for the ones a member brought to a trip that was open to join.
  * The plan's row is locked so two organisers leaving at once can't both
  * miss the hand-over: the last organiser hands over to the member who
- * joined first (D160).
+ * joined first (D160). On a trip that was open to join (#892, D416) the
+ * others came by a public link, so nobody is handed it, and it stops taking
+ * people when the one who opened it leaves.
+ * `out`: an organiser takes them out (#1065), so their number is kept out too.
  */
-export async function leaveGroup(groupId: string, memberId: string) {
+export async function leaveGroup(groupId: string, memberId: string, out = false) {
   const db = getAdminDB()
   await db.transaction(async (tx) => {
-    const [g] = await tx.select({ plan: groupPlan.plan }).from(groupPlan).where(eq(groupPlan.id, groupId)).for('update')
-    const [me] = await tx.select({ role: groupMember.role }).from(groupMember).where(eq(groupMember.id, memberId))
+    const [g] = await tx.select({ plan: groupPlan.plan, openedAt: groupPlan.openedAt, openedBy: groupPlan.openedBy, openNow: groupPlan.openNow }).from(groupPlan).where(eq(groupPlan.id, groupId)).for('update')
+    const [me] = await tx.select({ role: groupMember.role, firstName: groupMember.firstName, phone: groupMember.phone, leftAt: groupMember.leftAt }).from(groupMember).where(eq(groupMember.id, memberId))
+    if (out) {
+      if (!me || me.leftAt) throw createError({ statusCode: 409, statusMessage: 'They have left already.' })
+      if (me.role === 'organiser') throw createError({ statusCode: 409, statusMessage: 'They organise this plan too, so only they can leave it.' })
+      await keepOut(tx, groupId, me)
+    }
     // Off the list too (D176): forgotten like the member, and the group one smaller; if that would leave a
     // stop with nobody on it, their place stays in the group unnamed instead, so leaving never fails
     const before = await rosterOf(tx, groupId)
-    const mine = before.find(r => r.memberId === memberId)
-    if (mine && g) {
-      await tx.update(groupTraveller).set({ removedAt: new Date(), firstName: 'Guest', note: null, skips: [] }).where(eq(groupTraveller.id, mine.id))
-      const after = before.filter(r => r.id !== mine.id)
+    // On an open trip the people they brought came with them, so their places open again too (#892); not once it is booked, nor the ones an organiser wrote down
+    const brought = !!g?.openedAt && me?.role !== 'organiser' && !(await linkedBooking(tx, groupId))
+    const mine = before.filter(r => r.memberId === memberId || (brought && r.addedBy === memberId && !r.memberId)).map(r => r.id)
+    if (mine.length && g) {
+      await tx.update(groupTraveller).set({ removedAt: new Date(), firstName: 'Guest', note: null, skips: [] }).where(inArray(groupTraveller.id, mine))
+      const after = before.filter(r => !mine.includes(r.id))
       const stays = await staysAmong(tx, g.plan.stops.map(s => s.product))
-      const smaller = sizeAfter(g.plan.guests, before.length, after.length)
+      const smaller = g.openNow ? g.plan.guests : sizeAfter(g.plan.guests, before.length, after.length)
       let next = applyRoster({ ...g.plan, guests: smaller }, after, stays)
       if ('error' in next) next = applyRoster(g.plan, after, stays)
       if ('plan' in next) await tx.update(groupPlan).set({ plan: next.plan as GroupPlanBody }).where(eq(groupPlan.id, groupId))
     }
-    await tx.update(groupMember).set({ leftAt: new Date(), firstName: 'Guest', phone: null, tokenHash: null, flights: null, role: 'member' }).where(eq(groupMember.id, memberId))
+    await dropHuntPlayers(tx, [memberId])
+    await tx.update(groupMember).set({ leftAt: new Date(), firstName: 'Guest', phone: null, tokenHash: null, flights: null, role: 'member', sharePhone: false }).where(eq(groupMember.id, memberId))
     // Their comments go with them (#603, D260): once their number is gone nobody could find, copy or forget those words on request
     await tx.update(groupComment).set({ body: '', deletedAt: new Date() }).where(and(eq(groupComment.memberId, memberId), isNull(groupComment.deletedAt)))
+    // And what they asked the host for (#868): they aren't coming; a booking already made keeps its note
+    await tx.update(groupPlan).set({ wishes: wishesWithout([memberId]) }).where(and(eq(groupPlan.id, groupId), isNotNull(groupPlan.wishes)))
     if (me?.role === 'organiser') {
       const left = await tx.$count(groupMember, and(eq(groupMember.groupId, groupId), eq(groupMember.role, 'organiser'), isNull(groupMember.leftAt)))
-      if (!left) {
+      // Whoever opened it is the one who can close it: it takes nobody new without them
+      if (g?.openedAt && (!left || g.openedBy === memberId)) await tx.update(groupPlan).set({ openNow: false }).where(eq(groupPlan.id, groupId))
+      if (!left && !g?.openedAt) {
         const [next] = await tx.select({ id: groupMember.id }).from(groupMember).where(and(eq(groupMember.groupId, groupId), isNull(groupMember.leftAt))).orderBy(asc(groupMember.createdAt)).limit(1)
         if (next) await tx.update(groupMember).set({ role: 'organiser' }).where(eq(groupMember.id, next.id))
       }

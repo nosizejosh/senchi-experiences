@@ -8,7 +8,7 @@ const body = z.object({
   /** Whose taps the phone says these are: someone else signed in on it since sends none of them */
   user: uuid,
   taps: z.array(z.union([
-    z.object({ id: uuid, kind: z.enum(['seen', 'on_way', 'done']), item: uuid, at }).strict(),
+    z.object({ id: uuid, kind: z.enum(['seen', 'on_way', 'done']), item: uuid, at, moved: z.string().max(40).nullable().optional() }).strict(),
     z.object({ id: uuid, kind: z.enum(['arrived', 'left']), line: uuid, at }).strict()
   ])).min(1).max(100)
 }).strict()

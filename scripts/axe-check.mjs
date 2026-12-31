@@ -19,6 +19,11 @@
  * laptop width (#143, D303): contrast is what differs, and it doesn't change
  * with the width.
  *
+ * At laptop width, light and dark, the pointer is also put on the first solid
+ * button of each colour on every back-office page and its contrast measured
+ * again (#1059, D422): Nuxt UI's own hover colour took a white label to
+ * 3.7:1, and axe never saw it, because nothing had the pointer on a button.
+ *
  * Uses the system Chrome (GitHub's runners have it; set CHROME_PATH
  * elsewhere), so no browser download. Photos from Unsplash are blocked so
  * the result doesn't depend on the network.
@@ -33,8 +38,13 @@ import { BACKOFFICE_PAGES, PARTNER_ORG, PARTNER_PAGES } from './lib/backoffice-p
 
 const base = (process.argv[2] ?? 'http://localhost:3000').replace(/\/$/, '')
 requireFreshBuild(base)
-const themes = JSON.parse(readFileSync(new URL('../seeds/themes.json', import.meta.url), 'utf8')).themes.map(t => `/${t.slug}`)
-export const GUEST_PAGES = ['/', '/?start=stays', '/plan/lake-day-out', '/plan/lake-day-out/ideas', '/plan/anniversary-or-birthday?own=celebrating', '/plan/lake-day-out?chat=1', '/saved', '/privacy', '/terms', '/gift', '/near/accra', '/near/accra?within=2', '/help', '/help?q=refund', '/help/can-i-get-my-money-back-if-i-cancel', `/c/${'x'.repeat(32)}`, ...themes]
+const occasions = JSON.parse(readFileSync(new URL('../seeds/themes.json', import.meta.url), 'utf8')).themes.map(t => t.slug)
+// Every occasion's page and its planner (#1302): the pass is drawn in the occasion's own colours, so one passing says nothing of the next
+const themes = occasions.map(slug => `/${slug}`)
+const planners = occasions.map(slug => `/plan/${slug}`)
+export const GUEST_PAGES = ['/', '/stays', '/stays/near/akosombo', ...planners, '/plan/lake-day-out/ideas', '/plan/anniversary-or-birthday?own=celebrating', '/plan/lake-day-out?chat=1', '/saved', '/privacy', '/terms', '/gift', '/near/accra', '/near/accra?within=2', '/help', '/help?q=refund', '/help/can-i-get-my-money-back-if-i-cancel', `/c/${'x'.repeat(32)}`, ...themes]
+/** Addresses that aren't found: an unknown one, and a booking link that no longer works. The error page is drawn without app.vue, so what app.vue says (the language) it must say itself (#937) */
+export const NOT_FOUND = ['/nope-nope', '/booking/SNCH-NOSUCH?token=old']
 /** More pages for one run, space separated, like LHCI_EXTRA (a booking page needs its signed link, #246) */
 const extra = (process.env.AXE_EXTRA || '').split(' ').filter(Boolean)
 /**
@@ -85,8 +95,8 @@ async function catalogPages() {
  * What a guest landing at Kotoka sees (#540, D262): the planner opening with
  * the seeded airport pick-up's arrival card, a flight number that isn't one,
  * and a second arrival. It renders only after the phone's own storage is
- * read, so the page list above never shows it. (The starting-place sheet
- * opens from Home's Near you, which CI's catalogue leaves empty.)
+ * read, so the page list above never shows it. (The starting-place sheet is
+ * checked where it's walked, in scripts/flow-check.mjs, #889.)
  */
 async function landingAtKotoka(width) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block' })
@@ -109,7 +119,47 @@ async function landingAtKotoka(width) {
   await page.getByRole('button', { name: /Someone else lands/ }).click()
   await page.locator('.pk').nth(1).waitFor()
   await run('/plan/lake-day-out from Kotoka, two arrivals, a flight number that isn\'t')
+  // Flights landing close together (#737): the offer to share cars, then sharing
+  for (const [i, at] of ['16:20', '16:45'].entries()) await page.locator('.pk').nth(i).locator('input[type=time]').fill(at)
+  const share = page.getByRole('button', { name: 'Share the cars' })
+  if (!(await share.waitFor({ timeout: 5_000 }).then(() => true, () => false))) {
+    failures.push(`${width}px /plan/lake-day-out from Kotoka: two flights 25 minutes apart, and no offer to share cars (#737)`)
+    await ctx.close()
+    return
+  }
+  await run('/plan/lake-day-out from Kotoka, sharing cars offered')
+  await share.click()
+  await page.getByRole('button', { name: 'Give each flight its own car' }).waitFor()
+  await run('/plan/lake-day-out from Kotoka, sharing cars')
   await ctx.close()
+}
+
+/** Nuxt UI's solid buttons, by the colour they are filled with (#1059) */
+const SOLID = ['primary', 'error', 'success', 'warning']
+const hovered = Object.fromEntries(SOLID.map(c => [c, 0]))
+
+/**
+ * Puts the pointer on the first solid button of each colour that can be seen
+ * and pressed, waits for its colour to stop changing, and measures its label
+ * against it. Returns what failed, as the page's own violations are told.
+ */
+async function hoverSolidButtons(page, label, path) {
+  const out = []
+  for (const colour of SOLID) {
+    const button = page.locator(`:is(button, a).bg-${colour}.text-inverted:not([disabled]):not([aria-disabled=true]):visible`).first()
+    if (!(await button.count())) continue
+    await button.scrollIntoViewIfNeeded()
+    await button.hover()
+    // The colour fades in: measured only once nothing on the button is still moving
+    await button.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished.catch(() => {}))))
+    await button.evaluate(el => el.setAttribute('data-axe-pointer', ''))
+    const { violations } = await new AxeBuilder({ page }).include('[data-axe-pointer]').withRules(['color-contrast']).analyze()
+    await button.evaluate(el => el.removeAttribute('data-axe-pointer'))
+    hovered[colour]++
+    for (const v of violations) out.push(`${label} ${path}: with the pointer on a ${colour} button, ${v.id} (${v.impact}) ${v.help}\n    ${v.nodes.slice(0, 1).map(n => `${n.target.join(' ')}\n      ${n.failureSummary?.split('\n').slice(1, 3).join(' ')}`).join('')}`)
+  }
+  await page.mouse.move(0, 0)
+  return out
 }
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, channel: process.env.CHROME_PATH ? undefined : 'chrome' })
@@ -133,6 +183,8 @@ async function checkPage(ctx, path, width, mode, dark = false) {
     await page.close()
     return
   }
+  // One that answers something else isn't the page it is here for
+  if (NOT_FOUND.includes(path) && res?.status() !== 404) failures.push(`${label} ${path}: answered ${res?.status()}, not 404, so the page-not-found page wasn't checked`)
   // An album must be measured as a member sees it: the wall with its photos, never the one-line page a stranger gets (#133)
   if (albumKey && /^\/g\/[a-z0-9]{12}\/memories$/.test(path) && !(await page.locator('ul.grid4 img').count())) failures.push(`${width}px ${path}: the album's wall didn't render with ALBUM_KEY (no photos to check)`)
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
@@ -141,6 +193,12 @@ async function checkPage(ctx, path, width, mode, dark = false) {
     failures.push(`${label} ${path}: ${v.id} (${v.impact}) ${v.help}\n    ${v.nodes.slice(0, 3).map(n => `${n.target.join(' ')}\n      ${n.failureSummary?.split('\n').slice(1, 3).join(' ')}`).join('\n    ')}`)
   }
   console.log(`${violations.length ? 'FAIL' : 'ok  '} ${label} ${path}${violations.length ? ` (${violations.map(v => v.id).join(', ')})` : ''}`)
+  // A pointer is a laptop's: the phone width has none to leave on a button
+  if (mode && width === 1280) {
+    const pale = await hoverSolidButtons(page, label, path)
+    failures.push(...pale)
+    if (pale.length) console.log(`FAIL ${label} ${path} (a solid button too pale with the pointer on it)`)
+  }
   await page.close()
 }
 
@@ -152,7 +210,7 @@ for (const width of [390, 1280]) {
     await ctx.addCookies(albums.flatMap(code => [`/g/${code}/memories`, `/api/memories/${code}`].map(path => ({ name: 'senchi_album', value: albumKey, domain: new URL(base).hostname, path, httpOnly: true, sameSite: 'Strict' }))))
   }
   let pages
-  if (!backoffice) pages = [...GUEST_PAGES, ...extra, ...await catalogPages()]
+  if (!backoffice) pages = [...GUEST_PAGES, ...NOT_FOUND, ...extra, ...await catalogPages()]
   else {
     const email = (process.env.NUXT_SUPER_ADMIN_EMAILS ?? '').split(',')[0]?.trim()
     const signIn = await ctx.request.post(`${base}/api/auth/sign-in/email`, { data: { email, password: process.env.NUXT_SUPER_ADMIN_INITIAL_PASSWORD }, headers: { origin: base } })
@@ -172,6 +230,12 @@ for (const width of [390, 1280]) {
   if (backoffice && width === 1280) await partnerPass(ctx.request)
   await ctx.close()
   if (!backoffice) await landingAtKotoka(width)
+}
+if (backoffice) {
+  // With no button found the pass above proved nothing (a class Nuxt UI renamed, a page list with no forms)
+  const seen = SOLID.map(c => `${hovered[c]} ${c}`).join(', ')
+  if (!hovered.primary || !hovered.error) failures.push(`the pointer was put on no solid ${!hovered.primary ? 'primary' : 'error'} button on any page (${seen}): the check for #1059 found nothing to measure`)
+  console.log(`${hovered.primary && hovered.error ? 'ok  ' : 'FAIL'} solid buttons measured with the pointer on them: ${seen}`)
 }
 
 /**
@@ -193,7 +257,7 @@ async function partnerPass(admin) {
   let userId = null
   const ctx = await browser.newContext({ serviceWorkers: 'block' })
   try {
-    // A partner-only organisation with trips, so the pages show rows (the trip-companion check keeps one in the guest group), else the seeded one
+    // A partner-only organisation with trips, so the pages show rows (the trip-companion check keeps one in the smoke test's `browser` group), else the seeded one
     const org = (await db.query(`SELECT o.id, o.slug FROM organization o WHERE o.is_partner AND NOT o.is_host AND NOT o.is_platform
       AND (EXISTS (SELECT 1 FROM booking_line bl WHERE bl.supplier_organization_id = o.id) OR o.slug = $1)
       ORDER BY (o.slug = $1), o.created_at DESC LIMIT 1`, [PARTNER_ORG])).rows[0]

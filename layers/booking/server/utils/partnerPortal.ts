@@ -1,20 +1,17 @@
 import type { H3Event } from 'h3'
-import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm'
-import { affiliate, member, organization, partnerProfile, payout, user as userTable } from '~~/server/database/schema'
+import { and, desc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm'
+import { affiliate, organization, partnerProfile, payout } from '~~/server/database/schema'
 import type { LineArrival } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { requireOrgAccess } from '~~/server/utils/orgKinds'
-import { resendInstance } from '~~/server/utils/drivers'
-import { gsmText, sendSms } from '~~/server/utils/sms'
-import { safeSubject } from '~~/server/utils/outbox'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { receiptSettings } from '../../shared/utils/receipt'
 import { openShares } from './splitCheckout'
-import { askNotice, partnerTripState, toPartnerPesewas, type PartnerReason, type PartnerTripState } from '../../shared/utils/partnerPortal'
-import { sendTemplate } from '~~/server/utils/messageLog'
-import { reached as reachedBy } from '~~/server/utils/notify'
+import { answerBy, askNotice, partnerTripState, shortDay, toPartnerPesewas, type PartnerReason, type PartnerTripState } from '../../shared/utils/partnerPortal'
+import { sendToPhone } from '~~/server/utils/messageLog'
 import { askTemplate } from '../../../messaging/shared/utils/partnerMessages'
 import { answerLine } from './partnerAnswers'
+import { emailOnce, needsCallBy, oneEmail, ownerEmails, phoneOnce, raiseUntold } from './sendOnce'
 import { BookingError } from './submitBooking'
 
 /**
@@ -90,7 +87,9 @@ export async function partnerStops(partnerId: string, w: { from?: string, to?: s
       -- A cancelled or refunded booking only if the guest had paid for it (D169: unpaid bookings are never shown)
       and (b.status not in ('cancelled', 'refunded') or exists (select 1 from payment p where p.booking_id = b.id and p.status = 'success')
         -- …or, on credit, owes the charge this partner is paid its share of (#632, D287)
-        or b.cancel_charge_pesewas > 0)
+        or b.cancel_charge_pesewas > 0
+        -- …or its share of a charge settled by hand is on the payout list (#921, D394)
+        or b.charge_shares_at is not null)
       ${w.from ? sql`and l.on_date >= ${w.from}::date` : sql``}
       ${w.to ? sql`and l.on_date <= ${w.to}::date` : sql``}
       ${w.askedOnly ? sql`and l.status = 'requested' and b.status = 'awaiting_partner' and (l.partner_due_at is null or l.partner_due_at > now())` : sql``}
@@ -126,6 +125,9 @@ export async function partnerStops(partnerId: string, w: { from?: string, to?: s
   return out
 }
 
+/** Payouts to it as another host's partner: what a host is paid for its own stops is on its own Payouts (#730) */
+const asPartner = (partnerId: string) => and(eq(payout.partnerOrganizationId, partnerId), ne(payout.organizationId, partnerId))!
+
 /**
  * Payouts not paid yet, across every host the partner supplies (D124), and,
  * when it is also an affiliate, its affiliate payouts (#648, D284; null when
@@ -137,7 +139,7 @@ async function unpaid(partnerId: string) {
   const open = async (whose: SQL) => (await db.select({ amountPesewas: payout.amountPesewas, withheldPesewas: payout.withheldPesewas, splitPesewas: payout.splitPesewas })
     .from(payout).where(and(whose, inArray(payout.status, ['owed', 'sending', 'awaiting_otp', 'failed'])))).reduce((n, r) => n + r.amountPesewas - r.withheldPesewas - r.splitPesewas, 0)
   const ids = (await db.select({ id: affiliate.id }).from(affiliate).where(eq(affiliate.partnerOrganizationId, partnerId))).map(a => a.id)
-  const [owedPesewas, affiliateOwedPesewas] = await Promise.all([open(eq(payout.partnerOrganizationId, partnerId)), ids.length ? open(inArray(payout.affiliateId, ids)) : null])
+  const [owedPesewas, affiliateOwedPesewas] = await Promise.all([open(asPartner(partnerId)), ids.length ? open(inArray(payout.affiliateId, ids)) : null])
   return { owedPesewas, affiliateOwedPesewas }
 }
 
@@ -186,11 +188,11 @@ export async function partnerMoney(partnerId: string) {
     createdAt: payout.createdAt,
     stops: sql<number>`(select count(*)::int from payout_item i where i.payout_id = ${payout.id})`
   }).from(payout).innerJoin(organization, eq(organization.id, payout.organizationId))
-    .where(eq(payout.partnerOrganizationId, partnerId)).orderBy(desc(payout.createdAt)).limit(60)
+    .where(asPartner(partnerId)).orderBy(desc(payout.createdAt)).limit(60)
   const months = (await db.execute(sql`
     select distinct p.organization_id as host_id, o.name as host, to_char(i.on_date, 'YYYY-MM') as month
     from payout_item i join payout p on p.id = i.payout_id join organization o on o.id = p.organization_id
-    where p.partner_organization_id = ${partnerId}::uuid
+    where p.partner_organization_id = ${partnerId}::uuid and p.organization_id <> ${partnerId}::uuid
     order by month desc, host limit 60
   `)).rows as Array<{ host_id: string, host: string, month: string }>
   const shape = <T extends { reference: string | null, status: string, paidAt: Date | null, createdAt: Date }>(p: T) =>
@@ -298,12 +300,14 @@ export async function answerAsPartner(partnerId: string, lineId: string, a: { an
 /**
  * Tells partners about asks whose clock has started (D168): every minute,
  * asked lines on bookings waiting for their partners that haven't been told.
- * Each is claimed before it is sent, so a line is told once even when two
- * servers run the job. One email to the partner's owners and admins, and one
- * WhatsApp message to their business number while it is on (#43), else a
- * text, all through the outbox (D88), with
- * no guest details. Nothing to send to, or messages not set up: audited as
- * not sent; Today still lists the ask for staff (D104).
+ * One email to the partner's owners and admins, and one WhatsApp message to
+ * their business number while it is on (#43), else a text, all through the
+ * outbox (D88), with no guest details. Each has its own row in `message_log`
+ * before it is sent, and one a stop or a refusal left out is tried again
+ * (`sendOnce.ts`, #1007, D462); `partner_notified_at` says nothing is left to
+ * try. When nobody has it, a person is told to call them in time to answer.
+ * Nothing to send to, or messages not set up: audited as not sent; Today
+ * still lists the ask for staff (D104).
  */
 export async function notifyPartnerAsks(now = new Date()) {
   const db = getAdminDB()
@@ -315,13 +319,12 @@ export async function notifyPartnerAsks(now = new Date()) {
     join organization p on p.id = l.supplier_organization_id
     where l.status = 'requested' and l.partner_due_at is not null and l.partner_due_at > now() and l.partner_notified_at is null
       and b.status = 'awaiting_partner' and l.supplier_organization_id <> b.organization_id and p.is_partner
-    order by l.partner_due_at limit 50
+    order by l.partner_due_at limit 200
   `)).rows as unknown as AskRow[]
   const told: string[] = []
   const s = receiptSettings()
   for (const r of rows) {
-    const [claimed] = (await db.execute(sql`update booking_line set partner_notified_at = now() where id = ${r.id}::uuid and partner_notified_at is null returning id`)).rows
-    if (!claimed) continue
+    const target = { bookingId: r.booking_id, code: r.code, audience: 'partner' as const, kind: 'partner_ask', subject: r.id, lineId: r.id }
     const msg = askNotice({
       partnerName: r.partner_name,
       code: r.code,
@@ -334,37 +337,32 @@ export async function notifyPartnerAsks(now = new Date()) {
       dueAt: r.partner_due_at,
       // To answer works for every partner, and is the right page when the partner is a host too (D169)
       link: `${s.base}/admin/${r.partner_slug}/partner`,
-      appName: s.appName || 'Senchi Experiences',
+      brand: s.brand,
       surprise: !!r.surprise
     }, now)
-    const result: Record<string, string> = {}
-    const emails = (await db.select({ email: userTable.email }).from(member).innerJoin(userTable, eq(userTable.id, member.userId))
-      .where(and(eq(member.organizationId, r.partner_id), inArray(member.role, ['owner', 'admin'])))).map(e => e.email).filter(Boolean)
-    if (!emails.length) result.email = 'no_address'
-    else if (s.missing.length) result.email = 'not_configured'
-    else {
-      const res = await resendInstance.emails.send({ from: `${s.appName} <${s.from}>`, to: emails, subject: msg.subject, text: msg.text }, { idempotencyKey: `partner-ask-${r.id}` })
-        .catch((err: Error) => ({ data: null, error: { name: 'thrown', message: err.message } }))
-      result.email = res.error ? ((res.error as { name?: string }).name === 'missing_api_key' ? 'not_configured' : `failed: ${safeSubject(String(res.error.message)).slice(0, 80)}`) : res.data?.id === 'outbox' ? 'held' : 'sent'
-    }
+    const email = await emailOnce(target, oneEmail(s, await ownerEmails(r.partner_id), msg, `partner-ask-${r.id}`))
+    const result: Record<string, string> = email.tried ? { email: email.tried } : {}
     const [profile] = await db.select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, r.partner_id)).limit(1)
-    if (!profile?.phone) result.sms = 'no_address'
-    else {
-      // WhatsApp first while it is on (#43), with Yes and No to tap (#507); a text when it doesn't get there, as before
-      const words = gsmText(msg.sms)
-      const ask = askTemplate({ lineId: r.id, code: r.code, label: r.label, onDate: r.on_date, startTime: r.start_time ?? '', units: r.units, unitLabel: r.unit_label, toPartnerPesewas: toPartnerPesewas(r.units, r.unit_net_pesewas), surprise: !!r.surprise, slug: r.partner_slug }, r.partner_due_at, now)
-      const wa = await sendTemplate({ bookingId: r.booking_id, code: r.code, audience: 'partner', kind: 'partner_ask', subject: r.id, lineId: r.id }, profile.phone, ask, words)
-        .catch((err: Error) => ({ outcome: 'failed' as const, error: safeSubject(err.message) }))
-      if (wa.outcome !== 'skipped') result.whatsapp = wa.outcome === 'unclear' ? 'sent' : wa.outcome
-      if (!reachedBy(wa.outcome)) {
-        const sms = await sendSms(profile.phone, words, `Ask for ${r.code}`)
-        // An unclear answer counts as sent: a second text is worse than a missing one
-        result.sms = sms.status === 'unclear' ? 'sent' : sms.status
-      }
+    // WhatsApp first while it is on (#43), with Yes and No to tap (#507); a text when it doesn't get there, as before
+    const ask = askTemplate({ lineId: r.id, code: r.code, label: r.label, onDate: r.on_date, startTime: r.start_time ?? '', units: r.units, unitLabel: r.unit_label, toPartnerPesewas: toPartnerPesewas(r.units, r.unit_net_pesewas), surprise: !!r.surprise, slug: r.partner_slug }, r.partner_due_at, now)
+    const phone = profile?.phone ? await phoneOnce(target, () => sendToPhone(target, profile.phone!, ask, msg.sms)) : null
+    if (phone?.tried) {
+      const [channel, ...outcome] = phone.tried.split(' ')
+      result[channel!] = outcome.join(' ')
     }
-    const reached = Object.values(result).some(v => v === 'sent' || v === 'held')
-    await logAuditEvent({ category: 'booking', action: 'partner.ask_told', targetType: 'booking', targetId: r.code, status: reached ? 'success' : 'failure', details: JSON.stringify({ product: r.product_slug, partner: r.partner_slug, ...result }) })
-    told.push(`${r.code} ${r.product_slug}: ${Object.entries(result).map(([k, v]) => `${k} ${v}`).join(', ')}`)
+    else if (!phone && email.tried) result.sms = 'no_address'
+    if (Object.keys(result).length) {
+      const reached = Object.values(result).some(v => v === 'sent' || v === 'held')
+      await trace({ action: 'partner.ask_told', subject: { type: 'booking', id: r.code }, outcome: reached ? 'success' : 'failure', facts: { product: r.product_slug, partner: r.partner_slug, ...result } })
+      told.push(`${r.code} ${r.product_slug}: ${Object.entries(result).map(([k, v]) => `${k} ${v}`).join(', ')}`)
+    }
+    const sent = [email, ...(phone ? [phone] : [])]
+    const due = new Date(r.partner_due_at)
+    if (!sent.some(x => x.went) && sent.some(x => needsCallBy(x, due))) {
+      if (!await raiseUntold(`partner_ask:${r.id}`, r.code, `A guest has paid, and ${r.partner_name} couldn't be asked for ${r.label} on ${shortDay(r.on_date)}: every message was refused. Call them, then record their yes or no on the booking's page by ${answerBy(due, now)}. No answer by then cancels the booking and refunds it.`)) continue
+    }
+    if (sent.some(x => x.state === 'waiting')) continue
+    await db.execute(sql`update booking_line set partner_notified_at = now() where id = ${r.id}::uuid and partner_notified_at is null`)
   }
   return told
 }

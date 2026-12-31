@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm'
 import { z } from '../../../../../shared/app/utils/zod'
 import { affiliate, organization } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { requireSysAdmin } from '../../../../../payments/server/utils/requireSysAdmin'
 import { requireTwoStep } from '../../../utils/twoStep'
 import { tidyPayeeTin } from '../../../../shared/utils/withheld'
@@ -37,6 +37,6 @@ export default defineEventHandler(async (event) => {
     if (a.partner) throw createError({ statusCode: 409, statusMessage: 'This affiliate is a partner organisation: set the organisation\'s TIN instead.' })
     await db.update(affiliate).set({ taxId: tin }).where(eq(affiliate.id, id))
   }
-  await logAuditEvent({ userId: user.id, category: 'payment', action: tin ? 'payee.tin_set' : 'payee.tin_cleared', targetType: kind === 'partner' ? 'organization' : 'affiliate', targetId: id, details: JSON.stringify({ kind }) })
+  await trace({ action: tin ? 'payee.tin_set' : 'payee.tin_cleared', userId: user.id, subject: { type: kind === 'partner' ? 'organization' : 'affiliate', id: id }, facts: { kind } })
   return { tin }
 })

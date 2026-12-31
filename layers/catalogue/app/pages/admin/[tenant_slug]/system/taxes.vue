@@ -14,7 +14,7 @@ import { DEFAULT_TAX_SETTINGS, ITEM_KINDS, KIND_LABEL, TAX_KEYS, percentOf, taxB
 const toast = useToast()
 interface Answer { settings: TaxSettings, updatedAt: string | null, defaults: TaxSettings, history: Array<{ id: string, at: string, by: string, reason: string, changes: Array<{ field: string, before: unknown, after: unknown }> }> }
 const { data: current, refresh } = await useFetch<Answer>('/api/admin/taxes', { key: 'admin-taxes' })
-const { data: orgs } = await useFetch<Array<{ id: string, name: string, isPartner: boolean }>>('/api/admin/organizations', { key: 'admin-orgs-for-taxes', default: () => [] })
+const { data: orgs } = await useFetch<Array<{ id: string, name: string, isPartner: boolean, isHost: boolean, isPlatform: boolean }>>('/api/admin/organizations', { key: 'admin-orgs-for-taxes', default: () => [] })
 const draft = ref<TaxSettings>(structuredClone(toRaw(current.value?.settings ?? DEFAULT_TAX_SETTINGS)))
 watch(current, (c) => { if (c) draft.value = structuredClone(toRaw(c.settings)) })
 
@@ -30,7 +30,8 @@ const wht = {
   individuals: pct(() => draft.value.withholding.individualsBp, (v) => { draft.value.withholding.individualsBp = v })
 }
 const threshold = computed({ get: () => draft.value.withholding.thresholdPesewas / 100, set: (v: number) => { draft.value.withholding.thresholdPesewas = Math.round(Number(v) * 100) } })
-const partners = computed(() => orgs.value.filter(o => o.isPartner))
+/** Partners, and hosts, which 82Brands pays for their own stays and experiences (#730) */
+const partners = computed(() => orgs.value.filter(o => (o.isPartner || o.isHost) && !o.isPlatform))
 const whtKindItems = [{ label: 'Services', value: 'services' }, { label: 'Goods', value: 'goods' }, { label: 'Works', value: 'works' }, { label: 'Exempt (certificate on file)', value: 'exempt' }]
 function partnerKind(id: string) {
   return computed({
@@ -94,7 +95,7 @@ async function save() {
         <legend class="px-1 text-sm font-semibold">{{ draft.lines[k].label }}</legend>
         <USwitch v-model="draft.lines[k].on" :label="`Charge ${draft.lines[k].label}`" />
         <div class="grid grid-cols-2 gap-3">
-          <UFormField label="Rate (%)"><UInputNumber v-model="rate[k].value" :min="0" :max="50" :step="0.25" /></UFormField>
+          <UFormField label="Rate (%)"><UInputNumber v-model="rate[k].value" :min="0" :max="50" :step="0.25" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
           <UFormField label="Name on bills"><UInput v-model="draft.lines[k].label" maxlength="40" /></UFormField>
         </div>
         <UFormField label="On these items"><UCheckboxGroup v-model="draft.lines[k].kinds" :items="kindItems" orientation="horizontal" class="flex-wrap" /></UFormField>
@@ -120,19 +121,19 @@ async function save() {
       </fieldset>
       <fieldset class="space-y-3 rounded-lg border border-default p-4">
         <legend class="px-1 text-sm font-semibold">Withholding tax on payouts</legend>
-        <USwitch v-model="draft.withholding.on" label="Withhold on partner and affiliate payouts" />
+        <USwitch v-model="draft.withholding.on" label="Withhold on partner, host and affiliate payouts" />
         <div class="grid grid-cols-2 gap-3">
-          <UFormField label="Services (%)"><UInputNumber v-model="wht.services.value" :min="0" :max="30" :step="0.5" /></UFormField>
-          <UFormField label="Goods (%)"><UInputNumber v-model="wht.goods.value" :min="0" :max="30" :step="0.5" /></UFormField>
-          <UFormField label="Works (%)"><UInputNumber v-model="wht.works.value" :min="0" :max="30" :step="0.5" /></UFormField>
-          <UFormField label="Individuals (%)"><UInputNumber v-model="wht.individuals.value" :min="0" :max="30" :step="0.5" /></UFormField>
+          <UFormField label="Services (%)"><UInputNumber v-model="wht.services.value" :min="0" :max="30" :step="0.5" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
+          <UFormField label="Goods (%)"><UInputNumber v-model="wht.goods.value" :min="0" :max="30" :step="0.5" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
+          <UFormField label="Works (%)"><UInputNumber v-model="wht.works.value" :min="0" :max="30" :step="0.5" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
+          <UFormField label="Individuals (%)"><UInputNumber v-model="wht.individuals.value" :min="0" :max="30" :step="0.5" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
         </div>
-        <UFormField label="From a year's payments above (GH₵)"><UInputNumber v-model="threshold" :min="0" :step="500" /></UFormField>
+        <UFormField label="From a year's payments above (GH₵)" help="Whole cedis"><UInputNumber v-model="threshold" :min="0" :step="500" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" /></UFormField>
       </fieldset>
     </div>
 
     <fieldset v-if="partners.length" class="space-y-2 rounded-lg border border-default p-4">
-      <legend class="px-1 text-sm font-semibold">What each partner supplies, for withholding</legend>
+      <legend class="px-1 text-sm font-semibold">What each partner and host supplies, for withholding</legend>
       <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         <UFormField v-for="p in partners" :key="p.id" :label="p.name"><USelect v-model="partnerKinds[p.id]!.value" :items="whtKindItems" class="w-full" /></UFormField>
       </div>

@@ -102,7 +102,7 @@ The rates are first values from the VAT Act 2025 (Act 1151) and GRA's withholdin
 ### C4. The monthly totals · 4 min · backoffice
 **Steps:** Open Reports for this month and download the CSV.
 
-**Expected:** A **Taxes in it** column. B2's GH₵150.00 deposit adds **GH₵26.03** to it (its share of the booking's taxes). **Kept** is takings less refunds, fees, partners and taxes. The CSV's last column is **taxes_ghs**.
+**Expected:** A **Taxes in it** column. B2's GH₵150.00 deposit adds **GH₵26.03** to it (its share of the booking's taxes). **Kept** is takings less refunds, fees, partners and taxes. The CSV has a **taxes_ghs** column.
 
 ### C5. The margin on the pricing page · 3 min · backoffice
 **Steps:** Open Test lake cruise in Catalogue and read the price preview.
@@ -224,7 +224,7 @@ What 82Brands held back each month, by payee, for Finance to remit (#555, D226).
 ### G6. A payee's TIN · 3 min · sysadmin
 **Steps:** In **Withheld for GRA** on the month from G1: read the line under the month, then the test partner's **TIN** column. Tap **Add TIN**, type "TIN 123" and look at the box; then type "c001 234 5678" and **Save**. Download the **CSV** again.
 
-**Expected:** Before: "1 payee has no TIN yet. Add their TIN or Ghana Card PIN before filing: GRA's return asks for it." and **Add TIN** beside the partner. "TIN 123": "A TIN (C0012345678) or a Ghana Card PIN (GHA-123456789-0)" and **Save** can't be tapped. After saving: "TIN saved", the TIN column says **C0012345678** with **Change**, and the line about missing TINs is gone (if no other payee lacks one). The CSV's row has C0012345678 after the partner's name. The history (audit log) says a TIN was set, without the number.
+**Expected:** Before: "1 payee has no TIN yet. Add their TIN or Ghana Card PIN before filing: GRA's return asks for it." and **Add TIN** beside the partner. "TIN 123": "A TIN (C0012345678) or a Ghana Card PIN (GHA-123456789-0)" and **Save** can't be tapped. After saving: "TIN saved", the TIN column says **C0012345678** with **Change**, and the line about missing TINs is gone (if no other payee lacks one). The CSV's row has C0012345678 after the partner's name. System → Activity says a TIN was set, without the number.
 
 ### G7. Not without two-step sign-in · 1 min · sysadmin
 **Steps:** With two-step sign-in off on your account, change a payee's TIN.

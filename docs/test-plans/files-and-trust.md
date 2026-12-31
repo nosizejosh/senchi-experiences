@@ -239,7 +239,7 @@ Signed out, after C4.
 **Steps:**
 1. Josh: set a required check's Runs out on to yesterday in the database (or wait for one to pass).
 
-**Expected:** by the next morning (the job runs at 00:20) the product is Unpublished and the audit log has "product.unpublish" with "check ran out"; Home shows it in red as "ran out".
+**Expected:** by the next morning (the job runs at 00:20) the product is Unpublished and System → Activity has "product.unpublish" with "check ran out"; Home shows it in red as "ran out".
 
 ## F. Reminders by email (#518, D189)
 
@@ -248,7 +248,7 @@ Each partner check is emailed twice: 30 days before it runs out and on the day, 
 ### F1. 30 days before · 4 min · sysadmin
 **Steps:** On a partner's page record a **Life jackets** check (Record a check) that runs out 10 days from today. Wait two minutes and look at the inbox.
 
-**Expected:** One email "Senchi: \<partner>: Life jackets for everyone on board (checked in person) runs out in 10 days (on \<that day>)". It names the products that need that check (or "No product needs it yet") and how many booked stops fall after that day. It does not show the document, its file name or your note.
+**Expected:** One email "Show Up And Go: \<partner>: Life jackets for everyone on board (checked in person) runs out in 10 days (on \<that day>)". It names the products that need that check (or "No product needs it yet") and how many booked stops fall after that day. It does not show the document, its file name or your note.
 
 ### F2. Not again · 4 min · sysadmin
 **Steps:** Wait ten minutes more.
@@ -258,12 +258,12 @@ Each partner check is emailed twice: 30 days before it runs out and on the day, 
 ### F3. On the day · 4 min · sysadmin
 **Steps:** Record an **Insurance** check (with a document from Files) that runs out today. Wait two minutes.
 
-**Expected:** One email "Senchi: \<partner>: Public liability insurance runs out today". Nothing more for it later today.
+**Expected:** One email "Show Up And Go: \<partner>: Public liability insurance runs out today". Nothing more for it later today.
 
 ### F4. Several together · 5 min · sysadmin
 **Steps:** After F1 and F3, record two checks of other kinds, a **Food hygiene** check running out in 5 days and a **Boat registration** check running out today, one straight after the other.
 
-**Expected:** If both are picked up in the same minute they arrive as one email "Senchi: 2 partner checks run out today or soon at \<host>" with a line for each. If the minute turns between them you get two single emails instead; both are correct, and neither is sent twice.
+**Expected:** If both are picked up in the same minute they arrive as one email "Show Up And Go: 2 partner checks run out today or soon at \<host>" with a line for each. If the minute turns between them you get two single emails instead; both are correct, and neither is sent twice.
 
 ### F5. A renewal stops the reminders · 4 min · sysadmin
 **Steps:** Record a **Food hygiene** check that runs out 60 days from today (so it is not yet due). Record a renewal of it that runs out a year from today, then move the old one's last day to 20 days from today by editing it only if your build allows; otherwise skip this test.
@@ -295,7 +295,7 @@ A sys-admin with two-step sign-in destroys an organisation's archived file from 
 ### G2. Destroy it for good · 4 min · sysadmin
 **Steps:** Archive the check from G1 (open the partner from the catalogue's Partners tab). Show archived files again, tap **Destroy** on `Destroy test.pdf`, type DESTROY and confirm.
 
-**Expected:** "File destroyed"; the file leaves the list (when it was the only one, the page says "1 already destroyed"); the partner's check now reads "The document was destroyed" with no link; opening the old address of the file gives "File not found"; System → Audit log has `org_destroy` with the file's id but not its name.
+**Expected:** "File destroyed"; the file leaves the list (when it was the only one, the page says "1 already destroyed"); the partner's check now reads "The document was destroyed" with no link; opening the old address of the file gives "File not found"; System → Activity has `org_destroy` with the file's id but not its name.
 
 ### G3. Two-step sign-in is needed · 3 min · sysadmin
 **Steps:** Turn two-step sign-in off for your account, then try to destroy an archived file with nothing pointing at it.

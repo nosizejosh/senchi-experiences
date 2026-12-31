@@ -10,23 +10,33 @@ The guest site installs on a phone as an app (#33, #96, D50). It's the same site
 
 ## Installing
 
-Guests tap **Get the app** at the bottom of any guest page. It's hidden once the app is installed (opened from the home screen).
+A card offers it on phones at two moments (#980): on the booking page once booked, and on a plan the guest comes back to. **Not now** and it doesn't ask again. **System → Planner → The app on the home screen** says when it shows. On a funeral it has plain words and no picture, and only once booked.
+
+**Get the app**, at the bottom of any guest page, is always there except inside the app.
+
+**What it opens on:**
+- **Android:** the guest's next trip, once they have opened its booking page on that phone; before that, the plan they added it from. After the last day, the home page.
+- **iPhone:** the page it was added from, for as long as the icon is there: that booking, or that plan (with changes they make in the app). A plan's icon goes to the booking once they book in the app. For another trip, they add its page too. Added from any other page, it opens on the home page until they book in it.
+
+A plan on an iPhone starts with its stops, date and group; times they chose, flights and wishes stay in Safari. Someone who added the app before 27 December 2026 needs to add it again for any of this.
 
 **Android (Chrome, Edge, Samsung Internet)**
-1. Tap **Get the app**, then **Install**.
+1. Tap **Add to home screen** on the card, or **Get the app**, then **Install**.
 2. The phone asks to confirm; tap **Install**.
-3. Senchi appears on the home screen and in the app drawer. It opens full screen, with the lagoon-green bar at the top.
+3. The icon, a G and a location pin on lagoon green, appears on the home screen as **ShowUpGo** and in the app drawer. It opens full screen, with the lagoon-green bar at the top.
 
 If the Install button doesn't show (some browsers, or the guest dismissed it before), the sheet says where to look instead: the browser's **⋮** menu → **Install app** or **Add to Home screen**.
 
 **iPhone and iPad (Safari; Chrome and Edge on iPhone work the same way)**
-Apple doesn't let a website offer an Install button, so the sheet shows the steps:
+Apple doesn't let a website offer an Install button, so a sheet shows the steps with pictures. Follow them with the sheet open: the icon opens the page it was added from.
 1. Tap **⋯** next to the address bar. On iPhones before iOS 26, tap the **Share** button at the bottom instead and skip to step 3.
 2. Tap **Share**.
 3. Scroll down and tap **Add to Home Screen**.
 4. Leave **Open as Web App** on (iOS 26 and later) and tap **Add**.
 
 **Laptops (Chrome, Edge)**: **Get the app** → **Install**, or the install icon at the right of the address bar. Safari on a Mac: **File** → **Add to Dock**.
+
+**The icon was taken off and there's no Install (Android).** The app is still on the phone. **Get the app** says so: open the full list of apps, hold **ShowUpGo** and drag it back, or uninstall it there and add it again (that also brings a new icon).
 
 To remove it: press and hold the icon and choose **Remove app** (iPhone) or **Uninstall** (Android). Saved plans stay in the browser until the guest clears its data.
 
@@ -60,7 +70,7 @@ On their booking page (The day), a guest with a booked trip can tap **Remind me 
 - **Turn off reminders** stops them for that booking on that phone. Blocked notifications show how to allow them in the browser's settings.
 - **Before go-live:** while `NUXT_MESSAGES_LIVE` is off, a booking's phones get pushes only when the booking's email or phone is on `NUXT_MESSAGES_ALLOWLIST`; the rest are held (D88).
 - **Settings, in Railway:** `NUXT_PUBLIC_PUSH_KEY`, `NUXT_PUSH_PRIVATE_KEY` and `NUXT_PUSH_SUBJECT` (`mailto:` and an address the push services can write to). Make the key pair once, in PowerShell: `npx web-push generate-vapid-keys`. Without them the button doesn't show. Never change the key pair once guests use it: every phone would have to turn reminders on again.
-- **Check one:** in Supabase's Table Editor, `push_reminder` lists each reminder by booking, kind (trip or balance), date and status (sent, held, none, failed), with how many phones took it; `audit_log` has a row for each (category `messages`, action `push_trip` or `push_balance`). Neither holds an address. No back-office screen shows them yet.
+- **Check one:** in Supabase's Table Editor, `push_reminder` lists each reminder by booking, kind (trip or balance), date and status (sent, held, none, failed), with how many phones took it; System → Activity has a line for each (search `push_trip` or `push_balance`). Neither holds an address.
 
 ## If a release goes wrong
 

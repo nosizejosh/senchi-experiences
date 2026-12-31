@@ -274,7 +274,7 @@ NUXT_APP_NOTIFY_EMAIL=noreply@yourdomain.com
 ```typescript
 // In auth.ts for verification emails
 const response = await resendInstance.emails.send({
-  from: `${runtimeConfig.public.appName} <${runtimeConfig.public.appNotifyEmail}>`,
+  from: `${siteBrand().name} <${runtimeConfig.public.appNotifyEmail}>`,
   to: user.email,
   subject: 'Verify your email address',
   text: `Click the link to verify your email: ${url}`
@@ -353,13 +353,12 @@ NUXT_CF_HYPERDRIVE_ID=...
 
 ### Redis Health
 
-Monitor Redis failures via audit log:
+Monitor Redis failures in the event log, or search System → Activity for `redis`:
 
 ```sql
-SELECT * FROM audit_log 
-WHERE category = 'infra' 
-AND action LIKE 'redis_%_failed'
-ORDER BY created_at DESC;
+SELECT e.at, e.action, w.error FROM activity_event e LEFT JOIN activity_words w ON w.event_id = e.id
+WHERE e.action LIKE 'redis_%_failed'
+ORDER BY e.at DESC;
 ```
 
 ### Connection Pool Stats
@@ -381,4 +380,4 @@ console.log({
 - [Architecture Overview](./00-architecture-overview.md)
 - [Database](./02-database.md) - ORM and queries
 - [Configuration](./08-configuration.md) - Environment setup
-- [Audit Logging](./04-audit-logging.md) - Infrastructure logging
+- [Traceability](./69-traceability.md) - Infrastructure logging

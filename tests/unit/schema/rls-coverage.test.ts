@@ -76,13 +76,61 @@ describe('row-level security coverage (D24)', () => {
     expect(hasPolicy(name)).toBe(false)
   })
 
-  it.each(['group_plan', 'group_member', 'group_question', 'group_vote', 'group_comment', 'group_suggestion', 'group_join_code', 'group_traveller'])('shared plan table %s has RLS on and no policy (server only, D160)', (name) => {
+  it.each(['around_person', 'around_table', 'around_ask', 'around_message', 'around_block', 'around_report'])('People around\'s table %s has RLS on and no policy: who wants to meet people is neither the host\'s nor a partner\'s to read (D387)', (name) => {
     expect(tables.some(t => t.name === name)).toBe(true)
     expect(rlsOn(name)).toBe(true)
     expect(hasPolicy(name)).toBe(false)
   })
 
+  it.each(['group_plan', 'group_member', 'group_question', 'group_vote', 'group_comment', 'group_suggestion', 'group_join_code', 'group_ask', 'group_traveller', 'hunt', 'hunt_team', 'hunt_player', 'hunt_find', 'organiser_profile'])('shared plan table %s has RLS on and no policy (server only, D160)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(false)
+  })
+
+  it.each(['field_area', 'field_area_scout', 'field_prospect', 'field_visit', 'field_pack', 'field_photo'])('scouts\' table %s has RLS on and a policy: the scout\'s own, or the organisation\'s owners and admins (D441)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(true)
+  })
+
   it.each(['message_log', 'whatsapp_chat', 'whatsapp_event', 'whatsapp_stop'])('WhatsApp table %s has RLS on and no policy (server only, D299)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(false)
+  })
+
+  it.each(['atlas_entry', 'atlas_apart', 'atlas_category'])('the atlas\'s table %s has RLS on and no policy: contacts, rates and test notes are read through the server, which writes down who looked (D455)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(false)
+  })
+
+  it('the calls and tests of scouts\' packs have RLS on and no policy: what we wrote about a partner is read through the server (D456)', () => {
+    expect(tables.some(t => t.name === 'field_verify')).toBe(true)
+    expect(rlsOn('field_verify')).toBe(true)
+    expect(hasPolicy('field_verify')).toBe(false)
+  })
+
+  it.each(['rule_measure', 'rule_run', 'approval'])('the rules\' table %s has RLS on and no policy: the server reads it, for sys-admins (D431, D449, D451)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(false)
+  })
+
+  it.each(['corrective_action', 'corrective_action_event', 'corrective_review', 'corrective_rule_day', 'corrective_look'])('the corrective actions\' table %s has RLS on and no policy: the server reads it, for sys-admins (D478)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(false)
+  })
+
+  it.each(['duty_person', 'duty_day', 'duty_call', 'trip_driver', 'runbook_version', 'trip_incident', 'trip_incident_event'])('trip days\' table %s has RLS on and no policy: the numbers of who is on duty and who drives, and what went wrong on a trip, are read through the server alone (D474 to D476)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(false)
+  })
+
+  it.each(['pipeline_lead', 'pipeline_quote', 'sales_card', 'sales_draft', 'sales_batch'])('the pipeline\'s table %s has RLS on and no policy: leads are 82Brands\' own, never a host\'s or a partner\'s (D439)', (name) => {
     expect(tables.some(t => t.name === name)).toBe(true)
     expect(rlsOn(name)).toBe(true)
     expect(hasPolicy(name)).toBe(false)

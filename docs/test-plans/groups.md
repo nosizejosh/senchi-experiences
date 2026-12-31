@@ -18,7 +18,7 @@ Tests for planning together: sharing a plan, joining, votes, comments, suggestio
 **Steps:**
 1. On Phone A open `/plan/lake-day-out`, pick a date a month ahead and 6 people.
 2. Under the day, tap **Plan it together**.
-3. Type a first name (Ama) and Phone A's number, tap **Next**.
+3. Leave **Who can join?** on **Anyone with the link**. Type a first name (Ama) and Phone A's number, tap **Next**.
 
 **Expected:** a sheet asks for a 6-digit code and says it was texted to that number. A text arrives: "123456 is your code to plan a Lake day-out together. It works for 10 minutes." (with your code).
 
@@ -33,13 +33,20 @@ Tests for planning together: sharing a plan, joining, votes, comments, suggestio
 1. Repeat A1, type 000000 (or any wrong code) and tap **Share the plan**.
 2. Wait 11 minutes after a code arrives and use it.
 
-**Expected:** both times: "That code didn't work. Check the text, or ask for a new code." and nothing is shared. **Change the number, or send a new code** goes back to the first step.
+**Expected:** both times: "That code didn't work. Check the message, or ask for a new code." and nothing is shared. **Change the number, or send a new code** goes back to the first step.
 
 ### A4. Invite · 2 min · guest
 **Steps:**
 1. On the group page tap **Invite**.
 
 **Expected:** the phone's share sheet opens (WhatsApp listed) with "Help plan <name>, <date>: see the day, vote and comment." and the group page's link. On a laptop: "Link copied".
+
+### A5. The link names the town · 3 min · guest
+**Steps:**
+1. Send the link from A4 to yourself on WhatsApp and wait for its preview.
+2. Start a new plan with **Plan it together** from `/plan/funeral-weekend`, and send that link too.
+
+**Expected:** the first preview says "The plan for <day> in Akosombo and Senchi. Vote on the choices and comment." (the cruise, then lunch); the second "The plan for <day> in Senchi. Vote on the choices and comment." Neither says Accra, where only the car starts. If you changed the stops, it names the towns of the ones you kept, and "and more" after two.
 
 ## B. A friend joins
 
@@ -378,7 +385,7 @@ A plan made a surprise for its guest of honour (#134, D180). Use the plan from A
 **Steps:**
 1. On Phone C tap **Join**, type Kojo and Phone C's number, and go on.
 
-**Expected:** with a Ghana number, the sheet says a code was sent, but no text arrives; typing any code says "That code didn't work. Check the text, or ask for a new code." With a number outside Ghana, the same words at once. Nothing says the plan is a surprise.
+**Expected:** with a Ghana number, the sheet says a code was sent, but no text arrives; typing any code says "That code didn't work. Check the message, or ask for a new code." With a number outside Ghana, the same words at once. Nothing says the plan is a surprise.
 
 ### H5. A clue, and opening a stop early · 3 min · guest
 **Steps:**
@@ -470,7 +477,7 @@ System → Groups and split payment (#548, D191, D193) and an occasion that pays
 ### J4. Saving · 3 min · sysadmin
 **Steps:**
 1. Tap **Undo changes** (J3's numbers weren't saved), then set the hours to pay to 48 and the group booking hold to 30, and tap **Save**.
-2. Open System → Audit log.
+2. Open System → Activity.
 
 **Expected:** after 1: "Saved" with "payHours: 24 → 48, chooseMinutes: 15 → 30" and "Last saved …". After 2: an entry `split.settings.update` with the same changes.
 
@@ -516,7 +523,7 @@ System → Groups and split payment (#548, D191, D193) and an occasion that pays
 
 ## K. Who has paid and reminders
 
-The payment tracker and reminders on a split bill (#102, D217, D218). Three phones as in section G: **Phone A** (Ama, organiser, Josh's sys-admin browser), **Phone B** (Kwame) and **Phone C** (Esi), all joined and on **Who's coming**, on staging in Paystack test mode. Here Phone B and Phone C join with Ghana mobile numbers (texts go only to Ghana numbers until WhatsApp is set up; K11 tries one from abroad). On staging texts reach only numbers on `NUXT_MESSAGES_ALLOWLIST`: put Phone B's and Phone C's numbers on it (in +233… form) to see the texts arrive; a number not on it is held, and the organiser still sees "Reminded …". Texts start with the site's name (`NUXT_APP_NAME`); below it is written <site>. Expected results were worked out by running the code (`scripts/split-check.mjs`, `tests/unit/booking/split-reminders.test.ts` and the production build, 19 Dec 2026).
+The payment tracker and reminders on a split bill (#102, D217, D218). Three phones as in section G: **Phone A** (Ama, organiser, Josh's sys-admin browser), **Phone B** (Kwame) and **Phone C** (Esi), all joined and on **Who's coming**, on staging in Paystack test mode. Here Phone B and Phone C join with Ghana mobile numbers (texts go only to Ghana numbers until WhatsApp is set up; K11 tries one from abroad). On staging texts reach only numbers on `NUXT_MESSAGES_ALLOWLIST`: put Phone B's and Phone C's numbers on it (in +233… form) to see the texts arrive; a number not on it is held, and the organiser still sees "Reminded …". Texts start with the site's short name (`NUXT_PUBLIC_BRAND_SHORT`, or the name when it isn't set); below it is written <site>. Expected results were worked out by running the code (`scripts/split-check.mjs`, `tests/unit/booking/split-reminders.test.ts` and the production build, 19 Dec 2026).
 
 ### K1. What a member sees · 3 min · guest
 **Steps:**
@@ -529,7 +536,7 @@ The payment tracker and reminders on a split bill (#102, D217, D218). Three phon
 **Steps:**
 1. On Phone A look at the same card.
 
-**Expected:** "GH₵0 of GH₵… paid · every share by <the deadline>"; each row with its share and "GH₵… to pay". Under Kwame and Esi: **Remind Kwame**, **Remind Esi**, **Cover … share** and **Take out of the split**; none under Ama (you). Below the list: **Remind everyone who hasn't paid**, the box **Show everyone's amounts to the group** (not ticked), and "Each person paying gets a text (and an email where there is one) when the bill is split, and anyone still owing 3 hours before the deadline. Texts go to Ghana numbers until WhatsApp is set up. You can remind someone yourself every 6 hours."
+**Expected:** "GH₵0 of GH₵… paid · every share by <the deadline>"; each row with its share and "GH₵… to pay". Under Kwame and Esi: **Remind Kwame**, **Remind Esi**, **Cover … share** and **Take out of the split**; none under Ama (you). Below the list: **Remind everyone who hasn't paid**, the box **Show everyone's amounts to the group** (not ticked), and "Each person paying gets a message (and an email where there is one) when the bill is split, and anyone still owing 3 hours before the deadline. If there's no way to reach someone's number, I say so beside their name. You can remind someone yourself every 6 hours."
 
 ### K3. Showing the amounts · 3 min · sysadmin
 **Steps:**
@@ -592,11 +599,19 @@ The payment tracker and reminders on a split bill (#102, D217, D218). Three phon
 **Expected:** **Paid in full**, every row "Paid", "3 of 3 have paid". No more reminders come.
 
 ### K11. A number from abroad · 5 min · sysadmin
-**Steps:**
+**Steps:** With WhatsApp off.
 1. Book and split a new plan between Ama, Kwame and a third friend who joined with a number outside Ghana (for example +44 7700 900123, as in section 0).
 2. After 5 minutes, on Phone A look at the friend's row, then tap **Remind <friend>**.
 
-**Expected:** after 2: under the friend "Can't be texted yet: tell them yourself" instead of "Reminded …" (Kwame has one); tapping Remind says "<friend> couldn't be reached: there's no way to text their number yet. Tell them yourself." With **Remind everyone who hasn't paid**, the line ends "There's no way to text <friend> yet: tell them yourself."
+**Expected:** after 2: under the friend "I can't reach them: tell them yourself" instead of "Reminded …" (Kwame has one); tapping Remind says "<friend> couldn't be reached by message or email. Tell them yourself." With **Remind everyone who hasn't paid**, the line ends "I can't reach <friend>: tell them yourself."
+
+### K12. With WhatsApp on · 20 min · sysadmin
+**Steps:** WhatsApp has to be on for staging (the WhatsApp plan, 01), and Phone B on the allowlist with WhatsApp.
+1. Book and split a new plan between Ama and Kwame. Wait 11 minutes and look at Phone B.
+2. On Phone A tap **Remind Kwame**, then tap it again.
+3. Look at Phone B 3 hours before the deadline (by default; System → Reminders).
+
+**Expected:** after 1: one WhatsApp message, "Your share for the group's Show Up And Go trip on …", with **Open the group's page**, no second one, and no text. Phone A says "Reminded <time>" under Kwame, and below the list the words are as in K2. After 2: a second message, "Ama asks you to pay it."; the second tap says he had a reminder from the organisers in the last 6 hours (by default), and nothing comes. After 3: another message, "3 hours left."
 
 
 ## L. A team budget
@@ -737,7 +752,7 @@ Saving needs two-step sign-in. Put the settings back at the end (N4).
 ### N1. The settings and their defaults · 2 min · sysadmin
 **Steps:** Open **System → Groups and split payment** and scroll below the split payment's settings.
 
-**Expected:** a **Shared plans** card: **People a plan's list can name** 200 (10 to 200, "At most 200: a day is priced for up to 200 guests.") and **A surprise's stop opens before it starts** 30 minutes (0 minutes to 240 minutes, in steps of 5: 32 is refused).
+**Expected:** a **Shared plans** card: **People who may join one plan** 200 (10 to 200, "Members with their own link, not names on the list. At most 200: a day is priced for up to 200 guests."), **People a plan's list can name** 200 (10 to 200, "At most 200: a day is priced for up to 200 guests.") and **A surprise's stop opens before it starts** 30 minutes (0 minutes to 240 minutes, in steps of 5: 32 is refused). Under them (#1130): **Who can join a new plan, to begin with** Anyone with the link, **People who may wait to be let in to one plan** 30 (5 to 200), **Plans one phone number may be waiting on at once** 5 (1 to 20), **Requests this close together go as one message** 5 minutes (1 to 120) and **A no keeps the person's first name for** 14 days (1 to 60).
 
 ### N2. The list stops at the set number · 6 min · guest
 **Steps:**
@@ -763,9 +778,18 @@ Saving needs two-step sign-in. Put the settings back at the end (N4).
 
 **Expected:** "Nothing changed" at the defaults; History lists both changes.
 
+### N5. A full plan takes no one new · 8 min · sysadmin
+**Steps:**
+1. Set **People who may join one plan** to 10 (reason "N5").
+2. Share a new plan as "Ama". In a private window, open its link and join ten times over, closing the window after each: names "T1" to "T10", numbers +44 7700 900301 to +44 7700 900310 (numbers outside Ghana need no code).
+3. Set the setting back to 200, wait 15 seconds, and join once more as "T10" with +44 7700 900310.
+
+**Expected:** T1 to T9 join. T10 is refused: "This plan is full: it takes 10 people." After 3, T10 is in, and the plan shows 11 people.
+
+
 ## O. Flights on the plan (#644, D298)
 
-Use a plan for 4 with a stay and one night, as in A1 but from **A stay by the Volta**. Phone A organises, Phone B has joined. A third phone or window (Phone C) has joined too.
+Use a plan for 4 with a stay and one night, as in A1 but from **A stay at Senchi**. Phone A organises, Phone B has joined. A third phone or window (Phone C) has joined too.
 
 ### O1. Add my flight · 4 min · guest
 **Steps:**
@@ -805,3 +829,179 @@ Use a plan for 4 with a stay and one night, as in A1 but from **A stay by the Vo
 **Steps:** On Phone A book the plan, with the pick-up in it. Look at Phone B.
 
 **Expected:** Phone B has no **Flights** button any more, and the booking has the flights as booked.
+
+## P. The plan once it's booked (#753, D340)
+
+Set up the outdoor cruise, the indoor class and the forecast as in the Weather plan's section 0 (0 and 01). Use two paid bookings, X and Y, each made by a group of 3 from its plan with the cruise on it, four or more days away, and System → Weather offering changes to groups (`The organiser pays what is more`). Phone B has joined both. P2 uses X and P3 uses Y: a moved stop is not offered a swap until its forecast is looked at again.
+
+### P1. The booked times · 3 min · sysadmin
+**Steps:** On Phone B open the group's plan and compare its stops with the trip card's.
+
+**Expected:** the same stops at the same times on both. An organiser has no **Change or book**, and nobody has **Suggest something**.
+
+### P2. A stop moved the same day · 6 min · sysadmin
+**Steps:**
+1. Keep X's plan open on Phone B.
+2. On the booking's page ask to move the cruise to another departure, as in the Weather plan.
+3. In the back office record the partner's yes. Wait 20 seconds and look at Phone B.
+
+**Expected:** without a reload, the plan lists the cruise at its new time only.
+
+### P3. A stop swapped · 8 min · sysadmin
+**Steps:**
+1. On Phone B comment "Can't wait" on the cruise in Y's plan.
+2. Swap the cruise for an indoor stop from the booking's page, record the yes and pay what is more. Look at Phone B.
+
+**Expected:** the indoor stop is listed at its time and price, with "Can't wait" under it. The cruise is not on the list. The bar at the bottom says **Booked**, not a price; the group's booking shows what was paid.
+
+### P4. Still collecting · 3 min · sysadmin
+**Steps:** Open a group's plan whose shares are not all paid yet.
+
+**Expected:** the plan is listed as the group made it.
+
+### P5. Staff change the date · 4 min · sysadmin
+**Steps:** Keep X's plan open on Phone B. In the back office move X's booking to the next day. Wait 20 seconds.
+
+**Expected:** without a reload, **When** and every stop say the new day.
+
+## Q. Wishes for the host (#868, D377)
+
+Phone A is the organiser and Phone B a friend, as in section 0.
+
+### Q1. A cot goes with the plan · 4 min · guest
+**Steps:**
+1. On Phone A open Stays, tap **Change**, tap **Children, or a cot?**, choose two adults, one child and **A cot**, then **Show stays**, a stay that takes children and **Book this stay**.
+2. In the planner tap **Plan it together** and share the plan. Open the group's page.
+
+**Expected:** under the day, **Your wishes for your host** lists "Travelling with 1 child" and "A cot, please", and says they will be passed on when the trip is booked.
+
+### Q2. Who reads them · 3 min · guest
+**Steps:** Open the group's link on Phone B without joining, then join.
+
+**Expected:** before joining there are no wishes on the page. After joining, Phone B reads the same two, with "The organisers can change them."
+
+### Q3. An organiser changes them · 4 min · guest
+**Steps:**
+1. On Phone A tap **Change or book**. Take off "A cot, please".
+2. On a day with free time, tap the free time, write "Somewhere to nap" and add it. Tap **Save for the group**.
+3. Wait 20 seconds and look at Phone B.
+
+**Expected:** Phone B lists "Travelling with 1 child" and the nap with its time, and no cot, without a reload.
+
+### Q4. The host gets them · 5 min · backoffice
+**Steps:** On Phone A tap **Change or book**, write another wish, don't save, and book. In the back office open the booking.
+
+**Expected:** the booking's notes have one from the guest, "From the guest's plan: …", with every wish on the plan and the one just written. The group's page now says **What you asked your host for**.
+
+### Q5. A card number is not kept · 2 min · guest
+**Steps:** On a new plan write a wish holding a made-up card number, 4111 1111 1111 1111, and share the plan.
+
+**Expected:** the group's page doesn't show that wish.
+
+### Q6. Leaving · 3 min · guest
+**Steps:** Make Phone B an organiser. On Phone B add a wish and save it, then leave the plan. Look at Phone A.
+
+**Expected:** Phone B's wish is gone; Phone A's stay.
+
+## R. Who can join (#1130, #1065, D428)
+
+Use three browsers, each with its own number: **Kojo**, who shares the plan (+44 7700 900601), **Efua** (+44 7700 900602) and **Yaw** (+44 7700 900603). Numbers outside Ghana need no code. For the messages in R8, share the plan with Phone A's number from section 0 instead.
+
+### R1. Both ways explained before the link exists · 3 min · guest
+**Steps:** As Kojo, in the planner, tap **Plan it together**.
+
+**Expected:** **Who can join?** shows two choices, both with their words: **Anyone with the link** ("For a group chat…"), chosen, and **Ask to join** ("For a post, or a link that may travel…"). First name and phone number are under them.
+
+### R2. Share it as Ask to join · 2 min · guest
+**Steps:** Pick **Ask to join**, type Kojo and his number, tap **Next**.
+
+**Expected:** the plan opens. Under the ticket: "Ask to join is on. People with the link see the day, never who's in." and **Change**.
+
+### R3. What someone outside sees · 3 min · guest
+**Steps:** Tap **Invite**, copy the link, and open it as Efua.
+
+**Expected:** "Kojo is planning this", the occasion, the day and about what it costs a person, the day's stops at their times, and **Ask to join**. No names but Kojo's, no comments, no votes, no meeting place. The shared words say "See the day and ask to join."
+
+### R4. Ask · 3 min · guest
+**Steps:**
+1. As Efua tap **Ask to join**. Type Efua, her number, and "ring me on 024 455 5019" as the line. Tap **Next**.
+2. Change the line to "Ama's cousin, from the choir" and tap **Next**.
+
+**Expected:** 1: "Keep your line to 200 characters, with no links or phone numbers." 2: "You've asked, Efua", and, as her number is abroad, that I can't message it, so she should come back to this page.
+
+### R5. Let her in · 3 min · guest
+**Steps:** Leave both pages open. On Kojo's page wait up to 15 seconds, then tap **Let in**.
+
+**Expected:** "1 person wants to join", with Efua and her line, and no number. After **Let in**, Efua's page turns into the plan within 15 seconds: "You're in, Efua", who's in, comments and where to meet.
+
+### R6. Not this time · 4 min · guest
+**Steps:**
+1. As Yaw ask to join, with no line. As Kojo tap **Not this time**.
+2. Clear Yaw's browser data for the site (or use a new private window), open the link and ask again with the same number.
+
+**Expected:** 1: Kojo saw "Didn't say more" under Yaw. Yaw's page says "Not this time" and offers **Plan a day**. 2: "I can't check that number from here. If you've opened or asked to join this plan before, use that phone, or ask an organiser to help." (With a Ghana number and its code: "The organisers have closed this plan to you. If that looks wrong, ask them.")
+
+### R7. Change your mind · 2 min · guest
+**Steps:** As Kojo open **Who's in**, find Yaw under **Not in this plan** and tap **Allow again**. As Yaw ask once more, then tap **Take it back**.
+
+**Expected:** Yaw can ask again, and nobody was added by Allow again. After **Take it back** his page offers **Ask to join** as at first, and Kojo's list of who asks is empty.
+
+### R8. The messages · 10 min · sysadmin
+**Steps:** With a plan shared by Phone A on **Ask to join**, have two people ask within a minute. Wait 6 minutes. Then let one of them in, using an allowlisted Ghana number for that person if you have a second.
+
+**Expected:** Phone A gets one text: "… 2 people ask to join your trip on …. Let them in, or say not this time." with the plan's link and no names. The one let in gets "… you're in, for the trip on …".
+
+### R9. Take someone out · 4 min · guest
+**Steps:** As Efua write a comment. As Kojo open **Who's in**, tap **Take out** by Efua, read the box, then **Take Efua out**.
+
+**Expected:** the box says her comments, votes and place go, that her number can't join again unless allowed, that she stops seeing the plan now, and that I won't message her. After it, her comment is gone, **Not in this plan** lists her as taken out, and her page is back to what R3 shows. Asking again is refused as in R6.
+
+### R10. Open it to anyone with the link · 3 min · guest
+**Steps:** As Kojo tap **Change**, pick **Anyone with the link**, read, tap **Yes, let anyone with the link join**. Open the link in a new private window.
+
+**Expected:** before the yes: "This opens the plan up. Everyone with the link will read first names and comments again, wherever you've posted it." After it the page says "Anyone with the link can join.", and the new window reads the plan and who's in, with **Join**. Efua, taken out in R9, is still refused if she joins with her number.
+
+### R11. A plan left alone · 2 min · guest
+**Steps:** Share another plan without touching **Who can join?**. Open its link in a private window.
+
+**Expected:** as before this change: the plan, who's in, and **Join**.
+
+### R12. A surprise people ask to join · 4 min · guest
+**Steps:** On a plan set to **Ask to join**, tap **Make it a surprise** for Kofi with his number (+44 7700 900604). Open the link in a private window, and ask to join with Kofi's number.
+
+**Expected:** the page shows no name, day or stops, only a way to ask. Kofi is told "That code didn't work. Check the message, or ask for a new code."
+
+### R13. The guest of honour asked first · 4 min · guest
+**Steps:** On a plan set to **Ask to join** that isn't a surprise, ask to join as Kofi (+44 7700 900605) in a private window. As the organiser, see Kofi under "1 person wants to join". Then tap **Make it a surprise** for Kofi with that number.
+
+**Expected:** Kofi's request is gone from the organiser's page, and nobody can let him in. His page shows no name, day or stops, and asking again says "That code didn't work. Check the message, or ask for a new code."
+
+## S. Going with friends? on the home page (#1131)
+
+### S1. From the home page to a shared plan · 5 min · guest
+**Steps:**
+1. On a phone, in a private window, open the home page and scroll to the dark **Going with friends?** box near the end. Tap anywhere on it.
+2. Tap an occasion that isn't marked "Coming soon", then **Plan your day** (or trip) near the top.
+3. Answer the questions, or tap **Show me my day**.
+
+**Expected:** the box reads "Plan it together, vote on the stops, and each pay your own share." with nothing about "soon". 1: the page goes up to **Pick an occasion**, with "Pick one that's open and I'll lay out a day. Then you send it to your friends, and they vote." 3: as the day appears, **Plan it together** opens by itself.
+
+### S2. It opens once · 2 min · guest
+**Steps:** In the sheet from S1 tap **Not now**. Reload the page.
+
+**Expected:** the day stays, the address no longer has `together`, and the sheet doesn't open again. The **Plan it together** button under the day still opens it.
+
+### S3. Without the box · 1 min · guest
+**Steps:** In a new private window open the home page and tap an occasion, then **Plan your day** and **Show me my day**.
+
+**Expected:** the heading over the occasions says "Or pick an occasion", and no sheet opens by itself.
+
+### S4. By way of the ideas · 3 min · guest
+**Steps:** In a new private window tap the box, tap an occasion, then **Or build your own from ideas**. Keep two ideas and tap **See my day**.
+
+**Expected:** the day has the two you kept, and **Plan it together** opens by itself.
+
+### S5. With the keyboard · 2 min · guest
+**Steps:** On a laptop, press Tab until the box has a ring round it. Press Enter, then Tab.
+
+**Expected:** a screen reader says a link: "Going with friends? Plan it together, vote on the stops, and each pay your own share. Pick an occasion to start." After Enter the page is at **Pick an occasion**, and Tab goes on to the kinds of occasion.

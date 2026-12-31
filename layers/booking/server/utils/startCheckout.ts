@@ -1,14 +1,15 @@
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { booking, bookingPayer, payment, paymentRefund } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { initializeCheckout } from '../../../payments/server/utils/paystack'
-import { bookingMoney, nextAttempt, nextCharge, paymentReference, receiptEmail } from '../../shared/utils/payments'
+import { nextAttempt, nextCharge, paymentReference, receiptEmail } from '../../shared/utils/payments'
+import { changesGaveBack } from './changesOwedBack'
 import { splitDueNow } from './splitPayment'
 import { BookingError } from './submitBooking'
 import { raiseAttention } from './attention'
 import { dropShares, keepShares, planShares } from './splitCheckout'
-import { transfersPesewas } from './transfers'
+import { receivedFor } from './transfers'
 import { bySubaccount } from '../../shared/utils/splitCheckout'
 import { owedInAll } from '../../shared/utils/credit'
 
@@ -20,7 +21,7 @@ import { owedInAll } from '../../shared/utils/credit'
  * Null when there is nothing to pay.
  */
 export async function chargeNow(tx: Parameters<typeof splitDueNow>[0], b: Parameters<typeof nextCharge>[0] & Parameters<typeof splitDueNow>[1] & { split: unknown }, payer: { id: string, number: number, sharePesewas: number | null }, payments: Parameters<typeof nextCharge>[2] & Parameters<typeof splitDueNow>[3], refunds: Parameters<typeof splitDueNow>[4]) {
-  if (!b.split) return nextCharge(b, { id: payer.id, number: payer.number, sharePesewas: payer.sharePesewas }, payments, refunds)
+  if (!b.split) return nextCharge(b, { id: payer.id, number: payer.number, sharePesewas: payer.sharePesewas }, payments, refunds, await changesGaveBack(tx, b.id))
   const now = await splitDueNow(tx, b, payer.number, payments, refunds)
   return now > 0 ? { amountPesewas: now, purpose: 'share' as const } : null
 }
@@ -76,11 +77,10 @@ export async function startCheckout(code: string, opts: { payer: number, callbac
     if (b!.split && payer.sharePesewas == null) throw new BookingError(409, 'There is nothing to pay on this share.')
     const payments = await tx.select().from(payment).where(eq(payment.bookingId, b!.id)).orderBy(desc(payment.createdAt))
     const refunds = await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b!.id))
-    // A booking on credit (#583, D254): everything left, net of refunds, after Paystack and the bank transfers a sys-admin recorded
+    // A booking on credit (#583, D254): everything left after Paystack and the bank transfers a sys-admin recorded, less what went or is going back (#844, D342)
     let credit: { amountPesewas: number, purpose: 'balance' } | null = null
     if (b!.onCreditAt) {
-      const money = bookingMoney(payments, refunds)
-      const left = owedInAll(b!) - money.netPesewas - await transfersPesewas(tx, b!.id)
+      const left = owedInAll(b!) - await receivedFor(tx, b!.id)
       if (left <= 0) throw new BookingError(409, 'There is nothing to pay on this booking.')
       credit = { amountPesewas: left, purpose: 'balance' }
     }
@@ -122,7 +122,7 @@ export async function startCheckout(code: string, opts: { payer: number, callbac
       return plain
     })
     await tx.update(payment).set({ authorizationUrl: res.authorizationUrl }).where(eq(payment.id, row!.id))
-    await logAuditEvent({ category: 'payment', action: 'payment.checkout_started', targetType: 'booking', targetId: b!.code, details: JSON.stringify({ reference, amountPesewas: charge.amountPesewas, purpose: charge.purpose, ...(shares.length ? { partnersPesewas: shares.reduce((n, s) => n + s.amountPesewas, 0) } : {}) }) })
+    await trace({ action: 'payment.checkout_started', subject: { type: 'booking', id: b!.code }, facts: { reference, amountPesewas: charge.amountPesewas, purpose: charge.purpose, ...(shares.length ? { partnersPesewas: shares.reduce((n, s) => n + s.amountPesewas, 0) } : {}) } })
     return { reference, authorizationUrl: res.authorizationUrl, amountPesewas: charge.amountPesewas, purpose: charge.purpose, reused: false }
   })
 }

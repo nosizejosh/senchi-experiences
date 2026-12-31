@@ -1,12 +1,13 @@
 <script setup lang="ts">
 /**
  * System → Planner (#661, D267, D275): how the planner lays out a day,
- * estimates travel, prices airport pick-ups, starts a plan and runs a treasure trail (#128), each defaulting
+ * estimates travel, prices airport pick-ups, starts a plan, runs a treasure trail (#128) and offers the app (#980), each defaulting
  * to how it was built. Sys-admins only (the server's System guard refuses
  * everyone else, D27); saving needs two-step sign-in and a reason. Plans and
  * quotes follow a change within a minute; a booking keeps the day it was
  * made with. docs/manual/04-platform-switches.md#the-planner
  */
+const status = ref<{ refresh: () => Promise<void> } | null>(null)
 </script>
 
 <template>
@@ -19,8 +20,15 @@
     </div>
     <AdminRuleSettings group="planner_day" />
     <AdminRuleSettings group="near_you" />
+    <div class="space-y-2">
+      <AdminRuleSettings group="places" @saved="status?.refresh()" />
+      <AdminPlacesStatus ref="status" />
+    </div>
     <AdminRuleSettings group="airport_pickup" />
     <AdminRuleSettings group="planner" />
     <AdminRuleSettings group="trails" />
+    <AdminRuleSettings group="keep_on_phone" />
+    <AdminRuleSettings group="hunts" />
+    <AdminRuleSettings group="people-around" />
   </div>
 </template>

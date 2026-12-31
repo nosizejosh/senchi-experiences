@@ -10,7 +10,7 @@
 const cedis = (p: number | null | undefined) => formatCedis(p) ?? ''
 definePageMeta({ layout: 'guest', auth: false })
 useThemeSkin(null)
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 const route = useRoute()
 const token = String(route.params.token ?? '')
 
@@ -46,7 +46,7 @@ async function copy() {
 const STATUS: Record<string, string> = {
   pending: 'Waiting for Paystack to confirm the payment. This page updates by itself.',
   failed: 'This payment didn\'t go through, so there is no card. Nothing was kept.',
-  mismatch: 'Paystack took a different amount from this card\'s, so no card was made. 82Brands has been told and will put it right: ask on WhatsApp.',
+  mismatch: 'Paystack took a different amount from this card\'s, so no card was made. I\'ve been told and will put it right: ask on WhatsApp.',
   frozen: 'This card is on hold. Ask on WhatsApp about it.',
   refunding: 'This card is being refunded to the buyer.',
   refunded: 'This card was refunded to the buyer.',

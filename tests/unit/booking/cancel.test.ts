@@ -128,6 +128,25 @@ describe('splitting a refund over payments', () => {
   it('one payer, several payments: unchanged, newest first', () => {
     expect(splitRefund(25_000, [{ ...pay('a', 30_000, '2027-01-01T00:00:00Z'), payerId: 'p1' }, { ...pay('b', 30_000, '2027-01-02T00:00:00Z'), payerId: 'p1' }]).map(x => [x.id, x.amountPesewas])).toEqual([['b', 25_000]])
   })
+  it('comes out the same whatever order the payments are read in (#1310)', () => {
+    const at = '2027-01-02T00:00:00Z'
+    const three = [
+      { ...pay('a', 10_000, '2027-01-01T00:00:00Z'), payerId: 'ama' },
+      { ...pay('k', 10_000, at), payerId: 'kwame' },
+      { ...pay('e', 10_000, at), payerId: 'esi' }
+    ]
+    const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
+    // 100.01 over three equal payers: who paid first is asked for first, and the two odd pesewas go to the first two
+    for (const o of orders) expect(splitRefund(10_001, o.map(i => three[i]!)).map(x => [x.id, x.amountPesewas]), o.join()).toEqual([['a', 3_334], ['e', 3_334], ['k', 3_333]])
+    // One payer, two payments in the same moment: always the same one is refunded in part
+    const two = [pay('x', 5_000, at), pay('y', 5_000, at)]
+    for (const list of [two, [...two].reverse()]) expect(splitRefund(7_000, list).map(x => [x.id, x.amountPesewas])).toEqual([['y', 5_000], ['x', 2_000]])
+  })
+  it('one with no day it was paid counts as the oldest, in either order (#1310)', () => {
+    const none = { ...pay('n', 10_000, null as never), payerId: 'nobody' }
+    const dated = { ...pay('a', 10_000, '2027-01-01T00:00:00Z'), payerId: 'ama' }
+    for (const list of [[none, dated], [dated, none]]) expect(splitRefund(10_001, list).map(x => [x.id, x.amountPesewas])).toEqual([['n', 5_001], ['a', 5_000]])
+  })
   it('gives the date in Ghana', () => {
     expect(ghanaToday(new Date('2027-03-01T23:30:00Z'))).toBe('2027-03-01')
   })
@@ -165,5 +184,12 @@ describe('an in-stay order when the booking is cancelled (#66, D310)', () => {
       lines: [{ amountPesewas: 100_000, status: 'accepted', refundTiers: null }, { amountPesewas: 30_000, status: 'accepted', refundTiers: half, inStay: true }],
       payments: [{ id: '1', reference: 'r1', paidAt: '2027-03-01', refundable: 90_000 }, { id: '2', reference: 'r2', paidAt: '2027-03-15', refundable: 30_000 }] })
     expect([p.keptPesewas, p.refundPesewas]).toEqual([90_000, 30_000])
+  })
+  it('on a company\'s credit is in the total, but the money off still never touched it (#723)', () => {
+    const keepAll = [{ minDaysBefore: 0, refundPercent: 0 }]
+    // The same stay on credit: GH₵900 after the money off, and a GH₵300 dinner on the bill
+    const p = planCancel({ why: 'guest', status: 'confirmed', tripDate: '2027-03-15', today: '2027-03-15', policy: keepAll, totalPesewas: 120_000, ordersPesewas: 30_000, discountPesewas: 10_000,
+      lines: [{ amountPesewas: 100_000, status: 'accepted', refundTiers: null }, { amountPesewas: 30_000, status: 'accepted', refundTiers: [{ minDaysBefore: 0, refundPercent: 100 }], inStay: true }], payments: [] })
+    expect(p.termsKeepPesewas).toBe(90_000)
   })
 })

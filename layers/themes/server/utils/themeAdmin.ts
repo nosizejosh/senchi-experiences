@@ -4,7 +4,7 @@ import type { H3Event } from 'h3'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { requireAuth } from '~~/server/utils/auth'
 import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
-import { bookableBlockers, rowToRecord, statusOrBundleChanged, themeRecordSchema, type BundleBlocker, type ThemeRecord } from '../../shared/utils/themeRules'
+import { bookableBlockers, statusOrBundleChanged, themeRecordSchema, type BundleBlocker, type ThemeRecord } from '../../shared/utils/themeRules'
 
 /**
  * System → Themes editing (#124, D120–D122). The live theme is the `theme`
@@ -73,30 +73,6 @@ export function parseRecord(body: unknown): ThemeRecord {
 }
 
 /**
- * Drop the cached public theme page, the themes list and the agent-facing
- * records (sitemap, llms.txt) so a publish shows at once (they cache for 5 to
- * 10 minutes). Nitro keeps a cached handler's answer at
- * `nitro:handlers:<name>:<key>.json` in the cache storage, with the key's
- * non-word characters removed.
- */
-export async function clearThemeCaches(slug: string) {
-  const storage = useStorage('cache')
-  const page = `nitro:handlers:theme-by-slug:${slug.replace(/\W/g, '')}`
-  // The occasion's page is a cached function since #493 (its consent signature is made per request).
-  // A function's key is stored as given (`lake-day-out.json`); a handler's has its \W stripped
-  const pageFn = `nitro:functions:theme-by-slug:${slug}.`
-  const keys = [
-    ...await storage.getKeys('nitro:handlers').catch(() => [] as string[]),
-    ...await storage.getKeys('nitro:functions:theme-by-slug').catch(() => [] as string[]),
-    // The sitemap, llms.txt and other agent-facing lists read loadGeoRecords() (10 minutes)
-    ...await storage.getKeys('nitro:functions:geo-records').catch(() => [] as string[])
-  ]
-  await Promise.all(keys
-    .filter(k => k.startsWith(page) || k.startsWith(pageFn) || k.startsWith('nitro:handlers:themes-list:') || k.startsWith('nitro:functions:geo-records'))
-    .map(k => storage.removeItem(k)))
-}
-
-/**
  * Bookable themes that lost a bundle product after they were published
  * (#428, D135): D121's check runs only when a theme is published, so a
  * product unpublished later in Catalogue leaves its theme bookable with
@@ -104,9 +80,9 @@ export async function clearThemeCaches(slug: string) {
  * Catalogue warns before a product in a bookable bundle is unpublished.
  */
 export async function bookableThemesMissingProducts() {
-  const rows = await getAdminDB().select().from(theme).where(eq(theme.status, 'bookable'))
-  // A record has no slug: keep the row's beside it
-  const records = rows.map(row => ({ slug: row.slug, record: rowToRecord(row) }))
+  // The bundle alone: a job asks every minute, and whole themes were 33 MB a day out of the database (#1241)
+  const rows = await getAdminDB().select({ slug: theme.slug, status: theme.status, bundle: theme.defaultBundle }).from(theme).where(eq(theme.status, 'bookable'))
+  const records = rows.map(({ slug, status, bundle }) => ({ slug, record: { status: status as ThemeRecord['status'], defaultBundle: (bundle ?? []) as unknown as ThemeRecord['defaultBundle'] } }))
   const { known, published } = await bundleStates(records.flatMap(r => r.record.defaultBundle.map(b => b.product)))
   const out: Record<string, BundleBlocker[]> = {}
   for (const { slug, record } of records) {

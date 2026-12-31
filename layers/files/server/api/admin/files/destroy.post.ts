@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import { organization } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { z } from '../../../../../shared/app/utils/zod'
+import { isApplying } from '~~/server/utils/orgApplications'
 import { DestroyError, destroyOrgFile } from '../../../utils/destroyFile'
 import { orgFileStorage, requireFileAdmin } from '../../../utils/orgFiles'
 
@@ -26,7 +27,7 @@ export default defineEventHandler(async (event) => {
   const [org] = await getAdminDB().select({ id: organization.id, slug: organization.slug }).from(organization).where(eq(organization.slug, b.data.slug)).limit(1)
   if (!org) throw createError({ statusCode: 404, statusMessage: 'No organisation has that address' })
   try {
-    return await destroyOrgFile({ organizationId: org.id, organizationSlug: org.slug, id: b.data.id, expectName: b.data.expectName, by: user.id, storage: await orgFileStorage() })
+    return await destroyOrgFile({ organizationId: org.id, organizationSlug: await isApplying(org.id) ? org.id : org.slug, id: b.data.id, expectName: b.data.expectName, by: user.id, storage: await orgFileStorage() })
   }
   catch (err) {
     if (err instanceof DestroyError) throw createError({ statusCode: err.statusCode, statusMessage: err.message, data: err.data })

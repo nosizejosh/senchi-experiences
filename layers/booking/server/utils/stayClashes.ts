@@ -11,6 +11,7 @@ import { CHANNEL_RULES, channelAlertMessage, HORIZON_DAYS, type ClashParty, type
 import { findClashes, type StayRow } from '../../shared/utils/stayClash'
 import { shortDay } from '../../shared/utils/partnerPortal'
 import { readChannelNights } from './channelNights'
+import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 
 /** Every night from today with more parties than rooms, whatever the cause: a channel, a paid quote, staff (#65, D314, D316) */
 async function clashesNow(now: Date) {
@@ -110,7 +111,7 @@ export async function tellHosts(now = new Date()): Promise<{ told: number, notSe
       const msg = channelAlertMessage(h, mine.map(c => ({ stay: c.stay, date: c.c.onDate, parties: c.c.parties })), stopped, base, shortDay)
       const about = [...mine.map(c => `${c.c.id}:${partiesKey(c.c.parties)}`), ...stopped.map(s => `${s.id}:${s.what}:${s.since}`)].sort().join(',')
       const res = await resendInstance.emails.send(
-        { from: `${config.public.appName || 'Senchi Experiences'} <${from}>`, to, subject: msg.subject, text: msg.text },
+        { from: `${siteBrand().name} <${from}>`, to, subject: msg.subject, text: msg.text },
         { idempotencyKey: `channels-${createHash('sha256').update(about).digest('hex').slice(0, 32)}` }
       )
       if (res.error && (res.error as { name?: string }).name !== 'missing_api_key') {

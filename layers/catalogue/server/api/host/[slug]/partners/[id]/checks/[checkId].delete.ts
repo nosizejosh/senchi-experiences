@@ -1,7 +1,7 @@
 import { and, eq, isNull } from 'drizzle-orm'
 import { partnerCheck, partnership } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '~~/layers/activity/server/utils/trace'
 
 /**
  * DELETE /api/host/:slug/partners/:id/checks/:checkId — archive a check
@@ -21,9 +21,11 @@ export default defineEventHandler(async (event) => {
     .where(and(eq(partnerCheck.id, checkId), eq(partnerCheck.partnershipId, deal.id), eq(partnerCheck.organizationId, org.id), isNull(partnerCheck.archivedAt)))
     .returning({ id: partnerCheck.id, kind: partnerCheck.kind })
   if (!row) throw createError({ statusCode: 404, statusMessage: 'Check not found' })
-  await logAuditEvent({
-    userId: user.id, category: 'catalogue', action: 'partner_check.archive', targetType: 'partnership', targetId: deal.id, status: 'success',
-    details: JSON.stringify({ host: org.slug, check: row.id, kind: row.kind })
+  await trace({
+    action: 'partner_check.archive',
+    userId: user.id,
+    subject: { type: 'partnership', id: deal.id },
+    facts: { host: org.slug, check: row.id, kind: row.kind }
   })
   const unpublished = await unpublishOutOfDate({ hostId: org.id, actorId: user.id, reason: 'check archived' })
   await clearPublicCaches()

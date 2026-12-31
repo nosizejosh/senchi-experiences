@@ -2,7 +2,7 @@ import { and, asc, desc, eq, isNull, lt, or, sql } from 'drizzle-orm'
 import { member, messageLog, organization, user as userTable, whatsappChat, whatsappEvent } from '~~/server/database/schema'
 import type { ChatReason, WhatsAppChatMessage } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { resendInstance } from '~~/server/utils/drivers'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { hasStopped } from '~~/server/utils/messageLog'
@@ -13,6 +13,7 @@ import { attentionRecipients } from '../../../booking/server/utils/attention'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
 import { MESSAGE_RULES } from '../../shared/utils/messageRules'
 import { CHAT_LINES, canReply, stopWord, wantsPerson } from '../../shared/utils/webhookNotice'
+import { brandSignOff } from '../../../themes/shared/utils/siteBrand'
 
 /**
  * Guests' chats with the business number (#61, D238, D302): the concierge
@@ -72,7 +73,7 @@ async function toPerson(chat: Chat, why: ChatReason, reply: string, ref: string)
   const db = getAdminDB()
   const organizationId = chat.organizationId ?? await hostFor(chat.contact)
   await db.update(whatsappChat).set({ state: 'person', reason: why, organizationId, waitingSince: new Date(), misses: 0, toldAt: null }).where(eq(whatsappChat.id, chat.id))
-  await logAuditEvent({ category: 'messages', action: 'whatsapp.chat_to_person', targetType: 'whatsapp_chat', targetId: chat.id, details: JSON.stringify({ why }) })
+  await trace({ action: 'whatsapp.chat_to_person', subject: { type: 'whatsapp_chat', id: chat.id }, facts: { why } })
   await say(chat, 'site', reply, {}, ref)
   await tellHostSafely(chat.id)
 }
@@ -113,10 +114,10 @@ async function tellHost(chatId: string) {
   const s = receiptSettings()
   if (!to.length || s.missing.length) return
   const res = await resendInstance.emails.send({
-    from: `${s.appName} <${s.from}>`,
+    from: `${s.brand.name} <${s.from}>`,
     to,
     subject: 'A guest is waiting for you on WhatsApp',
-    text: [`A guest's WhatsApp chat is waiting for a person. ${WHY_WORDS[c.reason ?? 'asked']}`, '', `Read it and answer: ${s.base}/admin/${org?.slug}/inbox?chat=${c.id}`, '', 'You can answer for 24 hours after they last wrote.', s.appName].join('\n')
+    text: [`A guest's WhatsApp chat is waiting for a person. ${WHY_WORDS[c.reason ?? 'asked']}`, '', `Read it and answer: ${s.base}/admin/${org?.slug}/inbox?chat=${c.id}`, '', 'You can answer for 24 hours after they last wrote.', brandSignOff(s.brand)].join('\n')
   }, { idempotencyKey: `whatsapp-chat-${c.id}-${c.toldAt!.getTime()}` })
   if (res.error) console.error(`[whatsapp] chat ${chatId}: email not sent: ${(res.error as { name?: string }).name ?? 'refused'}`)
 }
@@ -215,7 +216,7 @@ export async function hostChat(organizationId: string, id: string, by: string) {
   const bookings = c.contact.startsWith('+')
     ? (await getAdminDB().execute(sql`select code, status, on_date::text as date from booking where organization_id = ${organizationId}::uuid and contact_phone = ${c.contact} order by on_date desc limit 5`)).rows as Array<{ code: string, status: string, date: string }>
     : []
-  await logAuditEvent({ userId: by, category: 'messages', action: 'whatsapp.chat_read', targetType: 'whatsapp_chat', targetId: c.id })
+  await trace({ action: 'whatsapp.chat_read', userId: by, subject: { type: 'whatsapp_chat', id: c.id } })
   return { id: c.id, phone: c.contact.startsWith('+') ? c.contact : null, withPerson: c.state === 'person', waiting: c.state === 'person' && !!c.waitingSince, why: c.reason ? WHY_WORDS[c.reason] : null, messages: c.messages, lastGuestAt: c.lastGuestAt.toISOString(), canReply: canReply(c.lastGuestAt), bookings }
 }
 
@@ -228,7 +229,7 @@ export async function replyToChat(organizationId: string, id: string, text: stri
   if (stopWord(c.messages.filter(m => m.from === 'guest').at(-1)?.text) === 'stop' && await hasStopped(c.contact)) throw createError({ statusCode: 409, statusMessage: 'They replied STOP, so nothing more goes to them on WhatsApp. Call them, or send a text or email.' })
   const r = await say(c, 'person', text, { state: 'person', waitingSince: null })
   const went = r.status === 'sent' || r.status === 'unclear' || r.status === 'held'
-  await logAuditEvent({ userId: by, category: 'messages', action: 'whatsapp.chat_reply', targetType: 'whatsapp_chat', targetId: c.id, status: r.status === 'held' ? 'held' : went ? 'success' : 'failure', details: JSON.stringify({ result: r.status }) })
+  await trace({ action: 'whatsapp.chat_reply', userId: by, subject: { type: 'whatsapp_chat', id: c.id }, outcome: r.status === 'held' ? 'held' : went ? 'success' : 'failure', facts: { result: r.status } })
   if (!went) throw createError({ statusCode: 502, statusMessage: `Not sent: ${r.error ?? r.status}` })
   return { result: r.status }
 }
@@ -237,7 +238,7 @@ export async function replyToChat(organizationId: string, id: string, text: stri
 export async function closeChat(organizationId: string, id: string, by: string) {
   const [c] = await getAdminDB().update(whatsappChat).set({ state: 'concierge', reason: null, waitingSince: null, misses: 0, conversationId: null }).where(and(eq(whatsappChat.id, id), eq(whatsappChat.organizationId, organizationId))).returning({ id: whatsappChat.id })
   if (!c) throw createError({ statusCode: 404, statusMessage: 'Not found' })
-  await logAuditEvent({ userId: by, category: 'messages', action: 'whatsapp.chat_done', targetType: 'whatsapp_chat', targetId: c.id })
+  await trace({ action: 'whatsapp.chat_done', userId: by, subject: { type: 'whatsapp_chat', id: c.id } })
   return { ok: true }
 }
 

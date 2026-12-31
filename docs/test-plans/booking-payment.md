@@ -13,7 +13,7 @@ Everything runs on staging (https://senchi-experiences-production.up.railway.app
 - **Dates:** use Wednesdays at least three weeks ahead, a fresh one where a test says so, because a paid flat stays booked on staging. Call them W1, W2, W3… The expected balance date is always 7 days before the date you pick.
 - **Paystack test payments:** pay with Paystack's test card (on its checkout page) or the MTN test number. Leave a checkout page open without paying when a test asks you to.
 - **What the published stays cost** (from the seeds): F2 and F3 GH₵704.00 a night (GH₵880.00 on Friday and Saturday nights, GH₵1,115.00 on peak dates, #209), sleep 2, one each per night, check-in 14:00 · F1 GH₵1,877.00, sleeps 8 · F4, F5a (the garden studio) and F5b (the deck studio) the same as F2; F5a sleeps 2 and is the studio in the tests below · F5, the garden suite GH₵1,232.00 (GH₵1,525.00 weekend, GH₵1,936.00 peak), sleeps 6, and shares its nights with F5a and F5b (#274) · Family room for three GH₵1,056.00 (on request, 4 a night) · Riverside room with breakfast GH₵763.00 (on request, no schedule) · Cabin for two GH₵939.00 (at least 2 nights from Friday or Saturday) · Hilltop chalet GH₵1,643.00 (Fridays and Saturdays only).
-- **Policies:** A stay by the Volta and Anniversary use Standard: 30% now, the rest 7 days before. Graduation and Lake day-out use Day trip: paid in full. Team day-out books by quote.
+- **Policies:** A stay at Senchi and Anniversary use Standard: 30% now, the rest 7 days before. Graduation and Lake day-out use Day trip: paid in full. Team day-out books by quote.
 
 Card 6 shows amounts without the thousands comma (GH₵1408.00 for the 1,408.00 below).
 
@@ -22,32 +22,32 @@ Card 6 shows amounts without the thousands comma (GH₵1408.00 for the 1,408.00 
 In card 6 set the fields, then **Book**. Amounts are in GH₵. "Held until" is 15 minutes after you tap Book.
 
 ### A1. F3 one night: totals deposit balance and hold · 4 min · sysadmin
-**Steps:** Occasion · date · guests · nights · stops: A stay by the Volta · W1 · 2 · 1 · `senchi-f3`
+**Steps:** Occasion · date · guests · nights · stops: A stay at Senchi · W1 · 2 · 1 · `senchi-f3`
 
 **Expected:** Status awaiting\_payment. Total 704.00, Pay now 211.20, Balance 492.80 by W1 minus 7 days, Paid 0.00, Held until 15 min from now. One line: F3, a flat for two · W1 · 14:00 · 1 room × 1 night · 704.00 · held. A green **Pay GH₵211.20** button
 
 ### A2. F3 two nights · 2 min · sysadmin
-**Steps:** Occasion · date · guests · nights · stops: A stay by the Volta · W2 · 2 · 2 · `senchi-f3`
+**Steps:** Occasion · date · guests · nights · stops: A stay at Senchi · W2 · 2 · 2 · `senchi-f3`
 
 **Expected:** Total 1,408.00, Pay now 422.40, Balance 985.60. Units 1 room × 2 nights, line held
 
 ### A3. Three guests in a flat for two is refused · 2 min · sysadmin
-**Steps:** Occasion · date · guests · nights · stops: A stay by the Volta · W3 · 3 · 1 · `senchi-f3`
+**Steps:** Occasion · date · guests · nights · stops: A stay at Senchi · W3 · 3 · 1 · `senchi-f3`
 
 **Expected:** Red notice "Not booked: Part of your day can't be booked on that date." (F3 sleeps 2, so 3 guests need 2 rooms and it has 1). Nothing appears below the form
 
 ### A4. F1 for six · 2 min · sysadmin
-**Steps:** Occasion · date · guests · nights · stops: A stay by the Volta · W1 · 6 · 1 · `senchi-f1`
+**Steps:** Occasion · date · guests · nights · stops: A stay at Senchi · W1 · 6 · 1 · `senchi-f1`
 
 **Expected:** Total 1,877.00, Pay now 563.10, Balance 1,313.90. Line F1, the big flat · 14:00 · 1 room × 1 night · held
 
 ### A5. On-request family room is requested and held · 2 min · sysadmin
-**Steps:** Occasion · date · guests · nights · stops: A stay by the Volta · W1 · 3 · 1 · `test-lakeside-family-room`
+**Steps:** Occasion · date · guests · nights · stops: A stay at Senchi · W1 · 3 · 1 · `test-lakeside-family-room`
 
 **Expected:** Total 1,056.00, Pay now 316.80, Balance 739.20. Line Family room for three · 14:00 · requested (the partner confirms). Status still awaiting\_payment with a Held until time
 
 ### A6. Riverside room with no schedule is requested · 2 min · sysadmin
-**Steps:** Occasion · date · guests · nights · stops: A stay by the Volta · W1 · 2 · 1 · `test-riverside-room`
+**Steps:** Occasion · date · guests · nights · stops: A stay at Senchi · W1 · 2 · 1 · `test-riverside-room`
 
 **Expected:** Total 763.00, Pay now 228.90, Balance 534.10. Line Riverside room with breakfast · Time — · requested (no schedule, so nothing is held, but the booking still has 15 minutes to pay)
 
@@ -57,17 +57,17 @@ In card 6 set the fields, then **Book**. Amounts are in GH₵. "Held until" is 1
 **Expected:** Status requested. Total, Pay now, Balance and Held until all —. Three lines, each — for time, units and amount, line to\_price: Group transfer from Accra, Resort day pass with lunch, Volta cruise for the group. No Pay button
 
 ### A8. Weekend cabin needs two nights from Friday · 3 min · sysadmin
-**Steps:** Occasion · date · guests · nights · stops: A stay by the Volta · a Friday 3+ weeks ahead · 2 · 1 · `test-weekend-cabin`
+**Steps:** Occasion · date · guests · nights · stops: A stay at Senchi · a Friday 3+ weeks ahead · 2 · 1 · `test-weekend-cabin`
 
 **Expected:** Red "Part of your day can't be booked on that date." (at least 2 nights when you arrive on a Friday). With nights 2 it books: Total 1,878.00
 
 ### A9. Hilltop chalet closed on a Wednesday · 2 min · sysadmin
-**Steps:** Occasion · date · guests · nights · stops: A stay by the Volta · W1 · 4 · 1 · `test-hilltop-chalet`
+**Steps:** Occasion · date · guests · nights · stops: A stay at Senchi · W1 · 4 · 1 · `test-hilltop-chalet`
 
 **Expected:** Red "Part of your day can't be booked on that date." (Fridays and Saturdays only)
 
 ### A10. Past date refused · 1 min · sysadmin
-**Steps:** Occasion · date · guests · nights · stops: A stay by the Volta · 2026-12-01 · 2 · 1 · `senchi-f2`
+**Steps:** Occasion · date · guests · nights · stops: A stay at Senchi · 2026-12-01 · 2 · 1 · `senchi-f2`
 
 **Expected:** Red "That date has passed."
 
@@ -77,12 +77,12 @@ In card 6 set the fields, then **Book**. Amounts are in GH₵. "Held until" is 1
 **Expected:** Total 704.00, Pay now 704.00, Balance 0.00 with no date (a day-trip policy is paid in full). Line F5a, the garden studio · held
 
 ### A12. Inside the 7-day window the whole total is due · 2 min · sysadmin
-**Steps:** Occasion · date · guests · nights · stops: A stay by the Volta · a date 3 days from today · 2 · 1 · `senchi-f2`
+**Steps:** Occasion · date · guests · nights · stops: A stay at Senchi · a date 3 days from today · 2 · 1 · `senchi-f2`
 
 **Expected:** Pay now 704.00, Balance 0.00: inside the 7-day window the whole total is paid at booking (D57)
 
-### A13. Audit log row without personal details · 3 min · sysadmin
-**Steps:** Occasion · date · guests · nights · stops: After A1, open **System maintenance → Audit log**
+### A13. The log's line without personal details · 3 min · sysadmin
+**Steps:** Occasion · date · guests · nights · stops: After A1, open **System → Activity**
 
 **Expected:** A row booking.submitted with the booking code as its target and details showing the status and 70400; no name, phone or email anywhere in it
 
@@ -91,7 +91,7 @@ In card 6 set the fields, then **Book**. Amounts are in GH₵. "Held until" is 1
 Use a fresh Wednesday, W4, and F2 (one room a night). Don't pay anything in this section.
 
 ### B1. Book F2 for W4 · 2 min · sysadmin
-**Steps:** A stay by the Volta · W4 · 2 guests · 1 night · `senchi-f2` → **Book**
+**Steps:** A stay at Senchi · W4 · 2 guests · 1 night · `senchi-f2` → **Book**
 
 **Expected:** A booking code, status awaiting\_payment, Total 704.00, Pay now 211.20
 
@@ -128,14 +128,14 @@ Use a fresh Wednesday, W4, and F2 (one room a night). Don't pay anything in this
 ### B8. Nobody signed out can book before opening · 2 min · sysadmin
 **Steps:** During B1's 15 minutes, open a private window, go to `/api/bookings` signed out, or ask anyone not signed in to book
 
-**Expected:** Not possible: only a signed-in sys-admin can book until booking opens. (The smoke test checks the 403 on every pull request)
+**Expected:** Not possible: only a signed-in sys-admin can book until booking opens. (The smoke test checks the 403)
 
 ## C. Paying: deposit, balance, full payment, second taps
 
 The server works out every amount; the card only shows it. After Paystack, you land back on System → Payments and card 6 reloads your booking by itself.
 
 ### C1. Pay the deposit and come back confirmed · 6 min · sysadmin
-**Steps:** Book A stay by the Volta · W6 · 2 guests · 1 night · `senchi-f3`, tap **Pay GH₵211.20**, pay with the test card
+**Steps:** Book A stay at Senchi · W6 · 2 guests · 1 night · `senchi-f3`, tap **Pay GH₵211.20**, pay with the test card
 
 **Expected:** Paystack's page asks for GH₵211.20. Back on the page: "Waiting for the server to hear from Paystack…" for a few seconds, then status confirmed, Paid 211.20, Held until —, line accepted. A payments table: `SNCH-…-1` · deposit · 211.20 · success. The button now reads **Pay GH₵492.80**
 
@@ -170,7 +170,7 @@ The server works out every amount; the card only shows it. After Paystack, you l
 **Expected:** None: a request waits for a quote
 
 ### C8. Audit trail of a paid booking · 3 min · sysadmin
-**Steps:** After C1 and C2, open Audit log
+**Steps:** After C1 and C2, open **System → Activity** and pull the story of each code
 
 **Expected:** For the C1 code: booking.submitted, payment.checkout\_started (reference `-1`, 21120), booking.confirmed, payment.checkout\_started (`-2`, 49280), booking.paid. No name, phone or email in any row
 
@@ -191,7 +191,7 @@ Card 5 lists what Paystack sent, with a new **Handled** column; tap its refresh 
 ### D3. Partial refund of a booking payment · 4 min · sysadmin
 **Steps:** Card 3: reference = C2's balance payment (`SNCH-…-2`), amount 100 → Refund
 
-**Expected:** Refund pending. Later card 5 shows refund.processed, Handled processed, "refund processed" (Paystack's test refunds can take a while)
+**Expected:** Refund pending. Later card 5 shows refund.processed, Handled processed, "refund processed" and how it was found (Paystack's test refunds can take a while)
 
 ### D4. Refund larger than what is left is refused · 2 min · sysadmin
 **Steps:** Card 3: the same reference, amount 400
@@ -207,6 +207,47 @@ Card 5 lists what Paystack sent, with a new **Handled** column; tap its refresh 
 **Steps:** Look through every row of card 5
 
 **Expected:** No guest name, email or phone anywhere
+
+### D7. What Paystack's news of a refund carries · 5 min · sysadmin
+**Steps:**
+1. Card 3: reference = C2's balance payment (`SNCH-…-2`), amount 2 → Refund. A console test charge (`TEST-…`) won't do: its refund is ignored.
+2. Wait for a `refund.processed` row in card 5 (Paystack's test refunds can take a while) and read the small print under **Handled**.
+
+**Expected:** Handled **processed**, "refund processed (by …)": **by Paystack's id**, **by our own reference** or **by its payment and amount**, with "the notice had no id" when it had none. Report the exact words: any of the three passes, and they tell us what Paystack really sends. A second refund of the same amount on the same payment may be listed in card 8 instead when the words are "by its payment and amount"
+
+### D8. Our own reference on a refund, at Paystack · 10 min · sysadmin
+**Steps:** Follow "Our own reference on a refund" in part 3 of the Paystack test guide (`docs/paystack-test-guide.md`), with the test key and a new GH₵2 test payment.
+
+**Expected:** Asked before it is sent: `"status": true` and an empty `"data"`. Sent: a refund of 100. Asked again: that one refund, with its `transaction` and `amount`. Sent a second time: refused, with 409. Report any other answer whole, without the key.
+
+### D9. A refund under GH₵1 is refused by hand · 2 min · sysadmin
+**Steps:** Card 3: reference = C2's balance payment (`SNCH-…-2`), amount 0.50 → Refund
+
+**Expected:** Red: "Paystack sends nothing under 1.00 cedis. Refund 1.00 or more, or pay it by mobile money." Nothing new in card 5
+
+### D10. A goodwill is never asked for again · 10 min · sysadmin
+**Steps:**
+1. Book F2 as in C1 for a new day more than 14 days away, and pay the deposit (GH₵211.20).
+2. Card 3: reference = that payment (`SNCH-…-1`), amount 50 → Refund. Wait for it in card 5.
+3. Open the guest's booking page, then the booking in Senchi Retreat → Bookings. There, tap **Email their booking** and send it, then tap **Change the date** and pick another day at the same price (a weekend night can cost more), without saving.
+4. On the booking page pay the rest, then read the receipt in your email, the page and the booking again.
+
+**Expected:** After the refund: **Left to pay GH₵492.80** on the page, in the back office and in the box, and "Still to pay: GH₵492.80" in the email. Paystack asks for GH₵492.80. After paying: "Paid so far: GH₵704.00 of GH₵704.00" on the receipt with nothing still to pay, and the page and the booking say it is paid, with GH₵50.00 refunded and nothing left
+
+### D11. A refund for a cheaper day · 10 min · sysadmin
+**Steps:**
+1. Book F2 as in C1 for a weekend night more than 14 days away, and pay it in full (deposit, then balance): GH₵880.00.
+2. In the booking, tap **Change the date** and pick a weeknight, without saving.
+3. Card 3: reference = the balance's payment (`SNCH-…-2`), amount 176, **For a cheaper day** → Refund. Open the guest's booking page.
+4. **Change the date** again to that weeknight, read the box, and move it. Read the refund's line in the booking.
+5. **Change the date** back to a weekend night, and move it. Open the guest's page again.
+
+**Expected:** 2: "The new day costs less than the guest has paid…". 3: the page still says everything is paid. 4: the box says "GH₵176.00 refunded for a cheaper day comes off the price", total GH₵704.00, left GH₵0.00; the line says "for a cheaper day (GH₵176.00 off the price so far)". 5: left to pay is GH₵176.00 in the box, in the booking and on the page, and Paystack asks for GH₵176.00
+
+### D12. What a refund starts as · 3 min · sysadmin
+**Steps:** At the bottom of **System → Bookings**, in **Refunds**, set **A refund made by hand starts as** to "For a cheaper day…" → **Review and save** with a reason. Open System → Payments. Then put it back.
+
+**Expected:** The default is "A goodwill: never asked for again". Card 3 starts on **For a cheaper day** after the change, and on **A goodwill** once it is back. Both saves show in the card's history with your reason
 
 ## E. Late payments
 
@@ -230,7 +271,7 @@ Tip: if Paystack's page times out before 16 minutes, start again; nothing is cha
 **Expected:** Card 5: refund.processed, "refund processed; booking refunded". X: status refunded, Paid 211.20 (refunded 211.20); its payment row shows · refunded 211.20
 
 ### E4. Audit trail of a late-payment refund · 3 min · sysadmin
-**Steps:** Audit log for X
+**Steps:** System → Activity, pull the story of X
 
 **Expected:** booking.submitted, payment.checkout\_started, booking.expired, payment.refund\_requested, booking.payment\_refunded, payment.refund\_processed, booking.refunded, each with the code and no personal details
 
@@ -239,7 +280,7 @@ Tip: if Paystack's page times out before 16 minutes, start again; nothing is cha
 Staging's on-request stays: Family room for three (`test-lakeside-family-room`, held at 14:00) and Riverside room with breakfast (`test-riverside-room`, no schedule, so nothing is held). The partner's deadline starts when you pay: 4 hours if that ends by 20:00, otherwise 10:00 the next morning. Use fresh Wednesdays W9 to W12.
 
 ### F1. On-request family room is asked and held · 3 min · sysadmin
-**Steps:** A stay by the Volta · W9 · 3 guests · 1 night · `test-lakeside-family-room` → **Book**
+**Steps:** A stay at Senchi · W9 · 3 guests · 1 night · `test-lakeside-family-room` → **Book**
 
 **Expected:** Total 1,056.00, Pay now 316.80, Balance 739.20. Line requested at 14:00, no deadline yet, with **Partner said yes** and **Partner said no** buttons
 
@@ -264,7 +305,7 @@ Staging's on-request stays: Family room for three (`test-lakeside-family-room`, 
 **Expected:** Red "Not recorded: Turn on two-step sign-in in Settings → Security before a decline refunds a guest"; nothing changes. Turn it on and repeat F4
 
 ### F6. No answer by the deadline cancels and refunds · 10 min · sysadmin
-**Steps:** A stay by the Volta · W11 · 2 · 1 · `test-riverside-room`, pay GH₵228.90, answer nothing
+**Steps:** A stay at Senchi · W11 · 2 · 1 · `test-riverside-room`, pay GH₵228.90, answer nothing
 
 **Expected:** awaiting\_partner with a deadline. Within a minute after the deadline: cancelled, partner\_timeout, line declined (timeout), refund started; later refunded
 
@@ -279,7 +320,7 @@ Staging's on-request stays: Family room for three (`test-lakeside-family-room`, 
 **Expected:** Before the yes: awaiting\_partner, Paid 1,056.00. After: paid
 
 ### F9. Audit trail of a declined booking · 3 min · sysadmin
-**Steps:** Audit log for F4
+**Steps:** System → Activity, pull the story of F4's code
 
 **Expected:** booking.submitted, payment.checkout\_started, booking.awaiting\_partner, booking.line\_declined, booking.cancelled (reason partner\_declined), payment.refund\_requested; no personal details
 
@@ -343,7 +384,7 @@ Card 6 shows **Quote it** under a booking that is requested or quoted. Prices ar
 **Expected:** Red "This quote ran out on … Ask for a new one." Check status: expired
 
 ### G11. Audit trail of a quote · 3 min · sysadmin
-**Steps:** Audit log for G1
+**Steps:** System → Activity, pull the story of G1's code
 
 **Expected:** booking.submitted, booking.quoted, booking.requoted, payment.checkout\_started, booking.confirmed, payment.checkout\_started, booking.paid
 
@@ -364,7 +405,7 @@ Card 7 in System → Payments. Staging checks against Paystack's test account, s
 ### H3. A payment whose notice never came is applied · 15 min · sysadmin
 **Steps:** In Paystack's test dashboard, change the webhook URL to `https://example.com/none`. Book F2 for a fresh Wednesday, tap Pay, pay, and close the tab as soon as Paystack says paid (don't come back). Put the webhook URL back. Check today
 
-**Expected:** Result problems: your payment listed as missed\_notice, "applied by the check: booking confirmed". Applied 1. The Audit log shows booking.confirmed for that booking's code
+**Expected:** Result problems: your payment listed as missed\_notice, "applied by the check: booking confirmed". Applied 1. System → Activity shows it confirmed, for that booking's code
 
 ### H4. A future day is refused · 1 min · sysadmin
 **Steps:** Pick a day after today, tap **Check this day now**
@@ -393,7 +434,7 @@ Card 8 in System → Payments, and an email to the super admins' address for eac
 ### I2. The email names the booking and what to do · 3 min · sysadmin
 **Steps:** Check your inbox for I1
 
-**Expected:** Subject "Senchi: A partner said no: booking cancelled and refunded (SNCH-…)". Body: the code, what happened, "Next: Tell the guest, and offer another date or partner if you can.", a link to System → Payments. No guest name, phone or email
+**Expected:** Subject "Show Up And Go: A partner said no: booking cancelled and refunded (SNCH-…)". Body: the code, what happened, "Next: Tell the guest, and offer another date or partner if you can.", a link to System → Payments. No guest name, phone or email
 
 ### I3. A late-payment refund is listed · 2 min · sysadmin
 **Steps:** After E2 (late payment, room gone)
@@ -435,7 +476,7 @@ Needs the #323 pull request merged. Card 6 now shows **Cancel it** under a booki
 **Expected:** Saved. Its page's Cancelling line reads "Cancel 3 or more days before for half, and no refund within 3 days."
 
 ### J2. Book F3 and the studio: own terms on the studio line · 3 min · sysadmin
-**Steps:** Card 6: A stay by the Volta · W15 · 2 guests · 1 night · stops `senchi-f3,senchi-f5a` → Book
+**Steps:** Card 6: A stay at Senchi · W15 · 2 guests · 1 night · stops `senchi-f3,senchi-f5a` → Book
 
 **Expected:** Total 1408.00, Pay now 422.40, Balance 985.60. Two lines: F3 704.00 held; F5a, the garden studio 704.00 held with "own terms: 3+ days 50%, 0+ days 0%" under it. F3 shows no own terms
 
@@ -475,22 +516,22 @@ Needs the #323 pull request merged. Card 6 now shows **Cancel it** under a booki
 **Expected:** It books (awaiting\_payment): J7 gave the room back
 
 ### J10. Inside 7 to 13 days a deposit smaller than what's kept refunds nothing · 4 min · sysadmin
-**Steps:** A stay by the Volta · the date 10 days from today · 2 · 1 · `senchi-f2` → Book, pay GH₵211.20, then preview "The guest asked"
+**Steps:** A stay at Senchi · the date 10 days from today · 2 · 1 · `senchi-f2` → Book, pay GH₵211.20, then preview "The guest asked"
 
 **Expected:** Status confirmed. "10 days before. Keeps GH₵211.20 by the terms. Refund GH₵0.00." The button reads "Cancel, nothing to refund" (half of 704.00 is kept, more than the deposit, and nothing more is asked). Tap it: cancelled, no refund
 
 ### J11. Before the partner says yes everything goes back · 4 min · sysadmin
-**Steps:** A stay by the Volta · W16 · 2 · 1 · `test-riverside-room` → Book, pay GH₵228.90 (don't answer for the partner), then preview "The guest asked"
+**Steps:** A stay at Senchi · W16 · 2 · 1 · `test-riverside-room` → Book, pay GH₵228.90 (don't answer for the partner), then preview "The guest asked"
 
 **Expected:** Status awaiting\_partner. "\<days to W16> days before. Keeps GH₵0.00 by the terms. Refund GH₵228.90: GH₵228.90 from SNCH-…-1." (The room's partner hasn't said yes, so it keeps nothing.) Cancel: cancelled; once Paystack processes it, refunded
 
 ### J12. An unpaid booking cancels and lets its hold go · 2 min · sysadmin
-**Steps:** A stay by the Volta · W17 · 2 · 1 · `senchi-f2` → Book, don't pay, preview
+**Steps:** A stay at Senchi · W17 · 2 · 1 · `senchi-f2` → Book, don't pay, preview
 
 **Expected:** "Nothing has been paid. Refund GH₵0.00." Cancel: status cancelled, Held until —. Book F2 for W17 again: it books
 
-### J13. Audit log row with no contact details · 2 min · sysadmin
-**Steps:** System maintenance → Audit log after J7
+### J13. The log's line with no contact details · 2 min · sysadmin
+**Steps:** System → Activity after J7
 
 **Expected:** booking.cancelled for the code with from paid, reason guest, daysBefore, keptPesewas 35200, refundPesewas 105600; two payment.refund\_requested rows. No name, phone or email
 
@@ -503,6 +544,32 @@ Needs the #323 pull request merged. Card 6 now shows **Cancel it** under a booki
 **Steps:** Finally, clear the studio's own terms on its catalogue page
 
 **Expected:** Its page's Cancelling line shows the occasion's terms again
+
+### J16. A refund under GH₵1 goes back as GH₵1 · 8 min · sysadmin
+**Steps:**
+1. A stay at Senchi · a day 7 to 13 days from now · 2 · 1 · `senchi-f2` → Book, then pay the deposit and the balance (GH₵704.00 in all).
+2. Card 3: reference = its balance payment (`SNCH-…-2`), amount 351.70 → Refund.
+3. Open the booking in Senchi Retreat → Bookings → **Cancel**, "The guest asked to cancel". Read the window, then **Cancel the booking**.
+4. Once Paystack has processed it (card 5), open the booking again.
+
+**Expected:** The window: "Refund GH₵1.00 · kept GH₵352.00", and under it "GH₵1.00 back on SNCH-…-2 (GH₵0.30, rounded up: Paystack sends nothing under GH₵1)". Cancelled: "GH₵1.00 is going back to the guest." On the booking's payment: "Refund GH₵1.00 (GH₵0.30 rounded up), cancelled: paid back". The booking stays cancelled
+
+### J17. Less than GH₵1 left can't go · 6 min · sysadmin
+**Steps:**
+1. Book F2 as in J16 for a day more than 14 days away and pay only the deposit (GH₵211.20).
+2. Card 3: that payment (`SNCH-…-1`), amount 210.90 → Refund.
+3. Cancel the booking with **Full refund** and a reason.
+
+**Expected:** The window: "GH₵0.30 on SNCH-…-1 can't go: Paystack sends nothing under GH₵1. 82Brands pays it by mobile money." After cancelling, card 8 lists GH₵0.30 and ends "Pay the guest by mobile money, then mark this resolved." Card 5 has no new refund
+
+### J18. A refused order goes back whole when the stay is cancelled · 15 min · sysadmin
+**Steps:**
+1. Set up a stay in F2 from today, paid in full, as parts 0 and 01 of the in-stay test plan say (one night is enough), and order something from its menu; pay it.
+2. Card 3: reference = the stay's own payment (`SNCH-…-1`), amount 50 → Refund.
+3. As a member of the host's team (no two-step sign-in), say you can't do the order.
+4. As the owner open the booking → **Cancel**, "The guest asked to cancel". Read the window, then **Cancel the booking**.
+
+**Expected:** The window's refund is exactly what the order cost, the line under it says that much was owed back already, from the order's own payment, and what is kept is the stay's price less GH₵50.00 (terms keep all of a stay cancelled on its first day). After cancelling, the refund is on its way and card 8 has nothing about the order
 
 ## K. An assistant books through the public API (#119)
 
@@ -559,8 +626,8 @@ const book = (key, extra = {}) => post('/api/v1/bookings', { ...trip, contact: {
 
 **Expected:** 200 with an authorizationUrl for 70400. After paying, K3's statusUrl shows status paid, paidPesewas 70400, termsAccepted true
 
-### K9. Audit log rows with no contact details · 2 min · sysadmin
-**Steps:** Audit log
+### K9. The log's lines with no contact details · 2 min · sysadmin
+**Steps:** System → Activity, pull the story of K3's code
 
 **Expected:** booking.submitted for K3's code with via agent; booking.terms\_accepted once. No name, phone or email
 
@@ -636,10 +703,10 @@ const book = extra => post('/api/bookings', { ...day, idempotencyKey: crypto.ran
 
 **Expected:** 200 with amountPesewas 55400 and an authorizationUrl: the checkout asks for the discounted total
 
-### L9. Audit log names the code and tags with no contact details · 2 min · sysadmin
-**Steps:** System maintenance → Audit log
+### L9. The log says the discount with no contact details · 2 min · sysadmin
+**Steps:** System → Activity
 
-**Expected:** booking.submitted for L5's code with promoCode LAUNCH, discountPesewas 15000, source instagram, medium paid-social, campaign launch-dec. No name, phone or email
+**Expected:** booking.submitted for L5's code with the discount, GH₵150.00. The code and where they came from are on the booking's page. No name, phone or email
 
 ### L10. An expired hold gives its use back · 16 min · sysadmin
 **Steps:** Wait 15 minutes without paying L5 and L7 (their holds expire), then run L1 again
@@ -661,7 +728,7 @@ Needs the #41 pull request merged, and one setting on staging first: in Railway,
 **Expected:** M1's booking page opens (no sign-in)
 
 ### M3. A receipt after a deposit names what's left and when · 4 min · sysadmin
-**Steps:** Card 6: A stay by the Volta · W22 · 2 · 1 · `senchi-f3` → Book, pay the deposit GH₵211.20
+**Steps:** Card 6: A stay at Senchi · W22 · 2 · 1 · `senchi-f3` → Book, pay the deposit GH₵211.20
 
 **Expected:** Email "Receipt: GH₵211.20 paid for SNCH-…" with "Paid so far: GH₵211.20 of GH₵704.00" and "Still to pay: GH₵492.80 by \<a week before W22>"
 
@@ -697,7 +764,7 @@ For sys-admins on staging. Set up first: in Railway (staging) add `NUXT_SMS_PROV
 ### N1. An allowlisted Ghana number gets the receipt by SMS · 4 min · sysadmin
 **Steps:** Book with only your allowlisted phone (write it as 024… or 024 123 4567), pay the deposit
 
-**Expected:** Within a minute your phone gets an SMS from your sender ID: "Senchi Experiences: GHS … paid for SNCH-…, ref SNCH-…-1. Paid GHS … of GHS …. GHS … due by …. Sold by …. https://…/booking/SNCH-…?token=…". The link opens the booking. The booking's `receipts` shows channel sms, status sent
+**Expected:** Within a minute your phone gets an SMS from your sender ID: "ShowUpGo: GHS … paid for SNCH-…, ref SNCH-…-1. Paid GHS … of GHS …. GHS … due by …. Sold by …. https://…/booking/SNCH-…?token=…". The link opens the booking. The booking's `receipts` shows channel sms, status sent
 
 ### N2. A number not on the allowlist gets nothing on staging · 3 min · sysadmin
 **Steps:** Book with a phone **not** on the allowlist (a colleague's, with their permission), pay
@@ -882,12 +949,12 @@ Needs the #397 pull request merged. The emails go to the attention addresses (`N
 ### R1. A quote request left a day is emailed once · 10 min · sysadmin
 **Steps:** On the site, ask for a Team day-out on W26 for 12 people as "R Test" with phone `024 555 0404`; it goes in as a quote request. Wait a day (24 hours)
 
-**Expected:** Home's Quote requests shows it in red, and within two minutes of turning red one email arrives: subject "Senchi: A quote request is waiting (SNCH-…) at Senchi Retreat", body "- SNCH-… · A quote request is waiting: Team day-out · asked \<yesterday's date and time> GMT" with a link to the booking and "Today: \<staging>/admin/senchi". An hour later, still only that one email
+**Expected:** Home's Quote requests shows it in red, and within two minutes of turning red one email arrives: subject "Show Up And Go: A quote request is waiting (SNCH-…) at Senchi Retreat", body "- SNCH-… · A quote request is waiting: Team day-out · asked \<yesterday's date and time> GMT" with a link to the booking and "Today: \<staging>/admin/senchi". An hour later, still only that one email
 
 ### R2. A quote at its last day is emailed within two minutes · 8 min · sysadmin
 **Steps:** Open that booking, quote it with the pay-by date set to today, and send it
 
-**Expected:** Within two minutes, one email: "Senchi: A quote is at or past its last day to pay (SNCH-…) at Senchi Retreat", body "- SNCH-… · A quote is at or past its last day to pay: Team day-out · GH₵… · due \<today>". Home shows it in red under Quotes out. No second email for it
+**Expected:** Within two minutes, one email: "Show Up And Go: A quote is at or past its last day to pay (SNCH-…) at Senchi Retreat", body "- SNCH-… · A quote is at or past its last day to pay: Team day-out · GH₵… · due \<today>". Home shows it in red under Quotes out. No second email for it
 
 ### R3. The emails never name the guest · 2 min · sysadmin
 **Steps:** Read both emails again
@@ -933,14 +1000,14 @@ The group size and Today's two numbers are a card of their own since #674: back 
 **Steps:**
 1. In the platform organisation, open **System → Bookings**.
 
-**Expected:** a **Bookings and holds** card with five settings, each with "Default …" and its range under it: **Places held while the guest pays** 15 minutes (10 minutes to 30 minutes); **Bookings waiting to be paid per phone or email, on one stop** 3 (1 to 10); **How far ahead people can book** 548 days (30 days to 730 days); **How far ahead departures are made** 120 days (30 days to 730 days); **How far ahead an experience page lists closed dates and changes** 90 days (14 days to 365 days). Below it, **Group size and Today** with three (back office O1). **Review and save** is greyed out and it says "Nothing changed".
+**Expected:** a **Bookings and holds** card with its settings (from #858: **The first day people can book from**, today, 0 to 14 days; from #863: **Same-day bookings close at**, No cut-off, or 06:00 to 23:00), each with "Default …" and its range under it: **Places held while the guest pays** 15 minutes (10 minutes to 30 minutes); **Bookings waiting to be paid per phone or email, on one stop** 3 (1 to 10); **How far ahead people can book** 548 days (30 days to 730 days); **How far ahead departures are made** 120 days (30 days to 730 days); **How far ahead an experience page lists closed dates and changes** 90 days (14 days to 365 days). Below it, **Group size and Today** with three (back office O1). **Review and save** is greyed out and it says "Nothing changed".
 
 ### T2. Saving needs two-step sign-in and a reason · 4 min · sysadmin
 **Steps:**
 1. With two-step sign-in off, set **Places held while the guest pays** to 20, tap **Review and save**, write "Test" and tap **Save**.
 2. Turn two-step sign-in on and save again with "Testing T2".
 
-**Expected:** 1: "Not saved" and "Two-step sign-in required". 2: the review lists "Places held while the guest pays: 15 minutes → **20 minutes**"; after **Save**, "Bookings and holds saved"; **History (1)** shows your name, "Testing T2" and "Places held while the guest pays: 15 minutes → 20 minutes". The audit log has **rules.settings_changed** for rules.booking.
+**Expected:** 1: "Not saved" and "Two-step sign-in required". 2: the review lists "Places held while the guest pays: 15 minutes → **20 minutes**"; after **Save**, "Bookings and holds saved"; **History (1)** shows your name, "Testing T2" and "Places held while the guest pays: 15 minutes → 20 minutes". System → Activity has **rules.settings_changed** for rules.booking.
 
 ### T3. Bounds, and nothing further ahead than people can book · 3 min · sysadmin
 **Steps:**
@@ -985,6 +1052,29 @@ The group size and Today's two numbers are a card of their own since #674: back 
 
 **Expected:** History shows the change back; `<staging>/terms` says 15 minutes again, and its version is the one before T2.
 
+### T9. The first day people can book from · 4 min · sysadmin
+**Steps:**
+1. Open the Stays door: tap the When and who line, then **Pick dates**, and look at the first day that isn't grey. Then the same on a stay's page.
+2. In **System → Bookings**, set **The first day people can book from** to 1, save with a reason, and open both again.
+3. Open a stay's page with today in the address (`?date=` and today). Put the setting back to 0.
+
+**Expected:** With 0 (the default) today is the first day both calendars allow, and on a Saturday this weekend starts that night. With 1 the first day is tomorrow, both calendars grey today out, and the stay's page with today in its address shows this weekend instead; the planner's When tiles start with next Saturday and an AI agent asking /api/v1 for today is told "Bookings start from tomorrow." (#858, D350). T9 comes after T8 because T8 is the reset the other tests rely on.
+
+### T10. Same-day bookings close at an hour · 6 min · sysadmin
+**Steps:**
+1. Open a plan for Lake day-out for today and a stay's page with today in its address, and leave both open.
+2. In **System → Bookings**, set **Same-day bookings close at** to the hour it is now (Ghana time; between 06:00 and 23:59) and save with a reason. Wait 15 seconds.
+3. Open the Stays door, tap the line, **Pick dates**. Then try to book the plan from step 1.
+4. As the host, open a request for today made before step 2, **Quote it**, and add a stop.
+5. Set it back to **No cut-off**.
+
+**Expected:** 3: today is grey and tomorrow is the first day. The plan can't be booked: "Bookings for today closed at …:00. The first day now is tomorrow." 4: the stop is added and the quote goes. 5: today can be booked again.
+
+### T11. Small refunds: rounded up or left for a person · 3 min · sysadmin
+**Steps:** At the bottom of **System → Bookings**, in **Refunds**, under **A refund under GH₵1**, pick "Listed for a person to pay by mobile money" → **Review and save** with a reason. Then put it back.
+
+**Expected:** The default is "Rounded up to GH₵1, and it goes by itself". Both saves show in the card's history with your reason
+
 ## U. Launch terms, Paystack's fee and the largest transfer (#659, D272)
 
 Worked out with `scripts/terms-fees-check.mjs` on the production build, 20 Dec 2026. Needs two-step sign-in on. Put both groups back to their defaults at the end (U6): other sections expect 14/7 days, 1.95% and GH₵20,000.
@@ -1013,15 +1103,47 @@ Worked out with `scripts/terms-fees-check.mjs` on the production build, 20 Dec 2
 
 **Expected:** the one made before gets half back; the one made after a quarter.
 
-### U5. A new fee reaches a product's price when it's saved · 5 min · sysadmin
+### U5. A new fee reaches a product's price when it's worked out again · 5 min · sysadmin
 **Steps:**
 1. Set **Paystack's fee** to 300 and **the largest payout** to GH₵500 (50000 pesewas); save; wait 15 seconds.
-2. Open a net-rate product (net GH₵300, 15% markup) in Catalogue: note the price preview; save it.
+2. Open a net-rate product (net GH₵300, 15% markup) in Catalogue: note the price preview; save it. Then tick **Work the guest price out again**, say why, and save again (two-step sign-in on).
 3. Open **Payouts** with a payout over GH₵500.
 
-**Expected:** 1: the review says "A new fee changes guest prices: each net-rate product's price moves when it is next saved…". 2: the line reads "Paystack fee 3%"; the preview and, once saved, the guest price are GH₵356 (GH₵352 at 1.95%); a booking made before keeps its total. 3: no **Pay now** on it, and the confirm text says "Above GH₵500, pay by hand."
+**Expected:** 1: the review says "A new fee changes guest prices: each net-rate product's price moves when it is next changed or worked out again on its page…". 2: the line reads "Paystack fee 3%" and the preview GH₵356. The first save leaves guests paying GH₵352; the second makes it GH₵356; a booking made before keeps its total. 3: no **Pay now** on it, and the confirm text says "Above GH₵500, pay by hand."
 
 ### U6. Put the defaults back · 2 min · sysadmin
-**Steps:** Set both cards back to their defaults (the "Default …" lines) and save with "Back to defaults"; save the product in U5 again.
+**Steps:** Set both cards back to their defaults (the "Default …" lines) and save with "Back to defaults"; then on U5's product tick **Work the guest price out again**, say why, and save.
 
 **Expected:** the terms say 14/7 days again with their earlier version; the product is GH₵352 again.
+
+## V. A group paying in shares is moved to a dearer day (#965, D393)
+
+One group of three, paid in full by equal shares, as part B of the groups test plan sets up. Move it as the host's owner. For a day that costs more, raise the price of its stop in the catalogue by GH₵20 a person first, and put it back at the end.
+
+### V1. The organiser pays what is more · 10 min · backoffice
+**Steps:**
+1. Open the booking in Senchi Retreat → Bookings → **Change the date** and pick another day. Read the box, give a reason and move it.
+2. Open the group's page as the organiser, then as one of the others. Pay as the organiser.
+
+**Expected:** The box: "The group pays in shares, so one changes:" with the organiser's first name, "pays GH₵60.00 more". Afterwards the booking is booked with GH₵60.00 left. Only the organiser is asked, for GH₵60; the others' shares say Paid. Once it is paid, the booking is paid
+
+### V2. Everyone pays their part · 12 min · backoffice
+**Steps:**
+1. In Settings → Booking rules → **Group size and Today** choose **Everyone still paying, by their share** and save with a reason. Wait 15 seconds.
+2. Raise the price by another GH₵10 a person and move the same booking again.
+3. Pay one part, then as the organiser tap **Remind** beside another.
+
+**Expected:** The box lists all three, and their amounts add up to GH₵30.00. Each sees their own part to pay on the group's page. After one part the booking still waits, and the reminder names the balance date if there is one
+
+### V3. A cheaper day · 6 min · backoffice
+**Steps:** Lower the price by GH₵5 a person and move it again, with two parts still to pay. Then lower it by GH₵50 a person and try once more. Put the price and the rule back
+
+**Expected:** First: GH₵15.00 comes off the two parts still to pay; whoever has paid keeps their share. Then refused: "The new day costs less than the guest has paid. Keep the price, or cancel with the refund the terms allow."
+
+### V4. Reminded for the new date · 60 min · sysadmin
+**Steps:**
+1. Use a group that pays by deposit, with two shares paid as deposits and the rest still to pay, on a trip whose balance is due within a week. Wait for the reminder "the rest of your share for the trip on …".
+2. Move the booking to a day a few days later whose balance is still due within a week.
+3. Wait ten minutes, then ten more.
+
+**Expected:** After 2, each payer with something left gets it again, once, naming the new trip day and the new date the rest is due. Nobody who has paid everything gets one. Nothing more after that

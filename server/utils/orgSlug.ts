@@ -1,13 +1,14 @@
-import { eq } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
+import { occasionAt } from '../../layers/themes/shared/utils/occasionAddress'
 import { organization, theme } from '../database/schema'
 import { getAdminDB } from './db-admin'
 
 /** Addresses no organisation may take: the app's own pages, and names that would pass for 82Brands (#68) */
 export const RESERVED_SLUGS = [
-  'accept-invitation', 'admin', 'api', 'app', 'auth', 'billing', 'booking', 'checkout', 'dashboard', 'docs', 'experiences', 'forgot-password', 'gift', 'help', 'host', 'in', 'lab', 'live', 'login', 'logout', 'mcp',
+  'accept-invitation', 'admin', 'api', 'app', 'around', 'auth', 'billing', 'booking', 'checkout', 'dashboard', 'docs', 'experiences', 'forgot-password', 'gift', 'help', 'host', 'in', 'lab', 'live', 'login', 'logout', 'mcp',
   'memories',
-  'near', 'official', 'partners', 'plan', 'pricing', 'privacy', 'reset-password', 'saved', 'settings', 'signin', 'signout', 'signup', 'staff', 'stays', 'support', 'system', 'terms',
-  'trail', 'trip', 'upgrade', 'www'
+  'near', 'o', 'official', 'organise', 'organiser', 'organisers', 'organiser-agreement', 'partners', 'plan', 'pricing', 'privacy', 'reset-password', 'saved', 'scout', 'scouts', 'settings', 'signin', 'signout', 'signup', 'staff', 'stays', 'support', 'system', 'terms',
+  'hunt', 'trail', 'trip', 'upgrade', 'www'
 ]
 
 /**
@@ -20,6 +21,6 @@ export async function slugProblem(slug: string): Promise<string | null> {
   if (RESERVED_SLUGS.includes(slug) || slug.replaceAll('-', '').includes('82brand')) return 'That address is reserved. Choose another.'
   const db = getAdminDB()
   const [org] = await db.select({ id: organization.id }).from(organization).where(eq(organization.slug, slug)).limit(1)
-  const [occasion] = org ? [] : await db.select({ id: theme.id }).from(theme).where(eq(theme.slug, slug)).limit(1)
+  const [occasion] = org ? [] : await db.select({ id: theme.id }).from(theme).where(inArray(theme.slug, [slug, occasionAt(slug)])).limit(1)
   return org || occasion ? 'That address is already used. Choose another.' : null
 }

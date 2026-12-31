@@ -32,7 +32,7 @@ export interface LineForLayout {
   waitMinutes?: number | null
   /** An airport drop-off (#644): with no flight yet (an assistant's, or a staff quote's) it follows the day's last stop */
   out?: boolean
-  arrival?: { at: string, /** a flight home (#644): the line starts when its car leaves */ out?: boolean, nextDay?: boolean } | null
+  arrival?: { at: string, /** a flight home (#644): the line starts when its car leaves */ out?: boolean, nextDay?: boolean, /** shares cars (#737) */ ride?: { n: number } } | null
 }
 
 /**
@@ -45,7 +45,7 @@ export function linesToLayout(lines: LineForLayout[]): LayoutStop[] {
   const pickups = new Map<string, LayoutStop>()
   for (const l of lines) {
     if (l.arrival) {
-      const flight = { at: l.arrival.at, day: l.day, ...(l.arrival.out && l.startTime ? { carAt: l.startTime.slice(0, 5), nextDay: !!l.arrival.nextDay } : {}) }
+      const flight = { at: l.arrival.at, day: l.day, ...(l.arrival.out && l.startTime ? { carAt: l.startTime.slice(0, 5), nextDay: !!l.arrival.nextDay } : {}), ...(l.arrival.ride ? { ride: l.arrival.ride.n } : {}) }
       const had = pickups.get(l.slug)
       if (had) {
         had.arrivals!.push(flight)
@@ -61,6 +61,26 @@ export function linesToLayout(lines: LineForLayout[]): LayoutStop[] {
       continue
     }
     out.push({ product: l.slug, label: l.label, kind: l.kind, durationMinutes: l.durationMinutes, ...(l.startTime ? { at: l.startTime.slice(0, 5) } : {}), day: l.day, place: l.place ?? null })
+  }
+  return out
+}
+
+/**
+ * A booked day for the group's own page (#753), which anyone with the link
+ * may read: cars from the airport together, with no landing time, and home by
+ * the first car, since each flight is its member's and the organisers' (D298);
+ * and a stay once, with a night a weather change added inside it.
+ */
+export function groupDayLines<T extends LineForLayout>(lines: T[]): T[] {
+  const out: T[] = []
+  for (const l of lines) {
+    const i = l.arrival || l.kind === 'stay_night' ? out.findIndex(x => x.slug === l.slug) : -1
+    if (l.arrival && !l.arrival.out) {
+      if (i < 0) out.push({ ...l, arrival: null, startTime: null })
+      else if (l.day < out[i]!.day) out[i] = { ...out[i]!, day: l.day }
+    }
+    else if (i < 0) out.push(l)
+    else if (l.arrival && `${l.day}${l.startTime}` < `${out[i]!.day}${out[i]!.startTime}`) out[i] = l
   }
   return out
 }

@@ -1,17 +1,20 @@
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { booking, bookingLine, bookingPayer, corporateAccount, groupMember, groupPlan, groupTraveller, invoice, payment, paymentRefund } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
-import { neverOwned, paymentNet, tripTotal } from '../../shared/utils/payments'
+import { trace } from '../../../activity/server/utils/trace'
+import { neverOwned, paymentNet, tripTotal, tripMoney } from '../../shared/utils/payments'
+import { sentPesewas } from '../../shared/utils/refundRules'
 import { allowanceOf, allowanceShares, choicesShares, coverShare, customShares, dropShare, equalShares, paysWhenSplit, splitDeadline, splitDue, splitProgress, type PayerChange, type SplitAsk, type SplitMethod, type SplitPays } from '../../shared/utils/split'
 import { getSplitSettings } from './splitSettings'
 import { BookingError } from './submitBooking'
+import { RefundUnclear } from '../../../payments/server/utils/paystack'
 import { prepareRefund, sendRefund, type PreparedRefund } from './refundPayment'
 import { raiseAttention } from './attention'
 import { changesOwedBack } from './changesOwedBack'
 import { groupChanges } from './weatherChanges'
 import { getTaxSettings } from '../../../catalogue/server/utils/taxSettings'
-import { guestTaxes, sharesIncluded, taxesIncluded, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
+import { guestTaxes, sharesIncluded, type TaxBreakdown } from '../../../catalogue/shared/utils/tax'
+import { taxesIncluded } from '../../../catalogue/shared/utils/taxIncluded'
 
 /**
  * Split payment (#101, D177, D178, D179): a booking made from a shared plan
@@ -33,8 +36,8 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 
 const ENDED = ['cancelled', 'refunded', 'expired', 'completed']
 
-/** How this booking's split is paid (#548, D192): from its policy as booked; all at once when it doesn't say */
-export const splitPaysOf = (b: { policy: unknown }): SplitPays => (b.policy as { splitPays?: string } | null)?.splitPays === 'deposit' ? 'deposit' : 'full'
+/** How this booking's split is paid (#548, D192): from its policy as booked; all at once when it doesn't say. Once it is confirmed, whatever is left is the rest of each share, by the balance date: a split paid all at once has some left only after a move to a dearer day (#965, D393) */
+export const splitPaysOf = (b: { policy: unknown, status?: string }): SplitPays => b.status === 'confirmed' || b.status === 'balance_due' || (b.policy as { splitPays?: string } | null)?.splitPays === 'deposit' ? 'deposit' : 'full'
 
 /**
  * What payer `number` of a split booking owes now (#548, D192): their deposit
@@ -45,7 +48,9 @@ export const splitPaysOf = (b: { policy: unknown }): SplitPays => (b.policy as {
  */
 export async function splitDueNow(db: Db | Tx, b: Parameters<typeof splitDue>[0] & { id: string, policy: unknown }, number: number, payments: Parameters<typeof splitDue>[3], refunds: Parameters<typeof splitDue>[4]) {
   const payers = await db.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id))
-  return splitDue(b, splitPaysOf(b), payers, payments, [...refunds, ...await changesOwedBack(db, b.id)], (await getSplitSettings()).minSharePesewas).rows.find(r => r.number === number)?.nowPesewas ?? 0
+  // What someone ordered in their flat is theirs, never part of a share (#66, #965)
+  const trip = tripMoney(payments, refunds)
+  return splitDue(b, splitPaysOf(b), payers, trip.payments, [...trip.refunds, ...await changesOwedBack(db, b.id)], (await getSplitSettings()).minSharePesewas).rows.find(r => r.number === number)?.nowPesewas ?? 0
 }
 
 /** The group's booking still in play, newest first: one that ended doesn't stop the group booking again */
@@ -213,7 +218,7 @@ export async function startSplit(groupId: string, req: SplitRequest, by: string)
     }
     return { code: b.code, deadline: plan.deadline, payers: plan.payers.length }
   })
-  await logAuditEvent({ category: 'booking', action: 'booking.split', targetType: 'booking', targetId: out.code, details: JSON.stringify({ method: req.method, payers: out.payers, deadline: out.deadline.toISOString(), by: by.slice(0, 8) }) })
+  await trace({ action: 'booking.split', subject: { type: 'booking', id: out.code }, facts: { method: req.method, payers: out.payers, deadline: out.deadline.toISOString(), by: by.slice(0, 8) } })
   return out
 }
 
@@ -231,14 +236,15 @@ export async function changeShare(groupId: string, number: number, kind: 'cover'
     const collecting = b.status === 'awaiting_payment' || b.status === 'quoted' ? !!b.holdExpiresAt && b.holdExpiresAt.getTime() > now.getTime() : splitPaysOf(b) === 'deposit' && ['confirmed', 'balance_due'].includes(b.status)
     if (!collecting) throw new BookingError(409, 'The shares can\'t change now: the booking is paid, or its time to pay ran out.')
     const payers = await tx.select().from(bookingPayer).where(eq(bookingPayer.bookingId, b.id)).orderBy(asc(bookingPayer.number))
-    const payments = await tx.select().from(payment).where(eq(payment.bookingId, b.id))
-    const refunds = [...await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id)), ...await changesOwedBack(tx, b.id)]
+    const trip = tripMoney(await tx.select().from(payment).where(eq(payment.bookingId, b.id)), await tx.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id)))
+    const payments = trip.payments
+    const refunds = [...trip.refunds, ...await changesOwedBack(tx, b.id)]
     const r = kind === 'cover' ? coverShare(payers, payments, refunds, number) : dropShare(payers, payments, refunds, number, b.split as SplitMethod)
     if ('error' in r) throw new BookingError(409, r.error)
     await applyChanges(tx, r.changes)
     return { code: b.code, moved: r.movedPesewas }
   })
-  await logAuditEvent({ category: 'booking', action: kind === 'cover' ? 'booking.share_covered' : 'booking.share_dropped', targetType: 'booking', targetId: out.code, details: JSON.stringify({ payer: number, movedPesewas: out.moved }) })
+  await trace({ action: kind === 'cover' ? 'booking.share_covered' : 'booking.share_dropped', subject: { type: 'booking', id: out.code }, facts: { payer: number, movedPesewas: out.moved } })
   return out
 }
 
@@ -277,13 +283,13 @@ export async function splitView(groupId: string, memberId: string | null) {
   const b = { ...found, totalPesewas: tripTotal(found) }
   const payers = await db.select({ id: bookingPayer.id, number: bookingPayer.number, name: bookingPayer.name, status: bookingPayer.status, sharePesewas: bookingPayer.sharePesewas, groupMemberId: bookingPayer.groupMemberId }).from(bookingPayer).where(eq(bookingPayer.bookingId, b.id)).orderBy(asc(bookingPayer.number))
   const payments = await db.select({ id: payment.id, payerId: payment.payerId, amountPesewas: payment.amountPesewas, status: payment.status, refundHeldAt: payment.refundHeldAt }).from(payment).where(and(eq(payment.bookingId, b.id), isNull(payment.stayOrderId)))
-  const refunds = await db.select({ paymentId: paymentRefund.paymentId, amountPesewas: paymentRefund.amountPesewas, status: paymentRefund.status, reason: paymentRefund.reason, weatherChangeId: paymentRefund.weatherChangeId }).from(paymentRefund).innerJoin(payment, eq(payment.id, paymentRefund.paymentId)).where(and(eq(paymentRefund.bookingId, b.id), isNull(payment.stayOrderId)))
+  const refunds = await db.select({ paymentId: paymentRefund.paymentId, amountPesewas: paymentRefund.amountPesewas, roundedUpPesewas: paymentRefund.roundedUpPesewas, status: paymentRefund.status, reason: paymentRefund.reason, weatherChangeId: paymentRefund.weatherChangeId, priceOffPesewas: paymentRefund.priceOffPesewas }).from(paymentRefund).innerJoin(payment, eq(payment.id, paymentRefund.paymentId)).where(and(eq(paymentRefund.bookingId, b.id), isNull(payment.stayOrderId)))
   // What a cheaper weather change owes back counts as gone from its payer's share (#642)
   const shareRefunds = [...refunds, ...await changesOwedBack(db, b.id)]
   const progress = splitProgress(payers, payments, shareRefunds)
   const due = splitDue(b, splitPaysOf(b), payers, payments, shareRefunds, (await getSplitSettings()).minSharePesewas)
-  // What the group has in: what counts toward the shares (extra money sent back is off it already, #690) less every other refund
-  const kept = refunds.filter(r => r.status !== 'failed' && !neverOwned(r) && !r.weatherChangeId).reduce((n, r) => n + r.amountPesewas, 0)
+  // What the group has in: what counts toward the shares (extra money sent back is off it already, #690, and what came off the price for a cheaper day, #1062) less every other refund
+  const kept = refunds.filter(r => r.status !== 'failed' && !neverOwned(r) && !r.weatherChangeId).reduce((n, r) => n + r.amountPesewas - (r.priceOffPesewas ?? 0), 0)
   const organiserName = payers[0]?.groupMemberId ? (await db.select({ firstName: groupMember.firstName }).from(groupMember).where(eq(groupMember.id, payers[0].groupMemberId)).limit(1))[0]?.firstName : null
   // What the total and each share include (#568, D215): the guest-visible taxes, a share's part in proportion
   const taxes = guestTaxes(b.taxBreakdown as TaxBreakdown | null, (await getTaxSettings()).settings.show)
@@ -308,7 +314,7 @@ export async function splitView(groupId: string, memberId: string | null) {
     /** A quote's last day (#534): an unsplit quote is paid or split by then */
     quoteValidUntil: b.quoteValidUntil ?? null,
     paidPesewas: Math.max(0, progress.paidPesewas - kept),
-    refundedPesewas: refunds.filter(r => r.status === 'processed').reduce((n, r) => n + r.amountPesewas, 0),
+    refundedPesewas: refunds.filter(r => r.status === 'processed').reduce((n, r) => n + sentPesewas(r), 0),
     payers: b.split
       ? progress.rows.map((r) => {
           const p = payers.find(x => x.id === r.id)!
@@ -342,7 +348,7 @@ export async function refundEndedSplits(): Promise<number> {
     select distinct b.id from booking b join payment p on p.booking_id = b.id
     where b.split is not null and b.status = 'expired' and p.status = 'success'
       and not exists (select 1 from payment_refund r where r.payment_id = p.id and r.status = 'failed')
-      and p.amount_pesewas > coalesce((select sum(r.amount_pesewas) from payment_refund r where r.payment_id = p.id), 0)
+      and p.amount_pesewas > coalesce((select sum(r.amount_pesewas + r.rounded_up_pesewas) from payment_refund r where r.payment_id = p.id), 0)
   `)).rows as Array<{ id: string }>
   let sent = 0
   for (const { id } of owed) {
@@ -369,10 +375,12 @@ export async function refundEndedSplits(): Promise<number> {
         await raiseAttention({ kind: 'payment_refunded', key: `split_refund:${p.refundId}`, bookingCode: done.code, reference: p.reference, amountPesewas: p.amount, detail: 'The group didn\'t pay every share by the deadline, so the booking ended and this share was refunded in full.' })
       }
       catch (err) {
+        // No clear answer (#752): it stays pending, so it isn't sent again, and `sendRefund()` has raised it
+        if (err instanceof RefundUnclear) continue
         await raiseAttention({ kind: 'refund_not_started', key: `refund_not_started:${p.refundId}`, bookingCode: done.code, reference: p.reference, amountPesewas: p.amount, detail: `The group didn't pay every share by the deadline. Paystack refused the refund of this share: ${String((err as Error).message).slice(0, 150)}` })
       }
     }
-    await logAuditEvent({ category: 'booking', action: 'booking.split_refunded', targetType: 'booking', targetId: done.code, details: JSON.stringify({ refunds: done.prepared.length, reason: 'shares not all paid by the deadline' }) })
+    await trace({ action: 'booking.split_refunded', subject: { type: 'booking', id: done.code }, facts: { refunds: done.prepared.length, reason: 'shares_unpaid' } })
   }
   return sent
 }

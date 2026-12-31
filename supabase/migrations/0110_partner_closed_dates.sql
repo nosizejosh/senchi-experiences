@@ -1,0 +1,3 @@
+ALTER TABLE "schedule_exception" ADD COLUMN "closed_by_organization_id" uuid;--> statement-breakpoint
+ALTER TABLE "schedule_exception" ADD CONSTRAINT "schedule_exception_closed_by_organization_id_organization_id_fk" FOREIGN KEY ("closed_by_organization_id") REFERENCES "public"."organization"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "schedule_exception" ADD CONSTRAINT "schedule_exception_closed_by_check" CHECK ("schedule_exception"."closed_by_organization_id" is null or "schedule_exception"."closed");

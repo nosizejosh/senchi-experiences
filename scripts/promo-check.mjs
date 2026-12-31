@@ -20,6 +20,7 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { checker, fakePaystack, handled, inDays, notify, person } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -37,11 +38,14 @@ const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const admin = person(H)
 const suffix = randomUUID().slice(0, 6)
 const STOP = `test-promo-boat-${suffix}`
 const CODE = `TEST${suffix.toUpperCase().replace(/[^A-Z0-9]/g, '')}`
 const codes = new Set()
+// The guest below, however the number is written: by its whole number, since a random offer code can hold "024" (#1054)
+const GUEST_DETAILS = /24\s*000\s*0007|Promo check guest/
 let productId = null
 const eventKeys = []
 let ip = 0
@@ -112,7 +116,7 @@ try {
   const c = await admin('POST', `/api/bookings/${b1.code}/pay`, { token: b1.token }, `10.70.3.${++ip}`)
   check(c.status === 200 && c.json?.amountPesewas === 65000 && b1.depositPesewas === 65000, `checkout for the discounted total, 650.00 (got ${c.json?.amountPesewas})`)
   const audit = (await db.query(`SELECT details FROM audit_log WHERE action = 'booking.submitted' AND target_id = $1`, [b1.code])).rows[0]?.details ?? ''
-  check(audit.includes(`"promoCode":"${CODE}"`) && audit.includes('"discountPesewas":15000') && audit.includes('"source":"instagram"') && !/024|0000007|Promo check guest/.test(audit), `the audit row names the code, discount and tags, no contact (${audit.slice(0, 160)})`)
+  check(audit.includes('"discountPesewas":15000') && (await db.query('SELECT 1 FROM booking WHERE code = $1 AND promo_code = $2', [b1.code, CODE])).rowCount === 1 && !GUEST_DETAILS.test(audit), `the log says the discount and the booking its code, no contact (${audit.slice(0, 160)})`)
   r = await book({ code: CODE, attribution: { source: 'ama@example.com', campaign: '024 000 0000' } })
   const b2 = r.json
   check(r.status === 201 && b2.discountPesewas === 15000 && b2.source === null && b2.campaign === null, `personal data in tags is dropped, the booking goes ahead (${b2?.source}, ${b2?.campaign})`)

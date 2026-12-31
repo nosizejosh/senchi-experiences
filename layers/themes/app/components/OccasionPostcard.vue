@@ -16,6 +16,8 @@ const props = defineProps<{
   tokens: ThemeTokens
   /** Taller card for the chosen-mood view */
   tall?: boolean
+  /** Home's "Going with friends?" (#1131): the wish to plan together goes along to its page */
+  together?: boolean
 }>()
 
 const mood = computed(() => moodOf(props.slug))
@@ -41,7 +43,7 @@ function tapped(e: MouseEvent) {
 </script>
 
 <template>
-  <NuxtLink :to="`/${slug}`" class="postcard" :class="{ 'is-tall': tall, 'is-quiet': quiet }" :style="style" :data-theme="slug" @click="tapped">
+  <NuxtLink :to="`${occasionPath(slug)}${together ? '?together=1' : ''}`" class="postcard" :class="{ 'is-tall': tall, 'is-quiet': quiet }" :style="style" :data-theme="slug" @click="tapped">
     <svg v-if="(mood === 'escaping' || mood === 'work') && status !== 'interest'" class="motif" width="72" height="44" viewBox="0 0 72 44" aria-hidden="true">
       <circle cx="52" cy="14" r="10" fill="var(--ds-sun)" />
       <path d="M0 30c9 0 9-5 18-5s9 5 18 5 9-5 18-5 9 5 18 5v14H0z" fill="currentColor" opacity=".35" />

@@ -8,11 +8,18 @@ const LABELS: Record<string, string> = {
   'audit-log': 'Audit log',
   'db-stats': 'Database stats',
   'split-payment': 'Groups and split payment',
+  'rules': 'Rules',
+  'approvals': 'Approvals',
+  'costs': 'Costs and cash',
+  'control-room': 'Control room',
+  'corrective-actions': 'Corrective actions',
   'weather': 'Weather',
   'reminders': 'Reminders',
   'planner': 'Planner',
+  'hunts': 'Hunts',
   'bookings': 'Bookings',
   'ai-traffic': 'AI and agents',
+  'host-payouts': 'Hosts\' payouts',
   'gift-cards': 'Gift cards and codes',
   'taxes': 'Taxes',
   'users': 'Users',
@@ -20,6 +27,7 @@ const LABELS: Record<string, string> = {
   'payments': 'Payments',
   'suggestions': 'Suggestions',
   'concierge': 'Concierge',
+  'ai-desks': 'AI desks',
   'themes': 'Themes',
   'access-control': 'Access control',
   'settings': 'Settings',
@@ -34,6 +42,8 @@ const LABELS: Record<string, string> = {
   // Partner pages (#64)
   'partner': 'To answer',
   'trips': 'Trips',
+  'drivers': 'Drivers',
+  'trip-days': 'Trip days',
   'money': 'Your money'
 }
 

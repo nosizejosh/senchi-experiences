@@ -7,9 +7,12 @@
  * applies to bookings made from then on. Below it, the platform's group size
  * that asks for a quote and Today's two windows (#674, D295), and its partner
  * answer window (#658, D271), which each host may change for its own in
- * Settings → Booking rules, as it may in-stay ordering's (#66, D310). Last, the bounds of what a company and a team
+ * Settings → Booking rules, as it may in-stay ordering's (#66, D310). Then how far the
+ * percents agreed with a partner can go (#1084), and when ratings from
+ * guests open and show (#742, D334). Last, the bounds of what a company and a team
  * trip can be given (#663, D273): allowance and budget, a rate card's
- * length, credit's terms and limits.
+ * length, credit's terms and limits; and what happens to a refund under
+ * GH₵1 (#981, D390).
  * docs/manual/04-platform-switches.md#bookings-and-holds
  */
 </script>
@@ -25,8 +28,12 @@
     <AdminRuleSettings group="booking" />
     <AdminRuleSettings group="host-bookings" />
     <AdminRuleSettings group="partner-answers" />
+    <AdminRuleSettings group="partner-schedule" />
+    <AdminRuleSettings group="partner-percents" />
     <AdminRuleSettings group="channels" />
     <AdminRuleSettings group="in-stay" />
+    <AdminRuleSettings group="ratings" />
     <AdminRuleSettings group="companies" />
+    <AdminRuleSettings group="refunds" />
   </div>
 </template>

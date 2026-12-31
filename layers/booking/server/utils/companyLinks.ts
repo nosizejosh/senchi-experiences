@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import { companyLink, corporateAccount, rateCard, rateCardPrice } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { trace } from '../../../activity/server/utils/trace'
 import { cardOn, lastCardDay } from '../../shared/utils/corporate'
 import { COMPANY_TOKEN } from '../../shared/utils/companyLink'
 import { CorporateError } from './corporate'
@@ -46,7 +46,7 @@ export async function makeLink(orgId: string, accountId: string, base: string, b
     await tx.insert(companyLink).values({ organizationId: orgId, accountId, tokenHash: hashOf(token), expiresOn, createdBy: by })
     return { name: a.name, expiresOn }
   })
-  await logAuditEvent({ userId: by, category: 'booking', action: 'company.link_made', targetType: 'corporate_account', targetId: accountId, details: JSON.stringify({ company: out.name, expiresOn: out.expiresOn }) })
+  await trace({ action: 'company.link_made', userId: by, subject: { type: 'corporate_account', id: accountId }, facts: { company: out.name, expiresOn: out.expiresOn } })
   return { url: `${base}/c/${token}`, expiresOn: out.expiresOn }
 }
 
@@ -57,11 +57,15 @@ export async function endLink(orgId: string, accountId: string, by: string) {
   const done = await getAdminDB().update(companyLink).set({ endedAt: new Date(), endedBy: by })
     .where(and(eq(companyLink.accountId, accountId), eq(companyLink.organizationId, orgId), isNull(companyLink.endedAt))).returning({ id: companyLink.id })
   if (!done.length) throw new CorporateError(409, 'This company has no live booking link.')
-  await logAuditEvent({ userId: by, category: 'booking', action: 'company.link_ended', targetType: 'corporate_account', targetId: accountId, details: '{}' })
+  await trace({ action: 'company.link_ended', userId: by, subject: { type: 'corporate_account', id: accountId } })
   return { ended: true }
 }
 
-export interface LinkedCompany { accountId: string, organizationId: string, name: string, expiresOn: string }
+/** Whose rate card prices a day: a host's company */
+export interface AgreedWith { accountId: string, organizationId: string }
+/** A booking's company, and the trip's first day: whose card prices it, and which card */
+export interface AgreedTrip extends AgreedWith { onDate: string }
+export interface LinkedCompany extends AgreedWith { name: string, expiresOn: string }
 
 /** The company behind a link's token: live, not past its last day, the company active; else null */
 export async function resolveLink(token: string): Promise<LinkedCompany | null> {
@@ -74,7 +78,7 @@ export async function resolveLink(token: string): Promise<LinkedCompany | null> 
 }
 
 /** The company's card prices per unit on a day, by product id; empty with no card that day */
-export async function linkPrices(c: LinkedCompany, day: string): Promise<Map<string, number>> {
+export async function linkPrices(c: AgreedWith, day: string): Promise<Map<string, number>> {
   const db = getAdminDB()
   const cards = await db.select({ id: rateCard.id, validFrom: rateCard.validFrom, validTo: rateCard.validTo }).from(rateCard).where(and(eq(rateCard.accountId, c.accountId), eq(rateCard.organizationId, c.organizationId)))
   const card = cardOn(cards, day)

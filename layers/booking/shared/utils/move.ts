@@ -33,6 +33,8 @@ export interface MoveMoneyInput {
   keepPrice: boolean
   /** Paid in, less refunds paid or on their way */
   netPaidPesewas: number
+  /** What counts as paid for the trip, as checkout counts it (`paidForTrip()`, or the shares'): a goodwill given back since is still paid (#918) */
+  countsPesewas: number
   policy: { depositPercent: number, balanceDaysBefore: number | null } | null
   newDate: string
   today: string
@@ -66,8 +68,25 @@ export function moveMoney(i: MoveMoneyInput): MoveMoney {
   }
   const split = total == null ? { depositPesewas: null, balancePesewas: null, balanceDueDate: null } : splitPayment(total, { date: i.newDate, depositPercent: i.policy?.depositPercent ?? 100, balanceDaysBefore: i.policy?.balanceDaysBefore ?? null, today: i.today })
   let status = i.status
-  if (booked && total != null) status = i.netPaidPesewas >= total ? 'paid' : (i.status === 'paid' ? 'confirmed' : i.status)
+  if (booked && total != null) status = i.countsPesewas >= total ? 'paid' : (i.status === 'paid' ? 'confirmed' : i.status)
   // A quote can't be paid after its day
   const quoteValidUntil = i.status === 'quoted' && i.quoteValidUntil ? (i.quoteValidUntil > i.newDate ? i.newDate : i.quoteValidUntil) : i.quoteValidUntil
   return { ok: true, totalPesewas: total, ...split, status, quoteValidUntil, changePesewas: (total ?? 0) - (i.totalPesewas ?? 0) }
+}
+
+/**
+ * What changes in a stay's partner's pay once it moved at the new day's price
+ * (#835, D364). The rate it was booked at stays (D145), for as many rooms as
+ * the stay has now. Where the nights are other ones than before (a weekend for
+ * weekdays), it is paid for each at its rate for that night, as a new booking
+ * is (D313); with a rate missing, the rate it was booked at.
+ */
+export function netAfterMove(
+  l: { priceBasis: string | null, units: number | null, unitNetPesewas: number | null, netPesewas: number | null },
+  now: { units: number | null, /** As many weekday, weekend and peak nights as before */ sameNights: boolean },
+  partner: { unitNetPesewas: number | null, netPesewas: number | null } | null
+): { unitNetPesewas?: number, netPesewas?: number | null } {
+  if (l.priceBasis !== 'night' || l.unitNetPesewas == null) return {}
+  if (now.sameNights) return l.netPesewas == null || !l.units || now.units == null ? {} : { netPesewas: Math.round(l.netPesewas * now.units / l.units) }
+  return partner?.unitNetPesewas == null ? { netPesewas: null } : { unitNetPesewas: partner.unitNetPesewas, netPesewas: partner.netPesewas }
 }

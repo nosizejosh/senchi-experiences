@@ -8,6 +8,8 @@
  *
  * Times of day are minutes after midnight, Ghana time (420 is 07:00).
  */
+import { PLACES_OFF, type PlacesNow } from './places'
+import { KEEP_DEFAULTS, type KeepRules } from '../../../themes/shared/utils/keepOnPhone'
 
 /** How the planner lays out a day (`dayLayout.ts`) */
 export interface DayRules {
@@ -50,7 +52,7 @@ export interface DayRules {
 }
 
 export const DAY_DEFAULTS: DayRules = {
-  driveMinutes: 90,
+  driveMinutes: 90, // the travel estimate to Senchi, so a day with nothing on the map says the time the rest of the site does (D470)
   pickup: 420,
   returnNotBefore: 1020,
   homeLate: 1260,
@@ -80,9 +82,17 @@ export interface RoadRules {
   roadKmh: number
   /** Minutes to get going (traffic out of town) */
   startMinutes: number
+  /** A guest's spot is named by the nearest town within this, in kilometres (#889, D382) */
+  nameWithinKm: number
+  /** …and from this far, the name says how far out they are */
+  outKm: number
+  /** This close to Accra counts as leaving from there: no word about being collected closer */
+  accraKm: number
+  /** A stay this many minutes by road from the place chosen still counts as near it (#1270, D470) */
+  reachMinutes: number
 }
 
-export const ROAD_DEFAULTS: RoadRules = { roadFactorPercent: 130, roadKmh: 60, startMinutes: 10 }
+export const ROAD_DEFAULTS: RoadRules = { roadFactorPercent: 130, roadKmh: 70, startMinutes: 10, nameWithinKm: 25, outKm: 5, accraKm: 15, reachMinutes: 120 }
 
 /** Airport pick-ups (`pickup.ts`, #540, D262) */
 export interface PickupRules {
@@ -93,13 +103,15 @@ export interface PickupRules {
   leadMinutes: number
   /** Big bags a car, when the product doesn't say */
   bagsPerCar: number
+  /** Flights landing within this long of each other can share cars (#737); 0: never offered */
+  shareMinutes: number
   /** Arrivals one pick-up takes */
   maxArrivals: number
   /** Big bags one arrival can bring */
   maxBags: number
 }
 
-export const PICKUP_DEFAULTS: PickupRules = { waitMinutes: 45, leadMinutes: 180, bagsPerCar: 4, maxArrivals: 8, maxBags: 40 }
+export const PICKUP_DEFAULTS: PickupRules = { waitMinutes: 45, leadMinutes: 180, bagsPerCar: 4, shareMinutes: 60, maxArrivals: 8, maxBags: 40 }
 
 /** The keep-or-skip deck (`deck.ts`). Each occasion's first day is the theme's own, set in System → Themes (#679, D294) */
 export interface DeckRules {
@@ -111,6 +123,6 @@ export interface DeckRules {
 export const DECK_DEFAULTS: DeckRules = { deckMax: 10 }
 
 /** Everything a planner page needs, as `GET /api/planner-rules` sends it */
-export interface PlannerRules { day: DayRules, road: RoadRules, pickup: PickupRules, deck: DeckRules }
+export interface PlannerRules { day: DayRules, road: RoadRules, pickup: PickupRules, deck: DeckRules, /** When the app is offered (#980) */ keep: KeepRules, /** Who finds places and roads (#1270, D467) */ places: PlacesNow }
 
-export const PLANNER_DEFAULTS: PlannerRules = { day: DAY_DEFAULTS, road: ROAD_DEFAULTS, pickup: PICKUP_DEFAULTS, deck: DECK_DEFAULTS }
+export const PLANNER_DEFAULTS: PlannerRules = { day: DAY_DEFAULTS, road: ROAD_DEFAULTS, pickup: PICKUP_DEFAULTS, deck: DECK_DEFAULTS, keep: KEEP_DEFAULTS, places: PLACES_OFF }

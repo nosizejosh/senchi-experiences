@@ -7,7 +7,7 @@
  *   partner scale lets us recover (D9_PARTNER_SCALE). A booking keeps the
  *   launch terms it was made under (`booking.launch_terms`).
  * - Paystack (System → Payments): its fee in Ghana, grossed into net-rate
- *   guest prices when a product is saved, and counted in margins and reports;
+ *   guest prices when a price is set, and counted in margins and reports;
  *   and the largest payout Pay now sends as one transfer.
  */
 import type { RuleGroup } from '../../../shared/shared/utils/ruleSettings'
@@ -101,8 +101,8 @@ export const PAYSTACK_RULES: RuleGroup<PaystackRules> = {
   key: 'paystack',
   title: 'Paystack fees and transfers',
   inSentence: 'Paystack fees and transfers',
-  reviewNote: 'A new fee changes guest prices: each net-rate product\'s price moves when it is next saved. Margins, rate-card floors and affiliate shares count it from now; the monthly totals use each month\'s own fee.',
-  intro: 'Paystack\'s fee is grossed into net-rate guest prices, so changing it changes the guest price of each such product the next time it is saved (prices already shown and bookings made keep theirs); margins, rate-card floors and affiliate shares count it from then on, and the monthly totals use the fee in force in each month. Set it when Paystack changes its own price. Pay now sends one transfer up to the cap.',
+  reviewNote: 'A new fee changes guest prices: each net-rate product\'s price moves when it is next changed or worked out again on its page. Margins, rate-card floors and affiliate shares count it from now; the monthly totals use each month\'s own fee.',
+  intro: 'Paystack\'s fee is grossed into net-rate guest prices, so changing it changes the guest price of each such product the next time its price is changed or worked out again (prices already shown and bookings made keep theirs); margins, rate-card floors and affiliate shares count it from then on, and the monthly totals use the fee in force in each month. Set it when Paystack changes its own price. Pay now sends one transfer up to the cap.',
   fields: [
     { key: 'feeBp', kind: 'number', label: 'Paystack\'s fee in Ghana', help: 'Paystack\'s published price for local payments (cards and mobile money).', unit: 'basisPoints', min: 0, max: 500 },
     { key: 'transferCapPesewas', kind: 'number', label: 'The largest payout sent as one transfer', help: 'Above it, pay by hand and mark it paid. Paystack\'s own limit in Ghana is GH₵50,000 a transfer.', unit: 'pesewas', min: 10_000, max: 5_000_000 }

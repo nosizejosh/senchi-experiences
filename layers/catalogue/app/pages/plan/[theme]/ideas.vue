@@ -29,12 +29,14 @@ interface ThemePage {
 interface QuoteResponse extends Quote { theme: string, currency: 'GHS', /** The taxes in the total, as guests may see them (#549, D215) */ taxes?: GuestTaxes | null }
 
 const route = useRoute()
-const slug = computed(() => String(route.params.theme))
+const slug = computed(() => occasionAt(String(route.params.theme)))
 /** Build your own (#111): ideas for an own day, kept apart from the occasion's own deck and plan */
 const ownMood = readOwn(route.query.own)
 const key = computed(() => ownMood ? `${slug.value}:own` : slug.value)
-const myPlan = computed(() => ownMood ? ownLink(slug.value, ownMood) : `/plan/${slug.value}`)
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+/** Home's "Going with friends?" (#1131) goes along to the plan */
+const together = route.query.together === '1' ? 'together=1' : ''
+const myPlan = computed(() => ownMood ? `${ownLink(slug.value, ownMood)}${together && `&${together}`}` : `${planPath(slug.value)}${together && `?${together}`}`)
+const appName = useSiteBrand().name
 
 /* With System → Planner's deck size (#661, D275), in one wait */
 const [{ data: theme, error }, plannerRules] = await Promise.all([useFetch<ThemePage>(() => `/api/themes/${slug.value}`), usePlannerRules()])
@@ -42,13 +44,16 @@ if (error.value || !theme.value) throw createError({ statusCode: 404, statusMess
 const t = computed(() => theme.value!)
 useThemeSkin(computed(() => theme.value ? { slug: theme.value.slug, tokens: theme.value.tokens } : null))
 const bookable = computed(() => t.value.status === 'bookable' && t.value.bundle.length > 0)
+/** The footer ends above the bar at the bottom (#841) */
+const dock = ref<HTMLElement | null>(null)
+useDockSpace(dock, { guess: '6rem', on: () => bookable.value })
 // Only what a card shows, and no stays the occasion doesn't have: a smaller page to load (#111)
 const own = new Set(t.value.bundle.map(b => b.product))
 const { data: options } = await useFetch('/api/experiences', {
   default: () => [] as DeckOption[],
   transform: (list: DeckOption[]): DeckOption[] => list
     .filter(o => o.kind !== 'stay_night' || own.has(o.slug))
-    .map(o => ({ slug: o.slug, name: o.name, kind: o.kind, partnerName: o.partnerName, guestPricePesewas: o.guestPricePesewas, ...(o.priceFrom ? { priceFrom: true } : {}), priceBasis: o.priceBasis, durationMinutes: o.durationMinutes, maxGuests: o.maxGuests ?? null, bookingMode: o.bookingMode, included: o.included ?? [], excluded: o.excluded ?? [], photo: o.photo ?? null }))
+    .map(o => ({ slug: o.slug, name: o.name, kind: o.kind, partnerName: o.partnerName, guestPricePesewas: o.guestPricePesewas, ...(o.priceFrom ? { priceFrom: true } : {}), priceBasis: o.priceBasis, durationMinutes: o.durationMinutes, maxGuests: o.maxGuests ?? null, bookingMode: o.bookingMode, included: o.included ?? [], excluded: o.excluded ?? [], photo: o.photo ?? null, ...(o.rating ? { rating: o.rating } : {}) }))
 })
 
 const cards = computed<DeckCard[]>(() => buildDeck({ bundle: t.value.bundle, options: options.value ?? [], max: plannerRules.value.deck.deckMax }))
@@ -60,7 +65,8 @@ const decidedCount = computed(() => cards.value.length - left.value.length)
 
 /* When and how many: from the plan saved on this phone, else the occasion's own day (System → Themes, #679) for two */
 const minGuests = computed(() => t.value.groupSize?.min ?? 1)
-const maxGuests = computed(() => Math.min(t.value.groupSize?.max ?? 50, 200))
+/** More on an approved organiser's phone (#892, D418) */
+const { largest: maxGuests } = useLargestGroup(() => t.value.groupSize?.max ?? 50)
 const date = ref(defaultStartDate(t.value.startDay, new Date().toISOString().slice(0, 10)))
 const guests = ref(Math.min(Math.max(2, minGuests.value), maxGuests.value))
 const nights = ref(Math.min(Math.max(Math.round(t.value.content.nights ?? 1), 1), 14))
@@ -227,15 +233,15 @@ watch([() => state.value.kept.join(), guests, date, ready], () => {
 const toConfirm = computed(() => quote.value ? quote.value.lines.filter(l => l.amountPesewas == null).length : 0)
 const toPlan = computed(() => {
   const link = planLink(slug.value, cards.value, state.value, { date: date.value, guests: guests.value, nights: keptStay.value ? nights.value : undefined })
-  return ownMood ? `${link}&own=${ownMood}` : link
+  return `${link}${ownMood ? `&own=${ownMood}` : ''}${together && `&${together}`}`
 })
 
-useSeoMeta({ title: () => `Build your own ${midSentence(ownMood ? ownTitle(ownMood) : t.value.name)} · ${appName}`, robots: 'noindex', description: () => `Keep or skip ideas for a ${midSentence(t.value.name)} at Senchi and the Volta, then see your day.` })
+useSeoMeta({ title: () => `Build your own ${occasionNoun(ownMood ? ownTitle(ownMood) : t.value.name)} · ${appName}`, robots: 'noindex', description: () => `Keep or skip ideas for ${anOccasion(t.value.name)}, then see your day.` })
 useHead({ titleTemplate: null })
 </script>
 
 <template>
-  <div v-if="theme" class="mx-auto max-w-xl px-4 pb-48 font-sans">
+  <div v-if="theme" class="mx-auto max-w-xl px-4 pb-6 font-sans">
     <div class="flex items-center justify-between gap-3 pt-4 text-sm">
       <NuxtLink :to="myPlan" class="font-semibold hover:underline">Back to my plan</NuxtLink>
       <span class="who">
@@ -249,7 +255,7 @@ useHead({ titleTemplate: null })
 
     <template v-if="!bookable">
       <h1 class="mt-6 font-heading text-3xl font-extrabold">{{ t.name }}</h1>
-      <p class="mt-3">I can't plan this one yet. <NuxtLink :to="`/${t.slug}`" class="font-semibold text-theme-accent underline">Join the list</NuxtLink> and I'll tell you when it opens.</p>
+      <p class="mt-3">I can't plan this one yet. <NuxtLink :to="occasionPath(t.slug)" class="font-semibold text-theme-accent underline">Join the list</NuxtLink> and I'll tell you when it opens.</p>
     </template>
 
     <template v-else>
@@ -289,14 +295,14 @@ useHead({ titleTemplate: null })
               <div class="face front" :aria-hidden="flipped">
                 <div class="photo">
                   <ProductPhoto :photo="top.photo" sizes="(min-width: 640px) 34rem, 100vw" decorative eager><div class="photo-fallback" /></ProductPhoto>
-                  <span v-if="top.fromOccasion" class="tag">In my {{ midSentence(t.name) }} plan</span>
+                  <span v-if="top.fromOccasion" class="tag">In my {{ occasionNoun(t.name) }} plan</span>
                   <span class="stamp is-keep" :style="{ opacity: Math.max(0, lean) }" aria-hidden="true">Keep</span>
                   <span class="stamp is-skip" :style="{ opacity: Math.max(0, -lean) }" aria-hidden="true">Skip</span>
                 </div>
                 <div class="body">
                   <p class="kind">{{ KIND_WORD[top.kind ?? 'experience'] }}</p>
                   <h2 class="name">{{ top.name }}</h2>
-                  <p class="by">{{ byLine(top) }}</p>
+                  <p class="by">{{ byLine(top) }}<RatedMark v-if="top.rating" :rating="top.rating" class="ml-2" /></p>
                   <p class="price">{{ priceWords(top) }}</p>
                   <p class="note">{{ confirmWords(top) }}</p>
                 </div>
@@ -305,7 +311,7 @@ useHead({ titleTemplate: null })
                 <div class="body">
                   <p class="kind">{{ KIND_WORD[top.kind ?? 'experience'] }}</p>
                   <h2 class="name">{{ top.name }}</h2>
-                  <p class="by">{{ byLine(top) }}</p>
+                  <p class="by">{{ byLine(top) }}<RatedMark v-if="top.rating" :rating="top.rating" class="ml-2" /></p>
                   <template v-if="top.included.length">
                     <h3 class="mt-4 text-sm font-bold">What's in it</h3>
                     <ul class="facts"><li v-for="x in top.included" :key="x">{{ x }}</li></ul>
@@ -353,7 +359,7 @@ useHead({ titleTemplate: null })
             <li v-for="c in g.items" :key="c.slug" class="row">
               <div class="min-w-0">
                 <p class="font-bold">{{ c.name }}</p>
-                <p class="text-sm text-theme-muted">{{ byLine(c) }}. {{ priceWords(c) }}</p>
+                <p class="text-sm text-theme-muted">{{ byLine(c) }}. {{ priceWords(c) }}<RatedMark v-if="c.rating" :rating="c.rating" class="ml-2 text-theme-ink" /></p>
               </div>
               <button type="button" class="pick" :aria-pressed="state.kept.includes(c.slug)" :aria-label="`${state.kept.includes(c.slug) ? 'Kept' : 'Keep'} ${c.name}`" @click="toggle(c)">{{ state.kept.includes(c.slug) ? 'Kept' : 'Keep' }}</button>
             </li>
@@ -381,7 +387,7 @@ useHead({ titleTemplate: null })
     </template>
 
     <!-- Turn what's kept into a day -->
-    <div v-if="bookable" class="dock">
+    <div v-if="bookable" ref="dock" class="dock">
       <div class="mx-auto flex max-w-xl items-center justify-between gap-3 px-4">
         <div class="min-w-0">
           <template v-if="keptCards.length">
@@ -395,7 +401,7 @@ useHead({ titleTemplate: null })
           </template>
           <template v-else>
             <p class="font-bold">Keep an idea to start your day</p>
-            <NuxtLink v-if="!ownMood" :to="`/plan/${t.slug}`" class="text-[0.8125rem] text-theme-muted underline">Or start from my plan</NuxtLink>
+            <NuxtLink v-if="!ownMood" :to="myPlan" class="text-[0.8125rem] text-theme-muted underline">Or start from my plan</NuxtLink>
           </template>
         </div>
         <NuxtLink v-if="keptCards.length" :to="toPlan" class="btn is-main shrink-0">See my day</NuxtLink>

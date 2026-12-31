@@ -173,7 +173,7 @@ Tap a booking in Today or Bookings.
 ### C4. History · 2 min · backoffice
 **Steps:** Carry on from C3.
 
-**Expected:** Oldest first, with the date and time: Booked, Checkout opened, Confirmed. Statuses read in words ("from: Paying now"), not codes like awaiting\_payment. No phone number or email appears in the history.
+**Expected:** Newest first, under the day, with the time: Confirmed, Payment received, Checkout opened, Booked, with the receipts among them. Statuses read in words ("from: Paying now"), not codes like awaiting\_payment. No phone number or email appears in the history.
 
 ### C5. Guest · 1 min · backoffice
 **Steps:** Carry on from C4.
@@ -580,6 +580,36 @@ As the owner, book on the guest site: Anniversary or birthday, 20 days from toda
 
 **Expected:** No Change the date.
 
+### I12. A car that now takes fewer people · 8 min · backoffice
+**Steps:** In the Catalogue, open a product of your own priced per car with a schedule and at least 2 places a day, note its **Max guests**, and set it to 4. Book it for 4 people, 30 days from today, and pay the deposit. Set **Max guests** to 2. On the booking tap **Change the date** and pick a day 7 days later. Read the box, tick **Keep today's price** and read it again, then untick it, say why and move it. Put **Max guests** back.
+
+**Expected:** The total doubles, and the box says "… now takes 2 cars, not 1 car. The new number is booked and in the total. Agree it with whoever runs it." With the price kept, the total is as before and it says "The price stays, so 1 car stays booked: check that's enough, or cancel and book again." After moving without keeping the price, the stop says 2 cars at the new price.
+
+### I13. Two flats shared by the group · 8 min · backoffice
+**Steps:** Signed in as an 82Brands sys-admin, open `/plan/anniversary-or-birthday` and tap **+** until Who is **9**. Tap **Stay the night**, then tap Celebration cake and **Remove**, and Simple decorated set-up and **Remove**. Pick a Tuesday at least 30 days away. Book it and pay. In the back office open the booking, tap **Change the date** and pick the Tuesday after. Say why and move it.
+
+**Expected:** The planner puts 8 in F1, the big flat and 1 in F2, a flat for two: GH₵1,877 and GH₵704. The box has the same total, GH₵2,581, both flats with their new date, and no line saying that one "now takes" more. It moves.
+
+### I14. A partner's stay moved to a weekend · 8 min · sysadmin
+**Steps:** In Senchi Retreat's Catalogue open **Cabin for two** (Test lodge: Weekend Cabins) and set its weekend net rate to **GH₵1,000** (saving asks why and for two-step sign-in). Book it for 2 people, 2 nights from a Wednesday at least 30 days away, and pay. Open `/admin/test-weekend-cabins/partner/trips` and note what the partner is paid. In the back office tap **Change the date**, pick the Friday 9 days later, tick that the partners agree, say why and move it. Look at the partner's trips again. Take the weekend rate off.
+
+**Expected:** Booked at GH₵1,878, with GH₵1,600 to the partner. The box says GH₵2,346.00, "up GH₵468.00", and "Cabin for two: the partner is paid GH₵2,000.00, not GH₵1,600.00." After moving, the partner's trip is on the Friday at GH₵2,000 (two nights at GH₵1,000).
+
+### I15. A stay booked before it had a schedule · 8 min · sysadmin
+**Steps:** Book **Riverside room with breakfast** (Test lodge: Riverside Rooms), which has no schedule, for 2 people and 1 night 40 days from today, and pay. On the booking record the partner's yes. In the Catalogue give the room a schedule: every day, 14:00, 1 place. Change the booking's date to 7 days later, ticking that the partners agree. Then, signed out, try to book the same room for that night. Take the schedule off.
+
+**Expected:** It moves at GH₵763, and the stop now has a time, 14:00. The room is full for the second guest.
+
+### I16. A departure the new day doesn't run · 6 min · sysadmin
+**Steps:** Book **Guided gorge walk** for 2 people on a Saturday about 30 days away, pay, and record the partner's yes. In the Catalogue change its time from 07:30 to **09:00**. Try to move the booking to the Saturday after, ticking that the partners agree. Put 07:30 back.
+
+**Expected:** "Guided gorge walk doesn't run at 07:30 on the new day. Pick another day, or cancel and book again at another time." The booking keeps its day and time.
+
+### I17. A stay whose check-in time changed · 5 min · sysadmin
+**Steps:** Book **F3, a flat for two** for 2 people, 2 nights, on days with no other booking about 60 days away, and pay. In the Catalogue change its check-in from 14:00 to **15:00**. Move the booking a week later. Put 14:00 back.
+
+**Expected:** It moves, and the stop now says 15:00.
+
 ## J. Sending the quote or the booking again (#378)
 
 Use H0 (a quote) and I0 (booked). On staging, messages aren't live: only the team's addresses and the allowlist get them.
@@ -727,7 +757,12 @@ As Josh, a sys-admin, in the 82Brands organisation (Home, with the organisation 
 ### M10. Phone size · 3 min · sysadmin
 **Steps:** On a phone, open 82Brands' Home.
 
-**Expected:** The cards two by two, without their explanations; the chart and the table fit the width (Day hidden on small phones); nothing runs off the right edge.
+**Expected:** The cards two by two, without their explanations; the chart and the table fit the width (Day hidden on small phones); nothing runs off the right edge. Pick a short range (the last 7 days) so the changes are large: a change such as "+625%" stays inside its own card, on the line under the amount when there isn't room beside it, and an amount of ten thousand cedis or more is a little smaller. The same on a laptop with the window made narrow.
+
+### M11. What hosts are charged is in Our margin · 6 min · sysadmin
+**Steps:** On a day when no host is charged anything, note Our margin's words. Then use a test host with a commission or a subscription set in System → Hosts' payouts (payouts plan, the sections on what 82Brands charges), once a payout has taken it. Pick last month, from its 1st to its last day, and compare with that host's Reports for the month.
+
+**Expected:** Before: "Guest price less partner net and offer codes, before Paystack fees", and nothing about hosts. After: the same with "; GH₵… commission and GH₵… subscription charged to hosts included" (only the one that is above 0), and those amounts are Reports' **Commission** and **Subscription** for every host together. With the last day left out, the subscription isn't counted.
 
 ## N. Booking rules: partner answer windows (#658, D271)
 
@@ -763,7 +798,7 @@ Worked out with `scripts/partner-answer-rules-check.mjs` on the production build
 ### N5. Use the platform's · 2 min · sysadmin
 **Steps:** In Senchi's **Settings → Booking rules** tap **Use the platform's**, write a reason and confirm.
 
-**Expected:** the card says **The platform's** again with 3 hours; the history shows the change back with your reason. The audit log has **rules.host_settings_cleared**.
+**Expected:** the card says **The platform's** again with 3 hours; the history shows the change back with your reason. System → Activity has **rules.host_settings_cleared**.
 
 ### N6. Put the platform's back · 2 min · sysadmin
 **Steps:** In **System → Bookings → Partner answers** set **Time to answer** back to 4 and save with "Back to defaults".
@@ -796,12 +831,12 @@ Worked out with `scripts/host-booking-rules-check.mjs` on the production build, 
 ### O1. The card follows the platform's · 2 min · backoffice
 **Steps:** In Senchi Retreat open **Settings → Booking rules**.
 
-**Expected:** **Group size and Today** comes first, marked **The platform's**: **Groups larger than this ask for a quote** 10 (2 to 100), **A quote request shows as late after** 24 hours (1 hour to 168 hours), **Balances show on Today this long before they fall due** 7 days (1 day to 30 days). Only the owner or a sys-admin can change them. System → Bookings has the same card, second on the page.
+**Expected:** **Group size and Today** comes first, marked **The platform's**: **Groups larger than this ask for a quote** 10 (2 to 100), **A quote request shows as late after** 24 hours (1 hour to 168 hours), **Balances show on Today this long before they fall due** 7 days (1 day to 30 days), and who pays when a group's booking in shares moves to a dearer day: **The organiser who booked**. Only the owner or a sys-admin can change them. System → Bookings has the same card, second on the page.
 
 ### O2. Senchi's own · 3 min · sysadmin
 **Steps:** Set 4 people, 2 hours and 20 days, tap **Review and save**, read the line under the title and save with "Testing O2".
 
-**Expected:** The review lists the three changes and says "New bookings follow the group size; a booking or request already made stays as it is. Today follows its two windows at once." (never "current.applies"). After saving, the card says **Your own**, with the platform's numbers under each field.
+**Expected:** The review lists the three changes and says "New bookings follow the group size; a booking or request already made stays as it is. Today follows its two windows at once. A change of date follows the rule of the day it is made." (never "current.applies"). After saving, the card says **Your own**, with the platform's numbers under each field.
 
 ### O3. A group above it asks, and the Book screen says why · 5 min · sysadmin
 **Steps:** Wait 15 seconds. In the planner open your day for **5** people and tap the button at the bottom. Close it, make it **4** and open it again.
@@ -884,3 +919,108 @@ As the owner of the test host, on a laptop unless a test says otherwise.
 ### Q4. Occasions promise no add-on that isn't sold yet · 3 min · guest
 **Steps:** Open Romantic weekend and read **Can we add something special?**. Open Team day out and read **Can we add our logo?**.
 **Expected:** the first offers a cake or a simple room set-up, the second your company logo on the quote page. Neither mentions a photographer or a banner.
+
+## R. Your business's logo (#751)
+
+Use a PNG or JPG under 1 MB as the logo. Put the old logo back at the end if there was one.
+
+### R1. Choose a logo · 3 min · backoffice
+**Steps:** As the owner, open **Settings → Organizations**, tap **Choose** under **Logo** and pick the picture. Don't tap **Save changes**. Then reload the page.
+
+**Expected:** "Logo saved". The new logo shows in the Logo row and the side menu (on a phone, open the menu) at once, and is still there after the reload.
+
+### R2. A file that won't do · 3 min · backoffice
+**Steps:** 1. Choose a picture over 1 MB. 2. Rename a text file to end in .png and choose it.
+
+**Expected:** 1: "That logo is over 1 MB. Choose a smaller one." 2: "Choose a JPG, PNG, GIF or WebP picture". The logo from R1 stays both times.
+
+### R3. The invitation shows it · 4 min · backoffice
+**Steps:** As the owner, **Settings → Members**, invite an address you can read. Open the invitation's link in a private window, without signing in.
+
+**Expected:** the logo from R1 shows on the invitation, above the business's name.
+
+### R4. A member can't change it · 3 min · backoffice
+**Steps:** Signed in as the Member (set-up step 1), open **Settings → Organizations**, choose a picture, then reload.
+
+**Expected:** an error message; after the reload the logo from R1 is still there.
+
+## S. The platform's name (#870)
+
+### S1. Tabs, and sign-in · 3 min · backoffice
+**Steps:** Sign out, open the sign-in page, then sign in and open Bookings.
+
+**Expected:** Sign-in welcomes you to Show Up And Go. The tab in the back office ends "· Show Up And Go". Your business's own name is unchanged in the menu.
+
+### S2. Two-step sign-in's new entry · 5 min · backoffice
+**Steps:** On a test login without two-step sign-in, turn it on and scan the code. Sign out and in again.
+
+**Expected:** The authenticator app lists the account as **ShowUpGo**, and the sign-in page asks for "the 6-digit code for ShowUpGo". An entry made before this keeps its old label and still works.
+
+### S3. A rename · 10 min · sysadmin
+**Steps:** On staging's Railway set `NUXT_PUBLIC_BRAND_NAME` to `Harbour Days Out`, delete `NUXT_PUBLIC_BRAND_SHORT`, then redeploy the latest commit so the site is built again (the manifest is made at build time). Open the home page, `/manifest.webmanifest` and `/api/health`. Put both values back.
+
+**Expected:** The header and tabs say Harbour Days Out. In the manifest `name` is "Harbour Days Out" and `short_name` "Harbour Days" (12 characters at most). Health says `"brand":"set"`. Nothing else needed changing.
+
+### S4. The old setting · 5 min · sysadmin
+**Steps:** On staging delete `NUXT_PUBLIC_BRAND_NAME` and set `NUXT_APP_NAME` to `Old Name`. After the redeploy look at `/api/health` and Railway's log. Put the settings back and delete `NUXT_APP_NAME`.
+
+**Expected:** Health says `"brand":"retired"`, the header says Old Name, and the log has one line: "[brand] NUXT_PUBLIC_APP_NAME and NUXT_APP_NAME are retired: set NUXT_PUBLIC_BRAND_NAME instead."
+
+## T. The email you sign in with (#711)
+
+Use a test account that isn't in `NUXT_SUPER_ADMIN_EMAILS`, with a password, and a second address you can read. On staging, 82Brands first adds both addresses to `NUXT_MESSAGES_ALLOWLIST`, or the emails are held. **Send the link** works five times from one place, wrong passwords included, then not until an hour has passed with no try: T1 uses two and T5 up to three, so do T6 an hour later or from another connection. Expected results were worked out by running the code (`scripts/change-email-check.mjs` on the production build, 26 Dec 2026).
+
+### T1. Ask for it · 4 min · backoffice
+**Steps:** In **Settings → Profile**, under **Change your email**, type the second address and a wrong password, and tap **Send the link**. Then type the right password and tap it again.
+
+**Expected:** First: "Not sent: That isn't your password." and no email. Then "Look in that inbox" names the address, and one email comes to it: "Confirm your new email". The **Email** field still shows the old address.
+
+### T2. Open it signed out, and say no · 4 min · backoffice
+**Steps:** Open T1's link in a private window. Sign in there with your old email. Tap **Not now**.
+
+**Expected:** The sign-in page, then Settings → Profile asking "Sign in with (the new address) from now on, instead of (the old one)?". After **Not now** the form is back and the **Email** field still shows the old address.
+
+### T3. Open it, and say yes · 4 min · backoffice
+**Steps:** Open the same link in the browser where you're signed in and tap **Use this email**. Then look in the old address's inbox. Sign out, try the old email, then the new one.
+
+**Expected:** Opening it changes nothing by itself. After the tap: "Email changed: You sign in with (the new address) from now on." The old address gets one email, "Your sign-in email was changed", which doesn't name the new one. The old email no longer signs in; the new one does, with the same password.
+
+### T4. The link again · 2 min · backoffice
+**Steps:** Open T1's link once more, signed in, and tap **Use this email**.
+
+**Expected:** "Not changed: That link doesn't work any more. It may have been used already: your sign-in email is the one shown above." Nothing changes and no email comes.
+
+### T5. An address somebody uses · 3 min · backoffice
+**Steps:** Ask to change to a colleague's sign-in address, with your password. Then change your own email back, as in T1 and T3.
+
+**Expected:** The same "Look in that inbox" as in T1, but neither of you gets an email and nothing changes. Changing back works as before.
+
+### T6. A server administrator · 2 min · sysadmin
+**Steps:** Signed in as Josh, ask to change the email, with the right password.
+
+**Expected:** "Not sent: Your email is one the server knows its administrators by. In Railway, take it out of NUXT_SUPER_ADMIN_EMAILS; change it here; then add the new one there."
+
+## U. Percents agreed with partners (#1084)
+
+As a sys-admin in **System → Bookings**, then as Senchi Retreat's owner in Catalogue.
+
+### U1. The card and its bounds · 4 min · sysadmin
+**Steps:**
+1. Open **System → Bookings** and find **Percents agreed with partners**.
+2. Set **A partner's commission, … up to** to 15 and **Our markup on a partner's net rate, from** to 20, and save with a reason.
+3. Set **A new product's markup starts at** to 25 as well, and save.
+
+**Expected:** 1: a commission from 0% up to 100%, a markup from 0% up to 300%, a new product's at 15%, and a partner keeps at most 100%. 2: "A new product's markup must be between the least and the most.", and nothing is saved. 3: saved, and History shows the three changes
+
+### U2. On a partner and a product · 5 min · backoffice
+**Steps:**
+1. With U1's bounds set, wait 15 seconds. In Catalogue open a partner paid by commission and read the line under **Commission (%)**. Type 40 and leave the box. Then type 12.5 and save.
+2. Open a product whose markup is 15% and read the line under **Markup (%)**. Change only its description and save.
+3. Add a new product and open it.
+
+**Expected:** 1: "Whole percents, 0 to 15"; 40 becomes 15, or what was agreed when that is more. 12.5 stays as typed, and saving says "A commission is a whole percent, so 12.5% can't be kept. Use 12% or 13%." 2: "Whole percents, 20 to 300"; the markup is still 15 and it saves. 3: its markup is 25
+
+### U3. Put it back · 1 min · sysadmin
+**Steps:** Set the card back to its defaults and save.
+
+**Expected:** Saved; the lines under the boxes say 0 to 100 and 0 to 300 again

@@ -4,8 +4,8 @@
  * design system and stay light until someone picks Dark, even on a device set
  * to dark; Dark uses the design system's dark tokens, survives a reload and
  * never reaches a guest page. The user menu offers Appearance and no Theme
- * colours. Used by the smoke test; add back-office checks a page fetch can't
- * see here.
+ * colours. Home's cards keep big figures and changes inside them (#940). Used
+ * by the smoke test; add back-office checks a page fetch can't see here.
  *
  *   NUXT_SUPER_ADMIN_EMAILS=… NUXT_SUPER_ADMIN_INITIAL_PASSWORD=… node scripts/backoffice-check.mjs [base-url]
  *
@@ -23,9 +23,55 @@ const fails = []
 const expect = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) fails.push(what) }
 
 // The design system's back-office primary and page colours (D36), as the browser reports them
+// A click before the page has hydrated is lost
+const hydrated = page => page.waitForFunction(() => document.querySelector('#__nuxt')?.__vue_app__?.$nuxt?.isHydrating === false)
+
 const tokens = JSON.parse(readFileSync(new URL('../layers/themes/design/tokens.json', import.meta.url), 'utf8'))
 const hex = s => s && s.toLowerCase()
 const tokenFor = name => tokens.color.tokens.find(t => t.name === name).dark.backoffice
+
+/**
+ * Home's cards with big figures and changes of three and four figures (#940): on a
+ * phone and a laptop every word and badge stays inside its own card. The server's
+ * answer is the real one with these figures put in, asked for by changing Daily to Weekly.
+ */
+async function homeCards(ctx) {
+  const BIG = { bookings: { value: 1240, change: -100 }, guests: { value: 10240, change: 1033 }, collected: { pesewas: 123_456_700, change: 1250 }, margin: { pesewas: 145_000, change: 625 }, payoutsDue: { count: 12, pesewas: 98_765_400 } }
+  for (const [org, width, cards] of [['82brands', 1280, 5], ['82brands', 390, 5], ['senchi', 1280, 4], ['senchi', 390, 4]]) {
+    const page = await ctx.newPage()
+    await page.setViewportSize({ width, height: 844 })
+    await page.route(/\/api\/(admin\/platform|host\/senchi)\/home\?.*period=weekly/, async (r) => {
+      const res = await r.fetch()
+      const json = await res.json()
+      for (const k of Object.keys(BIG)) if (json[k]) json[k] = { ...json[k], ...BIG[k] }
+      await r.fulfill({ response: res, json })
+    })
+    await page.goto(`${base}/admin/${org}`, { waitUntil: 'networkidle' })
+    await page.getByRole('combobox').filter({ hasText: 'Daily' }).click()
+    await page.getByRole('option', { name: /weekly/i }).click()
+    const shown = await page.getByText('GH₵1,234,567', { exact: true }).first().waitFor({ timeout: 10_000 }).then(() => true, () => false)
+    const { n, spilled } = await page.evaluate(() => {
+      const found = [...document.querySelectorAll('[data-slot=root][class*="first:rounded-l-lg"]')]
+      const spilled = []
+      for (const card of found) {
+        const c = card.getBoundingClientRect()
+        const inner = c.right - Number.parseFloat(getComputedStyle(card.querySelector('[data-slot=container]') ?? card).paddingRight)
+        // The words themselves, not their boxes: a paragraph's box can be right while its text runs on
+        const walk = document.createTreeWalker(card, NodeFilter.SHOW_TEXT)
+        for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+          if (!t.textContent.trim()) continue
+          const range = document.createRange()
+          range.selectNodeContents(t)
+          for (const b of range.getClientRects()) if (b.width > 0 && b.right > inner + 1) spilled.push(`"${t.textContent.trim().slice(0, 24)}" by ${Math.round(b.right - inner)} px`)
+        }
+      }
+      return { n: found.length, spilled: [...new Set(spilled)] }
+    })
+    expect(shown && n === cards && !spilled.length, `Home's cards for ${org} at ${width} px keep their figures and changes inside (${n} cards; ${spilled.join(', ') || 'nothing over'}${shown ? '' : '; the figures never showed'})`)
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/home-${org}-${width}.png` })
+    await page.close()
+  }
+}
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || process.env.CHROME || '/usr/bin/google-chrome' })
 try {
@@ -35,7 +81,7 @@ try {
     if (!signIn.ok()) { expect(false, `signed in as a sys-admin (${signIn.status()})`); continue }
     const page = await ctx.newPage()
     await page.goto(`${base}/admin/senchi/catalogue`, { waitUntil: 'networkidle' })
-    await page.waitForTimeout(400)
+    await hydrated(page)
     const look = await page.evaluate(() => {
       const cs = getComputedStyle(document.documentElement)
       return { dark: document.documentElement.classList.contains('dark'), primary: cs.getPropertyValue('--ui-primary').trim(), dsPrimary: cs.getPropertyValue('--ds-primary').trim(), bg: getComputedStyle(document.body).backgroundColor }
@@ -45,7 +91,7 @@ try {
 
     if (scheme === 'light') {
       await page.getByRole('button', { name: /admin/ }).last().click()
-      await page.waitForTimeout(400)
+      await page.locator('[role^=menuitem]').first().waitFor()
       const items = await page.locator('[role^=menuitem]').allInnerTexts()
       const labels = items.map(s => s.trim())
       const offered = labels.filter(s => /^(Theme|Primary|Neutral)$/.test(s))
@@ -54,7 +100,8 @@ try {
       // Choose Dark in the menu (#143, D303)
       await page.getByRole('menuitem', { name: 'Appearance' }).click()
       await page.getByRole('menuitemcheckbox', { name: 'Dark' }).click()
-      await page.waitForTimeout(400)
+      // A choice that never takes is said by the check below
+      await page.waitForFunction(() => document.documentElement.classList.contains('dark') && document.cookie.includes('bo-appearance=dark')).catch(() => {})
       const dark = tokenFor('surface')
       const chosen = () => page.evaluate(() => {
         const cs = getComputedStyle(document.documentElement)
@@ -75,10 +122,11 @@ try {
       expect(!guest.dark && hex(guest.surface) !== hex(dark), `a guest page stays light with Dark chosen (${JSON.stringify(guest)})`)
       // Choose Light in the menu: at once, and kept after a reload
       await page.goto(`${base}/admin/senchi/catalogue`, { waitUntil: 'networkidle' })
+      await hydrated(page)
       await page.getByRole('button', { name: /admin/ }).last().click()
       await page.getByRole('menuitem', { name: 'Appearance' }).click()
       await page.getByRole('menuitemcheckbox', { name: 'Light' }).click()
-      await page.waitForTimeout(400)
+      await page.waitForFunction(() => !document.documentElement.classList.contains('dark') && document.cookie.includes('bo-appearance=light')).catch(() => {})
       now = await chosen()
       expect(!now.dark && hex(now.surface) !== hex(dark), `choosing Light turns it back at once (${JSON.stringify(now)})`)
       await page.reload({ waitUntil: 'networkidle' })
@@ -106,10 +154,14 @@ try {
       const label = (await first.innerText().catch(() => '')).replace(/\s+/g, ' ')
       expect(label.trim().startsWith('Cancelling') && /two-step sign-in/.test(label), `Help search: the first result is Cancelling, with its sentence (${label.slice(0, 120)})`)
       await first.click().catch(() => {})
-      await page.waitForTimeout(800)
+      await page.waitForFunction(() => {
+        const at = document.getElementById('cancelling')?.getBoundingClientRect().top
+        return location.hash === '#cancelling' && at !== undefined && at >= 0 && at < 400
+      }, null, { timeout: 10_000 }).catch(() => {})
       const top = await page.evaluate(() => document.getElementById('cancelling')?.getBoundingClientRect().top ?? null)
       expect(page.url().endsWith('/help/bookings#cancelling') && top !== null && top >= 0 && top < 400, `Help search: the result opens Bookings at Cancelling (${page.url()}, section at ${top} px)`)
     }
+    if (scheme === 'light') await homeCards(ctx)
     await ctx.close()
   }
   expect(tokens && typeof tokens === 'object', 'read the design tokens')

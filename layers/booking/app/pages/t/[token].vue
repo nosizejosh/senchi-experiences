@@ -15,11 +15,11 @@ interface Trip { theme: string, occasion: string, tokens: ThemeTokens | null, ti
 
 const route = useRoute()
 const token = String(route.params.token ?? '')
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+const appName = useSiteBrand().name
 const { data, error } = await useFetch<Trip>(`/api/trips/${token}`, { key: `trip-${token}` })
 if (error.value || !data.value) throw createError({ statusCode: 404, statusMessage: 'Trip not found', fatal: true })
 const trip = computed(() => data.value!)
-useThemeSkin(computed(() => trip.value.tokens ? { slug: trip.value.theme, tokens: trip.value.tokens } : null))
+useThemeSkin(computed(() => ({ slug: trip.value.theme, tokens: trip.value.tokens })))
 // Light on data (#113): the occasion's colour instead of the cover photo
 const { light } = useGuestPrefs()
 
@@ -32,7 +32,7 @@ const ready = ref(false)
 onMounted(() => { ready.value = true })
 
 function addToCalendar() {
-  const ics = buildIcs(tripEvents(trip.value.stops), { name: title.value, uid: `trip-${trip.value.date}`, url: window.location.href, note: 'Times are the plan; each partner confirms theirs.' })
+  const ics = buildIcs(tripEvents(trip.value.stops), { name: title.value, uid: `trip-${trip.value.date}`, brand: { name: appName }, url: window.location.href, note: 'Times are the plan; each partner confirms theirs.' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }))
   a.download = `${trip.value.theme}-${trip.value.date}.ics`
@@ -42,12 +42,14 @@ function addToCalendar() {
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
 }
 
+// The link's preview is fetched from outside: an uploaded photo needs the site in its address (#744)
+const { origin } = useGeoSite()
 useSeoMeta({
   title: () => `${title.value}, ${longDay(trip.value.date)} · ${appName}`,
   ogTitle: () => `${title.value}, ${longDay(trip.value.date)}`,
   description: () => trip.value.invite ?? `The plan for ${longDay(trip.value.date)} at Senchi.`,
   ogDescription: () => trip.value.invite ?? `The plan for ${longDay(trip.value.date)} at Senchi.`,
-  ogImage: () => trip.value.cover?.src,
+  ogImage: () => trip.value.cover ? photoAbsolute(trip.value.cover.src, origin) : undefined,
   robots: 'noindex, nofollow'
 })
 useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer' }] })
@@ -56,7 +58,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 <template>
   <div class="pb-24 font-sans">
     <div class="hero">
-      <img v-if="trip.cover && !light" :src="trip.cover.src" :alt="trip.cover.alt" class="hero-img" width="1200" height="600" fetchpriority="high">
+      <img v-if="trip.cover && !light" :src="photoSrc(trip.cover.src, 960)" :srcset="photoSrcset(trip.cover.src, [480, 768, 960, 1280]) ?? undefined" sizes="100vw" :alt="trip.cover.alt" class="hero-img" width="1200" height="600" fetchpriority="high">
       <div class="hero-text mx-auto max-w-xl px-4">
         <p class="text-sm font-bold opacity-90">You're invited</p>
         <h1 class="font-heading text-3xl font-extrabold leading-tight tracking-[-0.02em]">{{ title }}</h1>
@@ -87,7 +89,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
         </ul>
       </template>
       <p class="mt-4 text-[0.8125rem] text-theme-muted">Times are the plan; each partner confirms theirs.</p>
-      <NuxtLink :to="`/${trip.theme}`" class="own mt-6">Plan your own day at Senchi</NuxtLink>
+      <NuxtLink :to="occasionPath(trip.theme)" class="own mt-6">Plan your own day at Senchi</NuxtLink>
     </div>
   </div>
 </template>

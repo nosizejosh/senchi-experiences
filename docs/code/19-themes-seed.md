@@ -28,7 +28,7 @@
 
 ## Rules the test enforces
 
-1. **The D2 line-up, plus A stay by the Volta (D44):** exactly the eight bookable and three interest-list themes, unique slugs, orders 1 to 11.
+1. **The D2 line-up, plus A stay at Senchi (D44):** exactly the eight bookable and three interest-list themes, unique slugs, orders 1 to 11.
 2. **No prices anywhere.** A guest price comes from the partner's written net rate plus markup (PRD). No `price`, `amount`, `rate` or `pesewas` keys, and no "GH₵ 1,200"-style text.
 3. **Contrast:** ink on background and surface, accent ink on accent, and accent on background all meet WCAG AA (4.5:1).
 4. **At most two font families per theme** (self-hosted, TRD).
@@ -37,5 +37,6 @@
 ## Writing guidance
 
 - British English, plain and specific. Answer first, then detail.
+- Where it is: a stay, a night and rest are at Senchi or near the Volta, never by the lake or the water. A day out, a cruise and a riverside meal are at the lake and may say so. `where-senchi-is.test.ts` reads this file, and `occasion-lines.test.ts` every line of the four occasions that sell a night (#842, #875, D347).
 - Never promise what a partner hasn't agreed in writing: confirmation windows (4 hours, 7am to 8pm, D8), deposits (50% for team quotes, D5), the booking-agent role (D7) and "licensed operators with life jackets" are the facts the copy may state.
 - A theme turns `bookable` only when every default-bundle product has a written rate, terms on file and Josh's in-person test (D2). Until then it can launch with fewer items, or stay `interest`.

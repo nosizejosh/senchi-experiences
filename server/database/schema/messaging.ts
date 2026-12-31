@@ -14,7 +14,9 @@ export const MESSAGE_STATUSES = ['sending', 'sent', 'delivered', 'read', 'unclea
 export type MessageStatus = typeof MESSAGE_STATUSES[number]
 
 /**
- * One message on one channel, logged against its booking (TRD Messaging).
+ * One message on one channel, logged against its booking (TRD Messaging), or
+ * against the platform organisation for the few about none (#715, D339): an
+ * occasion that opened and an alert to the team.
  * Every WhatsApp message to a guest or partner has a row, and is claimed
  * here before it is sent, so it goes once; the messages that only exist
  * with WhatsApp (D300) keep their SMS and email rows here too. Receipts,
@@ -25,10 +27,11 @@ export type MessageStatus = typeof MESSAGE_STATUSES[number]
 export const messageLog = pgTable('message_log', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
   organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
-  bookingId: uuid('booking_id').notNull(),
+  /** Null, as `audience` is, only for a message about no booking (#715) */
+  bookingId: uuid('booking_id'),
   /** The stop a partner's message is about */
   lineId: uuid('line_id').references(() => bookingLine.id, { onDelete: 'cascade' }),
-  audience: text('audience').$type<'guest' | 'partner'>().notNull(),
+  audience: text('audience').$type<'guest' | 'partner' | 'staff'>(),
   kind: text('kind').notNull(),
   /** What it is about, unique for its kind: a payment's id, a trip's date */
   subject: text('subject').notNull(),
@@ -58,7 +61,8 @@ export const messageLog = pgTable('message_log', {
   index('message_log_to_idx').on(t.toHash, t.createdAt),
   index('message_log_cover_idx').on(t.updatedAt).where(sql`${t.coverText} is not null`),
   foreignKey({ name: 'message_log_booking_same_org_fk', columns: [t.bookingId, t.organizationId], foreignColumns: [booking.id, booking.organizationId] }).onDelete('cascade'),
-  check('message_log_audience_check', sql`${t.audience} in ('guest', 'partner')`),
+  check('message_log_about_check', sql`(${t.bookingId} is null) = (${t.audience} is null)`),
+  check('message_log_audience_check', sql`${t.audience} in ('guest', 'partner', 'staff')`),
   check('message_log_channel_check', sql`${t.channel} in ('whatsapp', 'sms', 'email')`),
   check('message_log_status_check', sql`${t.status} in ('sending', 'sent', 'delivered', 'read', 'unclear', 'held', 'failed', 'no_address', 'not_configured')`)
 ])
@@ -115,6 +119,8 @@ export type WhatsAppEventData =
   | { type: 'status', id: string, ref: string | null, status: string, code: number | null, title: string | null, at: string | null }
   | { type: 'guest', chatId: string, text: string | null, media: string | null, contextId: string | null, partnerIds: string[], stop: 'stop' | 'start' | null }
   | { type: 'partner', partnerIds: string[], payload: string | null, contextId: string | null, stop: 'stop' | 'start' | null }
+  /** I've got it, from someone on the duty roster (#1112): who, and which call */
+  | { type: 'duty', personId: string, callId: string }
 
 /**
  * A notice from Meta, stored after its signature is checked, answered 200 at

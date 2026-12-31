@@ -288,9 +288,9 @@ On the test site once #666's Ask Help pull request is merged and Ask Help is swi
 **Expected:** The review lists "Offered to hosts: Off → On"; after saving, **History** shows your name, the reason and that change. The host owner now sees the box. Set hosts back to **Off** the same way afterwards.
 
 ### G6. Questions kept, unanswered first · 3 min · sysadmin
-**Steps:** As the sys-admin, System → Concierge → Ask Help, after G2 and G3. Look at **Questions, last 30 days**; then turn off **Only those the manual didn't answer**. Then open System → Audit log.
+**Steps:** As the sys-admin, System → Concierge → Ask Help, after G2 and G3. Look at **Questions, last 30 days**; then turn off **Only those the manual didn't answer**. Then open System → Activity and search `help.questions_read`.
 
-**Expected:** With the switch on: G3's question, "tester", **Not in the manual**. With it off: G2's too, **Answered**, with the sections used. The figures above count both. The audit log has **help.questions_read** for each time you opened the page.
+**Expected:** With the switch on: G3's question, "tester", **Not in the manual**. With it off: G2's too, **Answered**, with the sections used. The figures above count both. System → Activity has a line for each time you opened the page.
 
 ### G7. Contact details never go · 2 min · backoffice
 **Steps:** As the tester, ask `how do I report a failure, my number is 024 555 0101`. Then, as the sys-admin, look at that question in System → Concierge → Ask Help.

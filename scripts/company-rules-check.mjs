@@ -19,8 +19,9 @@
  */
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
-import { checker, inDays, person, sleep } from './lib/money-test.mjs'
+import { checker, inDays, person, sleep, withTwoStep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -37,6 +38,7 @@ if (!url || !adminEmails || !adminPassword) {
 const { check, failures } = checker()
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const admin = person(H)
 const adminEmail = adminEmails.split(',')[0].trim()
 const B = '/api/host/senchi'
@@ -74,7 +76,7 @@ try {
   const C0 = (await admin('GET', '/api/admin/rules/companies')).json
   was = C0?.settings
   check(/saved from now on follow them; those already saved keep theirs/.test(C0?.appliesTo ?? ''), `the review says what a change applies to (${C0?.appliesTo})`)
-  check(JSON.stringify(C0?.defaults) === JSON.stringify({ teamMoneyMinPesewas: 100, teamMoneyMaxPesewas: 100_000_000, cardMaxMonths: 12, creditDaysMax: 60, creditLimitMinPesewas: 100, creditLimitMaxPesewas: 100_000_000, cancelCharge: 'by_hand' }), `GH₵1 to GH₵1,000,000, 12 months, 60 days (${JSON.stringify(C0?.defaults)})`)
+  check(JSON.stringify(C0?.defaults) === JSON.stringify({ teamMoneyMinPesewas: 100, teamMoneyMaxPesewas: 100_000_000, cardMaxMonths: 12, creditDaysMax: 60, creditLimitMinPesewas: 100, creditLimitMaxPesewas: 100_000_000, cancelCharge: 'by_hand', bankShares: 'on' }), `GH₵1 to GH₵1,000,000, 12 months, 60 days (${JSON.stringify(C0?.defaults)})`)
   // Granted under the defaults, below or beyond the bounds about to be set: a GH₵10 allowance, a year's card, a GH₵10 team budget
   const earlyName = `Bounds Check ${randomUUID().slice(0, 6)} Ltd`
   r = await admin('POST', `${B}/companies`, { name: earlyName, defaultAllowancePesewas: 1_000 })
@@ -83,8 +85,8 @@ try {
   check(r.status === 200 && !!early, `a company with a GH₵10 allowance is saved under the defaults (${r.status})`)
   const cruise = ((await admin('GET', `${B}/companies/${early}`)).json?.products ?? []).find(p => p.slug === 'dodi-island-cruise')
   if (!cruise?.floorPesewas) throw new Error('Seed the catalogue first (no dodi-island-cruise with a floor)')
-  const card = { validFrom: inDays(0), note: 'Bounds check', prices: [{ productId: cruise.id, unitPricePesewas: cruise.floorPesewas + 1000 }] }
-  r = await admin('POST', `${B}/companies/${early}/cards`, { ...card, validTo: monthsOn(inDays(0), 12) })
+  const card = { validFrom: inDays(0), note: 'Bounds check', reason: 'Company bounds check', prices: [{ productId: cruise.id, priceBasis: cruise.priceBasis, unitPricePesewas: cruise.floorPesewas + 1000 }] }
+  r = await withTwoStep(db, adminEmail, () => admin('POST', `${B}/companies/${early}/cards`, { ...card, validTo: monthsOn(inDays(0), 12) }))
   const yearCard = r.json?.id
   check(r.status === 200 && !!yearCard, `a year's card is saved under the defaults, to ${monthsOn(inDays(0), 12)} (${r.status} ${r.json?.statusMessage ?? ''})`)
   const plan = { theme: 'anniversary-or-birthday', name: 'Bounds check', date: inDays(30), guests: 2, stops: [{ product: SLUG, label: 'Bounds check boat' }] }
@@ -96,7 +98,7 @@ try {
   check(team?.code && r.status === 200, `a team budget of GH₵10 a person is saved under the defaults (${r.status} ${r.json?.statusMessage ?? ''})`)
 
   console.log('== saving needs two-step sign-in; the database\'s numbers are the most')
-  const tight = { teamMoneyMinPesewas: 5_000, teamMoneyMaxPesewas: 2_000_000, cardMaxMonths: 6, creditDaysMax: 30, creditLimitMinPesewas: 10_000, creditLimitMaxPesewas: 10_000_000, cancelCharge: 'by_hand' }
+  const tight = { teamMoneyMinPesewas: 5_000, teamMoneyMaxPesewas: 2_000_000, cardMaxMonths: 6, creditDaysMax: 30, creditLimitMinPesewas: 10_000, creditLimitMaxPesewas: 10_000_000, cancelCharge: 'by_hand', bankShares: 'on' }
   await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE email = $1`, [adminEmail])
   r = await put(tight)
   check(r.status === 403, `refused without two-step sign-in (${r.status})`)
@@ -152,7 +154,7 @@ try {
   check(r.status === 200, `the team budget saved again at GH₵10 is kept (${r.status} ${r.json?.statusMessage ?? ''})`)
 
   console.log('== raised past the numbers as built, to the database\'s own (#687)')
-  const most = { teamMoneyMinPesewas: 100, teamMoneyMaxPesewas: 1_000_000_000, cardMaxMonths: 24, creditDaysMax: 120, creditLimitMinPesewas: 100, creditLimitMaxPesewas: 1_000_000_000, cancelCharge: 'by_hand' }
+  const most = { teamMoneyMinPesewas: 100, teamMoneyMaxPesewas: 1_000_000_000, cardMaxMonths: 24, creditDaysMax: 120, creditLimitMinPesewas: 100, creditLimitMaxPesewas: 1_000_000_000, cancelCharge: 'by_hand', bankShares: 'on' }
   r = await put(most, 'Company bounds check: raised')
   check(r.status === 200, `raised to GH₵10,000,000, 24 months and 120 days (${r.status} ${r.json?.statusMessage ?? ''})`)
   await settle()
@@ -185,7 +187,7 @@ try {
   check(r.status === 422 && /Net days from 1 to 60/.test(r.text), `new terms of 90 days are refused (${r.status})`)
 
   console.log('== the change is audited with its reason')
-  const audit = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'rules.settings_changed' AND target_id = 'rules.companies' AND details LIKE '%"reason":"Company bounds check"%' AND details LIKE '%cardMaxMonths: 12 months → 6 months%'`)).rows[0].n
+  const audit = (await db.query(`SELECT count(*)::int AS n FROM audit_log WHERE action = 'rules.settings_changed' AND target_id = 'rules.companies' AND details LIKE '%"reason":"Company bounds check"%' AND details LIKE '%"cardMaxMonths"%'`)).rows[0].n
   check(audit >= 1, `audited (${audit})`)
 }
 catch (err) {
@@ -212,6 +214,7 @@ finally {
     await db.query(`DELETE FROM company_link WHERE account_id = $1`, [a])
     await db.query(`DELETE FROM rate_card_price WHERE rate_card_id IN (SELECT id FROM rate_card WHERE account_id = $1)`, [a])
     await db.query(`DELETE FROM rate_card WHERE account_id = $1`, [a])
+    await db.query(`DELETE FROM setting_change WHERE key = $1`, [`company.prices@${a}`])
     await db.query(`DELETE FROM corporate_account WHERE id = $1`, [a])
   }
   await db.end()

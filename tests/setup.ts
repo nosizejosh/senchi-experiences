@@ -1,5 +1,9 @@
 import { vi } from 'vitest'
 
+// The smoke test's settings, still in the shell after a check was run, made tests of the code's
+// defaults fail for no reason (#798). A test that needs a setting sets it itself, after this
+for (const name of Object.keys(process.env)) if (name === 'PORT' || name.startsWith('NUXT_')) Reflect.deleteProperty(process.env, name)
+
 // Mock Nuxt composables
 vi.mock('#app/nuxt', () => ({
   useRuntimeConfig: () => ({

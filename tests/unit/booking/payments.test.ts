@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bookingMoney, nextAttempt, nextCharge, parseReference, paymentNet, paymentReference } from '../../../layers/booking/shared/utils/payments'
+import { bookingMoney, nextAttempt, nextCharge, notGivenBack, parseReference, paymentNet, paymentReference, towardTotal } from '../../../layers/booking/shared/utils/payments'
 
 describe('payment references (#104, D31)', () => {
   it('keeps <code>-<attempt> for the organiser and adds P<n> for other payers', () => {
@@ -22,7 +22,7 @@ describe('money per payment (#104)', () => {
 
   it('nets each payment by its processed refunds and counts pending ones as spoken for', () => {
     const refunds = [{ paymentId: 'a', amountPesewas: 1000, status: 'processed' }, { paymentId: 'a', amountPesewas: 500, status: 'pending' }, { paymentId: 'a', amountPesewas: 200, status: 'failed' }]
-    expect(paymentNet(pay('a', 5000), refunds)).toEqual({ paid: 5000, refunded: 1000, pending: 500, net: 4000, refundable: 3500 })
+    expect(paymentNet(pay('a', 5000), refunds)).toEqual({ paid: 5000, refunded: 1000, pending: 500, net: 4000, refundable: 3500, onItsWay: 500, sentBack: 1000 })
   })
 
   it('a payment that never succeeded has nothing to refund', () => {
@@ -98,7 +98,7 @@ describe('a payment held for a person to refund (#651, D268)', () => {
   const held = { id: 'h', payerId: 'p1', amountPesewas: 60000, status: 'success', refundHeldAt: '2026-12-19T20:00:00Z' }
   const kept = { id: 'k', payerId: 'p1', amountPesewas: 100000, status: 'success' }
   it('counts as nothing on the booking and is no source for another refund', () => {
-    expect(paymentNet(held, [])).toEqual({ paid: 0, refunded: 0, pending: 0, net: 0, refundable: 0 })
+    expect(paymentNet(held, [])).toEqual({ paid: 0, refunded: 0, pending: 0, net: 0, refundable: 0, onItsWay: 0, sentBack: 0 })
     expect(bookingMoney([kept, held], []).netPesewas).toBe(100000)
   })
   it('lowers nothing the guest is asked for', () => {
@@ -152,5 +152,20 @@ describe('in-stay orders and the trip\'s balance (#66, D310)', () => {
   })
   it('nor does a dinner still owed back make the trip look paid', () => {
     expect(nextCharge({ totalPesewas: 100_000, inStayPesewas: 0, depositPesewas: 50_000, status: 'confirmed' }, payer, [trip, order])).toEqual({ amountPesewas: 50_000, purpose: 'balance' })
+  })
+  it('what counts toward the total is the trip\'s money and the orders on it, never one that came off (#793)', () => {
+    expect(towardTotal({ inStayPesewas: 30_000 }, [trip, order], [])).toEqual({ paidPesewas: 80_000, netPesewas: 80_000 })
+    // Came off, its refund not sent, on its way, or back: the same
+    for (const refunds of [[], [{ paymentId: 'o', amountPesewas: 30_000, status: 'pending' }], [{ paymentId: 'o', amountPesewas: 30_000, status: 'processed' }]]) expect(towardTotal({ inStayPesewas: 0 }, [trip, order], refunds)).toEqual({ paidPesewas: 50_000, netPesewas: 50_000 })
+    expect(towardTotal({ inStayPesewas: 0 }, [trip], [{ paymentId: 'a', amountPesewas: 5_000, status: 'processed' }])).toEqual({ paidPesewas: 50_000, netPesewas: 45_000 })
+  })
+})
+
+describe('a second payment after a goodwill (#997)', () => {
+  const p = (id: string, amountPesewas: number) => ({ id, payerId: 'p1', amountPesewas, status: 'success' })
+  it('one given back whole counts no more; one given back in part, or whose refund failed, still does', () => {
+    const payments = [p('a', 100), p('b', 100), p('c', 100)]
+    const refunds = [{ paymentId: 'a', amountPesewas: 100, status: 'processed' }, { paymentId: 'b', amountPesewas: 40, status: 'pending' }, { paymentId: 'c', amountPesewas: 100, status: 'failed' }]
+    expect(notGivenBack(payments, refunds).map(x => x.id)).toEqual(['b', 'c'])
   })
 })

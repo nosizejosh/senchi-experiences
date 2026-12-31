@@ -12,8 +12,8 @@ export default defineNuxtConfig({
   nitro: {
     serverAssets: [
       { baseName: 'manual', dir: `${docs}/manual`, pattern: '*.md' },
-      // The feature map (the "?" button, D90) and the release notes, released and not (What's new, #333, D93)
-      { baseName: 'docs', dir: docs, pattern: '{feature-map,releases,unreleased}.md' }
+      // The feature map (the "?" button, D90) and the release notes, released and not, one file per pull request (What's new, #333, D93, D379)
+      { baseName: 'docs', dir: docs, pattern: '{feature-map,releases,unreleased,unreleased/*}.md' }
     ]
   }
 })

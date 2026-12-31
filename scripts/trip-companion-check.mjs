@@ -42,6 +42,7 @@ import { writeFileSync } from 'node:fs'
 import pg from 'pg'
 import { checker, fakePaystack, handled, inDays, notify, person } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -59,6 +60,7 @@ const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const admin = person(H)
 const anon = person(H)
 const suffix = randomUUID().slice(0, 6)
@@ -212,7 +214,7 @@ try {
     r = await live()
     check(r.json?.timings?.lateMinutes === 30 && r.json.timings.nearMetres === 1000 && r.json.timings.endHours === 3, `the live view sends the new timings (got ${JSON.stringify(r.json?.timings)})`)
     const audit = (await db.query(`SELECT details FROM audit_log WHERE action = 'rules.settings_changed' AND target_id = 'rules.live_day' ORDER BY created_at DESC LIMIT 1`)).rows[0]?.details ?? ''
-    check(/Trip check/.test(audit) && /lateMinutes: 15 minutes → 30 minutes/.test(audit), `audited with the reason and the change (got ${String(audit).slice(0, 120)})`)
+    check(/Trip check/.test(audit) && JSON.parse(audit).change.some(c => c.field === 'lateMinutes' && c.before === 15 && c.after === 30), `audited with the reason and the change (got ${String(audit).slice(0, 120)})`)
     r = await admin('GET', '/api/admin/rules/reminders')
     const rem = r.json
     r = await put('reminders', { ...rem.settings, pushDaysAhead: 3, pushFrom: 510 }, 'Trip check', rem.updatedAt); check(r.status === 422 && /on the hour/.test(r.text), `08:30, not on the hour → 422 (got ${r.status} ${r.text.slice(0, 80)})`)
@@ -229,7 +231,8 @@ try {
 
     console.log('== System → Planner: the day\'s rules are settings, and a booking keeps its own (#661, D275)')
     const madeWith = (await db.query(`SELECT rules FROM booking WHERE code = $1`, [b.code])).rows[0]?.rules
-    check(madeWith?.planner_day?.driveMinutes === 90 && madeWith?.near_you?.roadKmh === 60 && madeWith?.airport_pickup?.waitMinutes === 45, `the booking kept the day it was made with (got ${JSON.stringify(madeWith)?.slice(0, 120)})`)
+    // Its boat leaves from Akosombo's port, so the drive it keeps is the estimate to there (D470), not the setting
+    check(madeWith?.planner_day?.driveMinutes === 100 && madeWith?.near_you?.roadKmh === 70 && madeWith?.airport_pickup?.waitMinutes === 45, `the booking kept the day it was made with (got ${JSON.stringify(madeWith)?.slice(0, 120)})`)
     const day = (await admin('GET', '/api/admin/rules/planner_day')).json
     rulesMade.push(...['rules.planner_day', 'rules.airport_pickup'].filter(k => !had.includes(k)))
     r = await put('planner_day', { ...day.settings, pickup: 425 }, 'Trip check', day.updatedAt); check(r.status === 422 && /15-minute steps/.test(r.text), `07:05, not in quarter hours → 422 (got ${r.status} ${r.text.slice(0, 80)})`)
@@ -238,7 +241,7 @@ try {
     r = await anon('GET', '/api/planner-rules', undefined, `10.93.0.${++ip}`)
     check(r.status === 200 && r.json?.day?.driveMinutes === 150 && r.json?.deck?.deckMax === 10 && r.json?.pickup?.maxArrivals === 8, `the public rules say 150 minutes (got ${r.status} ${JSON.stringify(r.json?.day)?.slice(0, 80)})`)
     r = await anon('GET', '/plan/lake-day-out', undefined, `10.93.0.${++ip}`)
-    check(r.status === 200 && r.text.includes('About 150 minutes on the Akosombo road'), `the planner lays the day out with them, on the server (got ${r.status})`)
+    check(r.status === 200 && r.text.includes('About 2 h 30 on the Akosombo road'), `the planner lays the day out with them, on the server (got ${r.status})`)
     r = await anon('GET', `/api/bookings/${b.code}/trip?token=${encodeURIComponent(b.token)}`, undefined, `10.93.0.${++ip}`)
     const card2 = r.status === 200 ? await anon('GET', `/api/trips/${r.json.path.slice(3)}`, undefined, `10.93.0.${++ip}`) : r
     check(card2.status === 200 && card2.json?.stops?.find(s => s.product === PICKUP)?.time === PICKUP_TIME && card2.json?.stops?.find(s => s.product === BOAT)?.time === BOAT_TIME, `the booked trip's card keeps its times (got ${card2.status})`)
@@ -384,6 +387,14 @@ try {
   r = await share(true)
   r = await anon('GET', r.json.path)
   check(r.status === 200 && /Efua(&#39;|')s trip/.test(r.text), `the family page renders (got ${r.status})`)
+  check(!/<html[^>]*data-motion="still"/.test(r.text), 'and it isn\'t still on a day out')
+  // A funeral: the family's page is still, with the calm logo (#870, D355), and says so without naming the occasion
+  const was = (await db.query(`SELECT theme_slug FROM booking WHERE code = $1`, [b.code])).rows[0].theme_slug
+  await db.query(`UPDATE booking SET theme_slug = 'funeral-weekend' WHERE code = $1`, [b.code])
+  const kin = (await share(true)).json.path
+  const [calm, says] = [await anon('GET', kin), await fam(kin, '?poll=1')]
+  await db.query(`UPDATE booking SET theme_slug = $2 WHERE code = $1`, [b.code, was])
+  check(/<html[^>]*data-motion="still"/.test(calm.text) && says.json?.quiet === true && !/funeral/i.test(says.text), `a funeral's family page is still, and its answer doesn't say why (got ${says.text.slice(0, 80)})`)
   check(r.text.includes('noindex') && !r.text.includes(PHONE_E164) && !r.text.includes(b.code), 'noindex, with no number or code')
   r = await owner('GET', `/admin/${PSLUG}`)
   check(r.status === 200 && r.text.includes('Today, 2 trips'), `the partner Home shows Today (got ${r.status})`)

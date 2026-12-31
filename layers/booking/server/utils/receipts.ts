@@ -8,8 +8,10 @@ import { notifyGuest, payerContact, type Ledger } from '~~/server/utils/notify'
 import { gsmText } from '~~/server/utils/sms'
 import { usePgBoss } from '~~/server/plugins/pgboss'
 import { bookingMoney, ownedAmounts } from '../../shared/utils/payments'
+import { sentPesewas } from '../../shared/utils/refundRules'
 import { receiptMessage, receiptSettings, receiptSms, type ReceiptInput } from '../../shared/utils/receipt'
 import { transfersPesewas } from './transfers'
+import { leftFor } from './owed'
 import { isWaitingPart } from './weatherChanges'
 import { bookingToken, linkDay } from './bookingLink'
 import { receiptWhatsApp } from '../../../messaging/shared/utils/guestMessages'
@@ -100,7 +102,7 @@ export async function sendReceipt(kind: ReceiptKind, id: string): Promise<string
     content: {
       email: () => s.missing.length || !input
         ? { missing: s.missing }
-        : { ...receiptMessage(input), from: `${s.appName} <${s.from}>`, idempotencyKey: `receipt-${kind}-${id}` },
+        : { ...receiptMessage(input), from: `${s.brand.name} <${s.from}>`, idempotencyKey: `receipt-${kind}-${id}` },
       sms: () => smsMissing.length || !input
         ? { missing: smsMissing }
         : { text: gsmText(receiptSms(input)), label },
@@ -154,23 +156,26 @@ async function receiptInput(
   const transfers = b.onCreditAt ? await transfersPesewas(db, b.id) : 0
   return {
     kind,
-    appName: s.appName,
+    brand: s.brand,
     sellerName: s.sellerName,
     link: `${s.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, linkDay(b), await linkKeep()))}`,
     code: b.code,
     tripDate: b.onDate,
-    amountPesewas: kind === 'payment' ? pay.amountPesewas : refund!.amountPesewas,
+    amountPesewas: kind === 'payment' ? pay.amountPesewas : sentPesewas(refund!),
     reference: pay.reference,
     at: kind === 'payment' ? (pay.paidAt ?? new Date()) : (refund!.updatedAt ?? new Date()),
     channel: pay.channel,
     paidPesewas: money.paidPesewas + transfers,
     refundedPesewas: money.refundedPesewas,
+    roundedUpPesewas: refunds.filter(r => r.status === 'processed').reduce((n, r) => n + r.roundedUpPesewas, 0),
     totalPesewas: charged ? b.cancelChargePesewas : b.totalPesewas,
+    // On credit, money on its way back is owed again, so a payment's receipt doesn't call it paid so far (#844, D342)
+    ...await leftFor(db, b),
     cancellationCharge: charged,
     balanceDueDate: b.balanceDueDate,
     goingBack: goingBack as 'late_payment' | 'overpaid' | null,
     inStayOrder: !!pay.stayOrderId,
-    goingBackPesewas: back?.amountPesewas ?? null,
+    goingBackPesewas: back ? sentPesewas(back) : null,
     // Held, for a weather change, and not left for a person: a part waiting for the others' (#642, D288)
     waitingPart: kind === 'payment' && !!pay.weatherChangeId && !!pay.refundHeldAt && await isWaitingPart(db, pay.weatherChangeId, pay.id),
     team: kind === 'payment' ? await teamOf(b, pay, payments, refunds) : null,

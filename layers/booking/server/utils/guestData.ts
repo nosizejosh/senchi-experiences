@@ -1,16 +1,24 @@
-import { and, eq, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm'
-import { auditLog, booking, bookingLine, bookingNote, bookingPayer, groupComment, groupMember, groupPlan, groupTraveller, interestSignup, memoryMember, organization, payment, paymentRefund, pushSubscription, receipt, stayOrder, stayOrderItem, stayTap, theme, type MemberFlights } from '~~/server/database/schema'
+import { WISHES_START } from '../../shared/utils/notes'
+import { and, eq, inArray, isNotNull, isNull, like, or, sql, type SQL } from 'drizzle-orm'
+import { booking, bookingLine, bookingNote, bookingPayer, groupAsk, groupComment, groupMember, groupPlan, groupTraveller, interestSignup, memoryMember, organization, payment, paymentRefund, pushSubscription, receipt, stayOrder, stayOrderItem, stayTap, theme, tripRating, type MemberFlights } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { logAuditEvent } from '~~/server/utils/auditLogger'
+import { forgetCardWords, forgetWords, trace } from '../../../activity/server/utils/trace'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
 import { eraAt, type RuleEra } from '../../../shared/shared/utils/ruleSettings'
 import { memoryKeptUntil, oldEnough, retentionCutoff } from '../../shared/utils/retention'
 import { forgetWhatsApp, whatsAppHeld } from '../../../messaging/server/utils/whatsappForget'
 import { periodsOfVersion, type RetentionRules } from '../../shared/utils/retentionRules'
 import { retentionEras } from './retentionPeriods'
+import { FORGET_WORDS, ratingsOfBookings } from './ratings'
 import { albumItemsAdded, forgetAlbumPeople, honourItemsAdded } from '../../../memories/server/utils/memoryForget'
-import { groupPhone, phoneKey } from '../../../groups/server/utils/groupData'
+import { groupPhone, phoneKey, wishesWithout } from '../../../groups/server/utils/groupData'
+import { NAME_GONE } from '../../../groups/server/utils/groupAsks'
 import { endSurpriseInAlbum } from '../../../memories/server/utils/memoryHonour'
+import { reportWaitingOn } from '../../../around/server/utils/aroundChat'
+import { aroundOfBookings, forgetAround } from '../../../around/server/utils/aroundForget'
+import { dropHuntPlayers, huntsOfMembers } from '../../../trails/server/utils/huntPeople'
+import { prospectsHeld } from '../../../field/server/utils/scoutOffice'
+import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 
 /**
  * A guest's own data (#47, #348, D125): find everything we hold for one
@@ -43,9 +51,9 @@ export function guestKey(q: string): { phone: string } | { email: string } | nul
 const NOT_RECORDED = 'not recorded (made before wording versions were kept, #439)'
 
 /** The fields the monthly retention job lists in its audit entry (D134), as before #515: shared trip plans forget themselves System's days after the trip (D160, #664) */
-export const RETENTION_FIELDS = ['booking.contact_name (to "Forgotten guest")', 'booking.contact_phone', 'booking.contact_email', 'booking.quote_note', 'booking.request_hash (made from the contact)', 'booking_line.arrival\'s flight number (an airport pick-up\'s, #540)', 'stay_order.note (what they wrote on orders in their flat, #66)', 'booking_payer.name, phone and email (theirs only)', 'interest_signup.name', 'interest_signup.phone', 'interest_signup.email', 'push_subscription.endpoint and keys (ended)', 'gift_card.send_to, recipient_name, from_name and note (the card keeps working)']
+export const RETENTION_FIELDS = ['booking.contact_name (to "Forgotten guest")', 'booking.contact_phone', 'booking.contact_email', 'booking.quote_note', 'booking.request_hash (made from the contact)', 'booking_line.arrival\'s flight number (an airport pick-up\'s, #540)', 'stay_order.note (what they wrote on orders in their flat, #66)', 'booking_note.body (what they asked their host for in the planner, #865)', 'trip_rating.words (what they said about each stop, off its page too; the stars stay, #742)', 'around_person.first_name and what they were up for, with their tables, asks and chats (#935, #982)', 'booking_payer.name, phone and email (theirs only)', 'interest_signup.name', 'interest_signup.phone', 'interest_signup.email', 'push_subscription.endpoint and keys (ended)', 'gift_card.send_to, recipient_name, from_name and note (the card keeps working)']
 /** The fields forgetting on request clears, for the audit entry and the page */
-export const FORGOTTEN_FIELDS = [...RETENTION_FIELDS, 'group_member.first_name (to "Guest"), phone, link key and flights (shared trip plans, #515, #644)', 'group_comment.body (their comments, emptied)', 'group_traveller.first_name (to "Guest") and note (their own place on the list; the stops they skip stay, so the plan\'s prices don\'t change)', 'the photos and clips they added to their trips\' albums (destroyed with both stored copies, #589), with their album member, hearts, album keys and anniversary push address', 'group_plan.surprise (the first name, teaser, what to wear and clues the organisers wrote for them), surprise_code and surprise_phone_key, when the plan was a surprise for them (#604): their link stops, as when organisers turn the surprise off']
+export const FORGOTTEN_FIELDS = [...RETENTION_FIELDS, 'group_member.first_name (to "Guest"), phone, link key and flights (shared trip plans, #515, #644)', 'group_comment.body (their comments, emptied)', 'group_traveller.first_name (to "Guest") and note (their own place on the list; the stops they skip stay, so the plan\'s prices don\'t change)', 'group_ask (their requests to join shared plans, deleted; a no before the trip keeps only the number\'s keyed hash, #1130)', 'group_plan.wishes (the ones they wrote for the host on a shared plan, #868)', 'the photos and clips they added to their trips\' albums (destroyed with both stored copies, #589), with their album member, hearts, album keys and anniversary push address', 'group_plan.surprise (the first name, teaser, what to wear and clues the organisers wrote for them), surprise_code and surprise_phone_key, when the plan was a surprise for them (#604): their link stops, as when organisers turn the surprise off']
 
 /** Open statuses: with a trip day still to come, forgetting would leave no way to reach the guest about it */
 const LIVE = ['requested', 'quoted', 'awaiting_payment', 'awaiting_partner', 'confirmed', 'balance_due', 'paid']
@@ -102,11 +110,12 @@ async function matches(key: Key) {
   // Shared trip plans they joined (#515, D231): members give a phone only. Never the plan's link code
   const plans = 'phone' in key
     ? (await db.execute(sql`
-        select m.id, gp.theme_slug as theme, gp.on_date::text as date, gp.ends_on::text as "endsOn", m.first_name as "firstName", m.role, m.created_at as "joinedAt", m.flights,
+        select m.id, gp.theme_slug as theme, gp.on_date::text as date, gp.ends_on::text as "endsOn", m.first_name as "firstName", m.role, m.created_at as "joinedAt", m.flights, m.share_phone as "sharePhone",
+          (select coalesce(jsonb_agg(w->>'text'), '[]'::jsonb) from jsonb_array_elements(coalesce(gp.wishes, '[]'::jsonb)) w where w->>'by' = m.id::text) as wishes,
           (select count(*)::int from group_comment c where c.member_id = m.id and c.deleted_at is null) as comments
         from group_member m join group_plan gp on gp.id = m.group_id
         where m.phone = ${key.phone} and gp.forgotten_at is null
-        order by m.created_at limit ${MAX + 1}`)).rows as Array<{ id: string, theme: string, date: string, endsOn: string, firstName: string, role: string, joinedAt: string, flights: MemberFlights | null, comments: number }>
+        order by m.created_at limit ${MAX + 1}`)).rows as Array<{ id: string, theme: string, date: string, endsOn: string, firstName: string, role: string, joinedAt: string, flights: MemberFlights | null, sharePhone: boolean, wishes: string[], comments: number }>
     : []
   // Surprises for them (#604, D266): the organisers gave their number, kept only as a keyed hash (D180). Never the codes or the friends
   const surprises = 'phone' in key
@@ -117,7 +126,15 @@ async function matches(key: Key) {
         where gp.surprise_phone_key = ${phoneKey(groupPhone(key.phone) ?? key.phone)} and gp.forgotten_at is null
         order by gp.on_date limit ${MAX + 1}`)).rows as Array<{ id: string, theme: string, date: string, endsOn: string, firstName: string, tease: string, wear: string | null, clues: Record<string, string> }>
     : []
-  if (rows.length > MAX || signups.length > MAX || plans.length > MAX || surprises.length > MAX) throw new GuestDataError(409, `More than ${MAX} bookings, sign-ups or shared plans carry this: ask the Site chat to handle it.`)
+  // Shared plans they asked to join, or were kept out of (#1130, #1065): found by the number's keyed hash, which outlasts the number
+  const asks = 'phone' in key
+    ? (await db.execute(sql`
+        select a.id, gp.theme_slug as theme, gp.on_date::text as date, gp.ends_on::text as "endsOn", a.first_name as "firstName", a.note, a.state, a.phone is not null as "numberHeld", a.created_at as "askedAt"
+        from group_ask a join group_plan gp on gp.id = a.group_id
+        where a.phone_key = ${phoneKey(groupPhone(key.phone) ?? key.phone)} and gp.forgotten_at is null
+        order by a.created_at limit ${MAX + 1}`)).rows as Array<{ id: string, theme: string, date: string, endsOn: string, firstName: string, note: string | null, state: string, numberHeld: boolean, askedAt: string }>
+    : []
+  if (asks.length > MAX || rows.length > MAX || signups.length > MAX || plans.length > MAX || surprises.length > MAX) throw new GuestDataError(409, `More than ${MAX} bookings, sign-ups or shared plans carry this: ask the Site chat to handle it.`)
   const bookings = rows.map((b) => {
     const isOrganiser = Boolean(b.organiser)
     // Someone else's booking: the organiser's details and the terms they agreed are not this person's
@@ -137,7 +154,7 @@ async function matches(key: Key) {
   // A plan whose trip is still to come: forgetting would drop them from it, so they leave it themselves (Leave this plan).
   // A surprise still to come: forgetting would let their number join the plan and spoil it, so it waits for the trip (D266)
   return {
-    key, bookings, signups, alsoUsed,
+    key, bookings, signups, alsoUsed, asks,
     plans: plans.map(p => ({ ...p, albumItems: added.get(p.id) ?? 0, live: p.endsOn >= today })),
     surprises: surprises.map(p => ({ ...p, albumItems: honourAdded.get(p.id) ?? 0, live: p.endsOn >= today }))
   }
@@ -151,8 +168,11 @@ export async function findGuest(q: string) {
   return {
     bookings: m.bookings.map(({ id: _id, payerIds: _p, refundPending: _r, lastDay: _l, ...b }) => b),
     signups: m.signups.map(({ id: _id, ...s }) => s),
-    plans: m.plans.map(({ id: _id, endsOn: _e, flights, ...p }) => ({ ...p, flights: flights ? Object.keys(flights).length : 0 })),
+    plans: m.plans.map(({ id: _id, endsOn: _e, wishes: _w, sharePhone: _s, flights, ...p }) => ({ ...p, flights: flights ? Object.keys(flights).length : 0 })),
     surprises: m.surprises.map(({ id: _id, endsOn: _e, tease: _t, wear: _w, clues: _c, ...p }) => p),
+    // A business a scout wrote down with this number (#1139): cleared in System → Scouts, not here
+    prospects: 'phone' in key ? (await prospectsHeld(key.phone)).map(p => ({ name: p.name, foundAt: p.foundAt, keptUntil: p.keptUntil })) : [],
+    asks: m.asks.map(a => ({ theme: a.theme, date: a.date, firstName: a.firstName, waiting: a.state === 'waiting' })),
     alsoUsed: m.alsoUsed,
     fields: FORGOTTEN_FIELDS
   }
@@ -196,17 +216,21 @@ export async function exportGuest(q: string, by: string) {
   const m = await matches(key)
   const db = getAdminDB()
   const ids = m.bookings.map(b => b.id)
-  const [lines, payers, payments, refunds, receipts, flatOrders, inOut] = ids.length
+  const [lines, payers, payments, refunds, receipts, flatOrders, inOut, wishes] = ids.length
     ? await Promise.all([
         db.select({ bookingId: bookingLine.bookingId, label: bookingLine.label, date: bookingLine.onDate, units: bookingLine.units, unitLabel: bookingLine.unitLabel, amountPesewas: bookingLine.amountPesewas, status: bookingLine.status, arrival: bookingLine.arrival }).from(bookingLine).where(inArray(bookingLine.bookingId, ids)).orderBy(bookingLine.sortOrder),
         db.select({ id: bookingPayer.id, bookingId: bookingPayer.bookingId, number: bookingPayer.number, organiser: bookingPayer.isOrganiser, name: bookingPayer.name, phone: bookingPayer.phone, email: bookingPayer.email }).from(bookingPayer).where(inArray(bookingPayer.bookingId, ids)),
         db.select({ id: payment.id, bookingId: payment.bookingId, payerId: payment.payerId, reference: payment.reference, purpose: payment.purpose, amountPesewas: payment.amountPesewas, status: payment.status, channel: payment.channel, paidAt: payment.paidAt }).from(payment).where(inArray(payment.bookingId, ids)),
-        db.select({ bookingId: paymentRefund.bookingId, paymentId: paymentRefund.paymentId, amountPesewas: paymentRefund.amountPesewas, reason: paymentRefund.reason, status: paymentRefund.status, at: paymentRefund.processedAt }).from(paymentRefund).where(inArray(paymentRefund.bookingId, ids)),
+        db.select({ bookingId: paymentRefund.bookingId, paymentId: paymentRefund.paymentId, amountPesewas: sql<number>`(${paymentRefund.amountPesewas} + ${paymentRefund.roundedUpPesewas})::int`, reason: paymentRefund.reason, status: paymentRefund.status, at: paymentRefund.processedAt }).from(paymentRefund).where(inArray(paymentRefund.bookingId, ids)),
         db.select({ bookingId: receipt.bookingId, kind: receipt.kind, channel: receipt.channel, status: receipt.status, sentAt: receipt.sentAt }).from(receipt).where(inArray(receipt.bookingId, ids)),
         db.select({ bookingId: stayOrder.bookingId, what: stayOrderItem.label, people: stayOrderItem.people, date: stayOrderItem.onDate, time: stayOrderItem.startTime, amountPesewas: stayOrderItem.amountPesewas, status: stayOrderItem.status, note: stayOrder.note, orderedAt: stayOrder.createdAt }).from(stayOrderItem).innerJoin(stayOrder, eq(stayOrder.id, stayOrderItem.orderId)).where(inArray(stayOrder.bookingId, ids)).orderBy(stayOrder.createdAt, stayOrderItem.onDate),
-        db.select({ bookingId: stayTap.bookingId, what: stayTap.kind, at: stayTap.tappedAt }).from(stayTap).where(and(inArray(stayTap.bookingId, ids), inArray(stayTap.kind, ['arrived', 'left']), eq(stayTap.result, 'applied'))).orderBy(stayTap.tappedAt)
+        db.select({ bookingId: stayTap.bookingId, what: stayTap.kind, at: stayTap.tappedAt }).from(stayTap).where(and(inArray(stayTap.bookingId, ids), inArray(stayTap.kind, ['arrived', 'left']), eq(stayTap.result, 'applied'))).orderBy(stayTap.tappedAt),
+        db.select({ bookingId: bookingNote.bookingId, asked: bookingNote.body, at: bookingNote.createdAt }).from(bookingNote).where(and(inArray(bookingNote.bookingId, ids), isNull(bookingNote.authorId), like(bookingNote.body, `${WISHES_START}%`))).orderBy(bookingNote.createdAt)
       ])
-    : [[], [], [], [], [], [], []]
+    : [[], [], [], [], [], [], [], []]
+  // What they gave each stop after a trip (#742)
+  const ratings = await ratingsOfBookings(m.bookings.filter(b => b.organiser).map(b => b.id))
+  const around = await aroundOfBookings(m.bookings.filter(b => b.organiser).map(b => b.id))
   const memberIds = m.plans.map(p => p.id)
   const [comments, places] = memberIds.length
     ? await Promise.all([
@@ -214,9 +238,10 @@ export async function exportGuest(q: string, by: string) {
         db.select({ memberId: groupTraveller.memberId, firstName: groupTraveller.firstName, skips: groupTraveller.skips, note: groupTraveller.note }).from(groupTraveller).where(and(inArray(groupTraveller.memberId, memberIds), isNull(groupTraveller.removedAt)))
       ])
     : [[], []]
+  const hunts = await huntsOfMembers(memberIds)
   const out = {
     exportedAt: new Date().toISOString(),
-    about: 'Everything Senchi Experiences (sold by 82Brands) holds for this phone number or email. Paystack keeps its own record of each payment; ask Paystack for it. Partners kept a booking\'s name, number of guests and contact number for at most 30 days.',
+    about: `Everything ${siteBrand().name} (sold by 82Brands) holds for this phone number or email. Paystack keeps its own record of each payment; ask Paystack for it. Partners kept a booking's name, number of guests and contact number for at most 30 days.`,
     bookings: m.bookings.map((b) => {
       // Their own booking: all of it. Someone else's: only their payer row and the payments and refunds of it
       const mine = (payerId: string) => b.organiser || b.payerIds.includes(payerId)
@@ -235,8 +260,13 @@ export async function exportGuest(q: string, by: string) {
         ...(b.organiser ? { contactName: b.contactName, contactPhone: b.contactPhone, contactEmail: b.contactEmail, termsAgreedAt: b.termsAcceptedAt, termsVersion: b.termsAcceptedAt ? (b.termsVersion ?? NOT_RECORDED) : null } : {}),
         // An airport pick-up's flight, landing time and who was on it (#540): on their own bookings only
         stops: lines.filter(l => l.bookingId === b.id).map(({ bookingId: _b, arrival, ...l }) => b.organiser && arrival ? { ...l, arrival } : l),
+        // What they asked their host for in the planner (#865), on their own bookings only
+        askedTheHost: b.organiser ? wishes.filter(w => w.bookingId === b.id).map(({ bookingId: _b, ...w }) => w) : [],
         // What they ordered in their flat (#66), on their own bookings only
         orderedInTheFlat: b.organiser ? flatOrders.filter(o => o.bookingId === b.id).map(({ bookingId: _b, ...o }) => o) : [],
+        ratings: ratings.filter(r => r.bookingId === b.id).map(({ bookingId: _b, ...r }) => r),
+        // People around (#935): what they turned on, never who else was there
+        peopleAround: around.filter(a => a.bookingId === b.id).map(({ bookingId: _b, ...a }) => a),
         // When the host marked them in and out of the flat (#66)
         arrivedAndLeft: b.organiser ? inOut.filter(o => o.bookingId === b.id).map(({ bookingId: _b, ...o }) => o) : [],
         payers: payers.filter(p => p.bookingId === b.id && mine(p.id)).map(({ id: _i, bookingId: _b, ...p }) => p),
@@ -252,16 +282,26 @@ export async function exportGuest(q: string, by: string) {
       date: p.date,
       firstName: p.firstName,
       role: p.role,
+      // They let the tour organiser have their number (#892, D417)
+      organiserMayHaveMyNumber: p.sharePhone,
       joinedAt: p.joinedAt,
       // Their own flights in and home (#644, D298)
       flights: p.flights ?? null,
+      // What they asked the host for on the plan (#868)
+      askedTheHost: p.wishes ?? [],
       onTheList: places.filter(x => x.memberId === p.id).map(({ memberId: _m, ...x }) => x)[0] ?? null,
-      comments: comments.filter(c => c.memberId === p.id).map(({ memberId: _m, ...c }) => c)
+      comments: comments.filter(c => c.memberId === p.id).map(({ memberId: _m, ...c }) => c),
+      // Their team in the group's hunt, when they said yes to the safety lines and what they found (#934)
+      hunts: hunts.filter(h => h.memberId === p.id).map(({ memberId: _m, ...h }) => h)
     })),
+    // Plans they asked to join and aren't in (#1130): what they gave, and whether an organiser has answered
+    askedToJoin: m.asks.map(a => ({ occasion: a.theme, date: a.date, firstName: a.firstName, whatTheyWrote: a.note, answered: a.state !== 'waiting', theirNumber: a.numberHeld ? 'Kept to tell them the answer' : 'Kept only as a keyed hash, so it can\'t join this plan', askedAt: a.askedAt })),
     albums: await albumsOf(m.key),
     // A surprise for them (#604, D266): what the organisers wrote for them and that their number is held, never the friends or the codes
     // What they and we wrote on WhatsApp in the last 30 days, contact details already taken out (#61, D302)
     whatsAppChat: 'phone' in m.key ? await whatsAppHeld(m.key.phone) : null,
+    // A business a scout wrote down with their number (#1139): everything but who the scout was
+    businessWeVisited: 'phone' in m.key ? await prospectsHeld(m.key.phone) : [],
     surprisesForThem: m.surprises.map(p => ({
       occasion: p.theme,
       date: p.date,
@@ -273,8 +313,16 @@ export async function exportGuest(q: string, by: string) {
       albumItemsAdded: p.albumItems
     }))
   }
-  await logAuditEvent({ userId: by, category: 'guest_data', action: 'guest.exported', targetType: 'guest', targetId: m.bookings.map(b => b.code).join(',').slice(0, 200) || (m.signups.length ? 'signups only' : m.plans.length || m.surprises.length ? 'shared plans only' : 'nothing found'), details: JSON.stringify({ bookings: m.bookings.map(b => b.code), signups: m.signups.length, plans: m.plans.length, surprises: m.surprises.length }) })
+  const prospects = out.businessWeVisited.length
+  await trace({ action: 'guest.exported', userId: by, subject: { type: 'guest' }, facts: { bookings: m.bookings.length, signups: m.signups.length, plans: m.plans.length, surprises: m.surprises.length, prospects } })
+  await sayOnBookings('guest.exported', m.bookings, { userId: by })
   return out
+}
+
+/** On each of their bookings, so its host reads that its guest's data was given out or forgotten (#1035): the guest's own event says nobody's */
+export async function sayOnBookings(action: 'guest.looked_up' | 'guest.exported' | 'guest.forgotten', bookings: Array<{ code: string }>, o: { userId?: string, reason?: string, tx?: Parameters<typeof trace>[1] }) {
+  if (action === 'guest.forgotten' && o.tx) await forgetWords(bookings.map(b => b.code), o.tx)
+  for (const b of bookings) await trace({ action, userId: o.userId, subject: { type: 'booking', id: b.code }, facts: { reason: o.reason } }, o.tx)
 }
 
 /**
@@ -285,30 +333,33 @@ export async function exportGuest(q: string, by: string) {
  * shown. One transaction with its audit entry: the codes and the
  * fields cleared, never the contact.
  */
-export async function forgetGuest(q: string, expect: { bookings: number, signups: number, plans?: number, surprises?: number, albumItems?: number }, by: string) {
+export async function forgetGuest(q: string, expect: { bookings: number, signups: number, plans?: number, surprises?: number, asks?: number, albumItems?: number }, by: string) {
   const key = guestKey(q)
   if (!key) throw new GuestDataError(400, 'Give a phone number or an email address')
   const m = await matches(key)
   const live = m.bookings.filter(b => b.live)
   if (live.length) throw new GuestDataError(409, 'A booking is still to come or has a refund on its way: forget the guest after the trip, or once it is cancelled and refunded.', { live: live.map(b => b.code) })
   const livePlans = m.plans.filter(p => p.live)
-  if (livePlans.length) throw new GuestDataError(409, 'A shared trip plan they are in is still to come: forget them after the trip. Before it, they can tap Leave this plan, which removes their name, number and comments at once.', { livePlans: livePlans.length })
+  if (livePlans.length) throw new GuestDataError(409, 'A shared trip plan they are in is still to come: forget them after the trip. Before it, they can tap Leave this plan, which removes their name, number, comments and wishes at once.', { livePlans: livePlans.length })
   const liveSurprises = m.surprises.filter(p => p.live)
   if (liveSurprises.length) throw new GuestDataError(409, 'A surprise for them is still to come: forget them after the trip, or the organisers can turn the surprise off.', { liveSurprises: liveSurprises.length })
   const albumItems = [...m.plans, ...m.surprises].reduce((n, p) => n + p.albumItems, 0)
-  if (m.bookings.length !== expect.bookings || m.signups.length !== expect.signups || m.plans.length !== (expect.plans ?? 0) || m.surprises.length !== (expect.surprises ?? 0) || albumItems !== (expect.albumItems ?? 0)) throw new GuestDataError(409, 'What matches changed since you looked. Search again before forgetting.')
+  if (await reportWaitingOn(m.bookings.filter(b => b.organiser).map(b => b.id))) throw new GuestDataError(409, 'A report about a chat of theirs is waiting to be read: read it in System → People around first.')
+  if (m.bookings.length !== expect.bookings || m.signups.length !== expect.signups || m.plans.length !== (expect.plans ?? 0) || m.surprises.length !== (expect.surprises ?? 0) || m.asks.length !== (expect.asks ?? 0) || albumItems !== (expect.albumItems ?? 0)) throw new GuestDataError(409, 'What matches changed since you looked. Search again before forgetting.')
   const sendTo = 'phone' in key ? key.phone : key.email
   const [{ cards }] = (await getAdminDB().execute(sql`select count(*)::int as cards from gift_card where lower(send_to) = lower(${sendTo})`)).rows as [{ cards: number }]
   // Their chat with the business number (#61, D302): held under the number, with or without a booking
   const chats = 'phone' in key ? await whatsAppHeld(key.phone) : null
-  if (!m.bookings.length && !m.signups.length && !m.plans.length && !m.surprises.length && !cards && !chats) throw new GuestDataError(404, 'Nothing matches that phone number or email.')
+  if (!m.bookings.length && !m.signups.length && !m.plans.length && !m.surprises.length && !m.asks.length && !cards && !chats) throw new GuestDataError(404, 'Nothing matches that phone number or email.')
   // Their photos and clips first (#589, D259): a store that refuses stops here, before anything else is forgotten; search again, then forget, to finish it
   const album = await forgetAlbumPeople(m.plans.map(p => p.id), { userId: by }, m.surprises.map(p => p.id))
-  if (m.bookings.length || m.signups.length || m.plans.length || m.surprises.length) await anonymise(m, { userId: by, reason: 'request' }, album)
+  if (m.bookings.length || m.signups.length || m.plans.length || m.surprises.length || m.asks.length) await anonymise(m, { userId: by, reason: 'request' }, album)
   // Gift cards sent to them (#62): the address, names and message go; the card keeps working
   if (cards) {
-    await forgetCardContacts({ sendTo })
-    await getAdminDB().insert(auditLog).values({ userId: by, category: 'guest_data', action: 'guest.gift_cards_forgotten', targetType: 'guest', targetId: 'gift cards', status: 'success', details: JSON.stringify({ cards }) })
+    await getAdminDB().transaction(async (tx) => {
+      await forgetCardContacts({ sendTo }, tx)
+      await trace({ action: 'guest.gift_cards_forgotten', userId: by, subject: { type: 'guest' }, facts: { reason: 'request', items: cards } }, tx)
+    })
   }
   // The chat's words and number go together, with what ties the message log to them (#61, D302)
   if ('phone' in key) await forgetWhatsApp([key.phone], by)
@@ -335,6 +386,10 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
       await tx.update(bookingLine).set({ arrival: sql`${bookingLine.arrival} - 'flight'` }).where(and(inArray(bookingLine.bookingId, own), isNotNull(bookingLine.arrival)))
       // What they wrote on orders in their flat (#66): the orders and their money stay
       await tx.update(stayOrder).set({ note: null }).where(inArray(stayOrder.bookingId, own))
+      // Their words about each stop (#742): the stars stay, and say nothing about who gave them
+      await tx.update(tripRating).set(FORGET_WORDS).where(inArray(tripRating.bookingId, own))
+      // People around (#935): their name, what they were up for, their tables and asks
+      await forgetAround(tx, own)
       await tx.update(bookingPayer).set({ name: null, phone: null, email: null, forgottenAt: now }).where(and(inArray(bookingPayer.bookingId, own), eq(bookingPayer.isOrganiser, true)))
       // Phones that asked for reminders (#246, D149): ended, and the push address and keys cleared
       await tx.update(pushSubscription).set({ endpoint: sql`'forgotten:' || ${pushSubscription.id}::text`, p256dh: '', auth: '', endedAt: sql`coalesce(${pushSubscription.endedAt}, now())`, endedWhy: 'forgotten' }).where(inArray(pushSubscription.bookingId, own))
@@ -347,9 +402,15 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
     // their name, number and link key, their comments' words, and their own place on the list's name and note
     const members = m.plans.map(p => p.id)
     if (members.length) {
+      // Their plans first, in one order, as leaving and joining lock them (#792): the wishes below change them
+      await tx.execute(sql`select id from group_plan where id in (select group_id from group_member where id in (${sql.join(members.map(id => sql`${id}::uuid`), sql`, `)})) order by id for update`)
+      await dropHuntPlayers(tx, members)
       await tx.update(groupMember).set({ firstName: 'Guest', phone: null, tokenHash: null, flights: null }).where(inArray(groupMember.id, members))
       await tx.update(groupComment).set({ body: '', deletedAt: now }).where(inArray(groupComment.memberId, members))
       await tx.update(groupTraveller).set({ firstName: 'Guest', note: null }).where(inArray(groupTraveller.memberId, members))
+      // What they asked the host for on the plan (#868, D377); the rest of the group's stay
+      await tx.update(groupPlan).set({ wishes: wishesWithout(members) })
+        .where(and(isNotNull(groupPlan.wishes), inArray(groupPlan.id, tx.select({ id: groupMember.groupId }).from(groupMember).where(inArray(groupMember.id, members)))))
     }
     // Surprises for them, after the trip (#604, D266): as turning the surprise off, the name, the organisers' words, the link and the number's hash go
     if (m.surprises.length) {
@@ -357,8 +418,16 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
       // Their unused invites to the album end too (D258); their album member is already gone with their photos (D259)
       for (const p of m.surprises) await endSurpriseInAlbum(tx, p.id)
     }
+    // Plans they asked to join (#1130): the request goes. A no, or being taken out, keeps the number's hash alone until the trip is over, or asking to be forgotten would be the way round it
+    if (m.asks.length) {
+      const kept = m.asks.filter(a => a.state !== 'waiting' && a.state !== 'opened' && a.endsOn >= now.toISOString().slice(0, 10)).map(a => a.id)
+      const gone = m.asks.filter(a => !kept.includes(a.id)).map(a => a.id)
+      if (kept.length) await tx.update(groupAsk).set({ firstName: NAME_GONE, note: null, phone: null, tokenHash: null }).where(inArray(groupAsk.id, kept))
+      if (gone.length) await tx.delete(groupAsk).where(inArray(groupAsk.id, gone))
+    }
     // Audited in the same transaction: no guest is forgotten without its entry
-    await tx.insert(auditLog).values({ userId: by.userId, category: 'guest_data', action: 'guest.forgotten', targetType: 'guest', targetId: m.bookings.map(b => b.code).join(',').slice(0, 200) || (m.signups.length ? 'signups only' : 'shared plans only'), status: 'success', details: JSON.stringify({ reason: by.reason, bookings: m.bookings.filter(b => b.organiser).map(b => b.code), asPayer: m.bookings.filter(b => !b.organiser).map(b => b.code), signups: m.signups.length, plans: m.plans.length, surprises: m.surprises.length, albumItems: album.items, albumPeople: album.people, fields: FORGOTTEN_FIELDS }) })
+    await trace({ action: 'guest.forgotten', userId: by.userId, subject: { type: 'guest' }, facts: { reason: by.reason, bookings: m.bookings.length, signups: m.signups.length, plans: m.plans.length + m.asks.length, surprises: m.surprises.length, photos: album.items } }, tx)
+    await sayOnBookings('guest.forgotten', m.bookings, { userId: by.userId, reason: by.reason, tx })
   })
 }
 
@@ -369,11 +438,14 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
  * whoever holds the code); the retention job clears them on cards bought
  * under a period whose cutoff their use-by date is past. Never deletes a card.
  */
-export async function forgetCardContacts(by: { sendTo: string } | { endedBefore: string, boughtFrom: Date | null, boughtTo: Date | null }) {
+export async function forgetCardContacts(by: { sendTo: string } | { endedBefore: string, boughtFrom: Date | null, boughtTo: Date | null }, tx?: Parameters<typeof forgetCardWords>[1]): Promise<number> {
+  if (!tx) return await getAdminDB().transaction(async (own): Promise<number> => await forgetCardContacts(by, own))
   const where = 'sendTo' in by
     ? sql`lower(send_to) = lower(${by.sendTo})`
     : sql`valid_until < ${by.endedBefore}::date and created_at >= ${by.boughtFrom?.toISOString() ?? '-infinity'}::timestamptz and created_at < ${by.boughtTo?.toISOString() ?? 'infinity'}::timestamptz`
-  const r = await getAdminDB().execute(sql`update gift_card set send_to = null, recipient_name = null, from_name = null, note = null, updated_at = now() where ${where} and (send_to is not null or recipient_name is not null or from_name is not null or note is not null) returning id`)
+  const r = await tx.execute(sql`update gift_card set send_to = null, recipient_name = null, from_name = null, note = null, updated_at = now() where ${where} and (send_to is not null or recipient_name is not null or from_name is not null or note is not null) returning id`)
+  // A reason typed when it was frozen or refunded can name them
+  await forgetCardWords(r.rows.map(x => String(x.id)), tx)
   return r.rows.length
 }
 
@@ -483,13 +555,20 @@ export async function retentionSweep(opts: { today?: string, dryRun?: boolean } 
         await tx.update(booking).set({ contactName: 'Forgotten guest', contactPhone: null, contactEmail: null, quoteNote: null, requestHash: 'forgotten', forgottenAt: at }).where(inArray(booking.id, own))
         await tx.update(bookingLine).set({ arrival: sql`${bookingLine.arrival} - 'flight'` }).where(and(inArray(bookingLine.bookingId, own), isNotNull(bookingLine.arrival)))
         await tx.update(stayOrder).set({ note: null }).where(inArray(stayOrder.bookingId, own))
+        // What they asked their host for in the planner (#865, D354): the guest's own words, so they go too. Staff's notes stay until asked (D147)
+        await tx.update(bookingNote).set({ body: 'Cleared with the guest\'s details.' }).where(and(inArray(bookingNote.bookingId, own), isNull(bookingNote.authorId), like(bookingNote.body, `${WISHES_START}%`)))
+      // Their words about each stop (#742): the stars stay, and say nothing about who gave them
+      await tx.update(tripRating).set(FORGET_WORDS).where(inArray(tripRating.bookingId, own))
+      // People around (#935): their name, what they were up for, their tables and asks
+      await forgetAround(tx, own)
         await tx.update(bookingPayer).set({ name: null, phone: null, email: null, forgottenAt: at }).where(and(inArray(bookingPayer.bookingId, own), eq(bookingPayer.isOrganiser, true)))
       }
       if (ids('payer').length) await tx.update(bookingPayer).set({ name: null, phone: null, email: null, forgottenAt: at }).where(inArray(bookingPayer.id, ids('payer')))
       if (ids('signup').length) await tx.update(interestSignup).set({ name: null, phone: null, email: null, forgottenAt: at }).where(inArray(interestSignup.id, ids('signup')))
       const codes = rows.filter(r => r.kind === 'booking').map(r => r.code!)
       const asPayer = rows.filter(r => r.kind === 'payer').map(r => r.code!)
-      await tx.insert(auditLog).values({ userId: null, category: 'guest_data', action: 'guest.forgotten', targetType: 'guest', targetId: [...codes, ...asPayer].join(',').slice(0, 200) || 'signups only', status: 'success', details: JSON.stringify({ reason: 'retention', cutoff, bookings: codes, asPayer, signups: ids('signup').length, fields: RETENTION_FIELDS }) })
+      await trace({ action: 'guest.forgotten', subject: { type: 'guest' }, facts: { reason: 'retention', cutoff, bookings: codes.length, payers: asPayer.length, signups: ids('signup').length } }, tx)
+      await sayOnBookings('guest.forgotten', [...codes, ...asPayer].map(code => ({ code })), { reason: 'retention', tx })
       return { bookings: own.length, payers: ids('payer').length, signups: ids('signup').length }
     })
     if (!done) { out.keptCameBack++; continue }

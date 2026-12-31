@@ -7,6 +7,8 @@ import { cedis, ghanaDate, ghs, type ReceiptInput } from '../../../booking/share
 import type { WhatsAppTemplate } from '../../../../server/utils/whatsapp'
 import type { BookingMessageInput } from '../../../booking/shared/utils/bookingMessage'
 import { template } from './templates'
+import type { BrandNames } from '../../../themes/shared/utils/siteBrand'
+import { brandLead, brandSignOff } from '../../../themes/shared/utils/siteBrand'
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 /** Sat 13 Feb 2027 */
@@ -20,20 +22,19 @@ export const bookingSuffix = (link: string) => link.slice(link.indexOf('/booking
 export function receiptWhatsApp(r: ReceiptInput): WhatsAppTemplate {
   const link = bookingSuffix(r.link)
   if (r.kind === 'refund') return template('refund_receipt', [cedis(r.amountPesewas), r.code, r.reference], { link })
-  const net = r.paidPesewas - r.refundedPesewas
-  const left = r.totalPesewas == null ? 0 : r.totalPesewas - net
+  const left = r.leftPesewas ?? 0
   const rest = r.goingBack
     ? r.goingBack === 'late_payment' ? 'The booking had ended, so this is being refunded in full.' : 'This was more than needed, so it is being refunded in full.'
     : r.totalPesewas == null
       ? 'Your booking page has the details.'
-      : `Paid ${cedis(net)} of ${cedis(r.totalPesewas)}.${left > 0 && r.balanceDueDate ? ` ${cedis(left)} due by ${ghanaDate(r.balanceDueDate)}.` : ''}`
+      : `Paid ${cedis(r.towardPesewas)} of ${cedis(r.totalPesewas)}.${left > 0 && r.balanceDueDate ? ` ${cedis(left)} due by ${ghanaDate(r.balanceDueDate)}.` : ''}`
   const team = r.team ? r.team.payer === 'company' ? `Paid by ${r.team.company.slice(0, 40)} for the team. ` : `Your part beyond ${r.team.company.slice(0, 40)}'s allowance. ` : ''
   return template('payment_receipt', [cedis(r.amountPesewas), r.code, r.reference, `${team}${rest}`, r.sellerName.slice(0, 60)], { link })
 }
 
 /** A weather message from its text: the same words without the site's name in front and the link at the end */
-export function weatherWhatsApp(code: string, sms: string, appName: string, link: string): WhatsAppTemplate {
-  const words = sms.replace(`${appName}: `, '').replace(link, '').trim()
+export function weatherWhatsApp(code: string, sms: string, brand: BrandNames, link: string): WhatsAppTemplate {
+  const words = sms.replace(`${brandLead(brand)}: `, '').replace(link, '').trim()
   return template('weather_update', [code, /[.?!]$/.test(words) ? words : `${words}.`], { link: bookingSuffix(link) })
 }
 
@@ -44,7 +45,7 @@ export function staffMessageWhatsApp(m: BookingMessageInput): WhatsAppTemplate {
     const inFull = m.depositPesewas != null && m.depositPesewas === m.totalPesewas
     return template('quote_ready', [m.occasion, dayWords(m.date), peopleWords(m.guests), cedis(m.totalPesewas ?? 0), `To book it, pay ${inFull ? 'it in full' : cedis(m.depositPesewas ?? 0)} by ${ghanaDate(m.quoteValidUntil ?? m.date)}.`], { link })
   }
-  const left = Math.max(0, (m.totalPesewas ?? 0) - m.netPaidPesewas)
+  const left = m.leftPesewas
   return template('booking_details', [m.code, m.occasion, dayWords(m.date), peopleWords(m.guests), left > 0 ? `Still to pay: ${cedis(left)}${m.balanceDueDate ? ` by ${ghanaDate(m.balanceDueDate)}` : ''}.` : 'Paid in full.'], { link })
 }
 
@@ -54,10 +55,12 @@ export type NoticeKind = 'booking_received' | 'booking_confirmed' | 'booking_can
 
 export interface GuestNotice {
   kind: NoticeKind
-  appName: string
+  brand: BrandNames
   code: string
   link: string
   occasion: string
+  /** Its slug, for the line beside the name on good news (D420) */
+  theme?: string
   /** The trip's first day, YYYY-MM-DD */
   date: string
   guests: number
@@ -79,13 +82,15 @@ export function meetWords(m: GuestNotice['meet'], withDriver = false): string {
   return `Meet at ${m.time}${m.place ? ` at ${m.place}` : ''}.`
 }
 
-/** One notice as a template, a text and an email. A review is asked by WhatsApp alone: a reply is what it is for */
+/** One notice as a template, a text and an email. A review is asked by WhatsApp alone, for a reply or the stars on the booking page */
 export function guestNotice(n: GuestNotice): { template: WhatsAppTemplate, subject: string, text: string, sms: string } {
   const link = bookingSuffix(n.link)
   const on = dayWords(n.date)
   const people = peopleWords(n.guests)
-  const mail = (subject: string, lines: string[]) => ({ subject, text: [...lines, '', `Your booking: ${n.link}`, '', n.appName].join('\n') })
-  const sms = (words: string) => `${n.appName.slice(0, 30)}: ${words} ${n.link}`
+  // Only these are good news: a payment to make, a wait or a cancellation signs off with the name alone (D420)
+  const goodNews = ['booking_confirmed', 'trip_reminder', 'trip_today'].includes(n.kind) ? n.theme : null
+  const mail = (subject: string, lines: string[]) => ({ subject, text: [...lines, '', `Your booking: ${n.link}`, '', brandSignOff(n.brand, goodNews)].join('\n') })
+  const sms = (words: string) => `${brandLead(n.brand)}: ${words} ${n.link}`
   switch (n.kind) {
     case 'booking_received': {
       const status = n.waitingFor === 'quote' ? 'Your host is putting a price together for you.' : 'Your payment is in, and a partner is confirming your day; if they can\'t, you\'re refunded in full.'
@@ -135,6 +140,6 @@ export function guestNotice(n: GuestNotice): { template: WhatsAppTemplate, subje
       }
     }
     default:
-      return { template: template('review_request', [on]), subject: '', text: '', sms: '' }
+      return { template: template('review_request', [on], { link }), subject: '', text: '', sms: '' }
   }
 }

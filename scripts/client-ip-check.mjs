@@ -73,7 +73,8 @@ try {
   check(codes.slice(0, 5).every(c => c !== 429) && codes.slice(5).every(c => c === 429), `7 sign-ups, CF-Connecting-IP rotated: ${tally(codes)}`)
 
   console.log('== skipping Cloudflare: rotating X-Forwarded-For does not give a fresh bucket')
-  edge = `203.0.113.${n()}`
+  // Another network from the one above: the same address twice would start used up (#816)
+  edge = `203.0.114.${n()}`
   codes = []
   for (let i = 1; i <= 7; i++) codes.push(await interest({ 'x-real-ip': edge, 'x-forwarded-for': `192.0.2.${i}` }))
   check(codes.slice(0, 5).every(c => c !== 429) && codes.slice(5).every(c => c === 429), `7 sign-ups, X-Forwarded-For rotated: ${tally(codes)}`)

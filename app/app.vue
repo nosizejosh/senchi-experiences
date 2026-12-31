@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // Browser tab: "<page> · <app name>" (#77). Pages and layouts set the page
-// part with useHead({ title }); the app name is NUXT_PUBLIC_APP_NAME.
-const appName = useRuntimeConfig().public.appName || 'Senchi Experiences'
+// part with useHead({ title }); the name is the brand's (D355).
+// A page that already ends its title with the name keeps it as it is (#872).
+const appName = useSiteBrand().name
 // The page's language for screen readers and search (#115). Not useI18n(): guest pages don't load vue-i18n (D58)
 const locale = useSiteLocale()
 useHead({
   htmlAttrs: { lang: () => locale.value || 'en' },
-  titleTemplate: (title?: string) => (title && title !== appName ? `${title} · ${appName}` : appName)
+  titleTemplate: (title?: string) => (!title || title === appName ? appName : title.endsWith(` · ${appName}`) ? title : `${title} · ${appName}`)
 })
 // Guest pages don't need Nuxt UI's app shell (toasts, overlays, tooltips) or
 // its stylesheet: leaving BackofficeShell out keeps reka-ui, tailwind-merge

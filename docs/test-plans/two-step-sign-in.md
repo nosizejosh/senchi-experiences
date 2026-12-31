@@ -38,7 +38,7 @@ When you're done, leave two-step sign-in **On** for your sys-admin account: from
 ### A5. Scan the QR code with the app · 2 min · sysadmin
 **Steps:** Scan the QR code with the app
 
-**Expected:** The app adds an account named Senchi Experiences (or the app name on staging) with your email
+**Expected:** The app adds an account named ShowUpGo with your email
 
 ### A6. Copy backup codes, paste them into your note · 2 min · sysadmin
 **Steps:** Copy backup codes, paste them into your note

@@ -7,13 +7,16 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { handleMcpMessage, headerValue, LEGACY_VERSIONS, mcpErrorLine, MODERN_VERSIONS, type McpServer, RPC, SUPPORTED_VERSIONS } from '../../../layers/booking/server/mcp/protocol'
-import { mcpInstructions, MCP_SERVER_INFO, mcpTools, searchExperiences } from '../../../layers/booking/server/mcp/tools'
+import { openApiSpec } from '../../../layers/catalogue/shared/utils/apiV1'
+import { mcpInstructions, mcpServerInfo, mcpTools, searchExperiences } from '../../../layers/booking/server/mcp/tools'
+
+const BRAND = { name: 'Show Up And Go', short: 'ShowUpGo', tagline: '' }
 
 type Ctx = { calls: string[] }
 const tools = mcpTools()
 
 function server(call: McpServer<Ctx>['call'] = async name => ({ ok: name })): McpServer<Ctx> {
-  return { info: MCP_SERVER_INFO, instructions: mcpInstructions(), tools, call, onToolCall: (name, ctx) => ctx.calls.push(name) }
+  return { info: mcpServerInfo(BRAND), instructions: mcpInstructions(BRAND), tools, call, onToolCall: (name, ctx) => ctx.calls.push(name) }
 }
 const ctx = (): Ctx => ({ calls: [] })
 const rpc = (method: string, params?: Record<string, unknown>, id: number | string = 1) => ({ jsonrpc: '2.0', id, method, ...(params ? { params } : {}) })
@@ -62,7 +65,7 @@ describe('modern clients (2026-07-28: _meta and headers on every request)', () =
     const r = await handleMcpMessage(server(), rpc('server/discover', { _meta: modernMeta }), modernHeaders('server/discover'), ctx())
     expect(r.status).toBe(200)
     expect(body(r).result).toMatchObject({ resultType: 'complete', supportedVersions: ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26'], capabilities: { tools: {} }, cacheScope: 'public' })
-    expect(body(r).result!._meta['io.modelcontextprotocol/serverInfo']).toEqual({ name: 'senchi-experiences', version: MCP_SERVER_INFO.version })
+    expect(body(r).result!._meta['io.modelcontextprotocol/serverInfo']).toEqual({ name: 'senchi-experiences', version: mcpServerInfo(BRAND).version })
   })
   it('tools/list is cacheable and complete', async () => {
     const r = await handleMcpMessage(server(), rpc('tools/list', { _meta: modernMeta }), modernHeaders('tools/list'), ctx())
@@ -165,7 +168,7 @@ describe('messages and tool errors', () => {
 
 describe('the tools', () => {
   it('are the ones #120 names, plus the occasions build_quote needs, in a fixed order', () => {
-    expect(tools.map(t => t.name)).toEqual(['list_occasions', 'get_occasion', 'search_experiences', 'get_experience', 'check_availability', 'build_quote', 'hold_and_get_payment_link', 'get_booking_status'])
+    expect(tools.map(t => t.name)).toEqual(['list_occasions', 'get_occasion', 'search_experiences', 'search_stays', 'get_experience', 'check_availability', 'build_quote', 'hold_and_get_payment_link', 'get_booking_status'])
   })
   it('each has an object schema with no $ref left, a title and a description; only the hold writes', () => {
     for (const t of tools) {
@@ -182,6 +185,16 @@ describe('the tools', () => {
     const hold = tools.find(t => t.name === 'hold_and_get_payment_link')!.inputSchema as { properties: Record<string, unknown>, required: string[] }
     expect(Object.keys(hold.properties)).toEqual(['theme', 'date', 'guests', 'nights', 'stops', 'contact', 'agent', 'times', 'expectedTotalPesewas', 'idempotencyKey'])
     expect(hold.required).toEqual(['theme', 'date', 'guests', 'contact', 'agent', 'idempotencyKey'])
+  })
+  it('both searches take near and within_minutes as v1 describes them (#1270)', () => {
+    const paths = openApiSpec('', { name: '' }).paths
+    for (const [name, path] of [['search_experiences', '/experiences'], ['search_stays', '/stays']] as const) {
+      const args = (tools.find(t => t.name === name)!.inputSchema as { properties: Record<string, unknown> }).properties
+      for (const arg of ['near', 'within_minutes']) {
+        const p = paths[path].get.parameters.find(x => x.name === arg)!
+        expect(args[arg], `${name}.${arg}`).toEqual({ ...p.schema, description: p.description })
+      }
+    }
   })
   it('every tool has a case in run.ts', () => {
     const run = readFileSync('layers/booking/server/mcp/run.ts', 'utf8')

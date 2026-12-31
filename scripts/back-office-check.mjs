@@ -27,6 +27,7 @@ import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { readTheLog } from './lib/the-log.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -44,6 +45,7 @@ const { check, failures } = checker()
 const paystack = await fakePaystack(sk)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
+await readTheLog(db)
 const admin = person(H)
 const member = person(H)
 const nobody = person(H)
@@ -180,7 +182,9 @@ try {
   const d = r.json
   check(r.status === 200 && d.contact?.email === `yaw-${RUN}@example.com` && d.contact.name === `Yaw Balance ${RUN}` && d.themeName === 'Anniversary or birthday', `the guest's contact and the occasion (got ${r.status})`)
   check(d.lines?.[0]?.supplier === 'Senchi Retreat' && d.payments?.[0]?.status === 'success' && d.paidPesewas === d.payments[0].amountPesewas, 'its stops with who supplies them, the payment and the money')
-  check(d.history?.map(h => h.action).join() === 'booking.submitted,payment.checkout_started,booking.confirmed', `its history (${d.history?.map(h => h.action).join(' → ')})`)
+  // Its receipts are in it too, whenever their job has run (#990)
+  const story = d.history?.filter(h => h.kind !== 'message').map(h => h.action)
+  check(story?.join() === 'booking.submitted,payment.checkout_started,payment.received,booking.confirmed', `its history (${story?.join(' → ')})`)
   check(d.canEdit === true && d.guestLink?.includes(`/booking/${balance.code}?token=`) && d.whatsapp === null, 'owners get the guest link; no WhatsApp without a phone')
   r = await admin('GET', d.guestLink.replace(/^https?:\/\/[^/]+/, '').replace('/booking/', '/api/bookings/'))
   check(r.status === 200 && r.json?.code === balance.code, `the link opens the guest's booking (got ${r.status})`)
@@ -225,6 +229,21 @@ try {
   check(r.status === 200 && !r.text.includes('vegetarian'), `the guest's page never has it (got ${r.status})`)
   r = await person(H)('POST', `/api/host/senchi/bookings/${request.code}/notes`, { body: 'signed out' })
   check(r.status === 401 || r.status === 403, `signed out can't add a note (got ${r.status})`)
+
+  console.log('== what a guest would like goes with the booking, as a note for the host (#865, D354)')
+  const wishful = (await book({ theme: 'team-day-out', date: inDays(32), guests: 12, wishes: ['Travelling with 2 children', 'A cot, please', '15:00 my card is 4111 1111 1111 1111'] }, { name: `Kofi Wishes ${RUN}`, phone: '+233205550003' })).json
+  r = await admin('GET', `/api/host/senchi/bookings/${wishful.code}`)
+  const wished = r.json?.history?.filter(h => h.action === 'note') ?? []
+  check(wished.length === 1 && wished[0].note === 'From the guest\'s plan: Travelling with 2 children; A cot, please', `one note, with the card number left out (${wished.map(h => h.note).join(' | ') || 'none'})`)
+  // The same booking sent again with one more wish (a cot thought of later): one more note, never a second booking
+  const again = { idempotencyKey: randomUUID(), theme: 'team-day-out', date: inDays(32), guests: 12, contact: { name: `Kofi Wishes ${RUN}`, phone: '+233205550003' }, acceptTerms: true }
+  const one = (await admin('POST', '/api/bookings', again, `10.80.0.${++ip}`)).json
+  const two = await admin('POST', '/api/bookings', { ...again, wishes: ['A cot, please'] }, `10.80.0.${++ip}`)
+  await admin('POST', '/api/bookings', { ...again, wishes: ['A cot, please'] }, `10.80.0.${++ip}`)
+  const later = (await admin('GET', `/api/host/senchi/bookings/${one.code}`)).json?.history?.filter(h => h.action === 'note') ?? []
+  check(two.status === 200 && two.json?.code === one.code && later.length === 1 && later[0].note.endsWith('A cot, please'), `a wish added when the booking is sent again: the same booking, one note (${two.status}, ${later.map(h => h.note).join(' | ') || 'none'})`)
+  r = await admin('GET', `/api/bookings/${wishful.code}?token=${encodeURIComponent(wishful.token)}`)
+  check(r.status === 200 && !r.text.includes('A cot, please'), `not on the guest's own page (got ${r.status})`)
   console.log('== bookings by where they came from, as Home\'s AI assistants card counts them (#431)')
   const sent = (await book({ theme: 'team-day-out', date: inDays(33), guests: 12, attribution: { source: 'chatgpt.com', medium: 'ai' } }, { name: `Sent By Ai ${RUN}`, phone: '+233205550001' })).json
   const madeBy = (await book({ theme: 'team-day-out', date: inDays(34), guests: 12 }, { name: `Made By Ai ${RUN}`, phone: '+233205550002' })).json

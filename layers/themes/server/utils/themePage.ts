@@ -6,6 +6,11 @@ import { safeTokens } from '../../shared/utils/themeSkin'
 import { ticketBadges, trustFacts } from '../../../catalogue/shared/utils/trust'
 import { priceVaries } from '../../../catalogue/shared/utils/stayRates'
 import { keptChecks } from '../../../catalogue/server/utils/partnerChecks'
+import { instantPaused } from '../../../catalogue/server/utils/instantPause'
+import { modeNow } from '../../../catalogue/shared/utils/instantPause'
+import { townOf } from '../../../catalogue/server/utils/townOf'
+import { ROAD_RULES } from '../../../catalogue/shared/utils/plannerRules'
+import { rulesNow } from '~~/server/utils/ruleSettings'
 
 /**
  * Everything an occasion's page needs from one theme row (#25, #112): tokens,
@@ -31,9 +36,11 @@ export async function buildThemePage(row: ThemePageRow) {
   const published = slugs.length
     ? await getAdminDB()
       .select({
-        slug: product.slug, kind: product.kind, partnerName: organization.name, partnerSlug: organization.slug, guestPricePesewas: product.guestPricePesewas, weekendGuestPricePesewas: product.weekendGuestPricePesewas, peakGuestPricePesewas: product.peakGuestPricePesewas, peakDates: product.peakDates, priceBasis: product.priceBasis, durationMinutes: product.durationMinutes, photos: product.photos,
+        slug: product.slug, kind: product.kind, partnerName: organization.name, partnerSlug: organization.slug, guestPricePesewas: product.guestPricePesewas, weekendGuestPricePesewas: product.weekendGuestPricePesewas, peakGuestPricePesewas: product.peakGuestPricePesewas, peakDates: product.peakDates, priceBasis: product.priceBasis, durationMinutes: product.durationMinutes, photos: product.photos, lat: product.lat, lng: product.lng,
         // The trust layer on each ticket (#136)
-        hostId: product.organizationId, supplierId: product.supplierOrganizationId, testedOn: product.testedOn, needsLicence: product.needsLicence, requiredChecks: product.requiredChecks, partnerType: partnerProfile.partnerType
+        hostId: product.organizationId, supplierId: product.supplierOrganizationId, testedOn: product.testedOn, needsLicence: product.needsLicence, requiredChecks: product.requiredChecks, partnerType: partnerProfile.partnerType,
+        // Its partner's instant booking is paused (#1089, D450)
+        instantPaused
       })
       .from(product)
       .innerJoin(organization, eq(organization.id, product.supplierOrganizationId))
@@ -69,11 +76,13 @@ export async function buildThemePage(row: ThemePageRow) {
     ? new Set((await getAdminDB().select({ slug: product.slug }).from(product).where(and(inArray(product.slug, row.addOns), eq(product.status, 'published')))).map(p => p.slug))
     : new Set<string>()
 
+  const road = await rulesNow(ROAD_RULES)
   return {
     slug: row.slug,
     name: row.name,
     status: row.status,
-    bookingMode: row.bookingMode,
+    // One stop on request, with its partner's instant booking paused, and the occasion isn't all instant (#1089)
+    bookingMode: row.bookingMode === 'instant' && [...bySlug.values()].some(p => p.instantPaused) ? 'mixed' : row.bookingMode,
     policyPresetSlug: row.policyPresetSlug,
     policy: policy ?? null,
     /** The weekday its plans start on when the guest hasn't chosen (#679, D294) */
@@ -84,15 +93,20 @@ export async function buildThemePage(row: ThemePageRow) {
       return {
         product: item.product,
         label: item.label,
-        booking: item.booking,
+        booking: modeNow(item.booking, p?.instantPaused),
         kind: p?.kind ?? kindOf.get(item.product) ?? null,
         partnerName: p?.partnerName ?? null,
         partnerSlug: p?.partnerSlug ?? null,
+        // The host's own stop names the host without a link (#750)
+        ownProduct: !!p && p.hostId === p.supplierId,
         guestPricePesewas: p?.guestPricePesewas ?? null,
         priceBasis: p?.priceBasis ?? null,
         // A stay whose weekend or peak nights cost more: "from" (#209)
         priceFrom: !!p && priceVaries(p),
         durationMinutes: p?.durationMinutes ?? null,
+        // Where a published stop is, so the planner's first page has the drive and the towns (#1270, D470)
+        place: p?.lat != null && p?.lng != null ? { lat: p.lat, lng: p.lng } : null,
+        town: p ? townOf(p, road) : null,
         // The cover of a published product (#193)
         photo: p?.photos?.[0] ?? null,
         // Up to three short facts on file and the safety note's setting (#136)

@@ -24,6 +24,21 @@ Each organisation (host, partner, the platform) has its own file store for docum
 - Not in the `file` table: that is an organisation's store, listed to its owners (D164).
 - Check: `scripts/staff-photo-check.mjs`.
 
+### Partners' listing photos (#744, D324)
+
+- `POST /api/partner/:slug/listings/:id/photos` (the partner's owners and admins, while the listing can still be changed) answers `{ src }`; the photo is on the listing once the form is saved. `GET /api/photos/:id/:width.webp` serves it.
+- Intake shared with staff photos: `readOnePhoto()` and `redrawPhoto()` (`layers/files/server/utils/photoUpload.ts`).
+- `drawGuestPhoto()` and `storeGuestPhoto()` (`guestPhoto.ts`) keep `photos/<photo id>/{480,750,1080,1600}.webp`, never larger than what was sent; `OWN_PHOTO_WIDTHS` (`layers/catalogue/shared/utils/photos.ts`).
+- Rules (`layers/catalogue/server/utils/listingPhotos.ts`): `allowedPhotos()` (which addresses a listing may hold), `photoAudience()` (who sees one), `sweepListingPhotos()` (the job `catalogue.photo-sweep`, 03:41: unused for a day, the stored copies first, then the row).
+- Check: `scripts/partner-photos-days-check.mjs`.
+
+### Scouts' photos (#1103, D444)
+
+- `POST /api/scout/:slug/prospects/:id/photos`, `GET` and `DELETE …/photos/:photoId` (the prospect's scout; taken off only until the pack is sent), `GET /api/admin/scouts/photos/:id` (sys-admins).
+- `drawFieldPhoto()` (`layers/files/server/utils/fieldPhoto.ts`): 2,048 pixels at most on the longer side, WebP, metadata left behind; the phone makes it that size first. Kept at `org/<organisation>/scout/<prospect>/<photo>.webp`, with its row in `field_photo`, not in `file`.
+- `destroyFieldPhoto()` tries three times and logs the key of a copy the store won't delete.
+- Rules: `layers/field/server/utils/packs.ts`, `docs/code/74-scouts.md`. Check: `scripts/scout-check.mjs`.
+
 ### Setting up the store (Josh, once per environment)
 
 1. Supabase → the project (staging, later production) → **Storage** → **New bucket**: name `senchi-files`, **Public bucket off**.
@@ -297,7 +312,7 @@ All file operations are logged:
 ## Related Documentation
 
 - [Architecture Overview](./00-architecture-overview.md)
-- [Audit Logging](./04-audit-logging.md) - Event tracking
+- [Traceability](./69-traceability.md) - Event tracking
 - [Caching](./07-caching-and-drivers.md) - Rate limit storage
 - [Configuration](./08-configuration.md) - Environment setup
 - [Layers](./layers.md) - Layer architecture

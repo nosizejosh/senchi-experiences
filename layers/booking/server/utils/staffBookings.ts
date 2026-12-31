@@ -1,9 +1,12 @@
 import type { TaxBreakdown } from '../../../catalogue/shared/utils/tax'
 import { and, asc, desc, eq, gte, ilike, inArray, lt, ne, or, sql, type SQL } from 'drizzle-orm'
-import { auditLog, booking, bookingLine, bookingNote, corporateAccount, moneyAttention, organization, payment, paymentRefund, theme, user } from '~~/server/database/schema'
+import { booking, bookingLine, corporateAccount, moneyAttention, organization, payment, paymentRefund, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { bookingMoney, paymentNet } from '../../shared/utils/payments'
-import { ACTIVE_STATUSES, changePercent, guestWhatsApp, previousRange, revenueBuckets, safeDetails, todayLists, type HomePeriod, type TodayBooking } from '../../shared/utils/staff'
+import { sentPesewas } from '../../shared/utils/refundRules'
+import { ACTIVE_STATUSES, changePercent, guestWhatsApp, previousRange, revenueBuckets, todayLists, type HomePeriod, type TodayBooking } from '../../shared/utils/staff'
+import { bookingTimeline } from '../../../activity/server/utils/bookingTimeline'
+import { moneyIn } from './moneyIn'
 import { todayOrders } from './inStayHost'
 import { staffChanges } from './weatherChanges'
 import { bookingView } from './bookingView'
@@ -12,6 +15,8 @@ import { bookingToken } from './bookingLink'
 import { linkKeep } from './retentionPeriods'
 import { cardPricesFor, invoicesOf } from './corporate'
 import { creditOffer, creditView } from './credit'
+import { leftForMany } from './owed'
+import { unsentSql } from './changesOwedBack'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { HOST_BOOKING_RULES } from '../../shared/utils/hostBookingRules'
 
@@ -26,12 +31,13 @@ const PAGE = 25
 
 const dayAfter = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000)
 
-/** Money received per booking: paid less processed refunds; not a payment held for a refund or a weather change's other parts (D268, #642), nor what a cheaper change still owes back */
+/** Money received per booking: paid less processed refunds, and on credit less those on their way too (#844, D342); not a payment held for a refund or a weather change's other parts (D268, #642), nor what a cheaper change still owes back */
 // Paid in, less refunds out. "booking"."id" is spelt out: Drizzle prints ${booking.id} as a bare
 // "id", which inside these subqueries would mean the payment's or refund's own id.
 const netSql = sql<number>`coalesce((select sum(p.amount_pesewas) from payment p where p.booking_id = "booking"."id" and p.status = 'success' and p.refund_held_at is null), 0)
-  - coalesce((select sum(r.amount_pesewas) from payment_refund r where r.booking_id = "booking"."id" and r.status = 'processed'), 0)
+  - coalesce((select sum(r.amount_pesewas) from payment_refund r where r.booking_id = "booking"."id" and (r.status = 'processed' or (r.status = 'pending' and "booking"."on_credit_at" is not null))), 0)
   - coalesce((select sum((x->>'amountPesewas')::int) from weather_change w cross join lateral jsonb_array_elements(w.backs) x where w.booking_id = "booking"."id" and w.status = 'applied' and w.refund_sent_at is null and jsonb_typeof(w.backs) = 'array'), 0)
+  - case when "booking"."on_credit_at" is null then 0 else ${unsentSql(sql`"booking"."id"`)} end
   + coalesce((select sum(case t.direction when 'out' then -t.amount_pesewas else t.amount_pesewas end) from bank_transfer t where t.booking_id = "booking"."id" and t.status = 'received'), 0)`
 
 /** The occasion's name for staff ("Birthday or anniversary"), or its slug if the theme has gone */
@@ -135,7 +141,10 @@ export async function todayForHost(organizationId: string, now = new Date()) {
     guests: booking.guests,
     contactName: booking.contactName,
     totalPesewas: booking.totalPesewas,
-    netPesewas: netSql,
+    inStayPesewas: booking.inStayPesewas,
+    split: booking.split,
+    onCreditAt: booking.onCreditAt,
+    cancelChargePesewas: booking.cancelChargePesewas,
     balanceDueDate: booking.balanceDueDate,
     holdExpiresAt: booking.holdExpiresAt,
     quoteValidUntil: booking.quoteValidUntil,
@@ -156,13 +165,15 @@ export async function todayForHost(organizationId: string, now = new Date()) {
   for (const l of lines) byBooking.set(l.bookingId, [...(byBooking.get(l.bookingId) ?? []), l])
   // The host's own, else System → Bookings' (#657, #674): when a quote request is late, and how soon a balance shows
   const { quoteLateHours, balanceAheadDays } = await rulesNow(HOST_BOOKING_RULES, organizationId)
-  return todayLists(rows.map(r => ({ ...r, netPesewas: Number(r.netPesewas), lines: byBooking.get(r.id) ?? [] })), now, { quoteLateHours, balanceAheadDays }, await todayOrders(organizationId, now))
+  // Only the balances Today can list (#918)
+  const left = await leftForMany(db, rows.filter(r => (r.status === 'confirmed' || r.status === 'balance_due') && r.balanceDueDate))
+  return todayLists(rows.map(r => ({ ...r, leftPesewas: left.get(r.id)?.leftPesewas ?? 0, lines: byBooking.get(r.id) ?? [] })), now, { quoteLateHours, balanceAheadDays }, await todayOrders(organizationId, now))
 }
 
 /**
  * One booking for staff: the guest's view (bookingView) plus the contact,
  * who supplies each stop, each payment's refunds, the history from the
- * audit log, and for owners and admins the guest's own link and a WhatsApp
+ * event log, and for owners and admins the guest's own link and a WhatsApp
  * message to send it. Another host's booking is not found.
  */
 export async function staffBooking(organizationId: string, code: string, opts: { canEdit: boolean, origin: string }) {
@@ -171,19 +182,14 @@ export async function staffBooking(organizationId: string, code: string, opts: {
   if (!b) return null
   const view = (await bookingView(b.id))!
   const [named] = await db.select({ name: theme.name }).from(theme).where(eq(theme.slug, b.themeSlug)).limit(1)
-  const [lines, payments, refunds, history, notes] = await Promise.all([
+  const [lines, payments, refunds, history] = await Promise.all([
     db.select({ product: bookingLine.productSlug, supplier: organization.name, supplierSlug: organization.slug, supplierId: bookingLine.supplierOrganizationId, answeredAt: bookingLine.answeredAt })
       .from(bookingLine).leftJoin(organization, eq(organization.id, bookingLine.supplierOrganizationId))
       .where(eq(bookingLine.bookingId, b.id)).orderBy(asc(bookingLine.sortOrder)),
     db.select().from(payment).where(eq(payment.bookingId, b.id)).orderBy(asc(payment.createdAt)),
     db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id)).orderBy(asc(paymentRefund.createdAt)),
-    db.select({ at: auditLog.createdAt, action: auditLog.action, details: auditLog.details, by: user.name })
-      .from(auditLog).leftJoin(user, sql`${user.id} = ${auditLog.userId}`)
-      .where(and(eq(auditLog.targetType, 'booking'), eq(auditLog.targetId, b.code)))
-      .orderBy(asc(auditLog.createdAt), asc(auditLog.id)).limit(200),
-    // Staff notes (#379, D147): with who wrote them, in the history; never in the guest's view
-    db.select({ at: bookingNote.createdAt, body: bookingNote.body, by: user.name }).from(bookingNote).leftJoin(user, eq(user.id, bookingNote.authorId))
-      .where(eq(bookingNote.bookingId, b.id)).orderBy(desc(bookingNote.createdAt)).limit(200)
+    // What happened, from the one event log, with staff's notes (#990, D402)
+    bookingTimeline(b)
   ])
   const supplierOf = new Map(lines.map(l => [l.product, l]))
   // The company it's for, its card's prices while it's being quoted, and its invoices (#63, D223, D224)
@@ -225,14 +231,14 @@ export async function staffBooking(organizationId: string, code: string, opts: {
       channel: p.channel,
       paidAt: p.paidAt,
       createdAt: p.createdAt,
-      refundedPesewas: paymentNet(p, refunds).refunded,
-      refunds: refunds.filter(r => r.paymentId === p.id).map(r => ({ amountPesewas: r.amountPesewas, reason: r.reason, status: r.status, createdAt: r.createdAt }))
+      refundedPesewas: paymentNet(p, refunds).sentBack,
+      refunds: refunds.filter(r => r.paymentId === p.id).map(r => ({ amountPesewas: sentPesewas(r), roundedUpPesewas: r.roundedUpPesewas, priceOffPesewas: r.priceOffPesewas, reason: r.reason, status: r.status, createdAt: r.createdAt }))
     })),
     ...bookingMoney(payments, refunds),
-    history: [
-      ...history.map(h => ({ at: h.at, action: h.action, by: h.by ?? null, details: safeDetails(h.details), note: null as string | null })),
-      ...notes.map(n => ({ at: n.at, action: 'note', by: n.by ?? null, details: null, note: n.body }))
-    ].sort((x, y) => x.at.getTime() - y.at.getTime()),
+    refundedPesewas: payments.reduce((n, p) => n + paymentNet(p, refunds).sentBack, 0),
+    onItsWayPesewas: payments.reduce((n, p) => n + paymentNet(p, refunds).onItsWay, 0),
+    ...(b.status === 'refunded' ? { netPesewas: 0 } : {}),
+    history,
     company: company ?? null,
     cardPrices,
     invoices,
@@ -249,8 +255,8 @@ export async function staffBooking(organizationId: string, code: string, opts: {
 /**
  * Home's figures for a host (#45, D104), `from` to `to` by Ghana's clock:
  * bookings made (not counting places let go at checkout) and their guests,
- * money collected from verified payments (Paystack said success; refunds
- * aren't taken off), open money problems, a chart of what came in, and the
+ * money collected (payments confirmed and companies' bank transfers, as
+ * Reports' Takings; refunds aren't taken off), open money problems, a chart of what came in, and the
  * latest bookings with the guest's name only. Each count has its change
  * against the same number of days before.
  */
@@ -263,10 +269,8 @@ export async function homeForHost(organizationId: string, q: { from: string, to:
     ))
     return r ?? { n: 0, guests: 0 }
   }
-  const paid = (from: string, to: string) => db.select({ paidAt: payment.paidAt, amountPesewas: payment.amountPesewas })
-    .from(payment).innerJoin(booking, eq(booking.id, payment.bookingId))
-    .where(and(eq(booking.organizationId, organizationId), eq(payment.status, 'success'),
-      gte(payment.paidAt, new Date(`${from}T00:00:00Z`)), lt(payment.paidAt, dayAfter(to))))
+  // The same money as Reports' Takings: a company's bank transfers too (#802, D370)
+  const paid = (from: string, to: string) => moneyIn(organizationId, from, to)
   const before = previousRange(q.from, q.to)
   const [now, was, payments, paymentsBefore, attention, latest] = await Promise.all([
     made(q.from, q.to), made(before.from, before.to), paid(q.from, q.to), paid(before.from, before.to),
@@ -287,7 +291,7 @@ export async function homeForHost(organizationId: string, q: { from: string, to:
     guests: { value: now.guests, change: changePercent(now.guests, was.guests) },
     collected: { pesewas: collected, change: changePercent(collected, collectedBefore) },
     attention: { count: attention[0]?.n ?? 0, pesewas: attention[0]?.pesewas ?? 0 },
-    series: revenueBuckets(payments.filter(p => p.paidAt).map(p => ({ paidAt: p.paidAt!, amountPesewas: p.amountPesewas })), q.from, q.to, q.period),
+    series: revenueBuckets(payments, q.from, q.to, q.period),
     latest
   }
 }

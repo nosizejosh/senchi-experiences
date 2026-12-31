@@ -91,10 +91,10 @@ As the owner from 0.1. No real money moves in these tests: type any reference.
 
 **Expected:** "Not done: Two-step sign-in required", and the payout stays owed. Turn it back on after.
 
-### B6. The audit entry · 1 min · sysadmin
-**Steps:** System → Audit Log (as sys-admin), search the payout code.
+### B6. What the log keeps · 1 min · sysadmin
+**Steps:** System → Activity (as sys-admin), search the payout code.
 
-**Expected:** A "payout.marked\_paid" entry with the amount and the reference.
+**Expected:** A "payout.marked\_paid" entry with the amount. The reference is on the payout.
 
 ## C. Pay now by Paystack transfer, with the code
 
@@ -133,7 +133,7 @@ As a sys-admin with two-step sign-in, on staging with `NUXT_PAYOUTS_ENABLED=true
 ### C7. The transfer in Paystack · 2 min · sysadmin
 **Steps:** In Paystack's test dashboard → Transfers, find the transfer.
 
-**Expected:** Its amount equals the payout's, and its reason reads "Senchi payout PO-…".
+**Expected:** Its amount equals the payout's, and its reason reads "ShowUpGo payout PO-…".
 
 ### C8. An owner can't pay now · 2 min · sysadmin
 **Steps:** As the owner from 0.1 (not a sys-admin), open Payouts.
@@ -230,6 +230,11 @@ Affiliates paid on the list each month for the month before (#533, D228). You ne
 
 **Expected:** A separate payout for the affiliate, marked **Affiliate**, beside Dodi World's partner payout. Any withholding uses Dodi World's kind and counts its year with its partner payouts; Withheld for GRA shows Dodi World once, as a partner.
 
+### F8. A tour organiser on the list · 5 min · sysadmin
+**Steps:** With a tour organiser who had a trip booked and over last month (Organisers G2), build the list. Tap **See the bookings** on their payout, then look at **Monthly statement** → them and last month → **PDF**.
+
+**Expected:** One payout in their name, marked **Affiliate**. Each booking says "Share of a group trip". The PDF starts "Tour organiser:" with their name and lists booking codes, never a guest.
+
 ## G. Partners paid at checkout
 
 On staging with payouts on (0.2), as a sys-admin with two-step sign-in, and withholding tax off (System → Taxes). Paystack must be on its **test** key. Dodi World's island cruise is GH₵350.00 a person net in the seed: change the amounts if yours differs.
@@ -247,7 +252,7 @@ On staging with payouts on (0.2), as a sys-admin with two-step sign-in, and with
 ### G3. Set Dodi World's account and see its subaccount in Paystack · 6 min · sysadmin
 **Steps:** Payouts → **Partner mobile money for pay now** → **Register an account** for Dodi World, with one of Paystack's test mobile-money numbers. Then look in the Paystack test dashboard under Subaccounts.
 
-**Expected:** The card shows the network and the number's last three digits, never the whole number. Paystack has a subaccount named Dodi World. If the card says "Paid from the list only", Paystack refused the subaccount: report G3 with what the audit log's `payout.recipient_registered` row says after `split`.
+**Expected:** The card shows the network and the number's last three digits, never the whole number. Paystack has a subaccount named Dodi World. If the card says "Paid from the list only", Paystack refused the subaccount: report G3 with what System → Activity says went wrong on `payout.recipient_registered`.
 
 ### G4. A booking 3 days ahead pays the partner at checkout · 8 min · sysadmin
 **Steps:** Book a Lake day-out for 3 days from now, 2 guests, keeping only stops that book at once (no "we ask the partner" stop). Pay it in full with Paystack's test mobile money. Open Payouts.
@@ -288,3 +293,116 @@ On staging with payouts on (0.2), as a sys-admin with two-step sign-in, and with
 **Steps:** System → Payments → Partner payouts → Off, save. Book and pay a day 3 days ahead.
 
 **Expected:** Nothing new under **Paid at checkout**. Shares already listed stay.
+
+## H. Paying a host for its own stops
+
+On staging with payouts on (0.2) and Paystack on its **test** key. Set up a host other than Senchi in System → Organisations (**Make host**, or approve an application) with one published experience of its own at GH₵250.00 a person that books at once, and its owner with two-step sign-in. Taxes off.
+
+### H1. Before anything is owed · 4 min · sysadmin
+**Steps:** System → **Hosts' payouts**. Look at the list and the **Paying hosts** card. Then **Open** the new host, set its own **Paying hosts** card to **On**, give a reason and save.
+
+**Expected:** Every host but 82Brands is listed. **Paying hosts** at the bottom is "Off: paid another way", and the host's row says "Paid another way". After saving, its row says "Nothing owed · no payout account yet".
+
+### H2. The host says where it is paid · 4 min · backoffice
+**Steps:** As the host's owner, open Payouts. Under **Where we pay you** tap **Set it up**, type a name and one of Paystack's test mobile-money numbers, and save.
+
+**Expected:** It shows the network and the last three digits only, ready at once.
+
+### H3. A stop paid in full joins after its day · 8 min · sysadmin
+**Steps:** Book the host's experience for tomorrow for 2 guests and pay in full. The day after the trip, open System → Hosts' payouts → the host → **Build the list now** → **See the stops**.
+
+**Expected:** One payout marked **Own stops, paid by 82Brands** for GH₵500.00: the booking's code, 2 × GH₵250.00.
+
+### H4. A booking with a balance waits · 6 min · sysadmin
+**Steps:** Book it 30 days ahead for 2 guests and pay only the deposit. Ask Site to move the trip to yesterday, then build. The host must have been switched on (H1) yesterday or earlier.
+
+**Expected:** The payout is unchanged. "1 of the host's own stops waits" names the booking: "the guest hasn't paid all of it yet".
+
+### H5. The owner can't mark it paid · 1 min · backoffice
+**Steps:** As the host's owner, open Payouts.
+
+**Expected:** The payout shows, with **See the stops** but no **Mark paid** and no **Pay now**.
+
+### H6. A refund since the list was built stops the payment · 5 min · sysadmin
+**Steps:** After H3, refund GH₵1.00 of that booking in System → Payments. In Hosts' payouts, without building, tap **Mark paid**, type `TEST-H6` and confirm. Then **Build the list now**.
+
+**Expected:** Refused: "A stop on … changed since the list was built". After building, the stop is GH₵499.00 (while the refund is still on its way, it waits instead: build again once Paystack has sent it).
+
+### H7. Pay it by transfer · 6 min · sysadmin
+**Steps:** Make another fully paid stop as in H3, build, tap **Pay now**, confirm, and type Paystack's code.
+
+**Expected:** The amount shown is sent to the host's mobile money and the payout turns **Paid**. Paystack's test key may not ask for a code: then it is paid at once. Building again adds nothing for it.
+
+### H8. Paid another way · 4 min · sysadmin
+**Steps:** With a payout owed, open the host and set its **Paying hosts** card to **Off: paid another way**, with a reason. Build. Then set it back to On and build.
+
+**Expected:** Off: the payout goes, and the host's row says "Paid another way". On: it doesn't come back, because its stops were over before today and count as paid another way. Other hosts don't change.
+
+### H9. The host's statement · 2 min · backoffice
+**Steps:** As the owner, Payouts → **Monthly statement** → **This host, for its own stops**, the month of H7, PDF and CSV.
+
+**Expected:** From 82Brands, each stop with the booking code, the amount and when it was paid. No guest's name or number.
+
+### H10. The page on a phone · 2 min · sysadmin
+**Steps:** Open System → Hosts' payouts at phone width and open a host.
+
+**Expected:** Everything can be read and tapped; only the stops' table scrolls sideways.
+
+## I. What 82Brands charges a host
+
+After H, with the same host switched on (H1), its experience at GH₵250.00 a person, taxes and withholding off. Set both charges back to 0 at the end. I6 needs Site to move a date in the test data.
+
+### I1. Nothing by default · 2 min · backoffice
+**Steps:** As the host's owner, open Payouts.
+
+**Expected:** "82Brands charges nothing on your own stops." There is no card to change it.
+
+### I2. A commission on new bookings only · 10 min · sysadmin
+**Steps:** Book the experience for tomorrow for 2 guests and pay in full. In Hosts' payouts → the host → **What 82Brands charges a host**, set **Commission** to 10, with a reason. Book the same again and pay. The day after the trips, **Build the list now** → **See the stops**.
+
+**Expected:** The first is GH₵500.00. The second is GH₵450.00 and says "Less 82Brands' 10% commission GH₵50.00".
+
+### I3. Changing it leaves bookings alone · 3 min · sysadmin
+**Steps:** Set the commission to 20 and build again.
+
+**Expected:** Both stops are unchanged. The host's Payouts now says "82Brands keeps 20% of your own stops, before taxes. Each booking keeps the commission it was made under; a subscription starts, changes or stops with the next month."
+
+### I4. Outside its limits · 1 min · sysadmin
+**Steps:** In the commission box type 31 and leave the box.
+
+**Expected:** It goes back to 30. Reload without saving.
+
+### I5. The host's statement · 2 min · backoffice
+**Steps:** As the owner, Payouts → **Monthly statement** → **This host, for its own stops**, the month of I2, CSV and PDF.
+
+**Expected:** The CSV's last column, `commission_ghs`, is 0.00 for the first stop and 50.00 for the second. The PDF says "less 82Brands' 10% commission 50.00" under the second.
+
+### I6. A subscription · 8 min · sysadmin
+**Steps:** Set **Charge by** to **Subscription** at GH₵200 and build. Then ask Site to date that change, the day the host was switched on and the day it joined to before last month began. Build twice.
+
+**Expected:** The first build charges nothing: it starts with the next whole month. After the dates move, the payout says "Subscription to 82Brands −GH₵200.00" and what is left to pay. **See the stops** names the month. The second build changes nothing.
+
+### I7. In Reports · 2 min · backoffice
+**Steps:** As the owner, Reports, last month to this month.
+
+**Expected:** **Commission** has GH₵50.00 in the month of I2. **Subscription** has GH₵200.00 on last month's All occasions row.
+
+### I8. Write off a month charged by mistake · 6 min · sysadmin
+**Steps:** After I6, before that payout is paid, open the host in Hosts' payouts. Beside "Subscription, <last month>" press **Write off**. Try the button with no reason, then with a reason but no tick. Give both and press **Write it off**. Build the list again.
+
+**Expected:** The button stays grey until there is a reason of 3 letters or more and the tick. Then the month says "GH₵200.00 written off" with your reason, and has no button. The payout has no "Subscription to 82Brands" line and is GH₵200.00 more to pay. Building again changes nothing. In the host's Reports, last month's **Subscription** is GH₵0.00.
+
+### I9. A month already paid can't be written off · 3 min · sysadmin
+**Steps:** With a second host set up as in I6, mark the payout that took the month paid. Open the host again.
+
+**Expected:** The month isn't listed, so there is nothing to write off.
+
+### I10. What the host sees · 2 min · backoffice
+**Steps:** After I8, open Payouts as the host's owner.
+
+**Expected:** The month says "GH₵200.00 written off", without the reason and without a **Write off** button.
+
+### I11. A payout Paystack refused gives the month back · 6 min · sysadmin
+**Steps:** As I6, with payouts on, **Pay now** on the payout with an account Paystack refuses, so it says "Paystack said no". Then **Write off** its month.
+
+**Expected:** The payout is still to pay, without the "Subscription to 82Brands" line, and GH₵200.00 more.

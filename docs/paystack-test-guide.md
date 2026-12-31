@@ -46,8 +46,15 @@ Run it once more: a new reference every time (`TEST-…-1`), and still one row p
 **Pass:** `refund.processed` row with the same reference.
 
 Optional:
-- **Partial refund:** refund GH₵0.50 of a new GH₵1 payment.
+- **Partial refund:** refund GH₵1 of a new GH₵2 payment. Paystack sends nothing under GH₵1.
 - **Failed refund:** pay with card `4084 0800 0067 1803` (CVV `180`), then refund it. Expect a `refund.failed` row.
+- **Our own reference on a refund** (#778, D368). The site asks Paystack for a lost refund by our reference, sends it again only when Paystack answers with an empty list, and relies on Paystack refusing the same reference twice. First pay a new **GH₵2** test payment (step 2) and copy its `TEST-…` reference. Then paste this one line in PowerShell. It asks for the **test** secret key (`sk_test_…`), which isn't shown or saved, then the reference.
+
+  ```powershell
+  & { [Net.ServicePointManager]::SecurityProtocol = 'Tls12'; $k = [Net.NetworkCredential]::new('', (Read-Host 'Paystack test secret key' -AsSecureString)).Password.Trim(); if ($k -notlike 'sk_test_*') { 'Stopped: that is not a test key'; return }; $pay = (Read-Host 'TEST- reference of the payment').Trim(); $h = @{ Authorization = "Bearer $k" }; $u = 'https://api.paystack.co/refund'; $ref = 'try-' + [guid]::NewGuid(); $body = @{ transaction = $pay; amount = 100; reference = $ref } | ConvertTo-Json; $look = { Invoke-RestMethod "${u}?reference=$ref" -Headers $h }; $send = { Invoke-RestMethod $u -Method Post -Headers $h -ContentType 'application/json' -Body $body }; $n = 0; foreach ($c in $look, $send, $look, $send) { $n++; "--- Answer $n"; try { & $c | ConvertTo-Json -Depth 5 } catch { "Refused: $([int]$_.Exception.Response.StatusCode) $($_.ErrorDetails.Message)" } } }
+  ```
+
+  **Pass:** answer 1 has `"status": true` and an empty `"data"`; answer 2 is a refund of 100 (pesewas, so GH₵1); answer 3 lists that one refund, with its `transaction` and `amount`; answer 4 is `Refused: 409`. Passed on 26 Dec 2026. Do it again if Paystack says its refunds have changed.
 
 ## 4. Pay a partner (payouts)
 
@@ -79,7 +86,7 @@ Open `https://senchi-experiences-production.up.railway.app/api/health` in the br
 
 The full guest path with real holds (D69 to D72). Step-by-step tests: Senchi test plan: booking and payment, sections A to E.
 
-1. Card 6: occasion **A stay by the Volta**, a date a month out, guests 2, stops `senchi-f3` → **Book**. Status `awaiting_payment`, held for 15 minutes.
+1. Card 6: occasion **A stay at Senchi**, a date a month out, guests 2, stops `senchi-f3` → **Book**. Status `awaiting_payment`, held for 15 minutes.
 2. **Pay GH₵211.20** → pay on Paystack with a test card → back on this page the status turns `confirmed` within a few seconds, with payment `SNCH-…-1` `success`.
 3. Card 5 shows the `charge.success` notice, Handled `processed`, "already applied" (the page's own check got there first) or "booking confirmed".
 4. **Pay GH₵492.80** (the balance) → `paid`.

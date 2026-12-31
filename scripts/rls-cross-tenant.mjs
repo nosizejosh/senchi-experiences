@@ -222,6 +222,12 @@ try {
     )
   }
 
+  // Ratings from guests (#742, D334): each host's own; never the partner whose stop it was
+  for (const [bid, org, pid] of [[bookingA, A, prodAP], [bookingB, B, prodB]]) await client.query(`INSERT INTO trip_rating (id, organization_id, booking_id, product_id, stars, words, words_state) VALUES ($1, $2, $3, $4, 5, 'RLS check', 'waiting')`, [id(), org, bid, pid])
+
+  // Where each host is paid (#730, D328)
+  for (const org of [A, B]) await client.query(`INSERT INTO host_payout_account (id, organization_id, recipient_ref, hint, changed_at, usable_from) VALUES ($1, $2, 'RCP_RLS', 'MTN ••• 000', now(), now()) ON CONFLICT DO NOTHING`, [id(), org])
+
   // In-stay ordering (#66, D309 to D311): a card, an order, its item and a tap each; host_push is the server's only
   for (const [bid, org, pid, code] of [[bookingA, A, prodAP, 'RLSRLSRLSRLA'], [bookingB, B, prodB, 'RLSRLSRLSRLB']]) {
     const [unit, order, item] = [id(), id(), id()]
@@ -245,6 +251,14 @@ try {
     const share = id()
     await client.query(`INSERT INTO payment_split (id, organization_id, payment_id, booking_line_id, partner_organization_id, subaccount_ref, amount_pesewas, status) VALUES ($1, $2, $3, $4, $5, 'ACCT_RLS', 100, 'settled')`, [share, org, pay, lineOf[pid], P])
     await client.query(`INSERT INTO payout_credit (id, organization_id, payout_id, payment_split_id, amount_pesewas) VALUES ($1, $2, $3, $4, 100)`, [id(), org, po, share])
+  }
+
+  // A month's subscription each host owes, taken off a payout (#731, D329)
+  for (const org of [A, B]) {
+    const charge = id()
+    await client.query(`INSERT INTO host_charge (id, organization_id, month, amount_pesewas) VALUES ($1, $2, '2027-01-01', 1000)`, [charge, org])
+    const { rows: [po] } = await client.query(`SELECT id FROM payout WHERE organization_id = $1 LIMIT 1`, [org])
+    await client.query(`INSERT INTO host_charge_take (id, organization_id, payout_id, host_charge_id, amount_pesewas) VALUES ($1, $2, $3, $4, 1000)`, [id(), org, po.id, charge])
   }
 
   // The trip on the day (#132): each host's taps and contact views; never the partner through RLS (the server reads for it)
@@ -277,9 +291,86 @@ try {
 
   // A business's own application (#68, D291): its members only
   for (const org of [A, B]) await client.query(`INSERT INTO org_application (id, organization_id, about) VALUES ($1, $2, 'RLS check')`, [id(), org])
+  // The rules' measures (#1087): only the server reads them
+  for (const org of [A, B]) await client.query(`INSERT INTO rule_measure (id, organization_id, measure, day, unit, value) VALUES ($1, $2, 'kept_share_30d', '1999-01-01', 'bp', 1)`, [id(), org])
+  // What the rules asked or did (#1089, D449): 82Brands' own, whoever's id a row carried: only the server reads it
+  for (const org of [A, B]) await client.query(`INSERT INTO rule_run (id, organization_id, playbook, rule_id, level, action, status, crossed, title, will) VALUES ($1, $2, 'rls-check', 'R5', 1, 'raise_flag', 'open', '[]', 'RLS check', 'x')`, [id(), org])
+  for (const org of [A, B]) await client.query(`INSERT INTO approval (id, organization_id, kind, input, title, will, why, seal, source, expires_at) VALUES ($1, $2, 'refund', '{}', 'RLS check', 'x', '[]', repeat('0', 64), 'person', now())`, [id(), org])
+  // Who is on duty, who was called and who drives (#1112): numbers of 82Brands' people and of drivers, so only the server reads them
+  for (const org of [A, B]) {
+    await client.query(`INSERT INTO duty_person (id, organization_id, name, phone, position) VALUES ($1, $2, 'RLS check', '+233200000000', 1)`, [id(), org])
+    await client.query(`INSERT INTO duty_day (id, organization_id, on_date, people) VALUES ($1, $2, '1999-01-01', '["x"]')`, [id(), org])
+    await client.query(`INSERT INTO duty_call (id, organization_id, kind, subject, title, what, people, wait_minutes, rounds) VALUES ($1, $2, 'incident', $3, 'RLS check', 'x', '[]', 10, 3)`, [id(), org, `incident:${id()}`])
+    await client.query(`INSERT INTO runbook_version (id, organization_id, kind, version, content, reason) VALUES ($1, $2, 'weather', 1, '{}', 'RLS check')`, [id(), org])
+  }
+  await client.query(`INSERT INTO rule_entry (id, organization_id, kind, day, line, amount_pesewas, how) VALUES ($1, $2, 'cost', '2020-01-01', 'tools', 1, 'typed')`, [id(), A])
+  // The risk register and its papers (#1125): 82Brands' own, and only the server reads them
+  for (const org of [A, B]) {
+    const [r, o] = [id(), id()]
+    await client.query(`INSERT INTO risk (id, organization_id, name, category, likelihood, impact, mitigations, reviewed_on) VALUES ($1, $2, 'RLS check', 'money', 1, 1, 'None', '2020-01-01')`, [r, org])
+    await client.query(`INSERT INTO risk_obligation (id, organization_id, name, kind) VALUES ($1, $2, 'RLS check', 'other')`, [o, org])
+    await client.query(`INSERT INTO risk_change (id, organization_id, risk_id, what) VALUES ($1, $2, $3, 'added')`, [id(), org, r])
+    await client.query(`INSERT INTO risk_task (id, organization_id, obligation_id, days) VALUES ($1, $2, $3, 1)`, [id(), org, o])
+  }
+  // The corrective actions (#1126, D478): 82Brands' own, and only the server reads them
+  for (const org of [A, B]) {
+    const a = id()
+    await client.query(`INSERT INTO corrective_action (id, organization_id, number, kind, title) VALUES ($1, $2, 999999, 'rule', 'RLS check')`, [a, org])
+    await client.query(`INSERT INTO corrective_action_event (id, organization_id, action_id, round, what) VALUES ($1, $2, $3, 1, 'opened')`, [id(), org, a])
+    await client.query(`INSERT INTO corrective_review (id, organization_id, cause, records) VALUES ($1, $2, 'partner', 3)`, [id(), org])
+    await client.query(`INSERT INTO corrective_rule_day (id, organization_id, rule_id, day, state) VALUES ($1, $2, 'R5', '1999-01-01', 'red')`, [id(), org])
+    await client.query('INSERT INTO corrective_look (organization_id) VALUES ($1)', [org])
+  }
+  // A tour organiser's page (#892): only the server reads it
+  for (const org of [A, B]) await client.query(`INSERT INTO organiser_profile (organization_id, line) VALUES ($1, 'RLS check')`, [org])
+  // The pipeline (#1095, D439): 82Brands' own, whoever's id a row carried: only the server reads it
+  for (const org of [A, B]) {
+    const lead = id()
+    await client.query(`INSERT INTO pipeline_lead (id, organization_id, kind, name) VALUES ($1, $2, 'company', 'RLS check')`, [lead, org])
+    await client.query(`INSERT INTO pipeline_quote (id, organization_id, lead_id, booking_id, asked_at) SELECT $1, $2, $3, b.id, now() FROM booking b WHERE b.organization_id = $2 LIMIT 1`, [id(), org, lead])
+    // …and its Sales desk's cards, drafts and batches (#1096, D471)
+    await client.query(`INSERT INTO sales_card (id, organization_id, lead_id, facts) VALUES ($1, $2, $3, '[]')`, [id(), org, lead])
+    await client.query(`INSERT INTO sales_draft (id, organization_id, lead_id, kind, about) VALUES ($1, $2, $3, 'approach', 'approach')`, [id(), org, lead])
+    await client.query(`INSERT INTO sales_batch (organization_id, week, quotes_out, quotes_wanted, lead_ids) VALUES ($1, '2027-01-04', 0, 1, '[]')`, [org])
+  }
 
   // A partner's listings (#138, D292): both for the partner, only the sent one for the host
-  for (const status of ['draft', 'submitted']) await client.query(`INSERT INTO partner_listing (id, organization_id, partner_organization_id, partnership_id, kind, status, details, rate_basis) VALUES ($1, $2, $3, $4, 'new', $5, '{}', 'net_rate')`, [id(), A, P, partnershipAP, status])
+  // …and the photos uploaded to each (#744, D324): the same
+  for (const status of ['draft', 'submitted']) {
+    const listing = id()
+    await client.query(`INSERT INTO partner_listing (id, organization_id, partner_organization_id, partnership_id, kind, status, details, rate_basis) VALUES ($1, $2, $3, $4, 'new', $5, '{}', 'net_rate')`, [listing, A, P, partnershipAP, status])
+    await client.query(`INSERT INTO product_photo (id, organization_id, partner_organization_id, listing_id) VALUES ($1, $2, $3, $4)`, [id(), A, P, listing])
+  }
+
+  // Scouts (#1102, D441): A's two scouts, each with a prospect; A's owner reads both, its member none
+  const uS1 = id(), uS2 = id(), uAdmin = id(), uTwo = id(), uPlain = id()
+  for (const [u, role] of [[uS1, 'scout'], [uS2, 'scout'], [uAdmin, 'admin'], [uTwo, 'member,scout'], [uPlain, 'member']]) {
+    await client.query(`INSERT INTO "user" (id, name, email) VALUES ($1, 'RLS check', $2)`, [u, `rls-${u}@example.com`])
+    await client.query(`INSERT INTO member (id, organization_id, user_id, role) VALUES ($1, $2, $3, $4)`, [id(), A, u, role])
+  }
+  const area = id()
+  await client.query(`INSERT INTO field_area (id, organization_id, name, lat, lng, radius_metres) VALUES ($1, $2, 'RLS check', 6.2, 0.1, 1000), ($3, $2, 'RLS check 2', 6.3, 0.1, 1000)`, [area, A, id()])
+  for (const u of [uS1, uS2]) {
+    await client.query(`INSERT INTO field_area_scout (area_id, organization_id, user_id) VALUES ($1, $2, $3)`, [area, A, u])
+    const prospect = id()
+    await client.query(`INSERT INTO field_prospect (id, organization_id, area_id, scout_id, name, category, lat, lng, found_at) VALUES ($1, $2, $3, $4, 'RLS check', 'craft', 6.2, 0.1, now())`, [prospect, A, area, u])
+    // A place a scout proved (#1306, D483): guests read it by our server alone
+    await client.query(`INSERT INTO our_place (id, organization_id, area_id, use, name, lat, lng, scout_id, proved_at) VALUES ($1, $2, $3, 'see', 'RLS check', 6.2, 0.1, $4, now())`, [id(), A, area, u])
+    await client.query(`INSERT INTO field_visit (id, organization_id, prospect_id, scout_id, outcome, visited_at) VALUES ($1, $2, $3, $4, 'met', now())`, [id(), A, prospect, u])
+    await client.query(`INSERT INTO field_pack (id, organization_id, prospect_id) VALUES ($1, $2, $3)`, [id(), A, prospect])
+    await client.query(`INSERT INTO field_photo (id, organization_id, prospect_id, kind) VALUES ($1, $2, $3, 'licence')`, [id(), A, prospect])
+    // Sent, so the database puts it in the queue (#1106, D456); only the server reads that
+    await client.query(`UPDATE field_pack SET status = 'submitted', submitted_at = now() WHERE prospect_id = $1`, [prospect])
+  }
+  // The atlas (#1109, D455): an entry for each of those by itself, and one with a contact; only the server reads any
+  const atlas = await client.query(`INSERT INTO atlas_entry (id, organization_id, source, name, category, contact_phone) VALUES ($1, $2, 'office', 'RLS check', 'craft', '+233200000000'), ($3, $4, 'office', 'RLS check', 'craft', NULL) RETURNING id`, [id(), A, id(), B])
+  check((await client.query(`SELECT count(*)::int AS n FROM field_verify WHERE organization_id = $1 AND stage = 'call'`, [A])).rows[0].n === 2, 'a pack that is sent waits for its call')
+  check((await client.query(`SELECT count(*)::int AS n FROM atlas_entry WHERE organization_id = $1`, [A])).rows[0].n >= 3, 'the atlas has an entry for every prospect')
+  await client.query(`INSERT INTO atlas_apart (a, b, organization_id) SELECT least($1::uuid, $2::uuid), greatest($1::uuid, $2::uuid), $3`, [atlas.rows[0].id, atlas.rows[1].id, A])
+
+  // Open data to begin from (#1306, D482): no organisation's, and nobody's to read
+  await client.query(`INSERT INTO starter_place (id, use, what, name, lat, lng) VALUES ('gh_pl_rlscheck0001', 'see', 'Sight', 'RLS check', 6.2, 0.1)`)
+  await client.query(`INSERT INTO starter_run (id) VALUES ($1)`, [id()])
 
   const themeId = id()
   await client.query(`INSERT INTO theme (id, slug, name) VALUES ($1, $2, 'RLS check')`, [themeId, `rls-${themeId}`])
@@ -291,7 +382,41 @@ try {
   // Who sees what: [table, A's member, B's member, P's member, no organisation]
   const expected = [
     ['org_application', 1, 1, 0, 0],
+    ['rule_measure', 0, 0, 0, 0],
+    ['rule_run', 0, 0, 0, 0],
+    ['approval', 0, 0, 0, 0],
+    ['rule_entry', 0, 0, 0, 0],
+    ['duty_person', 0, 0, 0, 0],
+    ['duty_day', 0, 0, 0, 0],
+    ['duty_call', 0, 0, 0, 0],
+    ['trip_driver', 0, 0, 0, 0],
+    ['runbook_version', 0, 0, 0, 0],
+    ['trip_incident', 0, 0, 0, 0],
+    ['trip_incident_event', 0, 0, 0, 0],
+    ['risk', 0, 0, 0, 0],
+    ['risk_obligation', 0, 0, 0, 0],
+    ['risk_change', 0, 0, 0, 0],
+    ['risk_task', 0, 0, 0, 0],
+    ['corrective_action', 0, 0, 0, 0],
+    ['corrective_action_event', 0, 0, 0, 0],
+    ['corrective_review', 0, 0, 0, 0],
+    ['corrective_rule_day', 0, 0, 0, 0],
+    ['corrective_look', 0, 0, 0, 0],
+    ['organiser_profile', 0, 0, 0, 0],
+    ['pipeline_lead', 0, 0, 0, 0],
+    ['pipeline_quote', 0, 0, 0, 0],
+    ['field_verify', 0, 0, 0, 0],
+    ['sales_card', 0, 0, 0, 0],
+    ['sales_draft', 0, 0, 0, 0],
+    ['sales_batch', 0, 0, 0, 0],
+    ['atlas_entry', 0, 0, 0, 0],
+    ['atlas_apart', 0, 0, 0, 0],
+    ['atlas_category', 0, 0, 0, 0],
+    ['our_place', 0, 0, 0, 0],
+    ['starter_place', 0, 0, 0, 0],
+    ['starter_run', 0, 0, 0, 0],
     ['partner_listing', 1, 0, 2, 0],
+    ['product_photo', 1, 0, 2, 0],
     ['product', 2, 1, 1, 0],
     ['schedule_rule', 2, 1, 1, 0],
     ['schedule_exception', 2, 1, 1, 0],
@@ -302,7 +427,7 @@ try {
     ['partnership', 1, 0, 1, 0],
     ['interest_signup', 0, 0, 0, 0],
     ['organization', 1, 1, 1, 0],
-    ['member', 1, 1, 1, 0],
+    ['member', 6, 1, 1, 0], // A's owner and the five above
     ['invitation', 1, 0, 0, 0],
     ['org_kind_request', 0, 0, 1, 0],
     // A's own legacy upload (no organisation), not the one A's member put in B's store, and A's
@@ -321,6 +446,7 @@ try {
     // Weather changes: each host's own; never the partner (it reads its asks through the server, #590)
     ['weather_change', 1, 1, 0, 0],
     // In-stay orders, cards and taps: each host's own; the partner hears of its items through the server (#66)
+    ['trip_rating', 1, 1, 0, 0],
     ['stay_unit', 1, 1, 0, 0],
     ['stay_order', 1, 1, 0, 0],
     ['stay_order_item', 1, 1, 0, 0],
@@ -335,6 +461,10 @@ try {
     ['payout_item', 1, 1, 0, 0],
     ['payment_split', 1, 1, 0, 0],
     ['payout_credit', 1, 1, 0, 0],
+    // Where a host is paid holds Paystack's code: the server's only (#730)
+    ['host_payout_account', 0, 0, 0, 0],
+    ['host_charge', 1, 1, 0, 0],
+    ['host_charge_take', 1, 1, 0, 0],
     ['late_alert', 1, 1, 0, 0],
     ['check_reminder', 1, 1, 0, 0],
     ['push_subscription', 0, 0, 0, 0],
@@ -368,6 +498,42 @@ try {
       const n = await visible(table, users[i])
       check(n === counts[i], `${table}: ${names[i]} sees ${counts[i]} (got ${n})`)
     }
+  }
+  // A scout reads their own work and nothing else of the organisation they are in (#1102, D441)
+  for (const [table, n] of [['field_area', 1], ['field_area_scout', 1], ['field_prospect', 1], ['field_visit', 1], ['field_pack', 1], ['field_photo', 1]]) {
+    const got = [await visible(table, uS1), await visible(table, uAdmin), await visible(table, uPlain), await visible(table, uB)]
+    check(got[0] === n && got[1] === 2 && got[2] === 0 && got[3] === 0, `${table}: a scout sees their own ${n}, the organisation's admin 2, its member and another host 0 (got ${got})`)
+  }
+  for (const [table] of expected.filter(([t]) => !['organization', 'member', 'invitation', 'file', 'audit_log'].includes(t))) {
+    const got = await visible(table, uS1)
+    check(got === 0, `${table}: a scout sees 0 (got ${got})`)
+  }
+  for (const table of ['organization', 'member', 'invitation', 'file']) check(await visible(table, uS1) === 0, `${table}: a scout sees 0, not even the team they are listed in`)
+  check(await visible('booking', uTwo) === 1 && await visible('field_prospect', uTwo) === 0, 'someone on the team who scouts too keeps what the team reads')
+  await client.query(`DELETE FROM member WHERE user_id = $1`, [uS1])
+  check(await visible('field_prospect', uS1) === 0 && await visible('field_area_scout', uS1) === 0 && await visible('field_pack', uS1) === 0 && await visible('field_photo', uS1) === 0, 'taken off, a scout reads none of it')
+
+  // The event log (#990, #991, D403): a host its own, a partner its own and those it is named on, 82Brands' own events nobody
+  const events = [
+    ['tenant', 'booking', A, null, 'booking.submitted'], ['tenant', 'partner', A, P, 'booking.line_accepted'], ['tenant', 'booking', B, null, 'booking.submitted'], ['tenant', 'team', P, null, 'team.joined'],
+    ['platform', 'money', A, null, 'payment.reconciliation_failed'], ['platform', 'money', A, P, 'payment.reconciliation_failed'], ['platform', 'system', null, null, 'auth.sign-in.email']
+  ]
+  for (const [level, kind, org, supplier, action] of events) await client.query(`INSERT INTO activity_event (id, level, kind, organization_id, supplier_organization_id, actor_kind, action) VALUES ($1, $2, $3, $4, $5, 'system', $6)`, [id(), level, kind, org, supplier, action])
+  for (const [user, who, n] of [[uA, 'host A', 2], [uB, 'host B', 1], [uP, 'partner P', 2], [uNone, 'no organisation', 0]]) {
+    const got = await visible('activity_event', user)
+    check(got === n, `activity_event: ${who} sees ${n} (got ${got})`)
+  }
+  const signedOut = await visible('activity_event', null)
+  check(signedOut === 0 || String(signedOut).startsWith('error: permission denied'), `activity_event: signed out sees nothing (got ${signedOut})`)
+  for (const [what, sql] of [['who it was by id', 'SELECT actor_user_id FROM activity_event'], ['a payment reference', 'SELECT payment_reference FROM activity_event'], ['what it was about, by id', 'SELECT subject_id FROM activity_event'], ['its facts', 'SELECT facts FROM activity_event'], ['a change\'s values', 'SELECT change FROM activity_event'], ['a change to one', `UPDATE activity_event SET action = 'x'`], ['a new one', `INSERT INTO activity_event (id, level, kind, organization_id, actor_kind, action) VALUES ('${id()}', 'tenant', 'booking', '${A}', 'guest', 'x')`], ['a delete', 'DELETE FROM activity_event']]) {
+    await client.query('SAVEPOINT ev')
+    await client.query(`SELECT set_config('request.jwt.claim.sub', $1, true)`, [uA])
+    await client.query('SET LOCAL ROLE authenticated')
+    let said = 'allowed'
+    try { await client.query(sql) }
+    catch (e) { said = e.message }
+    await client.query('ROLLBACK TO SAVEPOINT ev')
+    check(/permission denied/.test(said), `activity_event: ${what} is refused (${said})`)
   }
   check(await visible('interest_signup', null) === 0, 'interest_signup: signed out sees nothing')
   check(await visible('product', null) === 0 || String(await visible('product', null)).startsWith('error'), 'product: signed out sees nothing')

@@ -7,6 +7,10 @@ import { describe, expect, it } from 'vitest'
 import { anotherArrival, arrivalMissing, arrivalWords, carToAirport, cleanArrival, departureProblem, firstDeparture, flightsTogether, withoutFlights, type Arrival } from '../../../layers/catalogue/shared/utils/pickup'
 import { carHome, layoutDay, type LayoutStop } from '../../../layers/catalogue/shared/utils/dayLayout'
 import { linesToLayout, lineForStop, tripStops, type LineForLayout } from '../../../layers/booking/shared/utils/tripCard'
+import { DAY_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
+
+// These days are laid out around a 90-minute drive, so their times stay round; the site's own default is held to the travel estimate in trip-place.test.ts (D470)
+DAY_DEFAULTS.driveMinutes = 90
 
 const drop: LayoutStop = { product: 'to-kotoka', label: 'Senchi to Kotoka departures', kind: 'transfer', durationMinutes: null, out: true, leadMinutes: 180 }
 const home = (at: string, day = 0) => ({ ...drop, arrivals: [{ at, day }] })

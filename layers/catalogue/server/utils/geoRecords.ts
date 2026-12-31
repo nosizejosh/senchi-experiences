@@ -4,10 +4,18 @@ import { organization, partnerProfile, product, scheduleException, scheduleRule,
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { ownTerms } from '../../shared/utils/cancellation'
 import { priceVaries, stayRatesOf } from '../../shared/utils/stayRates'
+import { rideKey } from '../../shared/utils/vehicles'
+import { publicVersion } from './publicCache'
+import { starTotals } from '../../../booking/server/utils/ratings'
+import { partnerRating, ratingBrief, type RatingBrief } from '../../../booking/shared/utils/ratings'
 import { stayRateColumns } from './stayRateColumns'
+import { bookingModeNow } from './instantPause'
+import { stayRules } from '../../shared/utils/stayFit'
 import { rulesNow } from '~~/server/utils/ruleSettings'
-import { PICKUP_RULES } from '../../shared/utils/plannerRules'
+import { PICKUP_RULES, ROAD_RULES } from '../../shared/utils/plannerRules'
 import { BOOKING_RULES } from '../../../booking/shared/utils/bookingRules'
+import { siteBrand } from '../../../themes/shared/utils/siteBrand'
+import { listedPlaces } from './staysNear'
 
 /**
  * Everything the sitemap, robots.txt and llms.txt may show (#27, #117):
@@ -44,19 +52,27 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
       minGuests: product.minGuests,
       maxGuests: product.maxGuests,
       minNights: product.minNights,
+      stayFit: product.stayFit,
       ...stayRateColumns,
       noticeHours: product.noticeHours,
-      bookingMode: product.bookingMode,
+      bookingMode: bookingModeNow,
       airportPickup: product.airportPickup,
       bagsPerCar: product.bagsPerCar,
       childSeats: product.childSeats,
       pickupWaitMinutes: product.pickupWaitMinutes,
       airportDropoff: product.airportDropoff,
       dropoffLeadMinutes: product.dropoffLeadMinutes,
+      hostId: product.organizationId,
+      ride: product.ride,
+      vehicle: product.vehicle,
       updatedAt: product.updatedAt,
       partnerName: organization.name,
       partnerSlug: organization.slug,
+      /** The host's own (#750): the supplier is the organisation that sells it */
+      ownProduct: sql<boolean>`${product.supplierOrganizationId} = ${product.organizationId}`,
       partnerType: partnerProfile.partnerType,
+      /** A host that is a partner too has a partner page, whatever it sells itself */
+      supplierIsPartner: organization.isPartner,
       /** It has a published treasure trail (#128), so /trail/<slug> is a page */
       trail: sql<boolean>`${trail.live} is not null`
     })
@@ -83,7 +99,11 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
   const schedules = await productSchedules(listed.map(p => p.id))
   // System → Planner's when the product doesn't say (#661, D275); kept with these records, so a change shows when they are next made
   const pickupRules = await rulesNow(PICKUP_RULES)
-  for (const { id, partnerCancellation, airportPickup, bagsPerCar, childSeats, pickupWaitMinutes, weekendNights, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, peakMinNights, airportDropoff, dropoffLeadMinutes, ...p } of listed) {
+  // What guests who went gave each (#774, D464): the same average and number its page shows
+  const { rules: ratingRules, totals } = await starTotals(listed.map(p => p.id))
+  const ratedBy = new Map<string | null, Array<RatingBrief | null>>()
+  const rides = new Map<string, string>()
+  for (const { id, partnerCancellation, airportPickup, bagsPerCar, childSeats, pickupWaitMinutes, weekendNights, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, peakMinNights, airportDropoff, dropoffLeadMinutes, supplierIsPartner, stayFit, hostId, ride, ...p } of listed) {
     const updatedAt = p.updatedAt.toISOString()
     // An airport pick-up (#540, D262): its big bags a car and children's seats, for the planner's arrival card
     const pickup = airportPickup && p.kind === 'transfer' && p.priceBasis === 'car' ? { bagsPerCar: bagsPerCar ?? pickupRules.bagsPerCar, childSeats, waitMinutes: pickupWaitMinutes ?? pickupRules.waitMinutes } : null
@@ -91,13 +111,23 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
     const rates = stayRatesOf({ priceBasis: p.priceBasis, weekendNights, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, peakMinNights })
     // The drive back for the flight home (#644, D298)
     const dropoff = airportDropoff && p.kind === 'transfer' && p.priceBasis === 'car' ? { bagsPerCar: bagsPerCar ?? pickupRules.bagsPerCar, childSeats, leadMinutes: dropoffLeadMinutes ?? pickupRules.leadMinutes } : null
-    experiences.push({ ...p, priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }), rates, pickup, dropoff, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt, ownTerms: ownTerms(partnerCancellation), schedule: schedules.get(id) ?? { rules: [], closedDates: [] } })
+    // Vehicles for the same ride of one host share a mark (#1083, D419), which names neither
+    const rideOf = ride ? `${hostId} ${!!pickup} ${!!dropoff} ${rideKey(ride)}` : null
+    if (rideOf && !rides.has(rideOf)) rides.set(rideOf, `ride-${rides.size + 1}`)
+    const rating = ratingBrief(totals.get(id), ratingRules)
+    experiences.push({ ...p, ride: rideOf ? rides.get(rideOf)! : null, ...stayRules(p.kind, stayFit), priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }), rates, pickup, dropoff, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt, ownTerms: ownTerms(partnerCancellation), schedule: schedules.get(id) ?? { rules: [], closedDates: [] }, rating })
+    ratedBy.set(p.partnerSlug, [...ratedBy.get(p.partnerSlug) ?? [], rating])
     const had = partners.get(p.partnerSlug)
-    if (!had) partners.set(p.partnerSlug, { slug: p.partnerSlug, name: p.partnerName, partnerType: p.partnerType ?? 'other', updatedAt })
-    else if (updatedAt > had.updatedAt) had.updatedAt = updatedAt
+    const noPage = p.ownProduct && !supplierIsPartner
+    if (!had) partners.set(p.partnerSlug, { slug: p.partnerSlug, name: p.partnerName, partnerType: p.partnerType ?? 'other', updatedAt, noPage })
+    else {
+      if (updatedAt > had.updatedAt) had.updatedAt = updatedAt
+      // Supplying another host's product makes it a partner with a page
+      had.noPage &&= noPage
+    }
   }
-  return { themes, experiences, partners: [...partners.values()].sort((a, b) => a.name.localeCompare(b.name)) }
-}, { name: 'geo-records', maxAge: 600, swr: true })
+  return { themes, experiences, stayPlaces: listedPlaces(experiences, await rulesNow(ROAD_RULES)).map(({ slug, name }) => ({ slug, name })), partners: [...partners.values()].map(p => ({ ...p, rating: partnerRating(ratedBy.get(p.slug) ?? []) })).sort((a, b) => a.name.localeCompare(b.name)) }
+}, { name: 'geo-records', maxAge: 600, swr: true, getKey: publicVersion })
 
 /**
  * The schedule each product's page shows (`GET /api/experiences/:slug`, #179):
@@ -129,7 +159,7 @@ export function geoSite(event: H3Event): GeoSite {
   const pub = useRuntimeConfig(event).public
   return {
     origin: trimOrigin((pub.baseURL as string | undefined) || getRequestURL(event).origin),
-    appName: (pub.appName as string | undefined) || 'Senchi Experiences',
+    ...geoBrand(siteBrand(pub)),
     bookingOpen: !!pub.bookingOpen,
     bookingOpensText: (pub.bookingOpensText as string | undefined) || 'February 2027',
     sellerName: (pub.sellerName as string | undefined) ?? ''

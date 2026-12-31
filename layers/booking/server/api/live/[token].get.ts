@@ -6,7 +6,8 @@ import { familyView, isShareToken } from '../../utils/liveTrip'
  * guest chose to share. The sharer's first name, the stops with their times
  * and who runs them, and where the day is, from the taps. Never another
  * name, a phone number, an amount, a payment, the booking code, a map or a
- * location. A stopped or ended link answers only `{ state, name }`. An
+ * location. `quiet` says only whether to be calm, not the occasion. A stopped
+ * or ended link answers only `{ state, name, quiet }`. An
  * unknown token is 404. `?poll=1` (the page's own refresh) isn't counted as
  * an opening. 60 a minute per address.
  */

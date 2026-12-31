@@ -123,8 +123,8 @@ const signed = (n: number) => (n > 0 ? `+${n}` : String(n))
             <legend class="text-sm font-semibold mb-2">Price bands, when a stay has none set</legend>
             <p class="text-xs text-muted mb-2">The price a guest a night, in cedis.</p>
             <div class="grid grid-cols-2 gap-3">
-              <UFormField label="Light up to"><UInputNumber v-model="lightCedis" :min="0" class="w-full" /></UFormField>
-              <UFormField label="Middle up to"><UInputNumber v-model="middleCedis" :min="0" class="w-full" /></UFormField>
+              <UFormField label="Light up to"><UInputNumber v-model="lightCedis" :min="0" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" class="w-full" /></UFormField>
+              <UFormField label="Middle up to"><UInputNumber v-model="middleCedis" :min="0" :step-snapping="false" :format-options="{ minimumFractionDigits: 0, maximumFractionDigits: 2 }" class="w-full" /></UFormField>
             </div>
           </fieldset>
           <div class="flex flex-wrap gap-2 pt-2">

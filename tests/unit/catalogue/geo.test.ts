@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { AI_CRAWLERS, breadcrumbLd, experienceLd, ldScript, llmsFullTxt, llmsTxt, organizationLd, partnerLd, robotsTxt, sitemapXml, themeLd, type GeoRecords, type GeoSite } from '../../../layers/catalogue/shared/utils/geo'
 
-const site: GeoSite = { origin: 'https://example.test/', appName: 'Senchi Experiences', bookingOpen: false, bookingOpensText: 'February 2027' }
+const site: GeoSite = { origin: 'https://example.test/', appName: 'Show Up And Go', bookingOpen: false, bookingOpensText: 'February 2027' }
 
 const records: GeoRecords = {
   themes: [
@@ -26,6 +26,15 @@ describe('sitemap', () => {
       expect(x).toContain(`<loc>https://example.test${path}</loc>`)
     }
     expect(x).toContain('<lastmod>2026-11-29</lastmod>')
+  })
+  it('lists the organisers whose page is open, escaped, and says nothing with none (#1066)', () => {
+    const open = [{ slug: 'kofi-test', name: 'Kofi [Test]', line: 'Old students\nand their families.', updatedAt: '2026-12-28T08:00:00.000Z' }]
+    expect(sitemapXml(site, records, [], open)).toContain('<loc>https://example.test/o/kofi-test</loc><lastmod>2026-12-28</lastmod>')
+    for (const make of [llmsTxt, llmsFullTxt]) {
+      expect(make(site, records, [], open)).toContain('- [Kofi Test](https://example.test/o/kofi-test): Old students and their families.')
+      expect(make(site, records)).not.toContain('Group trips to join')
+    }
+    expect(x).not.toContain('/o/')
   })
   it('never lists the back office or sign-in', () => {
     expect(x).not.toMatch(/admin|signin|api/)
@@ -53,7 +62,7 @@ describe('robots.txt', () => {
 describe('llms.txt', () => {
   const t = llmsTxt(site, records)
   it('starts with the name and an answer-first summary', () => {
-    expect(t.startsWith('# Senchi Experiences\n\n> ')).toBe(true)
+    expect(t.startsWith('# Show Up And Go\n\n> ')).toBe(true)
     expect(t).toContain('Online booking opens in February 2027')
   })
   it('links each record and gives the price with its basis', () => {
@@ -173,6 +182,20 @@ describe('structured data for search (#50, D96)', () => {
     expect((g[0]!.offers as Record<string, unknown>).priceSpecification).toEqual({ '@type': 'UnitPriceSpecification', 'price': '411.00', 'priceCurrency': 'GHS', 'unitText': 'person' })
     expect(JSON.stringify(g[2])).toContain('"name":"Dodi World","item":"https://example.test/partners/dodi-world"')
   })
+  it('says where each is, on the property its type has, and nothing when the place isn\'t set (#1270)', () => {
+    const e = { ...records.experiences[0]!, lat: 6.2959, lng: 0.051 }
+    const geo = { '@type': 'GeoCoordinates', 'latitude': 6.2959, 'longitude': 0.051 }
+    const node = (over: object) => experienceLd(site, { ...e, ...over })[0]!
+    expect(node({ kind: 'stay_night', priceBasis: 'night' }).geo).toEqual(geo)
+    expect(node({ kind: 'experience' }).itinerary).toEqual({ '@type': 'Place', 'name': 'Dodi jetty', geo })
+    expect(node({ kind: 'experience', meetingPoint: null }).itinerary).toEqual({ '@type': 'Place', geo })
+    expect(node({ kind: 'day_pass' }).geo).toBeUndefined()
+    expect(node({ kind: 'meal' }).offers).toMatchObject({ availableAtOrFrom: { '@type': 'Place', 'name': 'Dodi jetty', geo } })
+    expect(node({ kind: 'meal', guestPricePesewas: null }).availableChannel).toEqual({ '@type': 'ServiceChannel', 'serviceLocation': { '@type': 'Place', 'name': 'Dodi jetty', geo } })
+    for (const over of [{ kind: 'transfer' }, { kind: 'add_on' }, { kind: 'stay_night', lat: null }, { kind: 'experience', lng: undefined }]) {
+      expect(JSON.stringify(node(over))).not.toContain('GeoCoordinates')
+    }
+  })
   it('makes a stay a place to sleep, priced a night, under Stays', () => {
     const g = experienceLd(site, { ...records.experiences[0]!, kind: 'stay_night', priceBasis: 'night', maxGuests: 2 })
     expect(g[0]!['@type']).toEqual(['Product', 'Accommodation'])
@@ -180,7 +203,7 @@ describe('structured data for search (#50, D96)', () => {
     expect(g[0]!.occupancy).toEqual({ '@type': 'QuantitativeValue', 'maxValue': 2, 'unitText': 'people' })
     expect(g[0]!.timeRequired).toBeUndefined()
     expect((g[0]!.offers as { priceSpecification: { unitText: string } }).priceSpecification.unitText).toBe('night')
-    expect(JSON.stringify(g.at(-1))).toContain('"name":"Stays","item":"https://example.test/?start=stays"')
+    expect(JSON.stringify(g.at(-1))).toContain('"name":"Stays","item":"https://example.test/stays"')
   })
   it('types a meal, a transfer or an add-on as a product, and one with no price as a service', () => {
     const meal = experienceLd(site, { ...records.experiences[0]!, kind: 'meal' })[0]!

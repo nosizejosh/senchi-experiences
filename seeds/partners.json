@@ -53,7 +53,7 @@
           "bookingMode": "instant",
           "netRatePesewas": 35000,
           "estimateSource": "afrikikoresort.com day packages: buffet lunch option 1, GH₵350 a person",
-          "place": { "lat": 6.2546, "lng": 0.0839, "note": "Senchi, not the exact spot: set it on the product page" }
+          "place": { "lat": 6.221, "lng": 0.087, "note": "Senchi town, not the exact spot: set it on the product page" }
         },
         {
           "key": "afrikiko-celebration-lunch",
@@ -63,7 +63,7 @@
           "bookingMode": "instant",
           "netRatePesewas": 45000,
           "estimateSource": "afrikikoresort.com day packages: buffet lunch option 2, GH₵450 a person",
-          "place": { "lat": 6.2546, "lng": 0.0839, "note": "Senchi, not the exact spot: set it on the product page" }
+          "place": { "lat": 6.221, "lng": 0.087, "note": "Senchi town, not the exact spot: set it on the product page" }
         },
         {
           "key": "afrikiko-riverside-dinner",
@@ -73,7 +73,7 @@
           "bookingMode": "instant",
           "netRatePesewas": 50000,
           "estimateSource": "afrikikoresort.com weddings fact sheet: lunch or dinner meal ticket GH₵500",
-          "place": { "lat": 6.2546, "lng": 0.0839, "note": "Senchi, not the exact spot: set it on the product page" }
+          "place": { "lat": 6.221, "lng": 0.087, "note": "Senchi town, not the exact spot: set it on the product page" }
         },
         {
           "key": "celebration-cake",
@@ -138,7 +138,7 @@
           "bookingMode": "on_request",
           "netRatePesewas": null,
           "estimateSource": "Lodge not chosen; public rates near Senchi vary widely, so no estimate until a lodge quotes",
-          "place": { "lat": 6.2546, "lng": 0.0839, "note": "Senchi, not the exact spot: set it on the product page" }
+          "place": { "lat": 6.221, "lng": 0.087, "note": "Senchi town, not the exact spot: set it on the product page" }
         },
         {
           "key": "simple-setup",
@@ -166,7 +166,7 @@
           "bookingMode": "quote",
           "netRatePesewas": null,
           "estimateSource": "No published day-pass rate; resort to quote for groups (team day-out is a quote)",
-          "place": { "lat": 6.2546, "lng": 0.0839, "note": "Senchi, not the exact spot: set it on the product page" }
+          "place": { "lat": 6.221, "lng": 0.087, "note": "Senchi town, not the exact spot: set it on the product page" }
         }
       ]
     }

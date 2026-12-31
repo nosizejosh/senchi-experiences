@@ -18,7 +18,7 @@ Pick the dates at the top (the last 14 days to start) and, for a longer stretch,
 
 - **Bookings:** bookings made in those dates. Places let go at checkout aren't counted.
 - **Guests:** the people on those bookings.
-- **Money collected:** payments Paystack confirmed in those dates. Refunds aren't taken off.
+- **Money collected:** payments confirmed in those dates, and companies' bank transfers by the day they reached the account: the same money as Takings in Reports. Refunds aren't taken off.
 - **Money needs attention:** payment problems 82Brands is sorting out on your bookings (red when there are any).
 - **The chart:** money collected per day, week or month, adding up to the card.
 - **From AI assistants:** bookings made in those dates that AI assistants brought (D130). *Made by assistants* are bookings an assistant such as Claude or ChatGPT made through the site's public API for a person, who agrees to the terms and pays on the booking page. *Sent by assistants* are bookings from guests who followed an assistant's link to the site. Each shows how many, how many are booked (paid at least the deposit and not cancelled) and what the booked ones are worth, then the assistants that brought the most. Holds that ran out unpaid aren't counted. Dates with none show "No bookings from AI assistants in these dates". Tap a number, or an assistant's name, to see those bookings in **Bookings** (#431).
@@ -29,8 +29,8 @@ Pick the dates at the top (the last 14 days to start) and, for a longer stretch,
 In the 82Brands organisation, Home has the same dates, period, cards, chart and table, but for **every host together**. Only sys-admins see it; anyone else in 82Brands sees a note, and no host can see these figures (D188).
 
 - **Bookings** and **Money collected:** as on a host's Home, across all hosts.
-- **Our margin:** what 82Brands keeps on partner stops: the guest's price less the partner's net rate, less any offer code's amount off (that comes out of our margin, not the partner's), before Paystack's fees. A booking counts from the day its first payment is confirmed, in full, even if only the deposit is paid so far. Cancelled and refunded bookings keep none. A code on a stay of the host's own can leave a booking below zero. It is an estimate until the settlement statement. Hosts never see it.
-- **Payouts due:** what partners are owed and haven't been paid yet (owed, sending, waiting for the code, or failed), with how many payouts.
+- **Our margin:** what 82Brands keeps on partner stops: the guest's price less the partner's net rate, less any offer code's amount off (that comes out of our margin, not the partner's), before Paystack's fees. A booking counts from the day its first money came in, by Paystack or by bank, in full, even if only the deposit is paid so far. Cancelled and refunded bookings keep none. A code on a stay of the host's own can leave a booking below zero. Once 82Brands charges hosts ([18 Payouts](18-payouts.md)), it also counts the **commission** on their own stops, by the stop's day once it is on a payout, and each **subscription**, on the last day of the month it is for; the card then says how much of each. It is an estimate until the settlement statement. Hosts never see it.
+- **Payouts due:** what partners and hosts are owed and haven't been paid yet (owed, sending, waiting for the code, or failed), with how many payouts.
 - **Money needs attention:** payment problems still open, on any host (red when there are any). Tap it to open System → Payments.
 - **The chart:** money collected and our margin per day, week or month.
 - **Latest bookings, all hosts:** the newest ten made in those dates: code, host, day, status and amount. No guest names or contact details. Tap a code to open the booking in its host, or the host's name to open its Home.
@@ -77,8 +77,8 @@ Opening Bookings from Home's **From AI assistants** card shows only the bookings
 - **Guest:** name, phone (tap to call) and email. Owners and admins also get:
   - **WhatsApp the guest**, which opens WhatsApp with a message and their booking link ready to send;
   - **Copy their link**, for email. The link opens the guest's own booking page. Send it only to the guest.
-- **Money:** total, paid, refunds, left to pay (a dash once the booking has ended), and each payment with its refunds.
-- **History:** every step, with who did it and when.
+- **Money:** total, paid, refunds, left to pay (a dash once the booking has ended), and each payment with its refunds. A paid booking has nothing left to pay, even if you gave some money back as a goodwill: that is never asked for again, here, on Today, in their messages or when they pay. One that 82Brands made **for a cheaper day** comes off the price when you change the date to one, so it is asked for if the trip later costs more. On a stay a company pays for on credit, any refund is owed again.
+- **History:** every step, newest first by day, with who did it and when: booked, paid, the partner's answer, messages, refunds. The buttons above it show one kind at a time. A partner's answer shows the partner, not the person. **What it belongs to**, under a line, has the payment, Paystack's notice, the job and the request behind it: send those to 82Brands when something looks wrong.
 
 ## Quotes
 
@@ -113,6 +113,11 @@ Owners and admins can move a request, a quote or a booked day (paid in part or i
 2. Read what the server works out: the new total, what's paid (it stays paid), what's left and by when, and each stop's new date.
    - If you priced the booking (a quote), its prices stay.
    - If the guest booked at catalogue prices, the new day is priced from the catalogue (a peak weekend may cost more). Tick **Keep today's price** to keep it as it is.
+   - A stop that's only for some of the group, such as a second flat or a car for two, is priced for those people. On an older booking, or one whose flats you changed when quoting, it is counted for everyone: if the box says it now takes more, tick **Keep today's price**.
+   - If a car, a group or a room takes fewer people than when it was booked, it says how many it takes now, such as "now takes 2 cars, not 1 car". The new number is booked and priced; agree it with whoever runs it. With the price kept, the old number stays booked.
+   - A partner's stay is paid for the rooms and nights it has on the new day: moved from weekdays to a weekend, the partner gets its weekend rate. The box says what the partner is paid now and what it was. With the price kept, the partner's pay stays too.
+   - If a group pays the booking in shares, the box says whose share changes and by how much. A dearer day is paid by the organiser who booked, or by everyone by their share if your booking rules say so (Settings → Booking rules, **Group size and Today**). A cheaper day comes off what is still to pay; what 82Brands refunded to one of them for it comes off that person's share first. Each of them pays on the group's page. Tell them yourself: the app only reminds whoever still owes shortly before the balance date (by default 7 days and 1 day; System → Reminders).
+   - What the guest ordered in the flat moves with the stay, by the same number of days and at the price paid. Under **Not offered on the new days** the box lists what will be cancelled and refunded, with the amount. The refund goes at once if you have two-step sign-in on; otherwise an owner or admin who has sends it from Today.
 3. Say why the day changes. On a booked day with partner stops, tick that you agreed the new day with every partner first.
 4. Tap **Move to …**. The places move to the new day, the stops' dates and the balance date follow, and **Date changed** is in the history with your reason.
 
@@ -120,8 +125,10 @@ Then tell the guest: **WhatsApp the guest**, **Email their booking**, or **Copy 
 
 It refuses:
 - a booking the guest is paying right now (wait for the payment or its hold to run out), or one waiting on a partner's answer;
-- a new day where a stop is closed or full: nothing changes;
-- a new day that costs less than the guest has paid: keep the price, or cancel with the refund the terms allow.
+- a new day where a stop is closed or full, or has room for the old number of cars but not the new one: nothing changes;
+- a stay whose guest is paying for an order right now, or that has had one served or on its way;
+- a new day that doesn't run a stop at its time (the 10:00 cruise). It is never moved to another time by itself: pick another day, or cancel and book again;
+- a new day that costs less than the guest has paid: keep the price, ask 82Brands to refund the difference first (**for a cheaper day**, [3 Refund](03-payments-console.md#3-refund)), or cancel with the refund the terms allow.
 
 Nothing is charged or refunded when you move a booking. Cancelling later counts its refund from the new day.
 
@@ -139,6 +146,7 @@ The page asks first, showing where it goes. Until messages go live, the outbox h
 
 Anyone in your organisation can add a note under a booking's **History**: what the organiser asked for on the phone, what the driver should know. Type it in **Add a note** and tap **Add note**. It shows in the history as **Note**, with your name and the time.
 
+- What a guest told the planner they'd like, with children and a cot, is there from the start as a note: "From the guest's plan: Travelling with 2 children; A cot, please". It has no name beside it, because the guest wrote it. It's a request, not a promise: tell them if you can't.
 - Guests never see notes, and partners don't either.
 - Don't write card numbers or Ghana Card, passport or other ID numbers. The page refuses the ones it recognises and says why, but it can't catch every way of writing them, so leave them out yourself. Phone numbers are fine.
 - Notes can't be edited or removed. To correct one, add another.
@@ -158,7 +166,7 @@ When the forecast for an outdoor stop crosses the partner's lines, the guest may
 
 ### Weather changes
 
-The guest may also ask, before the stop's day, to move it to the next day (on a trip's last day with one more night at the stay) or to swap it for one of your indoor stops ([08 The weather](08-guest-site.md#the-weather)). A **Weather changes** card under Stops shows what was asked, the price difference, and each supplier who must say yes with their answer. A partner with a login answers on their Home; for one without, or your own room or stop, you're emailed once: call them, then tap **Yes** or **No** on their row. One no ends it. On the last yes the places are held: with more to pay the card says **Held: the guest pays** and the time they have; it's **Done** once the payment is in, or **Ended** if it wasn't paid in time (the places go back, nothing is charged). A change that costs less applies at once; what the terms give back shows as "to send back", and you're emailed. **Send GH₵…** sends it to how the guest paid; it needs two-step sign-in and can't be undone. While a change waits, **Change the date** waits too. Members see the card without the buttons. When System → Weather leaves a late or second payment for a change to you (D268), the card shows "GH₵… paid (reference) bought nothing" with **Refund GH₵…**: it goes back in full to how the guest paid, needs two-step sign-in and can't be undone; you're emailed once when one waits.
+The guest may also ask, before the stop's day, to move it to the next day (on a trip's last day with one more night at the stay) or to swap it for one of your indoor stops ([08 The weather](08-guest-site.md#the-weather)). A **Weather changes** card under Stops shows what was asked, the price difference, and each supplier who must say yes with their answer. A swap says how many it is for ("for 4 people", "for 1 group (4 people)"). A group in two flats gets the night at both, so both must say yes. If the moved stop, or one more night, now takes another number of cars, groups or rooms than was booked, it says that too ("now 2 cars (1 car booked)"): agree it with the partner. A partner with a login answers on their Home; for one without, or your own room or stop, you're emailed once: call them, then tap **Yes** or **No** on their row. One no ends it. On the last yes the places are held: with more to pay the card says **Held: the guest pays** and the time they have; it's **Done** once the payment is in, or **Ended** if it wasn't paid in time (the places go back, nothing is charged). A change that costs less applies at once; what the terms give back shows as "to send back", and you're emailed. **Send GH₵…** sends it to how the guest paid; it needs two-step sign-in and can't be undone. While a change waits, **Change the date** waits too. Members see the card without the buttons. When System → Weather leaves a late or second payment for a change to you (D268), the card shows "GH₵… paid (reference) bought nothing" with **Refund GH₵…**: it goes back in full to how the guest paid, needs two-step sign-in and can't be undone; you're emailed once when one waits. **It may have gone** means Paystack didn't answer clearly: don't send it again, 82Brands is checking.
 
 ## The calendar
 
@@ -184,14 +192,22 @@ For **a group paying in shares** (only when System → Weather offers it, #642),
 | Groups larger than this ask for a quote (#674) | 10 | 2 to 100 |
 | A quote request shows as late on Today after | 24 hours | 1 to 168 hours |
 | Balances show on Today this long before they fall due | 7 days | 1 to 30 days |
+| When you move a booking a group pays in shares to a dearer day, what is more is paid by (#965) | The organiser who booked | The organiser, or everyone still paying, by their share |
 | Partners answer from | 07:00 | 05:00 to 12:00 |
 | …until | 20:00 | 16:00 to 23:00 |
 | Time to answer an ask made in the day | 4 hours | 1 to 12 hours |
 | Otherwise, answered by this hour the next morning | 10:00 | 07:00 to 14:00 |
+| Days and start times are changed by (#745) | The partner, and the host is told | The partner; or the host, and partners ask |
 
-**Group size:** a group above it can't book straight away: the planner says **Ask to book**, the Book screen says your number and why, and the request waits in **Quote requests** for your price. A change applies to bookings from then on, within 15 seconds; requests and bookings already made stay as they are. Today follows its two windows at once.
+**Group size:** a group above it can't book straight away: the planner says **Ask to book**, the Book screen says your number and why, and the request waits in **Quote requests** for your price. A change applies to bookings from then on, within 15 seconds; requests and bookings already made stay as they are. Today follows its two windows at once. A change of date follows the rule of the day you make it.
 
 **Partner answers:** an ask gets its time when the guest pays, so a change applies to asks from then on; earlier ones keep theirs. The guest's booking page shows each stop's own time, and the partner's Home shows **Answer by**. One partner can have [its own time to answer](09-catalogue.md#time-to-answer) in place of yours.
+
+**Partners' days and times:** by default a partner changes the days and start times of what it supplies, live at once, and you're emailed ([34 Days and times](34-your-experiences.md#days-and-times)). Choose **The host; partners ask** to keep that to yourself. Partners can close a date either way.
+
+### People around
+
+Whether your own guests are offered People around (#935): **Yes** by default, though nobody sees it while 82Brands has it off. **No** takes it from your guests at once, those who turned it on too. We don't tell you which guests use it ([40 People around](40-people-around.md)).
 
 ### Channel calendars
 
@@ -208,10 +224,10 @@ The same page has the rules for calendars shared with Airbnb, Booking.com and ot
 ## Cancelling
 
 **Cancel the booking** asks why:
-- **The guest asked to cancel:** the booking's own terms decide what's refunded, by how close the day is. You see the refund and what's kept before you confirm.
+- **The guest asked to cancel:** the booking's own terms decide what's refunded, by how close the day is. You see the refund and what's kept before you confirm. The refund also has whatever you already owed the guest, for an order you couldn't do or a cheaper weather change: the box says how much, and the terms keep none of it. If you refunded a weather change without its own button, ask 82Brands first.
 - **Full refund:** everything paid goes back, for example when a partner or the weather stops the day. This sets the terms aside, so say why in the box; it's kept in the booking's history.
 
-The refund goes back to the card or mobile money it came from. If the amount changed while the box was open, the box shows the new amount and asks again. Cancelling needs two-step sign-in. It can't be undone.
+The refund goes back to the card or mobile money it came from. If the amount changed while the box was open, the box shows the new amount and asks again. If you're told **it may have gone**, Paystack didn't answer clearly: don't send it again, 82Brands looks in Paystack first. Cancelling needs two-step sign-in. It can't be undone.
 
 ## Not here yet
 

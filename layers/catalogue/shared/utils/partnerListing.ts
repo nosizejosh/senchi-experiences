@@ -8,6 +8,7 @@
 import type { ListingDetails } from '../../../../server/database/schema/catalogue'
 import { durationWords } from './deck'
 import { formatCedis } from './money'
+import { PHOTO_ALT_MIN } from './listingPhoto'
 import { whenItRuns } from './scheduleRules'
 
 export type { ListingDetails }
@@ -27,7 +28,7 @@ export const LISTINGS_OPEN_MAX = 20
 
 export const EMPTY_LISTING: ListingDetails = {
   name: '', description: '', kind: 'experience', priceBasis: 'per_person', pricePesewas: null, included: [], excluded: [], meetingPoint: '',
-  durationMinutes: null, minGuests: 1, maxGuests: null, noticeHours: 24, outdoors: false, days: [], times: [], places: null
+  durationMinutes: null, minGuests: 1, maxGuests: null, noticeHours: 24, outdoors: false, days: [], times: [], places: null, photos: []
 }
 
 /** Times one partner may send to its hosts in an hour: each emails every owner and admin there */
@@ -49,6 +50,7 @@ export function listingProblems(d: ListingDetails, kind: ListingKind): { field: 
   need('pricePesewas', d.pricePesewas, 'Give your price.')
   need('maxGuests', d.maxGuests, 'Say the most guests you take at once.')
   if (d.maxGuests) need('maxGuests', d.maxGuests >= d.minGuests, 'The most guests is below the fewest.')
+  need('photos', (d.photos ?? []).every(p => p.alt.trim().length >= PHOTO_ALT_MIN), 'Say what each photo shows.')
   if (kind === 'new') {
     need('days', d.days.length, 'Choose the days you run it.')
     need('times', d.times.length, 'Give at least one start time.')
@@ -66,7 +68,8 @@ export const LISTING_WORDS: Record<ListingStatus, { label: string, text: string,
   declined: { label: 'Declined', text: 'Your host won\'t take this one. Their note says why.', color: 'error' }
 }
 
-const FIELDS: { key: keyof ListingDetails, label: string, words: (d: ListingDetails) => string }[] = [
+/** `same`, where two answers can differ and still read alike: two photos may be described in the same words */
+const FIELDS: { key: keyof ListingDetails, label: string, words: (d: ListingDetails) => string, same?: (a: ListingDetails, b: ListingDetails) => boolean }[] = [
   { key: 'name', label: 'Name', words: d => d.name },
   { key: 'kind', label: 'Kind', words: d => LISTING_KINDS[d.kind] ?? d.kind },
   { key: 'description', label: 'What guests do', words: d => d.description },
@@ -77,8 +80,10 @@ const FIELDS: { key: keyof ListingDetails, label: string, words: (d: ListingDeta
   { key: 'durationMinutes', label: 'How long', words: d => durationWords(d.durationMinutes) ?? '' },
   { key: 'maxGuests', label: 'Group size', words: d => d.maxGuests == null ? `From ${d.minGuests}` : `${d.minGuests} to ${d.maxGuests}` },
   { key: 'noticeHours', label: 'Notice needed', words: d => `${d.noticeHours} hours` },
-  { key: 'outdoors', label: 'Outdoors', words: d => d.outdoors ? 'Yes' : 'No' }
+  { key: 'outdoors', label: 'Outdoors', words: d => d.outdoors ? 'Yes' : 'No' },
+  { key: 'photos', label: 'Photos', words: d => (d.photos ?? []).map((p, i) => `${i + 1}. ${p.alt}`).join('\n') || 'None', same: (a, b) => photosKey(a) === photosKey(b) }
 ]
+const photosKey = (d: ListingDetails) => JSON.stringify((d.photos ?? []).map(p => [p.src, p.alt]))
 
 /** Every answer in words, for the host to read; days and times only on a new one */
 export function listingRows(d: ListingDetails, kind: ListingKind): { key: string, label: string, value: string }[] {
@@ -89,8 +94,8 @@ export function listingRows(d: ListingDetails, kind: ListingKind): { key: string
 
 /** What a change alters, in words: only the rows that differ */
 export function listingChanges(now: ListingDetails, next: ListingDetails): { key: string, label: string, from: string, to: string }[] {
-  return FIELDS.map(f => ({ key: f.key as string, label: f.label, from: f.words(now) || 'Not said', to: f.words(next) || 'Not said' }))
-    .filter(r => r.from !== r.to)
+  return FIELDS.filter(f => f.same ? !f.same(now, next) : f.words(now) !== f.words(next))
+    .map(f => ({ key: f.key as string, label: f.label, from: f.words(now) || 'Not said', to: f.words(next) || 'Not said' }))
 }
 
 /**

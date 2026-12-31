@@ -1,18 +1,23 @@
 import { and, eq, inArray, isNull, sql, ne } from 'drizzle-orm'
-import { groupComment, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, type MemberFlight } from '~~/server/database/schema'
+import { groupAsk, groupComment, groupMember, groupPlan, groupQuestion, groupSuggestion, groupTraveller, groupVote, product, type GroupWish, type MemberFlight } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { z } from '../../../../../shared/app/utils/zod'
-import { GROUP_CODE, buildOptions, cleanFirstName, questionOpen, settlePlan, type GroupQuestionKind } from '../../../../shared/utils/groupPlan'
+import { GROUP_CODE, buildOptions, changeWishes, cleanFirstName, questionOpen, settlePlan, wishLine, type GroupQuestionKind } from '../../../../shared/utils/groupPlan'
+import { NOTE_MAX, wishesText } from '../../../../../booking/shared/utils/notes'
 import { cleanNote } from '../../../../shared/utils/groupRoster'
 import { GROUP_RULES } from '../../../../shared/utils/groupRules'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { checkSurprise, setClue } from '../../../../shared/utils/surprise'
-import { dropOnLeave } from '../../../../../booking/server/utils/splitPayment'
+import { allowAgain, letIn, notThisTime, setJoinBy } from '../../../utils/groupAsks'
+import { trace } from '../../../../../activity/server/utils/trace'
+import { dropOnLeave, payerFor } from '../../../../../booking/server/utils/splitPayment'
 import { endSurpriseInAlbum } from '../../../../../memories/server/utils/memoryHonour'
 import { arrivalMissing, cleanArrival } from '../../../../../catalogue/shared/utils/pickup'
 import { PICKUP_RULES } from '../../../../../catalogue/shared/utils/plannerRules'
-import { bump, changeRoster, checkPlan, endsOn, flightDay, groupPhone, keepPlanned, leaveGroup, linkedBooking, loadGroup, mayEdit, memberOf, newGroupCode, notFound, phoneKey, staysAmong, withRoster } from '../../../utils/groupData'
+import { movedUntil } from '../../../../../organisers/shared/utils/organisers'
+import { mayAdd } from '../../../../../organisers/server/utils/openTrips'
+import { bookedDay, bump, changeRoster, checkPlan, endsOn, flightDay, groupPhone, keepPlanned, leaveGroup, linkedBooking, loadGroup, mayEdit, memberOf, newGroupCode, notFound, phoneKey, staysAmong, withRoster } from '../../../utils/groupData'
 
 const SLUG = z.string().regex(/^[a-z0-9-]{2,80}$/)
 const ID = z.string().uuid()
@@ -22,15 +27,25 @@ const action = z.discriminatedUnion('do', [
   z.object({ do: z.literal('uncomment'), comment: ID }),
   z.object({ do: z.literal('suggest'), product: SLUG }),
   z.object({ do: z.literal('leave') }),
+  // Whether this trip's tour organiser may have my number (#892, D417)
+  z.object({ do: z.literal('share'), on: z.boolean() }),
   z.object({ do: z.literal('ask'), stop: SLUG, kind: z.enum(['time', 'swap', 'keep']), times: z.array(z.string().max(5)).max(4).optional(), products: z.array(SLUG).max(3).optional(), closesAt: z.string().max(40).optional() }),
   z.object({ do: z.literal('settle'), question: ID, option: z.string().max(90) }),
   z.object({ do: z.literal('withdraw'), question: ID }),
   z.object({ do: z.literal('decide'), suggestion: ID, add: z.boolean() }),
   z.object({ do: z.literal('organiser'), member: ID }),
-  z.object({ do: z.literal('plan'), version: z.number().int().min(1), plan: z.unknown() }),
+  z.object({ do: z.literal('plan'), version: z.number().int().min(1), plan: z.unknown(), wishes: z.unknown().optional() }),
+  // What the group would like from its host (#868, D377), as { add, remove }, without touching the plan: the planner sends it as the organiser books
+  z.object({ do: z.literal('wishes'), wishes: z.unknown() }),
   // Who is coming (#100, D176)
   // My own flight in or home (#644, D298); null takes it back
   z.object({ do: z.literal('flight'), way: z.enum(['in', 'out']), flight: z.object({ flight: z.string().max(12), at: z.string().max(5), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), people: z.number(), childSeats: z.number(), bags: z.number() }).nullable() }),
+  // Who can join, and the people who ask (#1130, D428); taking someone out (#1065)
+  z.object({ do: z.literal('door'), by: z.enum(['link', 'ask']) }),
+  z.object({ do: z.literal('letin'), ask: ID }),
+  z.object({ do: z.literal('notnow'), ask: ID }),
+  z.object({ do: z.literal('allow'), ask: ID }),
+  z.object({ do: z.literal('takeout'), member: ID }),
   z.object({ do: z.literal('coming') }),
   z.object({ do: z.literal('add'), firstName: z.string().max(60) }),
   z.object({ do: z.literal('drop'), person: ID }),
@@ -52,10 +67,23 @@ const action = z.discriminatedUnion('do', [
   z.object({ do: z.literal('clue'), stop: SLUG, clue: z.string().max(400) }),
   z.object({ do: z.literal('open'), stop: z.union([SLUG, z.literal('all')]) })
 ])
-const ORGANISER_ONLY = new Set(['ask', 'settle', 'withdraw', 'decide', 'organiser', 'plan', 'surprise', 'clue', 'open'])
+const ORGANISER_ONLY = new Set(['ask', 'settle', 'withdraw', 'decide', 'organiser', 'plan', 'wishes', 'surprise', 'clue', 'open', 'door', 'letin', 'notnow', 'allow', 'takeout'])
 
 const bad = (statusMessage: string) => createError({ statusCode: 400, statusMessage })
 const conflict = (statusMessage: string) => createError({ statusCode: 409, statusMessage })
+
+/**
+ * The plan's wishes with an organiser's change made (#868, D377). Once a booking has taken them, held or paid,
+ * a change here would never reach the host, so it's refused; so is more than the host's note holds
+ */
+async function newWishes(tx: Parameters<typeof linkedBooking>[0], groupId: string, change: unknown, was: GroupWish[] | null, by: string) {
+  const now = changeWishes(was, change, by)
+  const lines = (now ?? []).map(wishLine)
+  if (lines.join('\n') === (was ?? []).map(wishLine).join('\n')) return was
+  if (await linkedBooking(tx, groupId)) throw conflict('Your host has these wishes with the booking already, so they can\'t be changed here. Ask a person.')
+  if (wishesText(lines).length > NOTE_MAX) throw bad('That\'s more than I can pass on in one note. Shorten a wish, or take one off.')
+  return now
+}
 
 /**
  * POST /api/groups/:code/act — a member of the group, by the token in
@@ -68,7 +96,9 @@ const conflict = (statusMessage: string) => createError({ statusCode: 409, statu
  *   settle or withdraw a question, add or decline a suggestion, take back
  *   anyone's comment, make another member an organiser, and replace the plan
  *   from the planner (`plan`, with the `planRev` they started from: 409 when
- *   someone changed the plan meanwhile; votes, comments and the list don't count);
+ *   someone changed the plan meanwhile; votes, comments and the list don't count),
+ *   with a change to its wishes for the host (#868: `{ add, remove }`; left out, they stay), or the
+ *   wishes alone (`wishes`), which leaves the plan and its revision as they are;
  *   surprise mode (#134, D180): turn it on or off and set it (`surprise`),
  *   a clue on a sealed stop (`clue`), open a stop early or all (`open`).
  * - who is coming (#100, D176): any member puts themselves on the list
@@ -81,6 +111,17 @@ const conflict = (statusMessage: string) => createError({ statusCode: 409, statu
  * - flights (#644, D298): any member gives, changes or takes back their own
  *   flight in or home (`flight`); only they and the organisers are shown it.
  *   Refused once the trip is booked: the cars are booked from what was given.
+ * - once the trip is booked (#753, D340) nothing changes the plan: `ask`,
+ *   `settle`, adding a suggestion, `plan` and `wishes` are 409; the wishes from
+ *   the moment a booking has taken them, held or paid (#868).
+ * - on a trip a tour organiser opened (#892, D416): `share`, whether they may
+ *   have my number; adding a name or myself follows its places and last day;
+ *   its last organiser hands over before leaving, and it can't be a surprise.
+ * - who can join (#1130, D428), organisers only: `door` (anyone with the link,
+ *   or people ask), `letin` and `notnow` on a request, `allow` to lift a no;
+ *   `takeout` (#1065) takes a member out as leaving does, and keeps their
+ *   number out. Never an organiser, nor someone with a share they have paid
+ *   or can't be dropped from (409).
  * Every change goes through the quote engine's checks when it touches the
  * plan, bumps the group's version and answers { ok, version }. No token or a
  * left member: 401; a member asking for an organiser's move: 403.
@@ -113,6 +154,9 @@ export default defineEventHandler(async (event) => {
     return { ok: true, version: v?.version ?? g.version + 1 }
   }
 
+  // Booked (#753): the page lists the booking, so a change to the plan would be saved and never seen
+  if ((['ask', 'settle', 'plan', 'wishes'].includes(a.do) || (a.do === 'decide' && a.add)) && await bookedDay(g.id)) throw conflict('The trip is booked, so its plan can\'t be changed here. Ask a person.')
+
   switch (a.do) {
     case 'vote': {
       const q = await question(a.question)
@@ -126,7 +170,7 @@ export default defineEventHandler(async (event) => {
       const body = a.body.replace(/\s+\n/g, '\n').trim()
       if (!body || body.length > 500) throw bad('Write up to 500 characters.')
       const [kind, ref] = a.target.split(':') as [string, string | undefined]
-      if (kind === 'stop' ? !g.plan.stops.some(s => s.product === ref) : kind === 'question' ? !(ref && ID.safeParse(ref).success && await question(ref)) : true) throw bad('Comment on a stop or a question in this plan.')
+      if (kind === 'stop' ? !g.plan.stops.some(s => s.product === ref) && !(await bookedDay(g.id))?.lines.some(l => l.slug === ref) : kind === 'question' ? !(ref && ID.safeParse(ref).success && await question(ref)) : true) throw bad('Comment on a stop or a question in this plan.')
       if (!allowRequest(`group-comment:${me.id}`, 20, 600_000)) throw createError({ statusCode: 429, statusMessage: 'That\'s a lot of comments. Wait a few minutes.' })
       await db.insert(groupComment).values({ groupId: g.id, memberId: me.id, target: a.target, body })
       return await done()
@@ -147,12 +191,49 @@ export default defineEventHandler(async (event) => {
       await db.insert(groupSuggestion).values({ groupId: g.id, memberId: me.id, product: p.slug, label: p.name.slice(0, 80) })
       return await done()
     }
+    case 'share': {
+      if (!g.openedAt) throw conflict('Nobody on this plan sees numbers.')
+      await db.update(groupMember).set({ sharePhone: a.on }).where(eq(groupMember.id, me.id))
+      return await done()
+    }
     case 'leave': {
+      if (g.openedAt && me.role === 'organiser') {
+        const others = await db.select({ role: groupMember.role }).from(groupMember).where(and(eq(groupMember.groupId, g.id), ne(groupMember.id, me.id), isNull(groupMember.leftAt)))
+        if (others.length && !others.some(o => o.role === 'organiser')) throw conflict('People have joined your trip. Make someone else an organiser first, then you can leave.')
+      }
       // Someone leaving before paying their share drops out of the split: the others take it on (#101, D178)
       await dropOnLeave(g.id, me.id)
       // Never a plan with no organiser: leaveGroup hands over under a lock, and join.post makes the next joiner one
       await leaveGroup(g.id, me.id)
       return { ok: true }
+    }
+    case 'takeout': {
+      const [m] = await db.select({ id: groupMember.id, role: groupMember.role, firstName: groupMember.firstName }).from(groupMember).where(and(eq(groupMember.id, a.member), eq(groupMember.groupId, g.id), isNull(groupMember.leftAt))).limit(1)
+      if (!m) throw conflict('They have left already.')
+      if (m.role === 'organiser') throw conflict(`${m.firstName} organises this plan too, so only ${m.firstName} can leave it.`)
+      // Their share goes to the others, as when they leave (D178). One that was paid, or that can't be dropped, keeps them in: the page is where they pay and see it
+      await dropOnLeave(g.id, m.id)
+      const share = await payerFor(g.id, m.id)
+      if (share && (share.payer.status === 'due' || (share.payer.sharePesewas ?? 0) > 0)) throw conflict(`${m.firstName} has a share of this trip that can't be taken off here. Ask a person.`)
+      await leaveGroup(g.id, m.id, true)
+      await trace({ action: 'group.taken_out', level: 'platform', facts: { group: g.id } })
+      return await done()
+    }
+    case 'door': {
+      await setJoinBy(g, a.by)
+      return await done()
+    }
+    case 'letin': {
+      await letIn(g, a.ask)
+      return await done()
+    }
+    case 'notnow': {
+      await notThisTime(g, a.ask)
+      return await done()
+    }
+    case 'allow': {
+      await allowAgain(g, a.ask)
+      return await done()
     }
     case 'ask': {
       const stop = g.plan.stops.find(s => s.product === a.stop)
@@ -181,7 +262,7 @@ export default defineEventHandler(async (event) => {
       const next = settlePlan(g.plan, { stop: q.stop, kind: q.kind as GroupQuestionKind, options: q.options }, a.option)
       if ('error' in next) throw conflict(next.error)
       const changed = JSON.stringify(next.plan) !== JSON.stringify(g.plan)
-      const plan = changed ? await checkPlan(next.plan) : g.plan
+      const plan = changed ? await checkPlan(next.plan, g.plan.date) : g.plan
       await db.transaction(async (tx) => {
         // Keep changes nothing, so it doesn't make an organiser's open planner out of date
         if (changed) {
@@ -211,7 +292,7 @@ export default defineEventHandler(async (event) => {
       if (!s) throw notFound()
       if (a.add) {
         if (g.plan.stops.length >= 12) throw conflict('The plan has 12 stops, the most it can take.')
-        const plan = await checkPlan({ ...g.plan, stops: [...g.plan.stops, { product: s.product, label: s.label }] })
+        const plan = await checkPlan({ ...g.plan, stops: [...g.plan.stops, { product: s.product, label: s.label }] }, g.plan.date)
         await db.transaction(async (tx) => {
           await tx.select({ id: groupPlan.id }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
           const counted = await withRoster(tx, g.id, keepPlanned(g.plan, plan), { keepSize: true })
@@ -228,6 +309,7 @@ export default defineEventHandler(async (event) => {
       return await done()
     }
     case 'surprise': {
+      if (a.on && g.openedAt) throw conflict('This trip has been open to join, so it can\'t be a surprise.')
       if (!a.on) {
         // Off: the guest of honour's link stops working and their number is forgotten; in the album, their invites end (D258)
         await db.transaction(async (tx) => {
@@ -253,6 +335,8 @@ export default defineEventHandler(async (event) => {
             const [inPlan] = await tx.select({ id: groupMember.id }).from(groupMember).where(and(eq(groupMember.groupId, g.id), eq(groupMember.phone, phone), isNull(groupMember.leftAt))).limit(1)
             if (inPlan) throw conflict('That number is already in this plan, so they can see it. Ask them to leave it first.')
             key = phoneKey(phone)
+            // They asked to join before it was their surprise (#1130): the request goes, so nobody lets them in
+            await tx.delete(groupAsk).where(and(eq(groupAsk.groupId, g.id), eq(groupAsk.phoneKey, key), eq(groupAsk.state, 'waiting')))
           }
         }
         await tx.update(groupPlan).set({ surprise: next, surpriseCode: row?.surpriseCode ?? newGroupCode(), surprisePhoneKey: key }).where(eq(groupPlan.id, g.id))
@@ -261,10 +345,12 @@ export default defineEventHandler(async (event) => {
     }
     case 'clue':
     case 'open': {
+      // Booked: a stop the weather swapped in is one of the day's too (#753)
+      const booked = (await bookedDay(g.id))?.lines.map(l => l.slug) ?? []
       await db.transaction(async (tx) => {
         const [row] = await tx.select({ surprise: groupPlan.surprise, plan: groupPlan.plan }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
         if (!row?.surprise) throw conflict('This plan isn\'t a surprise.')
-        if (a.stop !== 'all' && !row.plan.stops.some(x => x.product === a.stop)) throw bad('That stop isn\'t in the plan.')
+        if (a.stop !== 'all' && !row.plan.stops.some(x => x.product === a.stop) && !booked.includes(a.stop)) throw bad('That stop isn\'t in the plan.')
         let next = row.surprise
         if (a.do === 'clue') {
           if (a.stop === 'all') throw bad('A clue is for one stop.')
@@ -280,16 +366,25 @@ export default defineEventHandler(async (event) => {
     case 'plan': {
       if (a.version !== g.planRev) throw conflict('Someone changed the group\'s plan while you were working on it. Open it again to see their changes.')
       if ((a.plan as { theme?: unknown } | null)?.theme !== g.themeSlug) throw bad('A group plan keeps its occasion.')
-      const plan = await checkPlan(a.plan)
+      const plan = await checkPlan(a.plan, g.plan.date)
       await db.transaction(async (tx) => {
         // The list decides the headcounts once people are on it (D176): the planner's are replaced by theirs
-        await tx.select({ id: groupPlan.id }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
+        const [row] = await tx.select({ wishes: groupPlan.wishes, openNow: groupPlan.openNow, openUntil: groupPlan.openUntil }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
         const counted = await withRoster(tx, g.id, plan)
-        const [moved] = await tx.update(groupPlan).set({ plan: counted, onDate: plan.date, endsOn: endsOn(plan), planRev: sql`${groupPlan.planRev} + 1` }).where(and(eq(groupPlan.id, g.id), eq(groupPlan.planRev, g.planRev))).returning({ id: groupPlan.id })
+        // A trip open to join (#892): its places are the group's size, and its last day keeps its distance when the day moves
+        const open = { ...(row?.openNow ? { openPlaces: counted.guests } : {}), ...(row?.openUntil && plan.date !== g.onDate ? { openUntil: movedUntil(row.openUntil, g.onDate, plan.date, new Date().toISOString().slice(0, 10)) } : {}) }
+        const [moved] = await tx.update(groupPlan).set({ ...(a.wishes === undefined ? {} : { wishes: await newWishes(tx, g.id, a.wishes, row?.wishes ?? null, me.id) }), ...open, plan: counted, onDate: plan.date, endsOn: endsOn(plan), planRev: sql`${groupPlan.planRev} + 1` }).where(and(eq(groupPlan.id, g.id), eq(groupPlan.planRev, g.planRev))).returning({ id: groupPlan.id })
         if (!moved) throw conflict('Someone changed the group\'s plan while you were working on it. Open it again to see their changes.')
         // Questions about stops that are no longer in the plan are withdrawn
         const gone = g.plan.stops.map(s => s.product).filter(p => !plan.stops.some(s => s.product === p))
         if (gone.length) await tx.update(groupQuestion).set({ withdrawnAt: new Date() }).where(and(eq(groupQuestion.groupId, g.id), inArray(groupQuestion.stop, gone), isNull(groupQuestion.settledOption), isNull(groupQuestion.withdrawnAt)))
+      })
+      return await done()
+    }
+    case 'wishes': {
+      await db.transaction(async (tx) => {
+        const [row] = await tx.select({ wishes: groupPlan.wishes }).from(groupPlan).where(eq(groupPlan.id, g.id)).for('update')
+        await tx.update(groupPlan).set({ wishes: await newWishes(tx, g.id, a.wishes, row?.wishes ?? null, me.id) }).where(eq(groupPlan.id, g.id))
       })
       return await done()
     }
@@ -318,8 +413,10 @@ export default defineEventHandler(async (event) => {
       return await done()
     }
     case 'coming': {
+      const open = await mayAdd(g, me)
       await changeRoster(g.id, async (tx, people) => {
         if (people.some(p => p.memberId === me.id)) throw conflict('You\'re on the list already.')
+        await open?.(tx, people.filter(p => p.addedBy === me.id).length)
         const { rosterMax } = await rulesNow(GROUP_RULES)
         if (people.length >= rosterMax) throw conflict(`The list is full: a plan can name ${rosterMax} people.`)
         // The database keeps one place a member (group_traveller_one_per_member), also for two taps at once
@@ -331,7 +428,9 @@ export default defineEventHandler(async (event) => {
     case 'add': {
       const firstName = cleanFirstName(a.firstName)
       if (!firstName) throw bad('Give their first name (up to 30 letters).')
+      const open = await mayAdd(g, me)
       await changeRoster(g.id, async (tx, people) => {
+        await open?.(tx, people.filter(p => p.addedBy === me.id || p.memberId === me.id).length)
         const { rosterMax } = await rulesNow(GROUP_RULES)
         if (people.length >= rosterMax) throw conflict(`The list is full: a plan can name ${rosterMax} people.`)
         if (people.filter(p => p.addedBy === me.id && p.memberId !== me.id).length >= 20) throw conflict('You\'ve added 20 people. Ask them to join the plan themselves.')

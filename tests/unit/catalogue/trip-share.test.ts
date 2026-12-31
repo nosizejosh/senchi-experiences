@@ -5,7 +5,13 @@
 import { describe, expect, it } from 'vitest'
 import { layoutDay } from '../../../layers/catalogue/shared/utils/dayLayout'
 import { mapsLink } from '../../../layers/catalogue/shared/utils/maps'
-import { buildIcs, calendarEvents, planShareUrl } from '../../../layers/catalogue/shared/utils/tripShare'
+import { buildIcs, calendarEvents, planShareUrl, readPlanLink } from '../../../layers/catalogue/shared/utils/tripShare'
+import { DAY_DEFAULTS } from '../../../layers/catalogue/shared/utils/plannerDefaults'
+
+// These days are laid out around a 90-minute drive, so their times stay round; the site's own default is held to the travel estimate in trip-place.test.ts (D470)
+DAY_DEFAULTS.driveMinutes = 90
+
+const BRAND = { name: 'Show Up And Go', short: 'ShowUpGo', tagline: '' }
 
 const dayOut = layoutDay([
   { product: 'transfer-accra-return', label: 'Return transfer from Accra', kind: 'transfer', durationMinutes: null },
@@ -23,7 +29,7 @@ describe('calendarEvents', () => {
   it('a day out: the pick-up, the drives and each stop at its time', () => {
     expect(calendarEvents(dayOut, '2026-12-12', { places: { 'dodi-island-cruise': 'Akosombo port' } })).toEqual([
       { date: '2026-12-12', start: '07:00', end: '07:15', title: 'Pick-up: Return transfer from Accra', location: null },
-      { date: '2026-12-12', start: '07:00', end: '08:30', title: 'On the road: About 90 minutes on the Akosombo road' },
+      { date: '2026-12-12', start: '07:00', end: '08:30', title: 'On the road: About 1 h 30 on the Akosombo road' },
       { date: '2026-12-12', start: '09:00', end: '14:00', title: 'Island cruise on the Volta', location: 'Akosombo port' },
       { date: '2026-12-12', start: '14:30', end: '16:00', title: 'Riverside lunch', location: null },
       { date: '2026-12-12', start: '17:00', end: '18:30', title: 'Drive back to Accra' }
@@ -38,7 +44,7 @@ describe('calendarEvents', () => {
 })
 
 describe('buildIcs', () => {
-  const ics = buildIcs(calendarEvents(dayOut, '2026-12-12'), { name: 'Lake day-out, Sat 12 Dec', uid: 'lake-day-out-2026-12-12', url: 'https://senchi.example/plan/lake-day-out?with=dodi-island-cruise', note: 'Times are my suggestions; each partner confirms theirs.', now: new Date('2026-12-04T08:00:00Z') })
+  const ics = buildIcs(calendarEvents(dayOut, '2026-12-12'), { name: 'Lake day-out, Sat 12 Dec', brand: BRAND, uid: 'lake-day-out-2026-12-12', url: 'https://senchi.example/plan/lake-day-out?with=dodi-island-cruise', note: 'Times are my suggestions; each partner confirms theirs.', now: new Date('2026-12-04T08:00:00Z') })
   const lines = ics.split('\r\n')
   it('is a calendar with one event per item, in Ghana time (UTC)', () => {
     expect(lines[0]).toBe('BEGIN:VCALENDAR')
@@ -56,7 +62,7 @@ describe('buildIcs', () => {
     expect(lines.some(l => l.startsWith(' '))).toBe(true)
   })
   it('folds by characters, never splitting the cedi sign', () => {
-    const long = buildIcs([{ date: '2026-12-12', start: '09:00', end: '10:00', title: `GH₵ ${'₵'.repeat(60)}` }], { name: 'x', uid: 'u' })
+    const long = buildIcs([{ date: '2026-12-12', start: '09:00', end: '10:00', title: `GH₵ ${'₵'.repeat(60)}` }], { name: 'x', brand: BRAND, uid: 'u' })
     expect(long).not.toContain('�')
     expect(long.split('\r\n').filter(l => l.startsWith('SUMMARY') || l.startsWith(' ')).map(l => l.replace(/^ /, '')).join('')).toBe(`SUMMARY:GH₵ ${'₵'.repeat(60)}`)
   })
@@ -74,5 +80,28 @@ describe('planShareUrl and mapsLink', () => {
   it('directions to a place in Ghana', () => {
     expect(mapsLink('Akosombo port')).toBe('https://www.google.com/maps/search/?api=1&query=Akosombo%20port%2C%20Ghana')
     expect(mapsLink('Senchi, Ghana')).toBe('https://www.google.com/maps/search/?api=1&query=Senchi%2C%20Ghana')
+  })
+})
+
+describe('readPlanLink (#808): the address a shared plan opens from', () => {
+  const read = (url: string) => readPlanLink(Object.fromEntries(new URL(url).searchParams))
+  it('reads back what planShareUrl writes', () => {
+    const url = planShareUrl('https://x.test', 'lake-day-out', [
+      { product: 'transfer-accra-return', kind: 'transfer' },
+      { product: 'senchi-f2', kind: 'stay_night' },
+      { product: 'dodi-island-cruise', day: 1, kind: 'experience' }
+    ], { date: '2026-12-12', guests: 4, nights: 2 })
+    expect(read(url)).toEqual({ stay: 'senchi-f2', stops: [{ product: 'transfer-accra-return', day: 0 }, { product: 'dodi-island-cruise', day: 1 }], date: '2026-12-12', guests: 4, nights: 2 })
+  })
+  it('names no stop: not a plan link, so the occasion opens as it is or as saved', () => {
+    expect(readPlanLink({})).toBeNull()
+    expect(readPlanLink({ chat: '1', date: '2026-12-12' })).toBeNull()
+    expect(readPlanLink({ stay: '../admin' })).toBeNull()
+  })
+  it('drops what is not a slug, a repeat and anything past ten, and numbers that are not numbers', () => {
+    const l = readPlanLink({ with: `a cruise,lunch,lunch@2,<b>,${Array.from({ length: 12 }, (_, i) => `stop-${i}`).join()}`, guests: '4x', nights: '-1' })!
+    expect(l.stops[0]).toEqual({ product: 'lunch', day: 2 })
+    expect(l.stops).toHaveLength(9)
+    expect([l.guests, l.nights, l.date]).toEqual([null, null, null])
   })
 })

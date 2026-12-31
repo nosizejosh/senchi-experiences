@@ -112,7 +112,7 @@ try {
   await page.goto(`${H}/g/${code}/memories`, { waitUntil: 'networkidle' })
   await page.getByText('Nothing here yet').waitFor({ timeout: 10_000 }).catch(() => {})
   const body = await page.textContent('body')
-  check(body.includes('Flow trip') && body.includes('Only the 2 of you can see this') && body.includes('Add photos') && /I keep this album until \d+ \w+ \d{4}, then it is deleted for good/.test(body), 'the empty album: who sees it, Add photos, and the day it ends')
+  check(body.includes('Flow trip') && body.includes('Only the 2 of you can open this. Not our team, the host or our partners.') && body.includes('Add photos') && /I keep this album until \d+ \w+ \d{4}, then it is deleted for good/.test(body), 'the empty album: who sees it, Add photos, and the day it ends')
   check(!!(await page.evaluate(c => localStorage.getItem(`senchi:album:${c}`), code)), 'the phone kept its album key')
 
   console.log('== adding from the phone (A2, A3, A4, A7)')

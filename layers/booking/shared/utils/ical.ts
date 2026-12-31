@@ -4,6 +4,7 @@
  * is careful on purpose: a calendar that can't be read whole is an error,
  * never "nothing is booked", because an empty answer frees nights.
  */
+import { type BrandNames, calendarProgram } from '../../../themes/shared/utils/siteBrand'
 export interface ChannelEvent {
   /** First night, YYYY-MM-DD */
   startsOn: string
@@ -103,9 +104,9 @@ const plain = (iso: string) => iso.replaceAll('-', '')
  * A stay's nights that can't be sold, as a calendar for a channel to read.
  * It says when and nothing else: no guest, no booking code, no reason.
  */
-export function buildCalendar(nights: string[], o: { uid: string, host: string, now: Date }): string {
+export function buildCalendar(nights: string[], o: { uid: string, host: string, now: Date, brand: Pick<BrandNames, 'name'> }): string {
   const stamp = `${o.now.toISOString().slice(0, 19).replace(/[-:]/g, '')}Z`
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//82Brands//Senchi Experiences//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH']
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:${calendarProgram(o.brand)}`, 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH']
   for (const r of runsOf(nights)) {
     lines.push('BEGIN:VEVENT', `UID:${plain(r.startsOn)}-${o.uid}@${o.host}`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${plain(r.startsOn)}`, `DTEND;VALUE=DATE:${plain(r.endsOn)}`, 'SUMMARY:Not available', 'END:VEVENT')
   }

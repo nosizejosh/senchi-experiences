@@ -30,7 +30,7 @@ function groupsOf(step: Step, all: string[]): string[] {
 
 // The steps every group runs (set-up and the server log); any other step names its groups, or it runs four times
 const everywhere = ['actions/checkout', 'actions/setup-node', 'Install dependencies', 'Create Supabase roles', 'Apply migrations', 'Load the catalogue seeds',
-  'actions/download-artifact', 'Unpack the build', 'Start production server', 'No unhandled server errors', 'No guest contact details', 'Server log']
+  'actions/download-artifact', 'Unpack the build', 'Start production server', 'No unhandled server errors', 'No guest contact details', 'No email addresses in the audit log', 'Server log']
 
 // What a step leaves for later steps, and how a later step reads it
 const handoffs = [
@@ -38,7 +38,12 @@ const handoffs = [
   { what: 'the live day links (.live-page)', writes: /KEEP_LIVE=1/, reads: /cat \.live-page/ },
   { what: 'the album link and key (.memories-page)', writes: /KEEP_ALBUM=1/, reads: /cat \.memories-page/ },
   { what: 'a paid booking\'s page (.booking-page, #488)', writes: /KEEP_BOOKING=1/, reads: /cat \.booking-page/ },
-  { what: 'the admin cookie jar (/tmp/cj)', writes: /-c \/tmp\/cj\s/, reads: /-b \/tmp\/cj\s/ }
+  { what: 'a trip to rate and a rated page (.rating-pages, #742)', writes: /KEEP_RATINGS=1/, reads: /cat \.rating-pages/ },
+  { what: 'a hunt\'s page and its players (.hunt-page, .hunt-keep, #934)', writes: /KEEP_HUNT=1/, reads: /cat \.hunt-page|hunt-flow-check\.mjs/ },
+  { what: 'the trips of People around (.around-page, .around-keep, #935)', writes: /KEEP_AROUND=1/, reads: /\.around-page|around-flow-check\.mjs/ },
+  { what: 'the admin cookie jar (/tmp/cj)', writes: /-c \/tmp\/cj\s/, reads: /-b \/tmp\/cj\s/ },
+  // Through the database, so no file names it: the gate opens one booking and the partner with trips (#471, #977)
+  { what: 'a booking and a partner\'s trip for the back office gate', writes: /KEEP_LIVE=1/, reads: /AXE_BACKOFFICE=1/ }
 ]
 
 describe('smoke groups (#572)', () => {
@@ -84,7 +89,7 @@ describe('smoke groups (#572)', () => {
   })
 
   it('every group checks its own server log, even after a failed check', () => {
-    for (const name of ['No unhandled server errors', 'No guest contact details in the server log']) {
+    for (const name of ['No unhandled server errors', 'No guest contact details in the server log', 'No email addresses in the audit log (#729)']) {
       const s = job.steps.find(x => x.name?.startsWith(name))
       expect(s, name).toBeTruthy()
       expect(groupsOf(s!, groups)).toEqual(groups)
@@ -95,5 +100,23 @@ describe('smoke groups (#572)', () => {
   it('every group runs the build job\'s build, never its own', () => {
     expect(job.steps.some(s => /npm run build/.test(s.run ?? ''))).toBe(false)
     expect(job.steps.some(s => s.uses?.startsWith('actions/download-artifact'))).toBe(true)
+  })
+
+  it('stops the server by its number, never by searching for its path: that stops the shell it runs in too (#1047)', () => {
+    const runs = job.steps.map(s => s.run ?? '')
+    expect(runs.filter(r => /\b(pkill|killall|pgrep)\b/.test(r))).toEqual([])
+    const starts = runs.join('\n').match(/nohup node \.output\/server\/index\.mjs [^\n]*&\n[^\n]*/g) ?? []
+    expect(starts.length).toBe(2)
+    expect(starts.filter(s => !s.endsWith('echo $! > server.pid'))).toEqual([])
+  })
+
+  it('quotes a step name with " #" in it: unquoted, YAML ends the name there (#1149)', () => {
+    const cut = readFileSync(join(__dirname, '../../../.github/workflows/smoke.yml'), 'utf8').split('\n').filter(l => /^\s*- name:\s*[^'"\s].*\s#/.test(l)).map(l => l.trim())
+    expect(cut).toEqual([])
+  })
+
+  it('the trail walk names the step that leaves its album (#1149)', () => {
+    const named = /run the smoke step "([^"]+)"/.exec(readFileSync(join(__dirname, '../../../scripts/trail-flow-check.mjs'), 'utf8').replaceAll('\\\'', '\''))?.[1]
+    expect(job.steps.filter(s => s.name?.startsWith(named ?? 'none named'))).toHaveLength(1)
   })
 })

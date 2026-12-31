@@ -1,8 +1,9 @@
 /**
- * What's new (#333, D93) from docs/unreleased.md and docs/releases.md, read
- * at build time (the two files, one after the other):
+ * What's new (#333, D93) from the entries in docs/unreleased/, folded into one
+ * section (D379, layers/shared/shared/utils/unreleased.ts), and
+ * docs/releases.md, read at build time, one after the other:
  *
- *   ## Unreleased                         ← docs/unreleased.md: on the test site (develop), not yet released
+ *   ## Unreleased                         ← docs/unreleased/: on the test site (develop), not yet released
  *   ## 0.2.0 — 20 Dec 2026 — Slices 1 to 3  ← docs/releases.md
  *
  *   One line about the release.

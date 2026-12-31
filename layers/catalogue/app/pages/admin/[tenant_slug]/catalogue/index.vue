@@ -52,6 +52,9 @@ const { data: products, refresh: refreshProducts, error: productsError } = await
 const { data: partners, refresh: refreshPartners } = await useFetch<{ canEdit: boolean, partners: PartnerRow[] }>(() => `/api/host/${slug.value}/partners`)
 // What partners sent and wait for an answer on (#138); the tab itself loads them again
 const { data: sent, refresh: refreshSent } = await useFetch<{ listings: { id: string }[] }>(() => `/api/host/${slug.value}/listings`)
+// Guests' words waiting to be read (#742)
+const { data: rated, refresh: refreshRated } = await useFetch<{ ratings: { wordsState: string }[] }>(() => `/api/host/${slug.value}/ratings`)
+const toRead = computed(() => rated.value?.ratings.filter(r => r.wordsState === 'waiting').length ?? 0)
 const canEdit = computed(() => !!products.value?.canEdit)
 
 const search = ref('')
@@ -180,7 +183,8 @@ async function createPartner() {
 const tabs = computed(() => [
   { label: `Products (${products.value?.products.length ?? 0})`, value: 'products', slot: 'products' as const },
   { label: `Partners (${partners.value?.partners.length ?? 0})`, value: 'partners', slot: 'partners' as const },
-  { label: `From partners (${sent.value?.listings.length ?? 0})`, value: 'listings', slot: 'listings' as const }
+  { label: `From partners (${sent.value?.listings.length ?? 0})`, value: 'listings', slot: 'listings' as const },
+  { label: toRead.value ? `Ratings (${toRead.value} to read)` : 'Ratings', value: 'ratings', slot: 'ratings' as const }
 ])
 watch(tab, t => navigateTo({ query: { ...route.query, tab: t } }, { replace: true }))
 onMounted(() => {
@@ -228,6 +232,8 @@ onMounted(() => {
       </div>
 
       <HostListings v-else-if="tab === 'listings'" :slug="slug" @changed="() => { refreshSent(); refreshProducts() }" />
+
+      <HostRatings v-else-if="tab === 'ratings'" :slug="slug" @changed="refreshRated()" />
 
       <div v-else class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <NuxtLink

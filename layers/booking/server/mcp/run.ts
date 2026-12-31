@@ -1,9 +1,10 @@
 import { createError } from 'h3'
 import { aiCaller } from '../../../catalogue/shared/utils/aiTraffic'
 import { countAi } from '../../../catalogue/server/utils/countAi'
-import { v1Availability, v1ExperienceBySlug, v1Experiences, v1ThemeBySlug, v1Themes } from '../../../catalogue/server/utils/v1Read'
+import { v1Availability, v1ExperienceBySlug, v1Experiences, v1Stays, v1ThemeBySlug, v1Themes } from '../../../catalogue/server/utils/v1Read'
 import { agentBook, agentBookingStatus, agentQuote } from '../utils/agentPath'
-import { MCP_SERVER_INFO, mcpInstructions, mcpTools, searchExperiences } from './tools'
+import { siteBrand } from '../../../themes/shared/utils/siteBrand'
+import { mcpServerInfo, mcpInstructions, mcpTools, searchExperiences } from './tools'
 import { bookingWordsNow } from '../utils/bookingWords'
 import { mcpErrorLine, type McpServer } from './protocol'
 
@@ -17,6 +18,11 @@ export interface McpContext {
 }
 
 const badArgs = (message: string) => createError({ statusCode: 400, statusMessage: message })
+/** The words and the limit both searches take */
+function checkSearch(args: Record<string, unknown>) {
+  if (args.query !== undefined && (typeof args.query !== 'string' || args.query.length > 100)) throw badArgs('query is words to look for, at most 100 characters.')
+  if (args.limit !== undefined && (!Number.isInteger(args.limit) || (args.limit as number) < 1 || (args.limit as number) > 50)) throw badArgs('limit is a whole number from 1 to 50.')
+}
 
 /**
  * What each tool does (#120, D152): the same functions the /api/v1 routes
@@ -29,10 +35,14 @@ async function call(name: string, args: Record<string, unknown>, ctx: McpContext
     case 'get_occasion':
       return v1ThemeBySlug(String(args.slug ?? ''), ctx.origin)
     case 'search_experiences': {
-      if (args.query !== undefined && (typeof args.query !== 'string' || args.query.length > 100)) throw badArgs('query is words to look for, at most 100 characters.')
-      if (args.limit !== undefined && (!Number.isInteger(args.limit) || (args.limit as number) < 1 || (args.limit as number) > 50)) throw badArgs('limit is a whole number from 1 to 50.')
-      const { experiences } = await v1Experiences(args.kind, ctx.origin)
-      return { experiences: searchExperiences(experiences, args) }
+      checkSearch(args)
+      const { experiences, ...near } = await v1Experiences(args, ctx.origin)
+      return { ...near, experiences: searchExperiences(experiences, args) }
+    }
+    case 'search_stays': {
+      checkSearch(args)
+      const { stays, ...near } = await v1Stays(args, ctx.origin)
+      return { ...near, stays: searchExperiences(stays, args) }
     }
     case 'get_experience':
       return v1ExperienceBySlug(String(args.slug ?? ''), ctx.origin)
@@ -59,9 +69,9 @@ let built: { key: string, tools: ReturnType<typeof mcpTools>, instructions: stri
 export async function senchiMcp(): Promise<McpServer<McpContext>> {
   const w = await bookingWordsNow()
   const key = JSON.stringify(w)
-  if (built?.key !== key) built = { key, tools: mcpTools(w), instructions: mcpInstructions(w) }
+  if (built?.key !== key) built = { key, tools: mcpTools(w), instructions: mcpInstructions(siteBrand(), w) }
   return {
-    info: MCP_SERVER_INFO,
+    info: mcpServerInfo(siteBrand()),
     instructions: built.instructions,
     tools: built.tools,
     call,

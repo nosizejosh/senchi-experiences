@@ -1,4 +1,4 @@
-/* Senchi Experiences design system, dark: generated from layers/themes/design/tokens.json by scripts/design-css.mjs. Do not edit. */
+/* The design system, dark: generated from layers/themes/design/tokens.json by scripts/design-css.mjs. Do not edit. */
 
 html.dark[data-mode="backoffice"] {
   --ds-surface: #141416;
@@ -23,6 +23,9 @@ html.dark[data-mode="backoffice"] {
   --ds-success: #63cf90;
   --ds-warning: #e9b04c;
   --ds-danger: #ff8f86;
+  --ds-danger-hover: #ffaaa3;
+  --ds-success-hover: #88dbab;
+  --ds-warning-hover: #eec377;
 }
 html.dark[data-mode="partner"] {
   --ds-surface: #0f1515;
@@ -47,6 +50,9 @@ html.dark[data-mode="partner"] {
   --ds-success: #63cf90;
   --ds-warning: #e9b04c;
   --ds-danger: #ff8f86;
+  --ds-danger-hover: #ffaaa3;
+  --ds-success-hover: #88dbab;
+  --ds-warning-hover: #eec377;
 }
 
 /* A theme preview shows what guests see, and guest pages are light */
@@ -73,4 +79,7 @@ html.dark[data-mode] .theme-scope {
   --ds-success: #197044;
   --ds-warning: #865700;
   --ds-danger: #b42318;
+  --ds-danger-hover: #9e1f15;
+  --ds-success-hover: #16633c;
+  --ds-warning-hover: #764d00;
 }

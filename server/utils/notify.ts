@@ -1,4 +1,4 @@
-import { logAuditEvent } from './auditLogger'
+import { trace } from '../../layers/activity/server/utils/trace'
 import { resendInstance } from './drivers'
 import { auditMessage, markCovered, sendTemplate, type LogTarget } from './messageLog'
 import { safeSubject } from './outbox'
@@ -11,7 +11,7 @@ import { whatsappOn, type WhatsAppTemplate } from './whatsapp'
  * The channels, in order:
  * 1. **WhatsApp** to the phone, an approved template (#43, D299). Skipped
  *    while `NUXT_WHATSAPP_*` is off, for a kind with no template, and for a
- *    number that replied STOP. Its ledger is `message_log`, not the caller's.
+ *    number that replied STOP. Its ledger is `message_log`; the caller's may note that it went (`noteWhatsApp()`).
  * 2. **SMS** to the phone when WhatsApp was skipped or refused (D102). When
  *    Meta says only later that it wasn't delivered, the webhook's job sends
  *    the same text (`coverBySms()`).
@@ -56,18 +56,28 @@ export interface Ledger {
   claim (channel: Exclude<Channel, 'whatsapp'>): Promise<{ claimed: true } | { claimed: false, status: string }>
   /** Records the outcome on a claimed channel; `unclear` is stored as sent with its reason */
   mark (channel: Exclude<Channel, 'whatsapp'>, status: 'sent' | 'held' | 'no_address' | 'not_configured' | 'failed', extra?: { providerId?: string | null, error?: string | null, sentAt?: Date | null }): Promise<void>
+  /**
+   * WhatsApp has the message (or the outbox kept it back), so nothing is left
+   * to do on the phone (#817, D349). For a caller whose job finds its work by
+   * what its own ledger is missing: WhatsApp's row is in `message_log`, which
+   * that job doesn't read. It takes the place of a text refused earlier, which
+   * isn't tried again. Noted last, once the other channels have had their turn,
+   * so a crash in between never hides an email still to send.
+   */
+  noteWhatsApp? (status: 'sent' | 'held'): Promise<void>
 }
 
 /** The guest kinds: those SMS and email always carried, then the ones that came with WhatsApp (D300) */
 export type GuestMessageKind = 'payment_receipt' | 'refund_receipt' | 'weather_alert' | 'split_reminder' | 'weather_move_answer' | 'weather_change'
-  | 'booking_received' | 'booking_confirmed' | 'booking_cancelled' | 'balance_due' | 'trip_reminder' | 'trip_today' | 'review_request'
+  | 'occasion_open' | 'booking_received' | 'booking_confirmed' | 'booking_cancelled' | 'balance_due' | 'trip_reminder' | 'trip_today' | 'review_request' | 'around_ask' | 'around_yes'
+  | 'plan_asked' | 'plan_let_in' | 'plan_not_this_time' | 'plan_opened' | 'driver_details' | 'trip_news'
 
 export interface GuestMessage {
   kind: GuestMessageKind
   /** What it is about, unique for its kind (a payment's id), so WhatsApp gets it once */
   subject: string
-  /** The booking's id and code (for logs and the audit row) and its contact, which is the organiser's */
-  booking: { id: string, code: string, contactEmail: string | null, contactPhone: string | null }
+  /** The booking's id and code (for logs and the audit row) and its contact, which is the organiser's; a null id and no code for a message about none (#715) */
+  booking: { id: string | null, code: string, contactEmail: string | null, contactPhone: string | null }
   /** Who it is for: the organiser (payer 1) is reached on the booking's contact, any other payer on their own */
   payer: { isOrganiser: boolean, email: string | null, phone: string | null }
   content: Content
@@ -88,7 +98,10 @@ export interface DispatchResult {
   summary: string
 }
 
-export class MessageRetry extends Error {}
+/** What the job should try again, with what became of each channel, for a caller that has no job to try it (#928) */
+export class MessageRetry extends Error {
+  constructor (message: string, readonly outcomes: DispatchResult['outcomes'] = {}) { super(message) }
+}
 
 /** A channel whose message reached the guest or was kept back on purpose (held is final, D88): no fallback after it */
 export const reached = (o: Outcome | undefined) => o === 'sent' || o === 'unclear' || o === 'held' || o === 'sending'
@@ -111,13 +124,12 @@ const AUDIT_STATUS: Record<Outcome, 'success' | 'failure' | 'pending' | 'held'> 
 }
 
 async function audit (m: GuestMessage, channel: Channel, outcome: Outcome, error?: string | null) {
-  await logAuditEvent({
-    category: 'messages',
+  await trace({
     action: m.kind,
-    targetType: 'booking',
-    targetId: m.booking.id,
-    status: AUDIT_STATUS[outcome],
-    details: JSON.stringify({ code: m.booking.code, channel, outcome, ...(error ? { error: safeSubject(error) } : {}) })
+    subject: { type: m.booking.id ? 'booking' : 'message', id: m.booking.id ?? m.subject },
+    outcome: AUDIT_STATUS[outcome],
+    facts: { ...(m.booking.code ? { code: m.booking.code } : {}), channel, outcome, ...(error ? { error: safeSubject(error) } : {}) },
+    kind: 'message'
   })
 }
 
@@ -181,7 +193,7 @@ export async function notifyGuest (m: GuestMessage): Promise<DispatchResult> {
   const outcomes: DispatchResult['outcomes'] = {}
   const to = payerContact(m.booking, m.payer)
   const plan = channelsFor(to, whatsappOn())
-  const target: LogTarget = { bookingId: m.booking.id, code: m.booking.code, audience: 'guest', kind: m.kind, subject: m.subject }
+  const target: LogTarget = { bookingId: m.booking.id, code: m.booking.code, audience: m.booking.id ? 'guest' : null, kind: m.kind, subject: m.subject }
   let waitForMeta = false
 
   if (!plan.length) {
@@ -215,15 +227,18 @@ export async function notifyGuest (m: GuestMessage): Promise<DispatchResult> {
     // Marked before the text goes, so a crash in between can't bring a second message on WhatsApp
     if (outcomes.whatsapp === 'failed') await markCovered(target, 'sending')
     outcomes.sms = await attempt(m, to, 'sms')
-    if (outcomes.whatsapp === 'failed') await markCovered(target, reached(outcomes.sms) ? outcomes.sms : null)
+    // Also when WhatsApp was off or stopped this time: one it was told to send later must not follow the text (#831)
+    if (outcomes.whatsapp === 'failed' || reached(outcomes.sms)) await markCovered(target, reached(outcomes.sms) ? outcomes.sms : null)
   }
   if (plan.includes('email')) outcomes.email = await attempt(m, to, 'email')
+  // Not while another job is sending it: that one may have crashed, so a phone with nothing else to go by is looked at again
+  if (reached(outcomes.whatsapp) && outcomes.whatsapp !== 'sending') await m.ledger.noteWhatsApp?.(outcomes.whatsapp === 'held' ? 'held' : 'sent')
 
-  const summary = `${m.kind} for ${m.booking.code}: ${Object.entries(outcomes).map(([c, o]) => `${c} ${o}`).join(', ')}`
+  const summary = `${m.kind}${m.booking.code ? ` for ${m.booking.code}` : ''}: ${Object.entries(outcomes).map(([c, o]) => `${c} ${o}`).join(', ')}`
   // A refusal on WhatsApp is only worth another try when Meta said to wait and no text covered it
   const failed = (['sms', 'email'] as const).some(c => outcomes[c] === 'failed') || (waitForMeta && !reached(outcomes.sms))
-  if (failed) throw new MessageRetry(`${summary}; retrying what failed`)
+  if (failed) throw new MessageRetry(`${summary}; retrying what failed`, outcomes)
   // Another job has a channel, or one crashed holding it: come back, so a crash is reclaimed after 10 minutes
-  if (Object.values(outcomes).includes('sending')) throw new MessageRetry(`${summary}; another job has it, looking again later`)
+  if (Object.values(outcomes).includes('sending')) throw new MessageRetry(`${summary}; another job has it, looking again later`, outcomes)
   return { outcomes, summary }
 }

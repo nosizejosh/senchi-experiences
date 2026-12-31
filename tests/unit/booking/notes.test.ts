@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { noteProblem, NOTE_MAX } from '../../../layers/booking/shared/utils/notes'
+import { noteProblem, NOTE_MAX, wishesNote } from '../../../layers/booking/shared/utils/notes'
 
 describe('what a staff note may hold (#379, D147)', () => {
   it('takes ordinary notes, phone numbers and amounts', () => {
@@ -27,5 +27,17 @@ describe('what a staff note may hold (#379, D147)', () => {
   it('refuses empty and over-long notes', () => {
     expect(noteProblem('   ')).toMatch(/Write the note/)
     expect(noteProblem('x'.repeat(NOTE_MAX + 1))).toMatch(/under 1000/)
+  })
+})
+
+describe('wishesNote (#175, D354)', () => {
+  it('is one note in the guest\'s words, and nothing without any', () => {
+    expect(wishesNote(['Travelling with 2 children', ' A cot,  please ', '15:00 A nap'])).toBe('From the guest\'s plan: Travelling with 2 children; A cot, please; 15:00 A nap')
+    expect(wishesNote([])).toBeNull()
+    expect(wishesNote(undefined)).toBeNull()
+  })
+  it('leaves out a card or ID number, alone or put together, and keeps to a note\'s length', () => {
+    expect(wishesNote(['A cot', 'card 4111 1111 1111 1111'])).toBe('From the guest\'s plan: A cot')
+    expect(wishesNote(Array.from({ length: 10 }, () => 'x'.repeat(200)))!.length).toBe(1000)
   })
 })

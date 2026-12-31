@@ -5,6 +5,7 @@
  * Requires owner or admin role.
  */
 
+import { trace } from '~~/layers/activity/server/utils/trace'
 import { getAuthSession } from '../../utils/auth'
 import { useDB } from '../../utils/db'
 import { invitation, organization } from '../../database/schema'
@@ -15,6 +16,7 @@ import { escapeText } from '../../utils/plainText'
 import { refuseWhileApplying } from '../../utils/orgApplications'
 import { resendInstance } from '../../utils/drivers'
 import { runtimeConfig } from '../../utils/runtimeConfig'
+import { siteBrand } from '../../../layers/themes/shared/utils/siteBrand'
 
 export default defineEventHandler(async (event) => {
   await checkOrgPermission(event, { invitation: ['create'] })
@@ -102,7 +104,7 @@ export default defineEventHandler(async (event) => {
   const inviteLink = `${runtimeConfig.public.baseURL}/accept-invitation/${invitationId}`
   try {
     const response = await resendInstance.emails.send({
-      from: `${runtimeConfig.public.appName} <${runtimeConfig.public.appNotifyEmail}>`,
+      from: `${siteBrand().name} <${runtimeConfig.public.appNotifyEmail}>`,
       to: email,
       subject: `You've been invited to join ${orgs[0].name}`,
       html: `
@@ -133,6 +135,9 @@ export default defineEventHandler(async (event) => {
     })
   }
   
+  // Never the address: it is in the invitation itself
+  await trace({ action: 'team.invited', subject: { type: 'organization', id: activeOrgId }, userId: session.user.id, facts: { role } })
+
   return {
     success: true,
     data: newInvitation[0],

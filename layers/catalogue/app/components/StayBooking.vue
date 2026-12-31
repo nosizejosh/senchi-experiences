@@ -10,7 +10,7 @@
  * it can, offer the fix. Nothing is held or booked here; the planner hands
  * over to checkout in slice 3.
  */
-const props = defineProps<{ slug: string, name: string }>()
+const props = defineProps<{ slug: string, name: string, /** The stay's own weekend nights, for This weekend (#827, D353) */ weekendNights?: number[] | null }>()
 
 interface StayLine {
   slug: string
@@ -24,31 +24,43 @@ interface StayLine {
   bestFor?: number | null
   tooSmall?: boolean
   sleepsUpTo?: number | null
+  /** For adults only, and its cots when it has said (#866, D375) */
+  adultsOnly?: boolean
+  cots?: number | null
 }
 interface Fit { slug: string, name: string, days: Array<{ day: number, startTimes: string[] }> }
 
 const route = useRoute()
 const router = useRouter()
 const TRIP_THEME = 'stay-by-the-volta'
-const today = new Date().toISOString().slice(0, 10)
-const tomorrow = addDays(today, 1)
-/** How far ahead stays can be booked (System → Bookings, #657) */
-const horizonDays = useBookingWords().value.horizonDays
-const latest = addDays(today, horizonDays)
-const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
-const intIn = (v: unknown, lo: number, hi: number, d: number) => {
-  const n = Number(v)
-  return Number.isInteger(n) && n >= lo && n <= hi ? n : d
+/** The first and the last day people can book from (System → Bookings, #657, #858), kept true while the page stays open (#863) */
+const words = useBookingWords().value
+const { earliest, latest } = useBookableDays()
+/* From the address (the Stays door's, or a shared link); this weekend for two without one (#827) */
+const thisWeekend = () => quickAnswers({ earliest: earliest.value, latest: latest.value, weekend: props.weekendNights?.length ? props.weekendNights : words.weekendNights, midweek: words.midweekNights })[0]!.options[0]!
+const asked = stayRangeFrom(route.query, { earliest: earliest.value, latest: latest.value })
+const when = ref<WhenWho>({ ...asked ?? thisWeekend(), ...whoFrom(route.query) })
+/** Said when the day they had can't be booked any more (#863): open past midnight, or past the hour same-day bookings close */
+const gone = ref<string | null>(null)
+let picked = !!asked
+watch(earliest, (first) => {
+  const m = movedOn(when.value, first)
+  if (!m) return
+  when.value = { ...when.value, ...(picked ? m.range : thisWeekend()) }
+  gone.value = picked ? m.note : null
+})
+function chose(v: WhenWho) {
+  picked = true
+  gone.value = null
+  when.value = v
 }
-const date = ref(isDate(route.query.date) && route.query.date >= tomorrow && route.query.date <= latest ? route.query.date : arrivalFor('this-weekend', today))
-const nights = ref(intIn(route.query.nights, 1, 14, 1))
-const guests = ref(intIn(route.query.guests, 1, 10, 2))
-const setNights = (n: number) => { nights.value = Math.min(Math.max(n, 1), 14) }
-const setGuests = (n: number) => { guests.value = Math.min(Math.max(n, 1), 10) }
-const validDate = computed(() => date.value >= tomorrow && date.value <= latest)
-// The address follows, so a reload or a shared link shows the same price
-watch([date, nights, guests], () => {
-  router.replace({ query: { ...route.query, date: date.value, nights: String(nights.value), guests: String(guests.value) } })
+const date = computed(() => when.value.date)
+const nights = computed(() => when.value.nights)
+const guests = computed(() => guestsOf(when.value))
+const setNights = (n: number) => { picked = true; when.value = { ...when.value, nights: Math.min(Math.max(n, 1), STAY_NIGHTS_MOST) } }
+// The address follows, so a reload or a shared link shows the same price. With its path: /stays/… is an alias, and without one it turns into /experiences/… and the page is drawn again (#950)
+watch(when, (v) => {
+  router.replace({ path: route.path, query: { ...route.query, children: undefined, cot: undefined, date: v.date, nights: String(v.nights), ...whoQuery(v) } })
 })
 
 const line = ref<StayLine | null>(null)
@@ -56,7 +68,6 @@ const fits = ref<Fit[]>([])
 const loaded = ref(false)
 const failed = ref(false)
 async function load() {
-  if (!validDate.value) return
   try {
     const r = await $fetch<{ stays: StayLine[], fits: Fit[] }>('/api/stays', { query: { date: date.value, nights: nights.value, guests: guests.value } })
     line.value = r.stays.find(s => s.slug === props.slug) ?? null
@@ -77,8 +88,11 @@ watch([date, nights, guests], () => {
 })
 onMounted(load)
 
+/** Children are coming and it takes adults only (#866, D375) */
+const notForChildren = computed(() => !!line.value && !takesChildren(line.value, littleOnes(when.value)))
+const cotWords = computed(() => !when.value.cot || line.value?.cots == null ? null : line.value.cots ? 'It has a cot. I\'ll ask your host to put it in your room.' : 'There\'s no cot here, so bring your own.')
+const otherStays = computed(() => ({ path: '/stays', query: { date: date.value, nights: String(nights.value), ...whoQuery(when.value) } }))
 const off = computed(() => !!line.value && ['closed', 'full', 'too_short'].includes(line.value.availability))
-const range = computed(() => stayRange(date.value, nights.value))
 const weekdayOf = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`), { weekday: 'long', timeZone: 'UTC' })
 const WORDS = ['no one', 'one', 'two', 'three', 'four', 'five', 'six']
 const word = (n: number) => WORDS[n] ?? String(n)
@@ -103,8 +117,8 @@ const fitDays = computed(() => Array.from({ length: nights.value + 1 }, (_, day)
 })).filter(g => g.fits.length))
 
 const bookLink = computed(() => ({
-  path: `/plan/${TRIP_THEME}`,
-  query: { stay: props.slug, ...(keptCount.value ? { with: Object.entries(kept.value).map(([s, d]) => d ? `${s}@${d}` : s).join(',') } : {}), date: date.value, nights: String(nights.value), guests: String(guests.value) }
+  path: planPath(TRIP_THEME),
+  query: { stay: props.slug, ...(keptCount.value ? { with: Object.entries(kept.value).map(([s, d]) => d ? `${s}@${d}` : s).join(',') } : {}), date: date.value, nights: String(nights.value), ...whoQuery(when.value) }
 }))
 </script>
 
@@ -112,35 +126,17 @@ const bookLink = computed(() => ({
   <div class="space-y-6">
     <section class="book-box" aria-labelledby="book-h">
       <h2 id="book-h" class="font-heading text-xl font-extrabold">Book {{ name }}</h2>
-      <div class="mt-3 grid grid-cols-2 gap-2">
-        <label class="field col-span-2">
-          <span class="text-[0.8125rem] text-ds-ink-muted">Arriving</span>
-          <input v-model="date" type="date" :min="tomorrow" :max="latest" class="mt-0.5 block w-full bg-transparent text-base font-bold" aria-describedby="range-l" @click="openDatePicker($event.target, $event)">
-        </label>
-        <div class="field">
-          <p id="bn-l" class="text-[0.8125rem] text-ds-ink-muted">Nights</p>
-          <div class="flex items-center justify-between" role="group" aria-labelledby="bn-l">
-            <button type="button" class="step" :disabled="nights <= 1" aria-label="One night fewer" @click="setNights(nights - 1)">−</button>
-            <span class="font-extrabold tabular-nums" aria-live="polite">{{ nights }}</span>
-            <button type="button" class="step" :disabled="nights >= 14" aria-label="One night more" @click="setNights(nights + 1)">+</button>
-          </div>
-        </div>
-        <div class="field">
-          <p id="bg-l" class="text-[0.8125rem] text-ds-ink-muted">Who</p>
-          <div class="flex items-center justify-between" role="group" aria-labelledby="bg-l">
-            <button type="button" class="step" :disabled="guests <= 1" aria-label="One fewer person" @click="setGuests(guests - 1)">−</button>
-            <span class="font-extrabold tabular-nums" aria-live="polite">{{ guests }}</span>
-            <button type="button" class="step" :disabled="guests >= 10" aria-label="One more person" @click="setGuests(guests + 1)">+</button>
-          </div>
-        </div>
-      </div>
-      <p id="range-l" class="mt-2 text-sm text-ds-ink-muted">{{ range }}</p>
-      <p v-if="!validDate" class="mt-2 text-sm font-semibold text-ds-danger" role="alert">Pick a day from tomorrow, up to {{ aheadWords(horizonDays) }} ahead.</p>
+      <WhenWho :model-value="when" class="mt-3" :stay="slug" :name="name" :weekend-nights="weekendNights" @update:model-value="chose" />
+      <p class="text-sm font-semibold" :class="{ 'mt-2': gone }" role="status" data-day-gone>{{ gone }}</p>
 
       <div class="mt-4" aria-live="polite">
         <p v-if="!loaded" class="text-sm text-ds-ink-muted">Checking those nights…</p>
         <p v-else-if="failed" class="text-sm font-semibold text-ds-danger">I couldn't check those nights. Try again in a moment.</p>
         <p v-else-if="!line" class="text-sm font-semibold">This stay isn't open for booking yet.</p>
+        <template v-else-if="notForChildren">
+          <p class="font-semibold" data-adults-only>{{ name }} is for adults only, so it can't take {{ !when.children ? 'a baby' : when.children === 1 ? 'your child' : `your ${word(when.children)} children` }}.</p>
+          <NuxtLink :to="otherStays" class="book-btn mt-3">See stays that take children</NuxtLink>
+        </template>
         <template v-else-if="line.tooSmall">
           <p class="font-semibold text-ds-danger">Sleeps {{ line.sleepsUpTo === 1 ? 'one' : `up to ${line.sleepsUpTo}` }}, so it can't take {{ guests }} of you.</p>
         </template>
@@ -154,6 +150,7 @@ const bookLink = computed(() => ({
           <p v-if="nightRateWords(line.nightRates, formatCedis)" class="text-sm">{{ nightRateWords(line.nightRates, formatCedis) }}</p>
           <p class="text-sm text-ds-ink-muted">{{ line.unitLabel }}<template v-if="about(line.amountPesewas)">, {{ about(line.amountPesewas) }}</template></p>
           <p v-if="line.bestFor && guests > line.bestFor" class="mt-1 text-sm">Best for {{ word(line.bestFor) }}, tight for {{ word(guests) }}.</p>
+          <p v-if="cotWords" class="mt-1 text-sm" data-cot>{{ cotWords }}</p>
           <p v-if="line.availability === 'on_request'" class="mt-1 text-sm font-semibold text-ds-warning">The lodge confirms these nights.</p>
           <NuxtLink :to="bookLink" class="book-btn mt-4">{{ keptCount ? `Book with ${keptCount} ${keptCount === 1 ? 'thing' : 'things'} to do` : 'Book this stay' }}</NuxtLink>
           <p class="mt-2 text-[0.8125rem] text-ds-ink-muted">Nothing to pay yet. You see the whole stay before anything is booked.</p>
@@ -161,7 +158,7 @@ const bookLink = computed(() => ({
       </div>
     </section>
 
-    <section v-if="line && !off && fitDays.length" aria-labelledby="todo-h">
+    <section v-if="line && !off && !notForChildren && fitDays.length" aria-labelledby="todo-h">
       <h2 id="todo-h" class="font-heading text-lg font-extrabold">Things to do while you're here</h2>
       <p class="mt-1 text-sm text-ds-ink-muted">Keep any and I'll add them to your stay on that day. Or book the stay on its own.</p>
       <div v-for="g in fitDays" :key="g.day" class="mt-3">
@@ -180,14 +177,9 @@ const bookLink = computed(() => ({
 
 <style scoped>
 .book-box { padding: 1.25rem; border: 1px solid var(--ds-line); border-radius: var(--ds-radius-xl); background: var(--ds-surface-raised, #fff); box-shadow: 0 6px 24px rgb(17 17 17 / 0.08); }
-.field { padding: 0.5rem 0.75rem; border: 1px solid var(--ds-line); border-radius: var(--ds-radius-m); }
-.field input:focus-visible { outline: none; }
-.field:focus-within { border-color: var(--ds-ink); box-shadow: 0 0 0 1px var(--ds-ink); }
-.step { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border: 1px solid var(--ds-line); border-radius: 999px; background: #fff; font-size: 1.125rem; font-weight: 700; line-height: 1; }
-.step:disabled { opacity: 0.4; }
 .book-btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 3rem; border-radius: var(--ds-radius-l); background: var(--ds-primary); color: var(--ds-on-primary); font-weight: 800; }
 .book-btn:hover { background: var(--ds-primary-hover); }
-.book-btn:focus-visible, .fit:focus-visible, .step:focus-visible { outline: 3px solid var(--ds-ink); outline-offset: 2px; }
+.book-btn:focus-visible, .fit:focus-visible { outline: 3px solid var(--ds-ink); outline-offset: 2px; }
 .fit { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0 0.875rem 0 0.5rem; border: 1px solid var(--ds-line); border-radius: 999px; background: var(--ds-surface-muted); font-size: 0.875rem; font-weight: 600; color: var(--ds-ink); text-align: left; }
 .fit[aria-pressed="true"] { border-color: var(--ds-lagoon-deep); background: #fff; }
 .fit-mark { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 999px; background: #fff; }

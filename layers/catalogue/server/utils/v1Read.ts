@@ -3,15 +3,20 @@ import { z } from 'zod'
 import { product, scheduleException, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { addDaysIso, isIsoDate, quoteDay, type PriceBasis, type QuoteStop } from '../../shared/utils/quote'
-import { v1AvailabilityDay, v1Experience, v1ExperienceDetail, v1ThemeDetail, v1ThemeSummary } from '../../shared/utils/apiV1'
+import { v1AvailabilityDay, v1Experience, v1ExperienceDetail, v1Near, v1ThemeDetail, v1ThemeSummary, v1Travel } from '../../shared/utils/apiV1'
 import { PUBLIC_SLUG } from './catalogue'
 import { stayRatesOf } from '../../shared/utils/stayRates'
 import { stayRateColumns } from './stayRateColumns'
+import { bookingModeNow } from './instantPause'
 import { loadGeoRecords } from './geoRecords'
-import { readStaySpace } from '../../../booking/server/utils/staySpace'
+import { asksNear, byRoad, readNear, type NearQuery } from './nearQuery'
+import { ROAD_RULES } from '../../shared/utils/plannerRules'
+import { builtinPlaces } from '../places/builtin'
+import { NEAR_KINDS } from '../../shared/utils/nearYou'
+import { readDepartures, readStaySpace } from '../../../booking/server/utils/staySpace'
 import { takenByNight } from '../../../booking/shared/utils/staySpace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
-import { aheadWords, BOOKING_RULES, latestBookable } from '../../../booking/shared/utils/bookingRules'
+import { aheadWords, BOOKING_RULES, earliestBookable, latestBookable, tooSoonWords } from '../../../booking/shared/utils/bookingRules'
 
 /**
  * What the public API's reads answer (#118, D55), shared by the /api/v1
@@ -39,13 +44,37 @@ export async function v1ThemeBySlug(slug: string, origin: string) {
   return v1ThemeDetail(t, origin)
 }
 
-/** Published products, optionally of one kind */
-export async function v1Experiences(kind: unknown, origin: string) {
+/**
+ * Published products, by road from `near` when it is sent (#1270, D469): then
+ * each has its `travel` and the answer names the place it meant, `near`. Without
+ * `near`, the list is as it was.
+ */
+async function listed(q: NearQuery, origin: string, keep: (kind: string) => boolean) {
+  const road = asksNear(q) ? await rulesNow(ROAD_RULES) : null
+  const start = road && readNear(q, road)
+  const experiences = (await loadGeoRecords()).experiences.filter(e => keep(e.kind ?? 'experience'))
+  if (!road || !start) return { items: experiences.map(e => v1Experience(e, origin)) }
+  // A car or a cake isn't somewhere to go (D262, as on the /near pages): with no travel it comes last, and a limit leaves it out
+  const goTo = experiences.map(e => ({ e, ...(NEAR_KINDS.includes(e.kind ?? 'experience') ? { lat: e.lat, lng: e.lng } : {}) }))
+  // Our own estimate, as on the /near pages, whoever is chosen for Home (D467): this is open to anyone and kept five minutes on the way, which a map company's price and terms don't allow, and nobody else hears what a caller sent
+  const sorted = await byRoad<{ e: (typeof experiences)[number], lat?: number | null, lng?: number | null }>(goTo, start.within, to => builtinPlaces(road).roads(start.from, to))
+  return { near: v1Near(start.from), items: sorted.map(x => ({ ...v1Experience(x.item.e, origin), travel: v1Travel(x.travel) })) }
+}
+
+/** Published stays, nearest first from `near` */
+export async function v1Stays(q: NearQuery, origin: string) {
+  const { items: stays, ...near } = await listed(q, origin, k => k === 'stay_night')
+  return { ...near, stays }
+}
+
+/** Published products, optionally of one kind and by road from `near` */
+export async function v1Experiences(q: NearQuery & { kind?: unknown }, origin: string) {
+  const { kind } = q
   if (kind !== undefined && (typeof kind !== 'string' || !(V1_KINDS as readonly string[]).includes(kind))) {
     throw createError({ statusCode: 400, statusMessage: 'kind is one of experience, meal, day_pass, stay_night, transfer or add_on.' })
   }
-  const { experiences } = await loadGeoRecords()
-  return { experiences: experiences.filter(e => !kind || (e.kind ?? 'experience') === kind).map(e => v1Experience(e, origin)) }
+  const { items: experiences, ...near } = await listed(q, origin, k => !kind || k === kind)
+  return { ...near, experiences }
 }
 
 /** One published product with its schedule and trust; a draft is 404 */
@@ -80,6 +109,7 @@ export async function v1Availability(raw: unknown) {
   const today = new Date().toISOString().slice(0, 10)
   const ahead = await rulesNow(BOOKING_RULES)
   if (q.date < today) throw createError({ statusCode: 400, statusMessage: 'That date has passed.' })
+  if (q.date < earliestBookable(ahead)) throw createError({ statusCode: 400, statusMessage: tooSoonWords(ahead) }) // #858, D350
   if (q.date > latestBookable(ahead)) throw createError({ statusCode: 400, statusMessage: `Availability opens up to ${aheadWords(ahead.horizonDays)} ahead.` })
 
   const db = getAdminDB()
@@ -94,7 +124,7 @@ export async function v1Availability(raw: unknown) {
     maxGuests: product.maxGuests,
     minNights: product.minNights,
     ...stayRateColumns,
-    bookingMode: product.bookingMode
+    bookingMode: bookingModeNow
   }).from(product).where(and(eq(product.slug, q.product), and(eq(product.status, 'published'), ne(product.inStay, 'only')))).orderBy(asc(product.createdAt)).limit(1)
   if (!p) throw notFound()
 
@@ -107,9 +137,12 @@ export async function v1Availability(raw: unknown) {
   ])
   // A stay's nights already sold, or taken by the rooms sharing its space, read as full (#274)
   const space = isStay ? await readStaySpace(db, [p.id], q.date, lastDate) : null
+  // A departure's places already sold or held (#734)
+  const free = isStay ? undefined : (await readDepartures(db, [p.id], q.date, lastDate)).get(p.id)
   const stop: QuoteStop = {
     product: p.slug,
     ...(space ? { taken: takenByNight(space, p.id, Array.from({ length: q.days + nights! }, (_, n) => addDaysIso(q.date, n))) } : {}),
+    ...(free ? { free } : {}),
     label: p.name,
     priceBasis: p.priceBasis as PriceBasis,
     guestPricePesewas: p.guestPricePesewas,
