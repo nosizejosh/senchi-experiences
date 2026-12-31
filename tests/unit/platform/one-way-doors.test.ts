@@ -667,7 +667,7 @@ describe('come-back messages go only to guests who agreed to offers (#1099)', ()
     const job = fn(send, 'sendComeBacks')
     const at = (words: string) => { const i = job.indexOf(words); expect(i, words).toBeGreaterThan(0); return i }
     // In this order: WhatsApp on, the day's hours, its switch, the yes and the rest again, still waiting and unanswered as it is taken, and only then the send
-    const order = ['if (!whatsappOn()) return []', 'if (!inDaylight(', '!== \'on\') {', 'await agreedAndDue(key, now, r.bookingId)', 'await saidNoToUs([d.personHash])', 'if (!mine) continue', 'await sendTemplate('].map(at)
+    const order = ['if (!whatsappOn()) return []', 'if (!inDaylight(', 'await mayHaveGone(', '!== \'on\') {', 'await agreedAndDue(key, now, r.bookingId)', 'await saidNoToUs([d.personHash])', 'if (!mine) continue', 'await sendTemplate('].map(at)
     expect(order).toEqual([...order].sort((a, b) => a - b))
     expect(job).toMatch(/if \(!d \|\| d\.personHash !== r\.personHash \|\| r\.stoppedAt \|\| [^\n]*\) \{\n[^\n]*drop\(r, 'none'\)[^\n]*\n\s+continue/)
     expect(job).toMatch(/eq\(comeBack\.state, 'waiting'\), isNull\(comeBack\.stoppedAt\)/)
@@ -676,11 +676,11 @@ describe('come-back messages go only to guests who agreed to offers (#1099)', ()
   it('once a year for a person and a rule, and never after a reply, is one statement on a unique row', () => {
     const claims = all.filter(f => /insert into come_back|insert\(comeBack\)/i.test(f.text)).map(f => f.file)
     expect(claims).toEqual(['layers/messaging/server/utils/comeBackSend.ts'])
-    expect(fn(send, 'claimComeBack')).toMatch(/on conflict \(rule, person_hash\) do update set [^\n]*\n\s+where c\.stopped_at is null and c\.state <> 'waiting' and c\.claimed_at <= now\(\) - interval '1 year'/)
+    expect(fn(send, 'claimComeBack')).toMatch(/on conflict \(rule, person_hash\) do update set [^\n]*\n\s+where c\.stopped_at is null and c\.state <> 'waiting' and greatest\(c\.claimed_at, c\.sent_at\) <= now\(\) - interval '1 year'/)
     expect(getTableConfig(schema.comeBack).uniqueConstraints.map(u => u.columns.map(c => c.name))).toEqual([['rule', 'person_hash']])
     // A message from them is noted as it is stored, before any job reads it
     const events = readFileSync(join(dir, 'whatsappEvents.ts'), 'utf8')
-    expect(events).toMatch(/if \(stop !== 'start'\) await noteComeBackReply\(n\.from, n\.contextId\)/)
+    expect(events).toMatch(/if \(stop !== 'start' && !n\.payload\) await noteComeBackReply\(n\.from, n\.contextId, stop === 'stop'\)[\s\S]*insert\(whatsappEvent\)/)
   })
 
   it('each rule\'s first waits for a yes, whatever the level: perform() asks before it acts, and the runner starts it at 3', () => {
@@ -691,9 +691,11 @@ describe('come-back messages go only to guests who agreed to offers (#1099)', ()
     // Opened only by one that has really gone, or by the yes this very run is done under
     const waits = fn(send, 'comeBackFirstWaits')
     expect(waits).toMatch(/isNotNull\(comeBack\.sentAt\)\)\)\) return false\n {2}return !runId \|\| !\([^\n]*eq\(approval\.runId, runId\), eq\(approval\.status, 'doing'\)/)
-    expect(send.match(/sentAt: new Date\(\)/g)).toHaveLength(1)
-    expect(send).toMatch(/const went = outcome === 'sent' \|\| outcome === 'unclear'\n[^\n]*\.\.\.\(went \? \{ sentAt: new Date\(\) \} : \{\}\)/)
+    expect(send.match(/sentAt: /g)).toHaveLength(1)
+    expect(send).toMatch(/const went = \(r: Row, at: Date\) => db\(\)\.update\(comeBack\)\.set\(\{ state: 'sent', sentAt: at \}\)/)
+    expect([...send.matchAll(/^(.*)await went\(/gm)].map(m => m[1]!.trim())).toEqual(['', "if (outcome === 'sent' || outcome === 'unclear')"])
     // And only for those it was given for
+    expect(fn(send, 'queueComeBacks')).toMatch(/if \(!await isOn\(key\)\) throw[\s\S]*if \(!yes && run\?\.level !== 1 && run\?\.level !== 2\) throw/)
     expect(fn(send, 'queueComeBacks')).toMatch(/filter\(d => !shown \|\| shown\.has\(d\.bookingId\)\)/)
   })
 })

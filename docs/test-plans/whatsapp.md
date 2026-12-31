@@ -361,7 +361,7 @@ They need a trip that was three months ago, which a new test site hasn't got: J2
 1. Open System → Rules → **Playbooks** and find R11.
 2. Open System → Reminders → **Come-back messages**. Set **After a first trip, with nothing booked since** to 20 and save.
 
-**Expected:** Three for R11, each **Off**, with "(the first one waits for a yes)". The box doesn't go below 30, so 30 is what it saves. Put it back to 90.
+**Expected:** Three for R11, each **Off**, with "(the first one waits for a yes)". The box doesn't go below 30, so 30 is what it saves. Put it back to the days you set above.
 
 ### J2. No yes to offers, no message · 5 min · sysadmin
 **Steps:**
@@ -385,4 +385,4 @@ They need a trip that was three months ago, which a new test site hasn't got: J2
 ### J5. A reply · 3 min · guest
 **Steps:** Reply "Not now, thank you" to J3's message.
 
-**Expected:** It is answered as any message is. That rule never writes to this phone again.
+**Expected:** It is answered as any message is. That rule never writes to this phone again. Then put **After a first trip** back to 90 and switch the rule off.

@@ -48,12 +48,13 @@ export default defineNitroPlugin((nitroApp) => {
       }
       await boss.work(WHATSAPP_SWEEP_QUEUE, async () => {
         for (const l of await runNotices()) console.log(`[whatsapp] ${l}`)
-        // What a come-back playbook asked for (#1099): nothing waits unless one is on and acted
-        for (const l of await sendComeBacks()) console.log(`[whatsapp] ${l}`)
         for (const l of await sweepCovers(await coverTimes())) console.log(`[whatsapp] ${l}`)
         await tellHostsAgain()
         const n = await requeueEvents()
         if (n) console.log(`[whatsapp] ${n} notices queued again`)
+        // Last, and on its own (#1099): offers never hold up an ask, a call or the text that covers one
+        try { for (const l of await sendComeBacks()) console.log(`[whatsapp] ${l}`) }
+        catch (err) { console.error(`[whatsapp] come-back messages: ${(err as { cause?: { code?: string } })?.cause?.code ?? (err as Error)?.name}`) }
       })
       await boss.schedule(WHATSAPP_SWEEP_QUEUE, '* * * * *', {}, { tz: 'Africa/Accra' })
     }

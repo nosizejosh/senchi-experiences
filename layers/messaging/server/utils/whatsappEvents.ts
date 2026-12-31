@@ -42,14 +42,12 @@ export async function storeNotices(notices: Notice[]): Promise<number> {
       const partners = n.from.startsWith('+') ? (await db.select({ id: partnerProfile.organizationId }).from(partnerProfile).where(eq(partnerProfile.whatsappContact, n.from))).map(p => p.id) : []
       const stop = stopWord(n.text)
       if (stop) await setStop(n.from, stop)
+      // Anything somebody writes but START ends the come-back rule it answers, a partner's own words too (#1099). A tap answers an ask, never that
+      if (stop !== 'start' && !n.payload) await noteComeBackReply(n.from, n.contextId, stop === 'stop')
       // A partner's tap, or a message WhatsApp Web sent without its button: the stops are theirs, not a guest's chat
       if (call && onDuty) data = { type: 'duty', personId: onDuty, callId: call }
       else if (partners.length && (n.payload || stop || n.media === 'unsupported')) data = { type: 'partner', partnerIds: partners, payload: n.payload, contextId: n.contextId, stop }
-      else {
-        // Anything they write but START ends the come-back rule it answers, as it arrives (#1099)
-        if (stop !== 'start') await noteComeBackReply(n.from, n.contextId)
-        data = { type: 'guest', chatId: await chatFor(n.from), text: n.text ? scrubContact(n.text.slice(0, 2000)).text : null, media: n.media, contextId: n.contextId, partnerIds: partners, stop }
-      }
+      else data = { type: 'guest', chatId: await chatFor(n.from), text: n.text ? scrubContact(n.text.slice(0, 2000)).text : null, media: n.media, contextId: n.contextId, partnerIds: partners, stop }
     }
     const [row] = await db.insert(whatsappEvent).values({ eventKey: n.key, data }).onConflictDoNothing({ target: whatsappEvent.eventKey }).returning({ id: whatsappEvent.id })
     if (!row) continue

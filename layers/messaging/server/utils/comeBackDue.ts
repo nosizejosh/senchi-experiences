@@ -21,9 +21,6 @@ const WENT = sql`('confirmed', 'balance_due', 'paid', 'completed')`
 const STANDS = sql`('requested', 'quoted', 'awaiting_payment', 'awaiting_partner', 'confirmed', 'balance_due', 'paid')`
 /** Meta's code for someone who turned our marketing off in WhatsApp itself: no come-back message is ever tried again */
 const OPTED_OUT = 131050
-/** Days past the window a message already waiting may still go: a yes given late on its last day goes the next morning */
-const STILL_GOES_DAYS = 2
-
 const listOf = (xs: Iterable<string>) => sql.join([...xs].map(x => sql`${x}`), sql`, `)
 const after = (key: ComeBackKey, r: ComeBackRules) => key === 'quiet' ? sql`make_interval(days => ${r.quietDays}::int)` : sql`make_interval(months => ${key === 'company' ? r.companyMonths : r.anniversaryMonths}::int)`
 
@@ -37,7 +34,8 @@ const about = (key: ComeBackKey) => ({
 
 /**
  * The trips a rule is due a message about today whose guest agreed to it, the
- * longest due first. `bookingId`: that one alone, asked as it is sent.
+ * longest due first. `bookingId`: that one alone, asked as it is sent: it was
+ * due when it was claimed, so a wait changed since doesn't take it back.
  */
 export async function agreedAndDue(key: ComeBackKey, now: Date, bookingId?: string): Promise<ComeBackDue[]> {
   if (!useRuntimeConfig().public.bookingOpen) return []
@@ -53,9 +51,10 @@ export async function agreedAndDue(key: ComeBackKey, now: Date, bookingId?: stri
       order by s.consent_at desc, s.id desc limit 1) yes on yes.consent_offers and yes.consent_at is not null
     where b.status in ${WENT} and b.contact_phone is not null and b.forgotten_at is null
       and b.theme_slug not in (${listOf(QUIET_OCCASIONS)})
-      and ${due} between ${today}::date - ${r.windowDays + (bookingId ? STILL_GOES_DAYS : 0)}::int and ${today}::date
+      and ${bookingId ? sql`b.id = ${bookingId}::uuid` : sql`${due} between ${today}::date - ${r.windowDays}::int and ${today}::date`}
+      -- Every stop called off is no trip, whatever the booking says
+      and (not exists (select 1 from booking_line l where l.booking_id = b.id) or exists (select 1 from booking_line l where l.booking_id = b.id and l.status not in ('cancelled', 'declined')))
       and ${about(key)}
-      ${bookingId ? sql`and b.id = ${bookingId}::uuid` : sql``}
       and not exists (select 1 from booking n where n.contact_phone = b.contact_phone and n.id <> b.id and n.status in ${STANDS} and n.on_date >= ${today}::date)
     order by b.on_date, b.id limit 5000`)).rows as Array<{ id: string, phone: string, slug: string, onDate: string, dueOn: string, agreed: string | null }>
   return rows.filter(x => agreedToWhatsApp(x.agreed)).map(x => ({ bookingId: x.id, phone: x.phone, personHash: contactHash(x.phone), slug: x.slug, onDate: x.onDate, dueOn: x.dueOn }))
@@ -73,12 +72,12 @@ export async function saidNoToUs(hashes: string[]): Promise<Set<string>> {
 }
 
 /**
- * The day up to which a rule's people were passed over: somebody declined the
- * task, or nobody answered in its time. They aren't asked about again, and
- * whoever is due after that is a new task instead of waiting behind the old one
+ * The day up to which a rule's people were passed over, because somebody
+ * declined the task. They aren't asked about again, and whoever is due after
+ * that is a new task. One nobody answered in its time isn't a no: it is asked again
  */
 async function passedOver(key: ComeBackKey): Promise<string> {
-  const [r] = (await getAdminDB().execute(sql`select max((coalesce(decided_at, created_at) at time zone 'UTC')::date)::text as day from rule_run where playbook = ${COME_BACKS[key].playbook} and status in ('declined', 'expired')`)).rows as Array<{ day: string | null }>
+  const [r] = (await getAdminDB().execute(sql`select max((coalesce(decided_at, created_at) at time zone 'UTC')::date)::text as day from rule_run where playbook = ${COME_BACKS[key].playbook} and status = 'declined'`)).rows as Array<{ day: string | null }>
   return r?.day ?? ''
 }
 
@@ -90,7 +89,7 @@ export async function comeBacksDue(key: ComeBackKey, now = new Date()): Promise<
   const db = getAdminDB()
   const [no, had, passed, { mostPerDay }, today] = await Promise.all([
     saidNoToUs([...people.keys()]),
-    db.select({ h: comeBack.personHash }).from(comeBack).where(and(eq(comeBack.rule, key), inArray(comeBack.personHash, [...people.keys()]), sql`(${comeBack.stoppedAt} is not null or ${comeBack.state} = 'waiting' or ${comeBack.claimedAt} > ${now.toISOString()}::timestamptz - interval '1 year')`)),
+    db.select({ h: comeBack.personHash }).from(comeBack).where(and(eq(comeBack.rule, key), inArray(comeBack.personHash, [...people.keys()]), sql`(${comeBack.stoppedAt} is not null or ${comeBack.state} = 'waiting' or greatest(${comeBack.claimedAt}, ${comeBack.sentAt}) > ${now.toISOString()}::timestamptz - interval '1 year')`)),
     passedOver(key),
     rulesNow(COME_BACK_RULES),
     db.$count(comeBack, and(eq(comeBack.rule, key), gt(comeBack.claimedAt, sql`${now.toISOString()}::timestamptz - interval '1 day'`)))

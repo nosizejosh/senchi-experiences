@@ -18,6 +18,8 @@
  * - once a year each, whatever asks, and again the year after;
  * - a reply ends the rule for them, by number or by what it quotes;
  * - an undo, a switch turned off and a yes taken back each stop what hasn't gone;
+ * - switched off while it waits, a yes does nothing; nobody answering is asked again;
+ * - a wait changed since, or a stop as Meta was asked: sent once, or counted as gone;
  * - somebody declined for is passed over, and the next one due is a new task;
  * - the guest's own copy has it, and forgetting them keeps only a reply;
  * - no number in the log, the events, the runs or the approvals.
@@ -62,7 +64,7 @@ const s = randomUUID().slice(0, 6)
 const phone = n => `+2332400007${String(n).padStart(2, '0')}`
 const WHO = {
   anniversary: phone(1), noSignup: phone(2), noTick: phone(3), tookBack: phone(4), emailOnly: phone(5), forgotten: phone(6), upcoming: phone(7), funeral: phone(8),
-  quiet: phone(9), twice: phone(10), company: phone(11), held: phone(12), stopped: phone(13), late: phone(14), later: phone(15), undone: phone(16), off: phone(17), withdrew: phone(18), nextDay: phone(19), tooOld: phone(20), tooSoon: phone(21), hidden: phone(22)
+  quiet: phone(9), twice: phone(10), company: phone(11), held: phone(12), stopped: phone(13), late: phone(14), later: phone(15), undone: phone(16), off: phone(17), withdrew: phone(18), nextDay: phone(19), tooOld: phone(20), tooSoon: phone(21), hidden: phone(22), moved: phone(23), crashed: phone(24)
 }
 const NAME = `Come Back Guest ${s}`
 
@@ -154,7 +156,7 @@ const says = (p, body, { quotes, hidden } = {}) => hook({ messages: [{ ...(hidde
 async function aYearLater(p, rule, booking, ago) {
   // Its message's own name in the ledger has the day it was due, a year ago now too
   await q(`UPDATE message_log SET subject = split_part(subject, ':', 1) || ':' || (split_part(subject, ':', 2)::date - 366) WHERE kind = 'come_back' AND subject LIKE $1`, [`${(await kept(p, rule)).id}:%`])
-  await q(`UPDATE come_back SET claimed_at = claimed_at - interval '366 days', due_on = due_on - 366, sent_at = sent_at - interval '1 minute' WHERE person_hash = $1 AND rule = $2`, [hashOf(p), rule])
+  await q(`UPDATE come_back SET claimed_at = claimed_at - interval '366 days', due_on = due_on - 366, sent_at = sent_at - interval '366 days' WHERE person_hash = $1 AND rule = $2`, [hashOf(p), rule])
   await q(`UPDATE booking SET on_date = ((now() at time zone 'UTC')::date - $2::interval)::date WHERE id = $1`, [booking, ago])
 }
 const yes = async (run, seal) => admin('POST', `/api/admin/approvals/${(await inboxOf(run)).id}/approve`, { seal: seal ?? (await inboxOf(run)).seal })
@@ -177,6 +179,14 @@ async function work() {
   for (const who of ['anniversary', 'tookBack', 'emailOnly', 'forgotten', 'upcoming', 'stopped', 'quiet', 'held', 'funeral', 'twice', 'company', 'tooOld', 'tooSoon']) await signUp(WHO[who])
   await signUp(WHO.noTick, false)
   await signUp(WHO.tookBack, false, 'graduation')
+  // One email, two numbers (#1347): the second one's yes is its own. And a number that joins by an email already there takes back its own yes
+  const shared = `come-back-${s}@example.com`
+  const join = async (body) => { const r = await guest('POST', '/api/interest', { theme: 'graduation', consent: true, offers: false, email: shared, ...body }, `10.96.0.${++ip}`); if (r.status !== 200) throw new Error(`sign-up returned ${r.status}`) }
+  await join({ phone: WHO.noTick })
+  await join({ phone: WHO.company, offers: true })
+  await join({ offers: true })
+  const byNumber = Object.fromEntries((await q(`SELECT phone, consent_offers AS yes FROM interest_signup WHERE email = $1`, [shared])).map(x => [x.phone, x.yes]))
+  check(byNumber[WHO.noTick] === false && byNumber[WHO.company] === true, `a yes stays with the number that gave it (${Object.values(byNumber)})`)
   await q(`UPDATE interest_signup SET consent_wording = 'Email me when it opens.' WHERE phone = $1`, [WHO.emailOnly])
   await q(`UPDATE interest_signup SET forgotten_at = now() WHERE phone = $1`, [WHO.forgotten])
   await q(`INSERT INTO whatsapp_stop (contact_hash) VALUES ($1) ON CONFLICT DO NOTHING`, [hashOf(WHO.stopped)])
@@ -210,12 +220,18 @@ async function work() {
   check(JSON.stringify(a.now.on) === JSON.stringify([trips.anniversary]), 'sealed over exactly whose trip it is about')
   await sweep()
   check(!wa.length && !(await q('SELECT 1 FROM come_back')).length, 'nobody is claimed or written to')
-  // A run made to look like a plain task, as a caller that went round the inbox would leave it
+  // Made to look like a plain task: doing it only asks for the yes
+  const reset = () => q(`UPDATE rule_run SET level = 3, status = 'waiting', created_at = now(), result = NULL, decided_by = NULL, decided_at = NULL WHERE id = $1`, [run.id])
   await q(`UPDATE rule_run SET level = 1, status = 'open' WHERE id = $1`, [run.id])
-  await admin('POST', `/api/admin/playbooks/runs/${run.id}/accept`, {})
+  r = await admin('POST', `/api/admin/playbooks/runs/${run.id}/accept`, {})
   run = await last('anniversary')
+  check(r.json?.status === 'waiting' && run.status === 'waiting' && run.level === 3 && !(await q('SELECT 1 FROM come_back')).length, `pressed as a task: ${r.json?.result}`)
+  // …and like one the app was doing by itself when it stopped: taken up again, and refused
+  await q(`UPDATE rule_run SET level = 2, status = 'acting', created_at = now() - interval '6 minutes' WHERE id = $1`, [run.id])
+  await look()
+  run = await one('SELECT * FROM rule_run WHERE id = $1', [run.id])
   check(run.status === 'failed' && /waits for somebody to approve it/.test(run.result) && !(await q('SELECT 1 FROM come_back')).length, `done without a yes: refused (${run.result})`)
-  await q(`UPDATE rule_run SET level = 3, status = 'waiting', result = NULL, decided_by = NULL, decided_at = NULL WHERE id = $1`, [run.id])
+  await reset()
 
   console.log('== a yes, to exactly what was shown')
   const old = (await inboxOf(run)).seal
@@ -301,8 +317,9 @@ async function work() {
   await sweep()
   await says(WHO.hidden, 'START')
   check(!(await kept(WHO.hidden, 'quiet')).stopped_at, 'START alone isn\'t a reply')
-  await says(WHO.hidden, 'Tell me more', { hidden: true, quotes: got(WHO.hidden)[0]?.id })
+  await says(WHO.hidden, 'STOP', { hidden: true, quotes: got(WHO.hidden)[0]?.id })
   check(!!(await waitFor(() => kept(WHO.hidden, 'quiet'), x => x?.stopped_at))?.stopped_at, 'somebody who hides their number is known by what they quote')
+  check((await q('SELECT 1 FROM whatsapp_stop WHERE contact_hash = $1', [hashOf(WHO.hidden)])).length === 1, 'and their STOP is kept for the number we wrote to')
 
   console.log('== stopped before it goes')
   busy = true
@@ -324,11 +341,20 @@ async function work() {
   await look()
   await sweep()
   check((await kept(WHO.off, 'anniversary'))?.state === 'waiting', 'two more wait')
+  // Two more: one whose day the settings would no longer give, and one the server stopped on after asking Meta
+  for (const who of ['moved', 'crashed']) { await trip(WHO[who], '90 days'); await signUp(WHO[who]) }
+  await look()
+  await sweep()
+  await q(`UPDATE booking SET on_date = on_date + 40 WHERE contact_phone = $1`, [WHO.moved])
+  await q(`UPDATE message_log SET status = 'sending', retry = false, updated_at = now() - interval '11 minutes' WHERE kind = 'come_back' AND subject LIKE $1`, [`${(await kept(WHO.crashed, 'quiet')).id}:%`])
   await switchOn('quiet')
   busy = false
   // The ten minutes before another try, gone by
-  await q(`UPDATE come_back SET tried_at = now() - interval '11 minutes' WHERE state = 'waiting'`)
+  await q(`UPDATE come_back SET tried_at = date_trunc('milliseconds', now() - interval '11 minutes') WHERE state = 'waiting'`)
   await sweep()
+  check(got(WHO.moved).length === 1 && (await kept(WHO.moved, 'quiet')).state === 'sent', 'a wait changed since doesn\'t take back one already asked for')
+  const cut = await kept(WHO.crashed, 'quiet')
+  check(!got(WHO.crashed).length && cut.state === 'sent' && cut.sent_at, `cut off as Meta was asked: counted as gone, never sent twice (${cut.state})`)
   const states = [await kept(WHO.undone, 'quiet'), await kept(WHO.withdrew, 'quiet'), await kept(WHO.off, 'anniversary')].map(x => x.state)
   check(states.join() === 'dropped,dropped,dropped' && ![WHO.undone, WHO.withdrew, WHO.off].some(p => got(p).length), `undone, a yes taken back, its rule switched off: none goes (${states})`)
 
@@ -336,13 +362,26 @@ async function work() {
   await switchOn('company')
   await look()
   run = await last('company')
+  await setting('rules.playbooks', {})
+  r = await yes(run)
+  check(r.status === 409 && /switched off/.test(said(r)) && !(await kept(WHO.company, 'company')), `switched off while it waits: a yes does nothing (${said(r)})`)
+  await switchOn('company')
+  await look()
+  run = await last('company')
+  await q(`UPDATE approval SET expires_at = now() - interval '1 minute' WHERE run_id = $1`, [run.id])
+  await runJob(db, boss, 'rules.approvals')
+  check((await last('company')).status === 'expired', 'nobody answers in its time')
+  await look()
+  check((await last('company')).id !== run.id && (await last('company')).status === 'waiting', 'it is asked again: no answer isn\'t a no')
+  run = await last('company')
   a = await inboxOf(run)
   check(run.status === 'waiting' && /Your company's day with/.test(a.will), `a company's first: ${a.title}`)
   r = await admin('POST', `/api/admin/approvals/${a.id}/decline`, { reason: 'Not this year' })
   await look()
   check(r.status === 200 && (await last('company')).ended_at !== null && !(await kept(WHO.company, 'company')), 'declined: over, and not asked again')
-  await q(`UPDATE rule_run SET decided_at = now() - interval '1 day' WHERE id = $1`, [run.id])
-  await q(`UPDATE booking SET on_date = on_date - 1 WHERE id = $1`, [trips.company])
+  await q(`UPDATE rule_run SET decided_at = now() - interval '5 days' WHERE id = $1`, [run.id])
+  // Due well before that no, whatever a short month does to eleven months
+  await q(`UPDATE booking SET on_date = on_date - 6 WHERE id = $1`, [trips.company])
   await trip(WHO.nextDay, '11 months', { theme: 'team-day-out', company: made.company })
   await signUp(WHO.nextDay)
   await look()
@@ -362,7 +401,7 @@ async function work() {
   check(!(await kept(WHO.quiet, 'quiet')) && replied?.stopped_at && replied.booking_id === null, 'forgotten: the row goes; a reply stays, as a hash with no trip')
 
   console.log('== nobody is named')
-  const people = /24 ?000 ?07(?:0[1-9]|1\d|2[0-2])/
+  const people = /24 ?000 ?07(?:0[1-9]|1\d|2[0-4])/
   const out = readFileSync(LOG, 'utf8').slice(logFrom)
   check(!people.test(out) && !out.includes(NAME) && !out.includes(TOKEN), 'the server log')
   const events = await q(`SELECT e.*, w.about, w.reason, w.error FROM activity_event e LEFT JOIN activity_words w ON w.event_id = e.id WHERE e.at >= $1 AND (e.action LIKE 'come_back%' OR e.action LIKE 'rules.%')`, [startedAt])
@@ -375,7 +414,7 @@ try {
   await waitFor(() => fetch(`${H}/api/health`).then(x => x.ok, () => false), Boolean, { ceilingMs: 60_000 })
   await boss.start()
   // On a database no server has run on, its queues come a moment after it answers
-  const QUEUES = ['rules.playbooks', 'rules.measures-now', 'whatsapp.sweep']
+  const QUEUES = ['rules.playbooks', 'rules.measures-now', 'rules.approvals', 'whatsapp.sweep']
   await waitFor(() => q('SELECT name FROM pgboss.queue WHERE name = ANY($1)', [QUEUES]).catch(() => []), x => x.length === QUEUES.length, { ceilingMs: 60_000 })
   const r = await admin('POST', '/api/auth/sign-in/email', { email: adminEmail, password: adminPassword })
   if (r.status !== 200) throw new Error(`admin sign-in returned ${r.status}`)
@@ -400,7 +439,7 @@ finally {
   await q(`DELETE FROM whatsapp_chat WHERE contact = ANY($1) OR contact LIKE 'GH.0000722'`, [Object.values(WHO)])
   await q('DELETE FROM whatsapp_event')
   await q('DELETE FROM whatsapp_stop WHERE contact_hash = ANY($1)', [Object.values(WHO).map(hashOf)])
-  await q('DELETE FROM interest_signup WHERE phone = ANY($1) OR (phone IS NULL AND email IS NULL AND created_at >= $2)', [Object.values(WHO), startedAt])
+  await q(`DELETE FROM interest_signup WHERE phone = ANY($1) OR email LIKE 'come-back-%@example.com' OR (phone IS NULL AND email IS NULL AND created_at >= $2)`, [Object.values(WHO), startedAt])
   await q('DELETE FROM booking WHERE id = ANY($1)', [made.bookings])
   if (made.company) await q('DELETE FROM corporate_account WHERE id = $1', [made.company])
   await q(`DELETE FROM platform_setting WHERE ${MINE}`)

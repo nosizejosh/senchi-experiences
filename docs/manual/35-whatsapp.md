@@ -81,7 +81,7 @@ Three rules can write to guests about coming back. All are off until you switch 
 - One person gets one message a year from each rule at most, even if you undo it or it isn't delivered.
 - **A reply ends that rule for them**, whatever it says. It comes to the Inbox like any other message.
 - **Undo**, in System → Rules, stops what hasn't gone yet. Switching the rule off does too.
-- **Decline** passes over everyone due by then. Somebody due later is asked about on their own day.
+- **Decline** passes over everyone due by then. Somebody due later is asked about on their own day. If nobody answers within 72 hours, it asks again while they are still due.
 - When each goes, how late is too late and how many a day: System → Reminders → **Come-back messages**.
 
 ## Alerts on your phone <!-- for: sys-admin -->

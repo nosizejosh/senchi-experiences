@@ -37,7 +37,7 @@ A row in `PLAYBOOKS`. `playbookProblems()` (run by `playbooks.test.ts`) names wh
 
 ## An action whose first time waits
 
-`firstWaits` (#1099, D510) answers whether an action's first is still to come. While it is, the runner starts it at level 3 and `perform()` refuses it without a yes, whatever the rule's level; after it, the rule's own level counts. `overOnceAnswered` ends a run as soon as it is done or declined, for an action about whoever is due and not about a number that has to come back: somebody due the next hour is a run of their own. `send_come_back` (R11, [93](93-come-back-messages.md)) has both.
+`firstWaits` (#1099, D510) answers whether an action's first is still to come. While it is, the runner starts it at level 3 and `perform()` refuses it without a yes, whatever the rule's level; a task pressed meanwhile goes to the inbox. After it, the rule's own level counts. `overOnceAnswered` ends a run as soon as it is done or declined, for an action about whoever is due and not about a number that has to come back: somebody due the next hour is a run of their own. `send_come_back` (R11, [93](93-come-back-messages.md)) has both.
 
 ## Add an action
 

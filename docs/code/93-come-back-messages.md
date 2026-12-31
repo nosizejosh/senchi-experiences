@@ -14,12 +14,13 @@ Decisions D510 and D511 (#1099). Three rules write to guests who agreed to offer
 1. Each hour the playbooks' look works out `come_backs_due`: how many each rule is due, by its name. More than none starts a run.
 2. **The run is at level 3 while the rule's first is still to go** (`firstWaits`, asked by the runner and again by `perform()`), else at R11's level. `comeBackReady()` says how many and the words, and seals the trips' ids into the approval.
 3. **Acting only claims.** `claimComeBack()` is one `insert … on conflict (rule, person_hash) do update … where` that is refused inside a year, after a reply, or while one waits. All of a run's in one transaction. Under a yes, only the trips it was shown.
-4. **`sendComeBacks()`** runs in WhatsApp's minute job, in the day's hours. For each: its switch is on, `agreedAndDue()` still gives it, no STOP, no reply. Then `sendTemplate()`, which claims `message_log` and asks the outbox. `kind` is `come_back`, `subject` the row and the day it was due.
-5. The run is over as soon as it is answered (`overOnceAnswered`): somebody due the next hour is a run of their own.
+4. **`sendComeBacks()`** runs last in WhatsApp's minute job, on its own, in the day's hours. For each: it hadn't gone already (`mayHaveGone()`), its switch is on, it was asked for in the last 7 days, `agreedAndDue()` still gives it (all but the wait, which it had passed when it was claimed), no STOP, no reply. Then `sendTemplate()`, which claims `message_log` and asks the outbox. `kind` is `come_back`, `subject` the row and the day it was due.
+5. Nothing is claimed while the rule's switch is off, whoever says yes. A task pressed while its rule's first is still to come goes to the inbox (`acceptRun()`).
+6. The run is over as soon as it is answered (`overOnceAnswered`): somebody due the next hour is a run of their own.
 
 | `come_back.state` | What ends it |
 | --- | --- |
-| `waiting` | The job: sent, held, failed or dropped. Meta saying to slow down leaves it for ten minutes later. WhatsApp off leaves it; back on, one too late is dropped |
+| `waiting` | The job: sent, held, failed or dropped. Meta saying to slow down leaves it for ten minutes later. WhatsApp off leaves it; back on, one asked for more than 7 days ago is dropped |
 | `sent` | Meta took it. `message_log` has what became of it after. Not delivered is still this year's |
 | `held` | The outbox kept it back. It doesn't open the door |
 | `failed` | Meta refused it for good |
@@ -45,5 +46,6 @@ Once a year a person a rule; only with a dated yes to offers from that number; t
 
 ## Not yet
 
+- Somebody who hides their number is known only by what they quote: a STOP or a reply that quotes our message counts for the number we wrote to; one that doesn't is kept for Meta's id alone (#1350).
 - A box for offers at booking (#1331): until then few guests have said yes.
 - Meta sending marketing templates through its own limits: one it won't deliver shows in `message_log`, and nothing tells a person.

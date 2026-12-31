@@ -240,9 +240,10 @@ const ALREADY: Partial<Record<Run['status'], string>> = { acting: 'It is being d
 export async function acceptRun(id: string, userId: string) {
   const r = await runOf(id)
   if (r.status !== 'open' && r.status !== 'failed') throw createError({ statusCode: 409, statusMessage: ALREADY[r.status] ?? 'It can\'t be done now.' })
-  if (r.level === 3) {
+  // One whose first is still to come goes to the inbox, whatever level it was written at (#1099): done from here it would only be refused
+  if (r.level === 3 || await ACTIONS[r.action as ActionKey]?.firstWaits?.(r.playbook)) {
     // It was approved and didn't work: another try is another yes
-    const [again] = await getAdminDB().update(ruleRun).set({ status: 'waiting' }).where(and(eq(ruleRun.id, id), eq(ruleRun.status, 'failed'))).returning()
+    const [again] = await getAdminDB().update(ruleRun).set({ status: 'waiting', level: 3 }).where(and(eq(ruleRun.id, id), eq(ruleRun.status, r.status))).returning()
     if (again) await askForRun(again)
     await nudge()
     const now = await runOf(id)
