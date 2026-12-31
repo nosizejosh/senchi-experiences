@@ -93,7 +93,7 @@ An organiser can make a plan a surprise (a birthday, a proposal, an anniversary)
 
 ### A free place for the organiser
 
-Some trips give whoever books them their own place free, once eight other people have each paid their own share. When yours does, the plan says **Your place is free once eight others have paid**, and counts them as they pay. Nobody else pays more for it. If you had already paid your share, it goes back to you. A share you cover for someone doesn't count as theirs. No line about it on the plan means this trip doesn't have it.
+Some trips give whoever books them their own place free, once enough other people have each paid their own share (eight by default). When yours does, the plan says so before anyone pays, like **Your place is free once eight others have paid**, and counts them as they pay. With several organisers, it goes to the one who books. Nobody else pays more for it. If you had already paid your share, it goes back to you. A share you cover for someone doesn't count as theirs, and paying the whole bill yourself doesn't earn it. No line about it on the plan means this trip doesn't have it.
 
 ### A treasure hunt for the group
 

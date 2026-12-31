@@ -61,9 +61,9 @@ Whoever books a shared plan can get their own place free once enough people have
 - **People who have paid their own share:** 8 to begin with. The organiser isn't counted, and nor is a share the organiser covered.
 - **How much of the organiser's place comes off:** all of it to begin with.
 
-The plan says so before anyone pays, the price changes by itself, and an organiser who had already paid is refunded. Nobody gives one by hand.
+The plan says so before anyone pays, the price changes by itself, and an organiser who had already paid is refunded. Nobody gives one by hand. If Paystack refuses that refund, it is in System → Payments for a person.
 
-It comes out of our margin, never from what a partner or the host is owed. **A trip with too little margin doesn't offer it, and the plan doesn't say why.** At our usual 15% markup a trip needs about nine people. A trip that is mostly the host's own flats usually has no room for it. On a booking's page it is shown as **The organiser's place**.
+It comes out of our margin, never from what a partner or the host is owed. **A trip with too little margin doesn't offer it, and the plan doesn't say why.** At our usual 15% markup a whole place needs about nine people, whatever number you set. A trip that is mostly the host's own flats usually has no room for it. On a booking's page it is shown as **The organiser's place**.
 
 ## Bookings and holds
 

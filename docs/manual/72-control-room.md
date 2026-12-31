@@ -35,7 +35,7 @@ A rule waiting for a figure of yours isn't called **Inside**. One with a part th
 
 Tap it for each of its numbers against its limit, what to do, and its last days, 90 by default. The dashed line is the limit. Drag a finger along the line, or use the arrow keys, to read a day; every day is in the table under it. **Its limits and history** opens the rule in **System → Rules**, where a limit is changed.
 
-R12 has a second line: of the people who went on a group trip, the share who then planned one of their own. It is only watched, and sees about two months after a trip, since we forget people's numbers then.
+R12 has a second line: of the people on a paid group trip who had never planned one, the share who then did. It is only watched, and sees only until we forget people's numbers (60 days after the trip by default).
 
 ## See what is behind a number
 

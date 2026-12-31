@@ -6,4 +6,4 @@
 - The control room's R12 also shows what share of a group trip's people went on to plan their own (#1100, D494).
 
 **Retest** <!-- for: tester -->
-- [Senchi test plan: groups](test-plans/groups.md): T (T2, T3 new)
+- [Senchi test plan: groups](test-plans/groups.md): T (T2, T3, T5 new)
