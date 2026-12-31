@@ -53,7 +53,7 @@ Until the business knows how we heard of it, the words to say come up wherever t
 | We answer that it is new | GH₵20 |
 | Guests can book it | GH₵50 |
 | Its first booking is done, and paid | GH₵100 |
-| A partner brought another, and it passed our call or is on sale | GH₵80, in place of the first two |
+| A partner brought another, and it passed our call | GH₵80, in place of the first two |
 
 A place we had heard of before the tip, or that turns out to be their own, earns no more. If the first booking is refunded before its reward has gone, there is no reward.
 
@@ -79,6 +79,6 @@ Switch it off again, and what you haven't paid comes off the list on Monday and 
 
 ## Forgetting somebody
 
-**System → Guests and data** finds a spotter by their number, gives them a copy and forgets them. The places stay. By itself, a photo goes 30 days after your answer, and a number after 24 months with no tip and no reward. A reward that still waited then is gone.
+**System → Guests and data** finds a spotter by their number, or a business by the number a tip gave us, with a copy to send them. Forgetting takes the number out, of the atlas too. The places stay. By itself, a photo goes 30 days after your answer, and a number after 24 months with no tip and no reward. A reward that still waited then is gone.
 
 After **STOP**, nobody is written to about their tips, not even with a card. They can still ask with MY TIPS, which has the card's page.
