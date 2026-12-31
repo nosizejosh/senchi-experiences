@@ -1,6 +1,7 @@
 import type { FieldPhotoView } from '../../shared/utils/packs'
-import { DO, inOrder, isLater, withWaiting, type Delivered, type Doing, type Queued, type Stuck, type Undone } from '../../shared/utils/phoneQueue'
+import { DO, inOrder, isLater, placesWithWaiting, withWaiting, type Delivered, type Doing, type Queued, type Stuck, type Undone } from '../../shared/utils/phoneQueue'
 import type { ProspectView } from '../../shared/utils/scouts'
+import type { OurPlaceView } from '../../shared/utils/starter'
 import type { KeptPhoto, ScoutHome } from '../utils/scoutStore'
 
 /**
@@ -27,6 +28,8 @@ export function useScoutPhone(slug: string) {
   const unsent = computed(() => allQueued.value.length + allStuck.value.length)
   const others = computed(() => unsent.value - queue.value.length - stuck.value.length)
   const prospects = computed(() => withWaiting(home.value?.prospects ?? [], queue.value))
+
+  const places = computed(() => placesWithWaiting(home.value?.starter ?? [], home.value?.ours ?? [], queue.value))
 
   async function reread() {
     allQueued.value = await scoutStore.queue(slug)
@@ -64,7 +67,7 @@ export function useScoutPhone(slug: string) {
       throw err
     }
     if (res?.ok || (e.kind === 'photo-off' && res?.status === 404)) {
-      await scoutStore.done(e, res.ok ? await res.json().catch(() => undefined) as ProspectView | undefined : undefined)
+      await scoutStore.done(e, res.ok ? await res.json().catch(() => undefined) as ProspectView | OurPlaceView | undefined : undefined)
       return 'done'
     }
     const answer: Answer = res ? await res.json().catch(() => ({})) : { statusMessage: 'Its picture is no longer on this phone. Take it again.', data: { reason: 'gone' } }
@@ -75,7 +78,7 @@ export function useScoutPhone(slug: string) {
     if (res && isLater(res.status)) {
       if (res.status === 401 || res.status === 403) return 'stop'
       held.value = res.status === 429 ? answer.statusMessage ?? '' : 'We couldn\'t take it just now. It\'s tried again every minute.'
-      return 'held'
+      return answer.data?.reason === 'day' ? 'full' : 'held'
     }
     await scoutStore.refused({ seq: e.seq, slug, user: e.user, entry: e, said: answer.statusMessage || 'We couldn\'t take this one.', reason: answer.data?.reason ?? '', now: answer.data?.now ?? null, theirs: answer.data?.prospect ?? null })
     return 'refused'
@@ -192,6 +195,6 @@ export function useScoutPhone(slug: string) {
     window.removeEventListener('online', wake)
   })
 
-  return { home, queue, stuck, others, unsent, prospects, state, held, act, photoOff, sendAgain, takeOff }
+  return { home, queue, stuck, others, unsent, prospects, places, state, held, act, photoOff, sendAgain, takeOff }
 }
 export type ScoutPhone = ReturnType<typeof useScoutPhone>

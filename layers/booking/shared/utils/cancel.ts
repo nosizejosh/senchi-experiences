@@ -93,9 +93,13 @@ function discounted(amount: number | null, total: number | null | undefined, dis
  * has, so at most one is refunded in part. With several payers (split
  * payment, #101, D179) the refund is first shared over the payers in
  * proportion to what each still has to refund (`refundByPayer()`), then
- * spread over each payer's own payments the same way.
+ * spread over each payer's own payments the same way. Payers come in the order
+ * they first paid. The order the payments are given in changes nothing: the
+ * database promises none, and with it would go who gets an odd pesewa and whose
+ * refund is asked for first (#1310).
  */
-export function splitRefund(amount: number, payments: CancelPayment[]): CancelPlan['perPayment'] {
+export function splitRefund(amount: number, given: CancelPayment[]): CancelPlan['perPayment'] {
+  const payments = [...given].sort(byPaid)
   const payers = [...new Set(payments.map(p => p.payerId ?? ''))]
   if (payers.length > 1) {
     const byPayer = refundByPayer(amount, payers.map(id => ({ payerId: id, refundable: payments.filter(p => (p.payerId ?? '') === id).reduce((n, p) => n + Math.max(0, p.refundable), 0) })))
@@ -104,11 +108,14 @@ export function splitRefund(amount: number, payments: CancelPayment[]): CancelPl
   return newestFirst(amount, payments)
 }
 
+const paidTime = (p: CancelPayment) => p.paidAt ? new Date(p.paidAt).getTime() : 0
+/** Oldest first; two paid in the same moment by their ids */
+const byPaid = (a: CancelPayment, b: CancelPayment) => paidTime(a) - paidTime(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+
 function newestFirst(amount: number, payments: CancelPayment[]): CancelPlan['perPayment'] {
-  const time = (p: CancelPayment) => p.paidAt ? new Date(p.paidAt).getTime() : 0
   const out: CancelPlan['perPayment'] = []
   let left = amount
-  for (const p of [...payments].sort((a, b) => time(b) - time(a))) {
+  for (const p of [...payments].sort((a, b) => byPaid(b, a))) {
     if (left <= 0) break
     const take = Math.min(left, Math.max(0, p.refundable))
     if (take > 0) out.push({ id: p.id, reference: p.reference, amountPesewas: take })

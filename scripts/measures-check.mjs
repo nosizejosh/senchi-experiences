@@ -51,7 +51,7 @@ const s = randomUUID().slice(0, 4).toUpperCase().replace(/[01IOL]/g, 'X')
 const API = '/api/admin/measures'
 const other = { email: `measures-check-${s.toLowerCase()}@example.com`, password: `Measures-${randomUUID()}` }
 const PHONE = '+233200001111'
-const made = { bookings: [], payouts: [], plans: [], companies: [], cards: [], affiliates: [], user: null, since: null, host2: null, feed: null, spend: undefined }
+const made = { bookings: [], payouts: [], plans: [], companies: [], leads: [], cards: [], affiliates: [], user: null, since: null, host2: null, feed: null, spend: undefined }
 
 const host = (await one(`SELECT id FROM organization WHERE slug = 'senchi'`))?.id
 const p1 = (await one(`SELECT id FROM organization WHERE slug = 'dodi-world'`))?.id
@@ -66,7 +66,7 @@ let nth = 0
 /** A booking as the app leaves one, with its first payer */
 async function booking(o) {
   const id = randomUUID()
-  const code = `MSR${s[0]}-${s.slice(1)}${'ABCDEFGHJKMN'[nth++]}XX`.slice(0, 11)
+  const code = `MSR${s[0]}-${s.slice(1)}${'ABCDEFGHJKMNPQRSTUVW'[nth++]}XX`.slice(0, 11)
   await q(`INSERT INTO booking (id, organization_id, code, idempotency_key, request_hash, theme_slug, status, on_date, guests, total_pesewas, contact_name, contact_phone, contact_email, terms_accepted_at, corporate_account_id, source, campaign, cancel_reason, on_credit_at, credit_due_on, promo_code, discount_pesewas, tax_breakdown, group_plan_id, quoted_at, created_at)
     VALUES ($1, $2, $3, gen_random_uuid(), 'x', 'lake-day-out', $4, $5, 2, $6, 'Measures guest', $7, $8, $9, $10, $11, $17, $18, $19, $20, $12, $13, $14, $15, $16, $9)`,
   [id, o.host ?? host, code, o.status ?? 'paid', o.onDate, o.total, o.phone ?? null, o.email ?? null, o.at, o.company ?? null, o.source ?? null, o.promo ?? null, o.discount ?? 0, o.tax ? JSON.stringify({ taxes: [{ key: 'vat', label: 'VAT', amountPesewas: o.tax }] }) : null, o.plan ?? null, o.quotedAt ?? null, o.campaign ?? null, o.why ?? null, o.credit?.at ?? null, o.credit?.due ?? null])
@@ -161,6 +161,17 @@ try {
     { partner: p1, product: boat, amount: 30_000, net: 25_000, status: 'cancelled' }, { partner: p2, amount: 10_000, net: 8_000, status: 'declined', due: '2019-04-13T12:00:00Z', answered: '2019-04-13T12:01:00Z', declined: 'timeout' }] })
   await refund(b7, await pay(b7, 40_000, '2019-04-12T11:00:00Z'), 40_000, '2019-04-13T12:02:00Z')
   const b3 = await booking({ at: '2019-04-14', onDate: '2019-05-10', total: 200_000, email: 'measures-company@example.com', company, quotedAt: '2019-04-16T09:00:00Z', lines: [{ partner: p1, product: boat, amount: 120_000, net: 100_000 }, { amount: 80_000, status: 'held' }] })
+  // R15 (#1275): a company still being won is no Company on its booking, so its lead in the pipeline says what it is.
+  // An open company and an institution count; an organiser and a sponsor don't; b3, a Company's and linked too, counts once
+  const toLead = async (kind, name, b) => {
+    const [l] = await q(`INSERT INTO pipeline_lead (id, organization_id, kind, name, stage) VALUES (gen_random_uuid(), $1, $2, $3, 'talking') RETURNING id`, [platform, kind, `Measures ${name} ${s}`])
+    made.leads.push(l.id)
+    await q(`INSERT INTO pipeline_quote (id, organization_id, lead_id, booking_id, asked_at, quoted_at) VALUES (gen_random_uuid(), $1, $2, $3, '2019-04-15T09:00:00Z', '2019-04-16T09:00:00Z')`, [platform, l.id, b.id])
+  }
+  await toLead('company', 'won firm', b3)
+  for (const kind of ['company', 'institution', 'organiser', 'sponsor']) {
+    await toLead(kind, `open ${kind}`, await booking({ at: '2019-04-15', onDate: '2019-06-20', total: 90_000, email: 'measures-lead@example.com', status: 'expired', quotedAt: '2019-04-16T09:00:00Z' }))
+  }
   await bank(b3, 'in', 200_000, '2019-04-18')
   await bank(b3, 'out', 5_000, '2019-04-28')
   const card = randomUUID()
@@ -267,7 +278,8 @@ try {
   same((await read('bookings_per_partner', '2019-05-15'))[`partner:${p1}`], 2, 'a partner\'s bookings in April')
   same((await read('stop_rating_last10', '2019-04-30'))[`product:${boat}`], 400, 'a stop\'s average stars, in hundredths')
   same((await read('codes_budget', '2019-04-30'))[''], 1_000, 'what codes gave away')
-  same((await read('quote_coverage', '2019-04-30'))[''], 1, 'a company\'s quote sent')
+  same((await read('quote_coverage', '2019-04-30'))[''], 3, 'companies\' quotes sent: a Company\'s, and those to a company and an institution still being won')
+  same((await admin('GET', '/api/admin/control-room/behind?measure=quote_coverage&part=&day=2019-04-30')).json.sections[0].all, 3, 'and the list behind the figure has the same ones')
   same((await read('review_asked', '2019-04-30'))[''], 5_000, 'trips asked how it was')
   const gate = await read('gates', '2019-04-30')
   same(`${gate.g1_bookings} ${gate.g1_company_days} ${gate.g1_ratings} ${gate.g1_kept} ${gate.g2_partners} ${gate.g3_sales}`, '5 1 2 7111 1 410000', 'the gates: bookings, a company day on credit, ratings, kept, partners tried, sales')
@@ -418,6 +430,7 @@ finally {
     else if (made.desk !== undefined) await q(`UPDATE ai_desk_spend SET cost_micro_usd = $2 WHERE desk = 'finance' AND month = $1`, [month, made.desk])
   }
   if (made.lead) await q('DELETE FROM pipeline_lead WHERE id = $1', [made.lead])
+  if (made.leads.length) await q('DELETE FROM pipeline_lead WHERE id = ANY($1)', [made.leads])
   if (made.feed) await q('DELETE FROM channel_feed WHERE id = $1', [made.feed])
   await q('DELETE FROM payment WHERE booking_id = ANY($1)', [ids])
   await q('DELETE FROM booking WHERE id = ANY($1)', [ids])
