@@ -8,7 +8,8 @@
  * another scout has is refused, put right and sent, and the visit made to it
  * follows. With the app closed the browser sends it. Another scout on the same
  * phone never sends the first one's work as their own, nor loses it by signing
- * out elsewhere, and scout mode's own Sign out leaves nothing. A business
+ * out elsewhere, and scout mode's own Sign out leaves nothing. A place nobody
+ * has checked is opened, sorted by how near it is and started from with no signal (#1306). A business
  * cleared for good leaves the phone, with whatever waited for it (#1139). Every screen is checked with axe, for buttons too small to tap,
  * and for words cut off or a page wider than the phone.
  */
@@ -36,6 +37,7 @@ export async function scoutPhoneChecks({ browser, base, expect }) {
   const users = {}
   const area = randomUUID()
   const NAME = `Volta Canoes ${s}`
+  const bases = [1, 2].map(n => `gh_pl_ck${s}0${n}`)
   const shotsDir = process.env.SCOUT_SHOTS
   if (shotsDir) mkdirSync(shotsDir, { recursive: true })
   const picture = (colour, width = 1200) => sharp({ create: { width, height: Math.round(width * 0.75), channels: 3, background: colour } }).jpeg().toBuffer()
@@ -223,6 +225,39 @@ export async function scoutPhoneChecks({ browser, base, expect }) {
     expect(wide === 2048, `its photo is shown from the server now, as wide as a licence needs (${wide})`)
     await page.goBack()
     expect(await page.getByRole('heading', { name: 'Your prospects' }).isVisible(), 'the phone\'s Back goes to the list, not out of the app')
+
+    /* ---- places nobody has checked (#1306, D482): kept with the rest, so all of it works with no signal */
+    const [LODGE, FAR] = [`Mavline Lodge and Conference Centre ${s}`, `Bead Market ${s}`]
+    await q(`INSERT INTO base_place (id, name, kind, lat, lng, town, confidence, verification, read_at) VALUES ($1, $2, 'tourism.hotel', $3, $5, 'Atimpoku', 0.55, 'unverified', now()), ($4, $6, 'shopping.market', $7, $5, NULL, 0.55, 'unverified', now())`, [bases[0], LODGE, HERE.lat + 0.004, bases[1], HERE.lng, FAR, HERE.lat + 0.002])
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await page.getByRole('button', { name: /Nobody has checked these/ }).waitFor()
+    await ctx.setOffline(true)
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.waitForSelector('text=No signal.')
+    await page.getByRole('button', { name: /Nobody has checked these/ }).click()
+    await seen(page, 'places nobody has checked')
+    await ctx.setGeolocation({ latitude: HERE.lat + 0.0042, longitude: HERE.lng, accuracy: 9 })
+    await tap(page, 'Nearest to me first')
+    await page.waitForSelector('text=20 m')
+    const starters = await page.locator('.list button').allInnerTexts()
+    expect(starters[0]?.includes(LODGE) && starters[0].includes('Hotel, Atimpoku') && starters.findIndex(x => x.includes(FAR)) > 0, `the nearest to the phone comes first, with what it is and how far (${JSON.stringify(starters.slice(0, 2))})`)
+    expect((await page.locator('.scout').innerText()).includes('OpenStreetMap contributors'), 'and the list says whose it is')
+    await page.getByRole('button', { name: LODGE }).click()
+    const form = await page.locator('.scout').innerText()
+    expect(form.includes(LODGE) && form.includes('Nobody has checked this') && await page.getByLabel(/^Name/).inputValue() === '' && await page.getByRole('radio', { name: 'Places to stay' }).isChecked(), 'the form shows what the list says, guesses the kind and leaves the name to the scout')
+    await page.getByLabel(/^Name/).fill(`Mavis's Rooms ${s}`)
+    await tap(page, 'I\'m standing here')
+    await page.waitForSelector('text=Your phone is sure to within 9 m')
+    await seen(page, 'add one from the list')
+    await tap(page, 'Save')
+    await page.getByRole('heading', { name: 'Nobody has checked these' }).waitFor()
+    expect(!(await page.locator('.scout').innerText()).includes(LODGE), 'saved with no signal, it is off the list at once')
+    await page.goBack()
+    await ctx.setOffline(false)
+    await settled(page).catch(() => {})
+    const mavis = await one('SELECT base_place_id, category, contact_phone FROM field_prospect WHERE area_id = $1 AND name = $2', [area, `Mavis's Rooms ${s}`])
+    expect(mavis?.base_place_id === bases[0] && mavis.category === 'stay' && mavis.contact_phone === null, `the signal is back: it arrives, and says which place it was started from (${JSON.stringify(mavis ?? null)})`)
+    await ctx.setGeolocation({ latitude: HERE.lat, longitude: HERE.lng, accuracy: 9 })
 
     /* ---- changed somewhere else meanwhile */
     await page.getByRole('button', { name: NAME }).click()
@@ -461,6 +496,7 @@ export async function scoutPhoneChecks({ browser, base, expect }) {
     await ctx.close().catch(() => {})
     await q('DELETE FROM field_prospect WHERE area_id = $1', [area]).catch(() => {})
     await q('DELETE FROM field_area WHERE id = $1', [area]).catch(() => {})
+    await q('DELETE FROM base_place WHERE id = ANY($1)', [bases]).catch(() => {})
     await q('DELETE FROM "user" WHERE id = ANY($1)', [Object.values(users)]).catch(e => console.error(e.message))
     await db.end()
   }

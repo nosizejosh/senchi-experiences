@@ -195,6 +195,8 @@ jobs:
       NUXT_WEATHER_USER_AGENT: SenchiCI/1.0 ci@example.com
       # Channel calendars (#65, D316): a stand-in Airbnb that scripts/channel-check.mjs runs on this port; honoured only on localhost outside production
       NUXT_CHANNEL_TEST_BASE: http://localhost:4016
+      # Starter places (#1306, D482): a stand-in PlacesGH that scripts/base-places-check.mjs runs on this port; honoured only on localhost outside production
+      NUXT_BASE_PLACES_TEST_BASE: http://localhost:4021
       # Finding places and roads (#1270, D467): a stand-in Photon and OSRM that scripts/places-check.mjs runs on this port, and
       # a made-up Google key it looks for where no key may be. Our own list answers until that check chooses otherwise
       NUXT_PLACES_OSM_SEARCH_URL: http://localhost:4020
@@ -1160,6 +1162,13 @@ jobs:
           echo "== the atlas: every public route and page read for a contact, a rate or a test note"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/atlas-check.mjs http://localhost:3000
+
+      - name: Places nobody has checked, read from a public list, are leads for scouts and nothing else (#1306, D482, D483)
+        if: matrix.group == 'admin'
+        run: |
+          echo "== starter places: read, read again, broken off, followed, shown to scouts, taken out"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/base-places-check.mjs http://localhost:3000
 
       - name: From a sent pack to a product tried in person, never by the scout who brought it (#1106, D456)
         if: matrix.group == 'admin'
