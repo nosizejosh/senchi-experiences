@@ -20,7 +20,7 @@ import type { NightRateGroup, StayRates } from './stayRates'
 import type { BrandNames } from '../../../themes/shared/utils/siteBrand'
 import { aheadWords, DEFAULT_BOOKING_WORDS, type BookingWords, earliestRule } from '../../../booking/shared/utils/bookingRules'
 
-export const API_V1_VERSION = '1.7.0'
+export const API_V1_VERSION = '1.8.0'
 
 const toUrl = (origin: string, path: string) => `${origin.replace(/\/+$/, '')}${path}`
 
@@ -158,6 +158,11 @@ export function v1Experience(e: ExperienceIn, origin: string) {
     url: toUrl(origin, `/experiences/${e.slug}`)
   }
 }
+
+/** The place `near` meant (#1270, D469), under the same name in the answer: `from` stays free for where a guest starts. A spot sent as lat,lng comes back rounded to about a kilometre, named by the nearest town */
+export const v1Near = (f: { name: string | null, region: string | null, lat: number, lng: number }) => ({ name: f.name, region: f.region, lat: f.lat, lng: f.lng })
+/** By road from there, as the site shows it; null for something with no place */
+export const v1Travel = (t: { minutes: number, km: number } | null) => t ? { minutes: t.minutes, km: t.km } : null
 
 interface ScheduleIn {
   rules: Array<{ daysOfWeek: number[], startTimes: string[], from: string, until: string | null, minNights?: number, places?: number }>
@@ -381,8 +386,14 @@ const notFound = { $ref: '#/components/responses/NotFound' }
 const tooMany = { $ref: '#/components/responses/TooManyRequests' }
 const slugParam = (what: string) => ({ name: 'slug', in: 'path', required: true, description: `The ${what}'s slug`, schema: { type: 'string', pattern: '^[a-z0-9-]{2,60}$' } })
 
+/** By road from a place (#1270, D469), on the lists; the MCP tools take theirs from here */
+const nearParams = [
+  { name: 'near', in: 'query', required: false, description: 'Count travel by road from here, nearest first: a town in Ghana by its whole name (accra, cape-coast, kotoka-airport) or lat,lng (5.6,-0.19). A spot is rounded to about a kilometre; never send somebody\'s exact address. Added in 1.8.0', schema: { type: 'string', maxLength: 80 } },
+  { name: 'within_minutes', in: 'query', required: false, description: 'With near: only what is at most this many minutes away by road, one way. Things whose place we don\'t know are left out. Added in 1.8.0', schema: { type: 'integer', minimum: 5, maximum: 720 } }
+]
+
 /** The paths v1 serves; tests check each has a route file */
-export const V1_PATHS = ['/themes', '/themes/{slug}', '/experiences', '/experiences/{slug}', '/partners', '/partners/{slug}', '/trips', '/availability', '/quotes', '/bookings', '/bookings/{code}'] as const
+export const V1_PATHS = ['/themes', '/themes/{slug}', '/experiences', '/experiences/{slug}', '/stays', '/partners', '/partners/{slug}', '/trips', '/availability', '/quotes', '/bookings', '/bookings/{code}'] as const
 
 /** `w`: the numbers System → Bookings sets (#657), so agents read what the server does; today's defaults when not given */
 export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: Omit<BookingWords, 'termsVersion'> = DEFAULT_BOOKING_WORDS) {
@@ -408,12 +419,21 @@ export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: 
         get: {
           operationId: 'listExperiences',
           summary: 'Published experiences and stays',
-          parameters: [{ name: 'kind', in: 'query', required: false, description: 'Only this kind', schema: { type: 'string', enum: ['experience', 'meal', 'day_pass', 'stay_night', 'transfer', 'add_on'] } }],
-          responses: { 200: json({ type: 'object', properties: { experiences: { type: 'array', items: ref('Experience') } }, required: ['experiences'] }, 'The published products'), 400: { $ref: '#/components/responses/BadRequest' }, 429: tooMany }
+          parameters: [{ name: 'kind', in: 'query', required: false, description: 'Only this kind', schema: { type: 'string', enum: ['experience', 'meal', 'day_pass', 'stay_night', 'transfer', 'add_on'] } }, ...nearParams],
+          responses: { 200: json({ type: 'object', properties: { near: ref('NearPlace'), experiences: { type: 'array', items: ref('Experience') } }, required: ['experiences'] }, 'The published products'), 400: { $ref: '#/components/responses/BadRequest' }, 429: tooMany }
         }
       },
       '/experiences/{slug}': {
         get: { operationId: 'getExperience', summary: 'One experience or stay', description: `With when it runs (days, start times, closed dates in the next ${w.listDays} days) and what is on file about who runs it.`, parameters: [slugParam('experience')], responses: { 200: json(ref('ExperienceDetail'), 'The product'), 404: notFound, 429: tooMany } }
+      },
+      '/stays': {
+        get: {
+          operationId: 'listStays',
+          summary: 'Published stays, by travel time from a place',
+          description: 'Every published stay. With `near`, nearest first by road, each with its `travel`; with `within_minutes` too, only those that close. `guestPricePesewas` is the lowest price a night: ask GET /availability for a group\'s price on its dates. Added in 1.8.0.',
+          parameters: nearParams,
+          responses: { 200: json({ type: 'object', properties: { near: ref('NearPlace'), stays: { type: 'array', items: ref('Experience') } }, required: ['stays'] }, 'The stays'), 400: { $ref: '#/components/responses/BadRequest' }, 429: tooMany }
+        }
       },
       '/partners': {
         get: { operationId: 'listPartners', summary: 'Partners with something published', responses: { 200: json({ type: 'object', properties: { partners: { type: 'array', items: ref('Partner') } }, required: ['partners'] }, 'The partners'), 429: tooMany } }
@@ -483,6 +503,7 @@ export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: 
       schemas: {
         Money: { type: ['integer', 'null'], description: 'Guest price in pesewas (GH₵ × 100); null when not set yet' },
         Photo: { type: 'object', properties: { src: str, alt: str, credit: str }, required: ['src', 'alt'] },
+        NearPlace: { type: 'object', description: 'Only when near was sent: the place it meant, which travel is counted from. For a town, its name and region: check they are the ones the person means. For lat,lng, the nearest town to the spot, which can be some way off (say "near"), or null when there is none. Added in 1.8.0', properties: { name: strN, region: strN, lat: { type: 'number' }, lng: { type: 'number' } }, required: ['name', 'region', 'lat', 'lng'] },
         Partner: { type: 'object', properties: { slug: str, name: str, type: strN, rating: ratingSchema('From its products that show a rating of their own.'), url: str }, required: ['slug', 'name', 'url'] },
         Trip: {
           type: 'object',
@@ -545,6 +566,7 @@ export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: 
             bookingMode: { type: 'string', description: 'instant, on_request or quote' },
             included: { type: 'array', items: str }, excluded: { type: 'array', items: str },
             meetingPoint: strN,
+            travel: { type: ['object', 'null'], description: 'Only with near: by road, one way, an estimate on an ordinary day (say "about"). Null when we don\'t know its place, and for a transfer or an add-on, which isn\'t somewhere to go. Added in 1.8.0', properties: { minutes: { type: 'integer', description: 'Rounded to 5 under an hour and to 10 above; 0 is right there' }, km: int }, required: ['minutes', 'km'] },
             place: {
               type: ['object', 'null'],
               description: 'Where it happens, in decimal degrees (WGS 84); null where it isn\'t set. Some are a town-level point (the town, not the exact spot); the meetingPoint says where to go. Added in 1.3.0',

@@ -332,6 +332,17 @@ async function work() {
   const limit = sheet.changes.find(c => c.kind === 'rule_limit')
   same(limit?.says, 'R12 Groups that bring the next organiser: New organisers for every 10 group trips, at least 3 → 4', 'and is offered')
   same((await step(id, { changedKind: 'setting', changedRef: limit.ref })).status, 422, 'as a limit, not as some other setting')
+  // A runbook on Trip days (#1113, #1267): picked from what really changed, as a limit is
+  const book = async () => (await admin('GET', '/api/trip-days/runbooks/complaint')).json.versions[0]
+  const began = await book()
+  const write = async (content) => (await admin('PUT', '/api/trip-days/runbooks/complaint', { content, reason: 'A check of what changed', basedOn: (await book()).version })).status
+  const offered = async () => (await admin('GET', `${API}/${id}`)).json.changes.find(c => c.kind === 'runbook_step')
+  same((await step(id, { changedKind: 'runbook_step', changedRef: 'Complaint, step 3' })).status, 422, 'a runbook step somebody typed')
+  same(`${await offered()} ${await write({ ...began.content, steps: [...began.content.steps, { id: 'again', text: 'Ring them again the next morning.', opens: null }] })}`, 'undefined 200', 'a step added to a runbook')
+  const added = await offered()
+  same(added?.says, `Complaint, version ${began.version + 1}: Ring them again the next morning.`, 'is offered by its words')
+  same(await write(began.content), 200, 'taken out again')
+  same(`${await offered()} ${(await step(id, { changedKind: 'runbook_step', changedRef: added.ref })).status}`, 'undefined 422', 'it isn\'t offered, and can\'t close it')
   const direct = await q(`UPDATE corrective_action SET step = 'check', closed_at = now(), check_from = now() WHERE id = $1`, [id]).then(() => 'done', e => e.constraint)
   same(direct, 'corrective_action_closed_check', 'straight in the database it is refused as well')
   same((await step(id, { changedKind: 'rule_limit', changedRef: limit.ref })).json?.step, 'check', 'closed with the limit')
@@ -519,6 +530,7 @@ finally {
   const undo = async (what, f) => { try { await f() } catch (e) { failures.push(what); console.error(`FAIL not put back: ${what}: ${e.message}`) } }
   await undo('two-step sign-in', () => twoStep(adminEmail, twoStepWas))
   await undo('the records', async () => {
+    await q('DELETE FROM runbook_version WHERE created_at >= $1', [startedAt])
     for (const t of TABLES) await q(`DELETE FROM ${t}`)
     for (const t of [...TABLES].reverse()) await q(`INSERT INTO ${t} SELECT * FROM before_${t}`)
   })

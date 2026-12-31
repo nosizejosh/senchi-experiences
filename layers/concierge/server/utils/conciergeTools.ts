@@ -100,7 +100,7 @@ export async function runConciergeTool(name: string, args: Record<string, unknow
         })
       }
       case 'search_experiences': {
-        const { experiences } = await v1Experiences(args.kind, ctx.origin)
+        const { experiences } = await v1Experiences({ kind: args.kind }, ctx.origin)
         const found = searchExperiences(experiences, { query: args.query, limit: 10 })
         return JSON.stringify(found.map(e => ({
           slug: e.slug,

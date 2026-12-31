@@ -626,3 +626,25 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 | What happened | Why | Now |
 |---|---|---|
 | A low-rated product taken off sale, R19's own response, left the lowest average where it was | The measure averaged every product with ratings, and no check took one off sale | It counts only products on sale, and a day keeps its first answer. `measures-check.mjs` takes a low-rated product off sale and sees the lowest move on |
+
+## A model that thinks can use up its tokens and say nothing (30 Dec 2026, #1280)
+
+| What happened | Why | Now |
+|---|---|---|
+| In the Sales desk's first real run, nine of 67 cases came back empty and others stopped in the middle of a word; two of those passed | Haiku 5.5's thinking counts toward `max_tokens` (800), and the adapter never read `stop_reason`. The stand-in model never thinks, so every check was green | Room to think on top of the words; an answer that stopped part way is no answer (`models.test.ts`, three providers). A new model: read its migration guide, and run a set before relying on it |
+
+## A check script killed before its end leaves the admin on two-step sign-in (30 Dec 2026, #1113)
+
+| What happened | Why | Now |
+|---|---|---|
+| After one check was cut off by a time limit, the next nine all failed with 401 on sign-in | Checks that change settings turn two-step sign-in on for the admin and put it back at the end. A killed one never gets there | Give a check time to finish: `trip-days-check.mjs` takes about five minutes. If one was killed, drop the database and seed it again before the next, and read nothing into the failures in between |
+
+## A figure with no number in CI was never checked (30 Dec 2026, #1246)
+
+| What happened | Why | Now |
+|---|---|---|
+| Once a scout area was open, "what's behind" R23's atlas coverage was a 404 | `control-room-check.mjs` asks behind every figure that has a number. CI opens no area, so R23 had none and was skipped. It showed on a reused local database | The check opens an area and puts some of the atlas in it. A measure that has no number on a fresh database needs the check to make it one |
+
+## A rule that waits can be left waiting (30 Dec 2026, #1298)
+
+R23 said it waited for the atlas after the atlas answered it. The test for that read any function declared `(_: Ask)` as having nothing to give, and `atlasCoverage(_: Ask)` returns a figure: the name of an argument is not what a function does. It now reads "nothing" only from a body that returns `no()` lines and no more.

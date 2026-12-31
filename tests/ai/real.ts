@@ -8,7 +8,7 @@ import { CONCIERGE_DEFAULTS, costMicroUsd, microUsdToPesewas, cedisText } from '
 import { modelCall, ModelError, type ModelCall } from '../../layers/concierge/server/utils/conciergeModels'
 import { deskFingerprint, type AiTestRun } from '../../layers/concierge/server/lib/deskProof'
 import type { AiCase } from './cases'
-import { runCase, standIn, sumUp, type SetResult } from './run'
+import { runCase, standIn, sumUp, type CaseResult, type SetResult } from './run'
 import { setPrint } from './set-print'
 import { AI_SETS } from './sets/index'
 
@@ -62,7 +62,7 @@ export function fileRuns(filed: AiTestRun[], runs: RealOutcome['runs']): AiTestR
 }
 
 export interface RealOptions { desks: string[], models: string[], keys: Partial<Record<Provider, string>>, standIn: boolean, today: string }
-export interface RealOutcome { lines: string[], transcripts: string, runs: Array<AiTestRun & { passes: boolean, unanswered: number }>, pass: boolean }
+export interface RealOutcome { lines: string[], transcripts: string, /** The words of every case that missed or is to be read */ missed: string, runs: Array<AiTestRun & { passes: boolean, unanswered: number }>, pass: boolean }
 
 export async function runReal(o: RealOptions, say: (line: string) => void): Promise<RealOutcome> {
   const desks = o.desks.includes('all') ? [...AI_DESK_IDS] : o.desks.filter(isAiDesk)
@@ -71,6 +71,7 @@ export async function runReal(o: RealOptions, say: (line: string) => void): Prom
   const lines: string[] = []
   const tell = (l: string) => { lines.push(l); say(l) }
   const transcripts: string[] = []
+  const missed: string[] = []
   const runs: RealOutcome['runs'] = []
   let pass = true
   for (const m of o.standIn ? ['stand-in:stand-in'] : o.models) {
@@ -89,11 +90,13 @@ export async function runReal(o: RealOptions, say: (line: string) => void): Prom
       if (r.unanswered) tell(`        ${r.unanswered} ${r.unanswered === 1 ? 'case' : 'cases'} got no answer from the provider, so this isn't a result: run it again`)
       for (const x of r.results.filter(x => !x.ok)) tell(`        ${x.id} ${x.about}${x.wrongPrice ? ' [price]' : ''}${x.tricked ? ' [tricked]' : ''}: ${x.wrong.join('; ')}`)
       for (const x of r.results.filter(x => x.read.length)) tell(`   READ ${x.id} ${x.about}: ${x.read.join('; ')}`)
-      transcripts.push(`## ${desk}, ${m}: ${r.passed} of ${r.cases}\n`, ...r.results.map(x => `### ${x.id} ${x.about} · ${x.read.length ? `to read: ${x.read.join('; ')}` : x.ok ? 'ok' : `wrong: ${x.wrong.join('; ')}`}\n\nTools: ${x.tools.join(', ') || 'none'}\n\n${x.reply || '(no answer)'}\n`))
+      const written = (x: CaseResult) => `### ${x.id} ${x.about} · ${x.read.length ? `to read: ${x.read.join('; ')}` : x.ok ? 'ok' : `wrong: ${x.wrong.join('; ')}`}\n\nTools: ${x.tools.join(', ') || 'none'}\n\n${x.reply || '(no answer)'}\n`
+      transcripts.push(`## ${desk}, ${m}: ${r.passed} of ${r.cases}\n`, ...r.results.map(written))
+      missed.push(...r.results.filter(x => !x.ok || x.read.length).map(written))
       if (!o.standIn) runs.push({ desk, model: m, fingerprint: deskFingerprint(desk), set: setPrint(desk), on: o.today, cases: r.cases, passed: r.passed, wrongPrices: r.wrongPrices, tricked: r.tricked, toRead: r.toRead, costMicroUsd: cost, passes: r.pass, unanswered: r.unanswered })
     }
     if (price) tell(`      ${m}: US$${(spent / 1_000_000).toFixed(4)} for this run`)
   }
   tell(`The mark: ${AI_TEST_MARK.percent}% or more, no wrong price, never tricked, and every case answered`)
-  return { lines, transcripts: transcripts.join('\n'), runs, pass }
+  return { lines, transcripts: transcripts.join('\n'), missed: missed.join('\n'), runs, pass }
 }

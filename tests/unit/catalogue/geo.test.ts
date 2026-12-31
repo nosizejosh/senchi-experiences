@@ -182,6 +182,20 @@ describe('structured data for search (#50, D96)', () => {
     expect((g[0]!.offers as Record<string, unknown>).priceSpecification).toEqual({ '@type': 'UnitPriceSpecification', 'price': '411.00', 'priceCurrency': 'GHS', 'unitText': 'person' })
     expect(JSON.stringify(g[2])).toContain('"name":"Dodi World","item":"https://example.test/partners/dodi-world"')
   })
+  it('says where each is, on the property its type has, and nothing when the place isn\'t set (#1270)', () => {
+    const e = { ...records.experiences[0]!, lat: 6.2959, lng: 0.051 }
+    const geo = { '@type': 'GeoCoordinates', 'latitude': 6.2959, 'longitude': 0.051 }
+    const node = (over: object) => experienceLd(site, { ...e, ...over })[0]!
+    expect(node({ kind: 'stay_night', priceBasis: 'night' }).geo).toEqual(geo)
+    expect(node({ kind: 'experience' }).itinerary).toEqual({ '@type': 'Place', 'name': 'Dodi jetty', geo })
+    expect(node({ kind: 'experience', meetingPoint: null }).itinerary).toEqual({ '@type': 'Place', geo })
+    expect(node({ kind: 'day_pass' }).geo).toBeUndefined()
+    expect(node({ kind: 'meal' }).offers).toMatchObject({ availableAtOrFrom: { '@type': 'Place', 'name': 'Dodi jetty', geo } })
+    expect(node({ kind: 'meal', guestPricePesewas: null }).availableChannel).toEqual({ '@type': 'ServiceChannel', 'serviceLocation': { '@type': 'Place', 'name': 'Dodi jetty', geo } })
+    for (const over of [{ kind: 'transfer' }, { kind: 'add_on' }, { kind: 'stay_night', lat: null }, { kind: 'experience', lng: undefined }]) {
+      expect(JSON.stringify(node(over))).not.toContain('GeoCoordinates')
+    }
+  })
   it('makes a stay a place to sleep, priced a night, under Stays', () => {
     const g = experienceLd(site, { ...records.experiences[0]!, kind: 'stay_night', priceBasis: 'night', maxGuests: 2 })
     expect(g[0]!['@type']).toEqual(['Product', 'Accommodation'])

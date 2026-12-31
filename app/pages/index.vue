@@ -52,8 +52,9 @@ const route = useRoute()
 const door = computed(() => route.query.start === 'stays' ? 'stays' : 'experiences')
 /*
  * Near you, from where the guest starts (#131, D182): a place they chose or
- * their phone's area, kept on this phone only, read after the page loads so
- * the first paint is the same for everyone; closest first once chosen.
+ * their phone's area, kept on this phone, read after the page loads so the
+ * first paint is the same for everyone (it goes to our server only for the
+ * road, `roadStart()`, D468); closest first once chosen.
  */
 const from = useState<NearFrom | null>('near-from', () => null)
 const nearOpen = ref(false)
@@ -61,25 +62,31 @@ const NEAR_KEY = NEAR_FROM_KEY
 /** An airport pick-up is on sale: the planner puts it first for a guest landing at Kotoka (#540, D262) */
 const hasPickup = computed(() => experiences.value.some(e => !!e.pickup))
 onMounted(() => {
+  // A map company's place is only for this visit (#1270, D467): coming back to Home mustn't swap it for the town kept
+  if (from.value?.visit) return
   try {
     from.value = keptPlace(localStorage.getItem(NEAR_KEY))
   }
   catch { /* nothing kept */ }
 })
 const nearRail = ref<{ toStart: () => void } | null>(null)
-function nearChosen(f: NearFrom | null) {
+/** `keep`: what the phone remembers, when that isn't the place itself */
+function nearChosen(f: NearFrom | null, keep: NearFrom | null = f) {
   from.value = f
   nextTick(() => nearRail.value?.toStart())
   try {
-    if (f) localStorage.setItem(NEAR_KEY, JSON.stringify(f))
+    if (keep) localStorage.setItem(NEAR_KEY, JSON.stringify(keep))
     else localStorage.removeItem(NEAR_KEY)
   }
   catch { /* storage off: for this visit only */ }
 }
+// An airport pick-up comes with a plan, not as a place to go (#540), like the /near pages
+const toGo = computed(() => experiences.value.filter(e => e.kind !== 'stay_night' && e.kind !== 'transfer'))
+// By the real road where a map company is chosen in System → Planner (#1270, D467); our own estimate otherwise, and until it answers
+const roadTimes = useRoadTimes(from, () => toGo.value.filter(e => e.place).map(e => e.slug), () => plannerRules.value.places)
 const nearYou = computed(() => {
-  // An airport pick-up comes with a plan, not as a place to go (#540), like the /near pages
-  const list = experiences.value.filter(e => e.kind !== 'stay_night' && e.kind !== 'transfer')
-  return from.value ? byTravel(list, from.value, plannerRules.value.road) : list.map(e => ({ ...e, minutes: null as number | null }))
+  const list = toGo.value
+  return from.value ? byTravel(list, from.value, plannerRules.value.road, roadTimes.value) : list.map(e => ({ ...e, minutes: null as number | null }))
 })
 /**
  * Going with friends? (#1131): the box at the end of the page comes back up here with
@@ -328,7 +335,7 @@ useHead(() => ({ titleTemplate: null, link: [{ rel: 'canonical', href: `${site.o
       <NuxtLink v-if="from.slug" :to="`/near/${from.slug}`" class="font-bold text-ds-ink underline">Everything by travel time from {{ from.name }}</NuxtLink>
       <template v-if="from.slug === 'kotoka-airport'"> Landing at Kotoka? {{ hasPickup ? 'When you plan, I\'ll put your airport pick-up first.' : 'Use Ask a person at the top to arrange a pick-up.' }}</template>
     </p>
-    <LazyNearYouSheet v-if="nearOpen" :from="from" :items="nearYou" :road="plannerRules.road" @chose="nearChosen" @close="nearOpen = false" />
+    <LazyNearYouSheet v-if="nearOpen" :from="from" :items="nearYou" :road="plannerRules.road" :places="plannerRules.places" @chose="nearChosen" @close="nearOpen = false" />
 
     <MakeItANight v-if="stayCards.length" :stay="stayCards[0]!" :more="stayCards.length - 1" class="mx-auto mt-12 max-w-5xl px-4" />
 

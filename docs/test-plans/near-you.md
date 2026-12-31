@@ -329,3 +329,37 @@ Use a phone, or a laptop whose browser can say where it is. Expected times are f
 3. Allow the site again, switch the phone's location off, and tap **Near me**.
 
 **Expected:** (1) under **Near me** the hint already reads "Location is blocked for this site: allow it in your browser's site settings, or pick a place." (2) The phone does not ask; the red line reads "Location is blocked for this site. Allow it in your browser's site settings (in the installed app: its permissions), then tap Near me again. Or pick a place." and the chip still says "Where are you starting from?". (3) The hint reads "Your phone has already allowed it. I keep only the area, on this phone." and the red line reads "Your phone couldn't find where you are. Check that location is on, or pick a place." (or, after ten seconds, "That took too long. Try again, or pick a place.").
+
+## H. Finding a place by typing it (#1270)
+
+### H1. With our own list · 3 min · guest
+**Steps:**
+1. On the home page tap the chip and type `Accra Mall`. Clear it and type `GA-183-8164`. Clear it and type `ada`.
+2. Tap **Ada Foah**.
+
+**Expected:** 1: "I don't know that town yet. Try a bigger one nearby, or set it on the map."; then "I can't read a GhanaPost GPS address yet. Type the area, or set it on the map."; then **Ada Foah**, Greater Accra. The box says **Another town**. 2: the chip says "From Ada Foah".
+
+### H2. Choosing who answers · 5 min · sysadmin
+**Steps:**
+1. In System → Planner, under **Finding places and roads**, read the line below the card.
+2. Choose **Mapbox** (with no Mapbox key in Railway), give a reason and save. Read the line again, then do H1's first step.
+3. Put **Our own list of towns and the straight line** back.
+
+**Expected:** 1: "Our own list answers. Nothing a guest types to find a place leaves their phone." 2: "The company chosen has no key in Railway, so our own list is answering.", and H1 is unchanged. 3: the first line again, and both changes in the card's history with your reason.
+
+### H3. A landmark, once a company is on · 4 min · guest
+**Steps:**
+1. Once Josh says a company is on, tap the chip and type `Accra Mall`.
+2. Tap it. Read the chip and the cards, then tap the chip again.
+3. Reload the page.
+
+**Expected:** 1: under the box, "What you type here is also looked up with …", the company's name, "and so is the road from a place you choose"; places with where each is, and the company's credit under them. 2: "From Accra Mall"; every card with a place has a time; the road in the sheet ends at "You, at Accra Mall", with the same times as the cards. 3: with OpenStreetMap still "From Accra Mall"; with Google or Mapbox, the nearest town instead.
+
+### H4. Near me, with a company on · 4 min · guest
+**Steps:**
+1. After H3, tap **Forget my place**, tap the chip again and read the line under **Near me**.
+2. Tap **Near me**, and look at the cards.
+3. Tap **Set it on the map**, put the pin on another town, read the line above **Use this place**, and tap it.
+4. Open the privacy notice and find **Near me**.
+
+**Expected:** 1: "… I keep only the area, to about a kilometre, and look up the road from it with …" and the company's name (with our own map server: "and work out the road from it on my own map server"). 2: the chip says "Near" and a town, as in G1, and the times on the cards may move a little once the real road is known. 3: the same line, then the chip and the times for the new place. 4: it names the company (with our own map server, "in our own copy of OpenStreetMap"), and says we ask how long the road is from the area Near me found.

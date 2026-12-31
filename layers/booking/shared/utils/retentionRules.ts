@@ -9,6 +9,7 @@
  * version of the notice (`privacyVersion()`).
  */
 import type { RuleGroup } from '../../../shared/shared/utils/ruleSettings'
+import { PLACE_COMPANY_IDS, type PlaceCompanyId } from '../../../catalogue/shared/utils/places'
 import { PRIVACY_VERSION, versionFor } from '../../../themes/shared/utils/wording'
 
 export interface RetentionRules {
@@ -64,11 +65,20 @@ export type PrivacyPeriods = Record<typeof PRIVACY_QUOTES[number], number>
 export const privacyPeriods = (r: RetentionRules): PrivacyPeriods => Object.fromEntries(PRIVACY_QUOTES.map(k => [k, r[k]])) as PrivacyPeriods
 /** Said by the notice since #1139: in its fingerprint only once changed, so a version from before still names the periods it said */
 const SAID_LATER = ['prospectMonths', 'prospectNoMonths']
-/** The notice's version while these are the periods: PRIVACY_VERSION at the defaults, else with their fingerprint */
-export function privacyVersion(r: RetentionRules): string {
+/**
+ * The notice's version while these are the periods and `company` is who places
+ * are looked up with (`PlacesNow.company`): PRIVACY_VERSION at the defaults and
+ * with our own list, else with the periods' fingerprint, then the company
+ * (`…-google`, #1270, D468), since the notice names it. Server code asks
+ * `privacyVersionNow()`.
+ */
+export function privacyVersion(r: RetentionRules, company: PlaceCompanyId | null = null): string {
   const says = Object.entries(privacyPeriods(r)).filter(([k, v]) => !SAID_LATER.includes(k) || v !== RETENTION_DEFAULTS[k])
-  return versionFor(PRIVACY_VERSION, Object.fromEntries(says), privacyPeriods(RETENTION_DEFAULTS))
+  return versionFor(PRIVACY_VERSION, Object.fromEntries(says), privacyPeriods(RETENTION_DEFAULTS)) + (company ? `-${company}` : '')
 }
+
+/** The words' fingerprint, the periods' when they weren't the defaults, and the map company when there was one */
+export const PRIVACY_VERSION_SHAPE = new RegExp(`^privacy-\\d{4}-\\d{2}-\\d{2}-[0-9a-f]{8}(-[0-9a-f]{8})?(?:-(?:${PLACE_COMPANY_IDS.join('|')}))?$`)
 
 /** "24 months", "1 day" */
 export const periodWords = (n: number, unit: 'month' | 'day') => `${n} ${unit}${n === 1 ? '' : 's'}`
@@ -76,10 +86,11 @@ export const periodWords = (n: number, unit: 'month' | 'day') => `${n} ${unit}${
 /**
  * The periods the notice named `version` said, from the periods there have
  * been; null when it isn't one of them (a sign-up from before versions). The
- * words' own fingerprint doesn't matter: only the periods' does.
+ * words' own fingerprint and the map company don't matter: only the periods'
+ * fingerprint does.
  */
 export function periodsOfVersion(eras: Array<{ rules: RetentionRules }>, version: string | null): RetentionRules | null {
-  const own = /^privacy-\d{4}-\d{2}-\d{2}-[0-9a-f]{8}(-[0-9a-f]{8})?$/.exec(version ?? '')
+  const own = PRIVACY_VERSION_SHAPE.exec(version ?? '')
   if (!own) return null
   return eras.find(e => privacyVersion(e.rules).slice(PRIVACY_VERSION.length) === (own[1] ?? ''))?.rules ?? null
 }

@@ -1,5 +1,6 @@
 import { rulesNow } from '~~/server/utils/ruleSettings'
-import { privacyPeriods, privacyVersion, RETENTION_RULES } from '../../shared/utils/retentionRules'
+import { privacyPeriods, RETENTION_RULES } from '../../shared/utils/retentionRules'
+import { privacyVersionNow } from '../utils/privacyVersionNow'
 
 /**
  * GET /api/privacy-periods — public by design (#664, D282): how long guests'
@@ -10,5 +11,5 @@ import { privacyPeriods, privacyVersion, RETENTION_RULES } from '../../shared/ut
 export default defineEventHandler(async (event) => {
   setHeader(event, 'cache-control', 'public, max-age=60')
   const rules = await rulesNow(RETENTION_RULES)
-  return { ...privacyPeriods(rules), version: privacyVersion(rules) }
+  return { ...privacyPeriods(rules), version: await privacyVersionNow() }
 })

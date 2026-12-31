@@ -113,6 +113,7 @@ nuxt.config.ts extends: [
   layers/around,         # People around /around/<booking code>: what guests are up for, open tables, a chat after a yes (D384, D387, D388, D409, docs/code/68); off, and on the live site only once System → Planner has the lawyer's yes too
   layers/organisers,     # tour organisers /o/<slug>, /organise; shared plans open to join by link (D415 to D418, docs/code/70); off by default
   layers/field,          # scouts /scout/<organisation>: areas, prospects, visits, packs, all with or without signal; System → Scouts (D441 to D444, docs/code/74); the call and the test of a sent pack, System → Packs to check (D456, docs/code/78); the atlas, every experience we know of, System → Atlas (D453 to D455, docs/code/77)
+  layers/tripdays,       # Trip days: the board for whoever is on duty, the duty roster and calls, drivers; incidents, their runbooks and the emergency numbers (D474 to D477, docs/code/82)
   layers/pipeline,       # 82Brands' own leads, their quotes' times, won as Companies (D439, D440, docs/code/73)
   layers/concierge,      # the AI concierge in the planner's talk bar, System → Concierge (D248 to D252, docs/code/53); off unless its switch and key are set; the AI gateway every model call goes through, System → AI desks (D435, docs/code/72)
   layers/activity,       # the one event log, trace(), a booking's history (D402, docs/code/69)
@@ -185,6 +186,7 @@ Notices are stored in `payment_event` (unique `${eventName}:${data.id}`; a refun
 | `NUXT_CONCIERGE_PROVIDER`, `NUXT_CONCIERGE_MODEL` | `anthropic` and `claude-haiku-5-5` by default; set to the model test's winner (D252). `NUXT_CONCIERGE_API_BASE`: a stand-in model, localhost outside production only |
 | `NUXT_HELP_ASK_ENABLED` | Ask Help in the manual (D269): on only with this and the concierge's key; its cap and who is offered it in System → Concierge |
 | `NUXT_CHANNEL_TEST_BASE` | Tests only: a stand-in Airbnb on localhost for `scripts/channel-check.mjs` (D316); ignored in production |
+| `NUXT_PLACES_MAPBOX_TOKEN`, `NUXT_PLACES_GOOGLE_KEY`, `NUXT_PLACES_OSM_SEARCH_URL` with `NUXT_PLACES_OSM_ROADS_URL`, `NUXT_PLACES_GEOAPIFY_KEY` | Map companies for places and roads (D467, `docs/code/79-places.md`); one answers only once chosen in System → Planner, otherwise our own list does |
 | `NUXT_WHATSAPP_ENABLED` and the other `NUXT_WHATSAPP_*` | WhatsApp (D299): on only with the switch, the token, the phone number id, the app secret and the verify token; off, messages go by SMS and email (`docs/code/58-whatsapp.md`) |
 | `NUXT_CONCIERGE_WHATSAPP_ENABLED` | The concierge answers guests who write on WhatsApp (D302); off, a person does |
 | `NUXT_ATTENTION_EMAILS` | Who is emailed when money needs attention (D83, #313); comma separated; defaults to `NUXT_SUPER_ADMIN_EMAILS` |

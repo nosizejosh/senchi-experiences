@@ -11,6 +11,7 @@ import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { pipelineMeasures } from '../../../pipeline/server/utils/leads'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
 import { atlasMeasure } from '../../../field/server/utils/atlas'
+import { driversWaiting } from '../../../tripdays/server/utils/tripDrivers'
 import { microUsdToPesewas } from '../../../concierge/shared/utils/concierge'
 import { runInUse } from '../../../concierge/server/lib/deskProof'
 import { getConciergeSettings } from '../../../concierge/server/utils/conciergeSettings'
@@ -372,15 +373,24 @@ export async function stopsConfirmedBy(a: Ask): Promise<Worked[]> {
   const [r] = await rowsOf<{ stops: string, waiting: string }>(sql`
     select count(*) as stops, count(*) filter (where l.status = 'requested') as waiting from booking_line l join booking b on b.id = l.booking_id
     where ${PARTNER} is not null and l.on_date = ${addDays(a.day, 1)}::date and ${STANDS}`)
-  return [{ ...is('', 'count', Number(r!.waiting)), top: Number(r!.waiting), bottom: Number(r!.stops) }]
+  // Each stop by itself: it is asked about, and is over when it is answered (#1112)
+  // One still waiting on the day itself is `late:`, held to no time of day: midnight ends nothing
+  const each = await rowsOf<{ id: string, late: boolean }>(sql`
+    select l.id, l.on_date = ${a.day}::date as late from booking_line l join booking b on b.id = l.booking_id where ${PARTNER} is not null and l.on_date between ${a.day}::date and ${addDays(a.day, 1)}::date and l.status = 'requested' and b.status = 'awaiting_partner' order by l.id`)
+  return [{ ...is('', 'count', Number(r!.waiting)), top: Number(r!.waiting), bottom: Number(r!.stops) }, ...each.map(x => is(`${x.late ? 'late' : 'stop'}:${x.id}`, 'count', 1))]
 }
-/** R27: a driver's name, phone and car aren't kept */
+/** R27, now: today's pick-ups still to come whose guest hasn't their driver, and tomorrow's early ones (`early:`), asked for the evening before, which are `late:` once their day is here (#1112) */
 export async function driverDetailsBy(_: Ask): Promise<Worked[]> {
-  return [no('', 'count', 'not_kept')]
+  const w = await driversWaiting()
+  return [{ ...is('', 'count', w.today.length), top: w.today.length, bottom: w.pickups }, ...w.today.filter(x => !w.late.includes(x)).map(x => is(`stop:${x.lineId}`, 'count', 1)), ...w.late.map(x => is(`late:${x.lineId}`, 'count', 1)), ...w.early.map(x => is(`early:${x.lineId}`, 'count', 1))]
 }
-/** R28: incidents aren't in the app yet */
-export async function incidentFirstResponse(_: Ask): Promise<Worked[]> {
-  return [no('', 'hours', 'not_built')]
+/** R28, now: minutes to a person answering, the slowest of those we were told of today or that somebody took today, so one told at 23:50 and taken at 00:40 counts; and each nobody has answered yet, by itself, whatever day it is from (#1113). `count`: a number of minutes */
+export async function incidentFirstResponse(a: Ask): Promise<Worked[]> {
+  const rows = await rowsOf<{ id: string, waiting: boolean, minutes: number }>(sql`
+    select id, answered_at is null as waiting, ceil(extract(epoch from coalesce(answered_at, now()) - told_at) / 60)::int as minutes
+    from trip_incident where ${a.day}::date in ((told_at at time zone 'UTC')::date, (answered_at at time zone 'UTC')::date) or (answered_at is null and closed_at is null)`)
+  if (!rows.length) return [no('', 'count', 'no_incidents')]
+  return [{ ...is('', 'count', Math.max(...rows.map(r => r.minutes))), bottom: rows.length }, ...rows.filter(r => r.waiting).map(r => is(`incident:${r.id}`, 'count', r.minutes))]
 }
 /** R29's ask: of the trips whose day to ask came in the last 30 days, quiet occasions aside, the share that got How was it? */
 export async function reviewAsked(a: Ask): Promise<Worked[]> {
@@ -495,6 +505,13 @@ export async function riskReview(a: Ask): Promise<Worked[]> {
   return riskReviewParts(a.day)
 }
 
+// ---------------------------------------------------------------- places
+
+/** R39, now: look-ups a map company was asked this month, as the place service counted them before each (#1270, D467) */
+export async function placeLookups(a: Ask): Promise<Worked[]> {
+  return [is('', 'count', await count(sql`select coalesce(sum(count), 0) as n from place_use where month = ${`${monthOf(a.day)}-01`}::date`))]
+}
+
 /**
  * Every measure by its name in the rulebook. `now`: how things stand, so only
  * today can be asked about and it is read each hour; the rest are over dates,
@@ -533,8 +550,8 @@ export const MEASURES: Record<string, { work: (a: Ask) => Promise<Worked[]>, now
   tip_verdict_days: { work: tipVerdictDays },
   tip_bad_share: { work: tipBadShare },
   stops_confirmed_by: { work: stopsConfirmedBy, now: true },
-  driver_details_by: { work: driverDetailsBy },
-  incident_first_response: { work: incidentFirstResponse },
+  driver_details_by: { work: driverDetailsBy, now: true },
+  incident_first_response: { work: incidentFirstResponse, now: true },
   review_asked: { work: reviewAsked },
   review_reply: { work: reviewReply },
   gates: { work: gates, once: ['g2_partners', 'g2_companies'] },
@@ -545,5 +562,6 @@ export const MEASURES: Record<string, { work: (a: Ask) => Promise<Worked[]>, now
   personal_data: { work: personalData },
   channel_dependency: { work: channelDependency },
   capa_clocks: { work: capaClocks, now: true },
-  risk_review: { work: riskReview, now: true }
+  risk_review: { work: riskReview, now: true },
+  place_lookups: { work: placeLookups, now: true }
 }

@@ -30,6 +30,9 @@ interface Experience {
   scenes: Array<{ name: string, src: string, alt: string, credit?: string, spread: number }>
   trail: { title: string, count: number, boat: boolean } | null
   meetingPoint: string | null
+  /** Where it happens, for search engines and assistants (#1270) */
+  lat: number | null
+  lng: number | null
   durationMinutes: number | null
   minGuests: number
   maxGuests: number | null

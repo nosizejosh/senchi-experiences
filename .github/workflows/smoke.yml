@@ -195,6 +195,11 @@ jobs:
       NUXT_WEATHER_USER_AGENT: SenchiCI/1.0 ci@example.com
       # Channel calendars (#65, D316): a stand-in Airbnb that scripts/channel-check.mjs runs on this port; honoured only on localhost outside production
       NUXT_CHANNEL_TEST_BASE: http://localhost:4016
+      # Finding places and roads (#1270, D467): a stand-in Photon and OSRM that scripts/places-check.mjs runs on this port, and
+      # a made-up Google key it looks for where no key may be. Our own list answers until that check chooses otherwise
+      NUXT_PLACES_OSM_SEARCH_URL: http://localhost:4020
+      NUXT_PLACES_OSM_ROADS_URL: http://localhost:4020
+      NUXT_PLACES_GOOGLE_KEY: ci-places-google-dummy
       # The AI concierge (#61, D250): on, so guest pages are measured as guests will get them; its model is a
       # stand-in that scripts/concierge-check.mjs runs on this port, honoured only on localhost outside production.
       # Elsewhere nothing listens there, so the planner falls back to its own reply, as when a provider fails
@@ -540,7 +545,7 @@ jobs:
           echo "== the quote carries the terms the guest agrees to, and any stop's own (#311, #273, D75)"
           jq -e '(.policy.refundTiers | length) == 3 and (.policy.cancellation | startswith("Cancel 14")) and (.ownTerms | type) == "array"' /tmp/body
           echo "== public API v1: published records only, no net rates, open to any site, 120 a minute (#118, D55)"
-          check $H/api/v1/openapi.json; [ "$code" = 200 ]; jq -e '.openapi == "3.1.0" and (.paths | length) == 11 and (.servers[0].url | endswith("/api/v1"))' /tmp/body
+          check $H/api/v1/openapi.json; [ "$code" = 200 ]; jq -e '.openapi == "3.1.0" and (.paths | length) == 12 and (.servers[0].url | endswith("/api/v1"))' /tmp/body
           check -D /tmp/hdr $H/api/v1/themes; [ "$code" = 200 ]; jq -e '[.themes[].slug] | index("lake-day-out") != null' /tmp/body; grep -qi '^access-control-allow-origin: \*' /tmp/hdr
           check $H/api/v1/themes/lake-day-out; [ "$code" = 200 ]; jq -e '.planUrl != null and (.stops | map(select(.product == "dodi-island-cruise"))[0].published == false)' /tmp/body; nogrep -q 'Dodi World' /tmp/body
           check $H/api/v1/themes/no-such-theme; [ "$code" = 404 ]
@@ -554,6 +559,16 @@ jobs:
           check $H/api/v1/experiences/$PLACED; [ "$code" = 200 ]
           jq -e '(.place.lat | type) == "number" and (.place.lng | type) == "number" and ((.place | keys) == ["lat", "lng"])' /tmp/body
           check "$H/api/v1/experiences?kind=boat"; [ "$code" = 400 ]
+          # By road from a place (#1270, D469): nearest first, inside the limit, never the exact spot sent, and as before without near
+          jq -e 'has("near") | not' $H_LIST; jq -e '.experiences | all(has("travel") | not)' $H_LIST
+          check "$H/api/v1/stays?near=accra"; [ "$code" = 200 ]; jq -e '.near.name == "Accra" and (.stays | length) >= 2 and (.stays | all(.kind == "stay_night")) and ([.stays[] | select(.travel) | .travel.minutes] | length >= 2 and . == sort)' /tmp/body; nogrep -qi 'netRate\|net_rate\|markup\|"draft"' /tmp/body
+          check "$H/api/v1/stays?near=akosombo&within_minutes=20"; [ "$code" = 200 ]; jq -e '(.stays | length) >= 1 and (.stays | all(.travel != null and .travel.minutes <= 20)) and ([.stays[].slug] | index("senchi-f2") == null)' /tmp/body  # F2 is 25 minutes away
+          check "$H/api/v1/stays?near=wa&within_minutes=30"; [ "$code" = 200 ]; jq -e '.stays == []' /tmp/body
+          check "$H/api/v1/experiences?near=5.60371,-0.18702&kind=stay_night"; [ "$code" = 200 ]; jq -e '.near.lat == 5.6 and .near.lng == -0.19 and (.experiences | length) >= 2' /tmp/body; nogrep -q '5\.60371' /tmp/body
+          check "$H/api/v1/experiences?near=accra"; [ "$code" = 200 ]; jq -e '([.experiences[] | select(.kind == "transfer")] | length >= 1 and all(.travel == null)) and .experiences[0].travel != null' /tmp/body
+          for bad in 'near=nowhere-at-all' 'near=nkwanta' 'near=51.5,-0.12' 'within_minutes=60' 'near=accra&within_minutes=1h' 'near=accra&within_minutes=0' 'near=accra&near=tema'; do check "$H/api/v1/stays?$bad"; [ "$code" = 400 ]; done
+          PSTAY=$(jq -r '[.experiences[] | select(.kind == "stay_night" and .place != null)][0].slug // empty' $H_LIST); [ -n "$PSTAY" ]
+          check $H/experiences/$PSTAY; [ "$code" = 200 ]; grep -q '"geo":{"@type":"GeoCoordinates"' /tmp/body
           check $H/api/v1/experiences/dodi-island-cruise; [ "$code" = 404 ]  # a draft, even though /api/experiences can preview it
           check $H/api/v1/partners/launch-driver; [ "$code" = 404 ]
           check "$H/api/v1/availability?product=$STAY&date=$FUTURE&days=3&guests=2&nights=2"; [ "$code" = 200 ]; jq -e '.currency == "GHS" and (.days | length) == 3 and .days[0].date != null' /tmp/body
@@ -1816,6 +1831,14 @@ jobs:
           # Leaves it on, with five trips: the money group uses them in a browser, the lighthouse-trips group scores one's page (.around-page)
           KEEP_AROUND=1 SERVER_LOG=server.log NODE_ENV=test node scripts/around-check.mjs http://localhost:3000
 
+      - name: Finding places and roads, who may ask, what is kept and what is never sent (#1270, D467)
+        if: matrix.group == 'rules'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/places-check.mjs http://localhost:3000
+
       - name: People around on a phone (#935)
         if: matrix.group == 'money'
         env:
@@ -1983,6 +2006,16 @@ jobs:
         if: matrix.group == 'people'
         # After the one above, which stops its own server: this starts one too, with WhatsApp on and Meta saying to wait
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/weather-whatsapp-check.mjs
+
+      - name: Trip days, chasers, the duty roster and drivers (#1112, D474, D475)
+        if: matrix.group == 'people'
+        # After the two above, which stop their own servers: this starts one with WhatsApp off, then one with it on
+        run: SERVER_LOG=server.log NODE_ENV=test node scripts/trip-days-check.mjs
+
+      - name: When a trip goes wrong, runbooks, remedies and the emergency screen (#1113, D476, D477)
+        if: matrix.group == 'people'
+        # The same: it starts its own server, with WhatsApp off
+        run: SERVER_LOG=server.log NODE_ENV=test node scripts/incident-check.mjs
 
       - name: No unhandled server errors
         if: ${{ !cancelled() }}

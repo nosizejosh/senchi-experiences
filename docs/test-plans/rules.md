@@ -16,7 +16,7 @@ Tests for System → Rules (#1086, D430), System → Costs and cash (#1091, D432
 1. Open **System → Rules**.
 2. Read the labels under **Money**.
 
-**Expected:** Nine subjects and 38 rules. R1 says **Keep at least: 20% · Never under: 18%**, **Measured**, **Under the least to keep: level 1** and **Under the floor: level 1, meant for 3**. R5 says **At most, overall: 1.50%**. Each has your name, or the first admin's, as its owner.
+**Expected:** Nine subjects and 39 rules. R1 says **Keep at least: 20% · Never under: 18%**, **Measured**, **Under the least to keep: level 1** and **Under the floor: level 1, meant for 3**. R5 says **At most, overall: 1.50%**. Each has your name, or the first admin's, as its owner.
 
 ### A2. Find one · 2 min · sysadmin
 **Steps:**
@@ -41,7 +41,7 @@ Tests for System → Rules (#1086, D430), System → Costs and cash (#1091, D432
 **Steps:**
 1. Choose **Pending a measure**, then **Measured**.
 
-**Expected:** Six wait: R22, R23, R24, R25, R27 and R28. Eighteen are measured, R1, R2, R3, R8 and R38 among them. **Partly measured** has R19 and R30, and each says which part when opened.
+**Expected:** Three wait: R22, R24 and R25. Twenty-one are measured, R1, R2, R3, R8, R23, R27, R28 and R38 among them. **Partly measured** has R19 and R30, and each says which part when opened.
 
 ## B. Changing one
 
@@ -202,6 +202,13 @@ What the numbers are depends on the bookings there are. These check that the pag
 1. Open the page on a phone, go to the bottom, then open a rule and close it.
 
 **Expected:** Nothing runs off the side. The gates, the desks and the rules are one under the other, and the sheet closes with its cross.
+
+### D8. Something to do in every open area · 4 min · sysadmin
+**Steps:**
+1. In **System → Atlas**, see that a scout area is open. The next day, open **System → Control room** and find R23.
+2. Open it, then tap **What is behind it** on a line with a place's name.
+
+**Expected:** 1: **Crossed** while any open area and kind is short, with how many have enough, as "1 of 8". Open, that share comes first, then a line for each one short, named as "Atlas test · Craft": "0 bookable", "At least 1", or "2 found", "At least 3". With none short it is **Inside**; with no area open it has no number. 2: the experiences counted, by name and stage, as the atlas is now. No phone number or contact name.
 
 ## E. Risks and dates to keep
 

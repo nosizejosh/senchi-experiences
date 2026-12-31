@@ -211,6 +211,7 @@ Guests see the new values where pages say them: the booking page's **Remind me o
 | | An experience's, meal's and day pass's length when the product has none | 120, 75, 300 minutes | 15 to 600 minutes each |
 | Travel estimates | Road over the straight line; speed; minutes to get going | 130%; 60 km/h; 10 minutes | 100 to 200%; 20 to 100 km/h; 0 to 60 minutes |
 | | Name a guest's spot by a town within; say how far out from; counts as Accra within (#889) | 25 km; 5 km; 15 km | 5 to 60; 1 to 30; 5 to 40 km |
+| Finding places and roads | Who finds the place a guest types and works out the road (#1270) | Our own list of towns and the straight line | or OpenStreetMap, Mapbox or Google |
 | Airport pick-ups and drop-offs | From landing to the car leaving; big bags a car (when the product doesn't say) | 45 minutes; 4 | 15 to 120 minutes; 1 to 10 |
 | | At the airport before the flight home (when the product doesn't say) | 180 minutes | 60 to 360 minutes |
 | | Flights that can share cars land within (#737; 0 never offers it) | 60 minutes | 0 to 180 minutes |
@@ -242,6 +243,17 @@ The day each occasion's plans start on is the occasion's own, in **System → Th
 | People around | Tables a guest can have open at once | 2 | 1 to 5 |
 | People around | Seats a guest can be waiting to hear about at once | 3 | 1 to 10 |
 | People around | Their name, tables and chats are cleared after the trip by | 30 days | 7 to 90 days |
+
+### Finding places and roads
+
+With our own list, a guest can type any of about 130 towns, and times by road are an estimate. A map company also finds landmarks, hotels and addresses, and knows the real road.
+
+- **A page already open** keeps to our own list until it is loaded again.
+- **Before you choose one,** its key has to be in Railway. With no key our own list goes on answering, and the line under the card says so.
+- **If it is slow or down,** our own list answers. Guests see nothing wrong.
+- **What it may cost** is rule R39 in [System → Rules](71-rules.md): 10,000 look-ups a month to start. One search is about eight: a few while the guest types, one for the place, and one for each different place on Home. Coming back to Home with a place remembered costs its roads again. At the limit our own list answers until the next month. One address can use 500 a day.
+- **What the company hears:** the words the guest types, which place they choose, and the start of the road to about a kilometre, never who asked. That start can be where **Near me** or the map put them, once the page has told them so. A guest who tapped Near me before you chose the company keeps our estimate until they tap it again. The privacy notice names the company by itself, as a new version of the notice.
+- What each company finds in Ghana and costs is compared in `docs/code/79-places.md`.
 
 Times are chosen in quarter hours. A plan never starts sooner than three days from today, whatever the day.
 

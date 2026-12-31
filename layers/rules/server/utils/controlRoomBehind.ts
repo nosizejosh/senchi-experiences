@@ -8,8 +8,11 @@ import { addDays } from '../../../catalogue/shared/utils/stayDates'
 import { daysBetween } from '../../../booking/shared/utils/payouts'
 import { countsAsUse } from '../../../catalogue/server/utils/planQuote'
 import { isQuiet } from '../../../themes/shared/utils/occasions'
+import { FAULT_WORDS, TROUBLE_WORDS, type IncidentFault, type IncidentKind } from '../../../tripdays/shared/utils/runbooks'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
 import { liveEntries } from '../entries/entries'
+import { atlasBehind } from '../../../field/server/utils/atlas'
+import { ATLAS_STAGE_WORDS } from '../../../field/shared/utils/atlas'
 import { inDates, keptOn, paidBookings, type PaidBooking } from '../measures/money'
 import { accraToday } from '../measures/series'
 import { CASH_ACCOUNTS, COST_LINES, firstSpend, type Entry } from '../../shared/measures/entries'
@@ -52,6 +55,13 @@ async function moneyIn(title: string, { from, to }: Dates, partner?: string): Pr
     group by 1, 2 order by sum(x.back) desc, sum(x.taken) desc, 1`)
   const sum = (k: 'taken' | 'back') => rows.reduce((n, r) => n + Number(r[k]), 0)
   return section(title, rows.map(r => ({ label: r.code, note: Number(r.back) ? `GH₵${(Number(r.back) / 100).toLocaleString('en-GB')} went back` : '', pesewas: Number(r.taken), to: bookingAt(r.slug, r.code) })), [{ label: 'Came in', pesewas: sum('taken') }, { label: 'Went back', pesewas: sum('back') }])
+}
+
+/** What went wrong on trips in some dates (#1113), beside a partner's refunds and a stop's ratings; nothing went wrong, nothing is added */
+async function wentWrong({ from, to }: Dates, whose: SQL): Promise<BehindSection[]> {
+  const rows = await rowsOf<{ id: string, kind: string, code: string, stop: string, fault: string | null, on: string }>(sql`
+    select id, kind, booking_code as code, stop, fault, on_date::text as on from trip_incident where (told_at at time zone 'UTC')::date between ${from}::date and ${to}::date and ${whose} order by told_at desc`)
+  return rows.length ? [section('What went wrong on the day', rows.map(r => ({ label: r.code, note: `${r.on}, ${TROUBLE_WORDS[r.kind as IncidentKind].label}: ${r.stop}${r.fault ? `. Whose doing: ${FAULT_WORDS[r.fault as IncidentFault]}` : ''}`, pesewas: null, to: `/admin/82brands/trip-days/incidents/${r.id}` })))] : []
 }
 
 /** Some bookings by their ids, each with what is said about it and an amount */
@@ -152,7 +162,11 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
   fixed_cost_share_quarter: a => costsAndMoney(a.day, wholeMonths(a.day, 3)),
   cash_reserve: a => reserve(a.day),
   vat_turnover_12m: a => money('What guests paid', lastMonths(a.day, 12)),
-  refund_share_60d: a => money(a.id ? 'Bookings with this partner in them' : 'What guests paid and got back', lastDays(a.day, 60), isId(a.id) ? a.id : undefined),
+  refund_share_60d: async (a) => {
+    const [dates, partner] = [lastDays(a.day, 60), isId(a.id) ? a.id : undefined]
+    const m = await money(partner ? 'Bookings with this partner in them' : 'What guests paid and got back', dates, partner)
+    return { ...m, sections: [...(m.sections ?? []), ...await wentWrong(dates, partner ? sql`partner_id = ${partner}::uuid` : sql`true`)] }
+  },
   company_overdue: async (a) => {
     // What is still owed on each, as `creditOwed()` has it, the longest late first; one that is settled isn't behind anything
     const rows = await rowsOf<{ id: string, due: string | null, owed: string }>(sql`
@@ -225,7 +239,7 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
     const dates = lastDays(a.day, LOOKS_BACK.answers)
     return { dates, sections: [await stops('Asks whose time to answer has ended', sql`l.asked and (l.partner_due_at at time zone 'UTC')::date between ${dates.from}::date and ${dates.to}::date and (l.answered_at is not null or l.decline_reason is not null)`, r => r.declined === 'timeout' ? 'no answer in time' : r.declined ? 'no' : 'yes', isId(a.id) ? a.id : undefined)] }
   },
-  stop_rating_last10: async a => ({ sections: [await ratings(a.day, isId(a.id) ? a.id : undefined, Number((await ruleLimitsOn('R19', a.day)).last), !isId(a.id))] }),
+  stop_rating_last10: async a => ({ sections: [await ratings(a.day, isId(a.id) ? a.id : undefined, Number((await ruleLimitsOn('R19', a.day)).last), !isId(a.id)), ...(isId(a.id) ? await wentWrong(lastDays(a.day, LOOKS_BACK.answers), sql`product_id = ${a.id}::uuid`) : [])] }),
   partner_paid_days: async (a) => {
     const { from } = lastDays(a.day, LOOKS_BACK.paid)
     return { dates: { from, to: a.day }, sections: [await payoutStops('Paid in these dates, or still waiting', sql`i.amount_pesewas > 0 and i.on_date <= ${a.day}::date and (p.paid_at is null or (p.paid_at at time zone 'UTC')::date >= ${from}::date)`, isId(a.id) ? a.id : undefined, true)] }
@@ -237,6 +251,21 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
   stops_confirmed_by: async (a) => {
     const on = addDays(a.day, 1)
     return { dates: { from: on, to: on }, sections: [await stops('Tomorrow\'s stops with no yes', sql`l.on_date = ${on}::date and l.status = 'requested' and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed')`, () => 'no yes yet')] }
+  },
+  driver_details_by: async (a) => {
+    const on = addDays(a.day, 1)
+    const rows = await rowsOf<{ code: string, slug: string, by: string, on: string }>(sql`
+      select b.code, h.slug, o.name as by, l.on_date::text as on from booking_line l join booking b on b.id = l.booking_id join product p on p.id = l.product_id join organization h on h.id = b.organization_id join organization o on o.id = coalesce(l.supplier_organization_id, l.organization_id)
+      where p.kind = 'transfer' and l.on_date between ${a.day}::date and ${on}::date and l.status in ('held', 'quoted', 'accepted') and b.status in ('confirmed', 'balance_due', 'paid') and b.forgotten_at is null
+        and not exists (select 1 from trip_driver d where d.booking_line_id = l.id and d.told_version = d.version and d.told_for = l.on_date) order by l.on_date, b.code`)
+    return { dates: { from: a.day, to: on }, sections: [section('Pick-ups whose guest hasn\'t the driver', rows.map(r => ({ label: r.code, note: `${r.by} · ${r.on}`, pesewas: null, to: bookingAt(r.slug, r.code) })))], more: [{ label: 'Trip days', to: '/admin/82brands/trip-days' }] }
+  },
+  // What went wrong today, and each nobody has answered (#1113)
+  incident_first_response: async (a) => {
+    const rows = await rowsOf<{ id: string, kind: string, code: string, stop: string, answered: boolean, minutes: number }>(sql`
+      select id, kind, booking_code as code, stop, answered_at is not null as answered, ceil(extract(epoch from coalesce(answered_at, now()) - told_at) / 60)::int as minutes from trip_incident
+      where ${a.day}::date in ((told_at at time zone 'UTC')::date, (answered_at at time zone 'UTC')::date) or (answered_at is null and closed_at is null) order by answered_at is not null, minutes desc`)
+    return { dates: { from: a.day, to: a.day }, sections: [section('What went wrong', rows.map(r => ({ label: r.code, note: `${TROUBLE_WORDS[r.kind as IncidentKind].label}, ${r.stop}: ${r.answered ? `answered after ${r.minutes} minutes` : `waiting ${r.minutes} minutes`}`, pesewas: null, to: `/admin/82brands/trip-days/incidents/${r.id}` })))], more: [{ label: 'What went wrong before', to: '/admin/82brands/trip-days/incidents' }] }
   },
   review_asked: async (a) => {
     const { reviewDays } = await rulesOn(MESSAGE_RULES, a.day)
@@ -279,6 +308,7 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
     const dates = lastDays(a.day, LOOKS_BACK.refused)
     return { dates, ...only(`${SYSTEM}/activity?q=ai.refused&from=${dates.from}&to=${dates.to}`, 'Activity, what was refused', 'Each refusal is a line in the activity log.') }
   },
+  place_lookups: async () => only(`${SYSTEM}/planner`, 'Planner', 'Who answers, and this month\'s look-ups, are under Finding places and roads. What anyone typed isn\'t kept.'),
   risk_review: async (a) => {
     const rows = await rowsOf<{ name: string, on: string | null, paper: boolean }>(sql`
       select name, reviewed_on::text as on, false as paper from risk where closed_at is null ${isId(a.id) ? sql`and id = ${a.id}::uuid` : sql``}
@@ -286,6 +316,14 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
     const row = (r: typeof rows[number]) => ({ label: r.name, note: r.paper ? r.on ? `lapses ${r.on}` : 'it needs a date' : `last reviewed ${r.on}`, pesewas: null, to: `${SYSTEM}/control-room#${r.paper ? 'papers' : 'risks'}` })
     const of = (paper: boolean) => rows.filter(r => r.paper === paper).map(row)
     return { sections: [...(a.kind === 'paper' ? [] : [section('Open risks, the oldest review first', of(false))]), ...(a.kind === 'risk' ? [] : [section('Papers and filings', of(true))])] }
+  },
+  // R23 (#1246): the open areas and kinds its share is of, or the experiences one count is of. The atlas keeps no history, so it is as it is now
+  atlas_coverage: async (a) => {
+    const found = await atlasBehind(a.part)
+    const more = [{ label: 'Atlas', to: `${SYSTEM}/atlas` }]
+    if (found.experiences) return { more, sections: [section(`${a.kind === 'bookable' ? 'Guests can book' : 'Found'}${found.cell ? `: ${found.cell}` : ''}, as the atlas is now`, found.experiences.map(e => ({ label: e.name, note: ATLAS_STAGE_WORDS[e.stage], pesewas: null, to: `${SYSTEM}/atlas/${e.id}` })))] }
+    const cells = (gap: boolean) => found.cells.filter(c => !!c.gap === gap).map(c => ({ label: c.label, note: `${c.located} found, ${c.bookable} bookable`, pesewas: null, to: `${SYSTEM}/atlas` }))
+    return { more, sections: [section('Short of enough, as the atlas is now', cells(true)), section('With enough', cells(false))] }
   },
   capa_clocks: async (a) => { const b = await correctiveBehind(a.part); return { sections: [section(b.title, b.rows)] } },
   channel_dependency: async (a) => {

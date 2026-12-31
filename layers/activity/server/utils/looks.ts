@@ -34,6 +34,7 @@ export const LOOKS: Look[] = [
   { method: 'GET', path: /^\/api\/host\/([^/]+)\/bookings\/([^/]+)$/, again: true, event: m => ({ action: 'booking.contact_opened', subject: { type: 'booking', id: m[2]!.toUpperCase() } }) },
   { method: 'GET', path: /^\/api\/host\/([^/]+)\/guests$/, again: true, event: m => ({ action: 'guest.list_read', subject: org(m[1]!) }) },
   { method: 'GET', path: /^\/api\/partner\/([^/]+)\/lines\/([^/]+)\/contact$/, again: true, event: m => ({ action: 'booking.contact_opened', subject: { type: 'booking_line', id: m[2]! }, facts: { line: m[2] } }) },
+  { method: 'GET', path: /^\/api\/trip-days\/bookings\/([^/]+)\/contact$/, again: true, event: m => ({ action: 'tripdays.contact_opened', subject: { type: 'booking', id: m[1]!.toUpperCase() } }) },
   { method: 'POST', path: /^\/api\/admin\/guests\/find$/, event: () => ({ action: 'guest.looked_up' }) },
   { method: 'GET', path: /^\/api\/org\/files\/([^/]+)$/, again: true, event: m => ({ action: 'file.opened', subject: { type: 'file', id: m[1]! } }) },
   { method: 'GET', path: /^\/api\/host\/([^/]+)\/payouts\/statement$/, event: (m, q) => ({ action: 'statement.exported', subject: org(m[1]!), facts: { partner: q.get('partner'), affiliate: q.get('affiliate'), month: q.get('month') } }) },

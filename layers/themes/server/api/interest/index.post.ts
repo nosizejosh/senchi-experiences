@@ -4,8 +4,7 @@ import { interestSignup, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { interestConsentSentence, OFFERS_CONSENT, PRIVACY_VERSION } from '../../../shared/utils/wording'
-import { rulesNow } from '~~/server/utils/ruleSettings'
-import { privacyVersion, RETENTION_RULES } from '../../../../booking/shared/utils/retentionRules'
+import { privacyVersionNow } from '../../../../booking/server/utils/privacyVersionNow'
 import { consentTime } from '../../utils/consentTime'
 import { checkConsentToken } from '../../utils/consentToken'
 
@@ -65,7 +64,7 @@ export default defineEventHandler(async (event) => {
   let sentence = interestConsentSentence(t)
   // The privacy version the page was built with, when its signature proves it; else today's (D133, D174)
   const signed = input.wording !== undefined ? checkConsentToken(input.theme, input.wording, input.wordingToken) : null
-  const version = signed ?? privacyVersion(await rulesNow(RETENTION_RULES))
+  const version = signed ?? await privacyVersionNow()
   if (input.wording !== undefined && input.wording.trim() !== sentence.trim()) {
     // Words the site showed before they were changed: kept as shown (#493, D174)
     if (!signed) {
