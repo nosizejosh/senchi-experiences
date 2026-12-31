@@ -23,7 +23,7 @@ import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
 
 /** Bookings whose trip happened: paid, and every day of it is behind us (Ghana's date) */
-const TRIP_DONE = sql`b.status in ('paid', 'completed') and (select max(l.on_date) from booking_line l where l.booking_id = b.id) < current_date`
+export const TRIP_DONE = sql`b.status in ('paid', 'completed') and (select max(l.on_date) from booking_line l where l.booking_id = b.id) < current_date`
 /** Successful payments of a booking, not one held for a refund (D268), less refunds paid out or on their way, both by what was owed, so what was added to a small refund (#981, D390) is never taken off (#791, D342) */
 const netOf = (which: SQL) => sql`((select coalesce(sum(p.amount_pesewas), 0) from payment p where p.booking_id = b.id and p.status = 'success' and p.refund_held_at is null and ${which})
   - (select coalesce(sum(r.amount_pesewas), 0) from payment_refund r join payment p on p.id = r.payment_id where r.booking_id = b.id and r.status in ('processed', 'pending') and p.refund_held_at is null and ${which}))`
@@ -36,7 +36,7 @@ const CREDIT_ORDERS = sql`(case when b.on_credit_at is null then 0 else greatest
  * order's money (D310), so a trip refunded in full beside an order that was
  * kept earns nothing. A company's bank transfers count (D254).
  */
-const TRIP_KEPT = sql`(${netOf(sql`p.stay_order_id is null`)}
+export const TRIP_KEPT = sql`(${netOf(sql`p.stay_order_id is null`)}
   + (select coalesce(sum(case t.direction when 'out' then -t.amount_pesewas else t.amount_pesewas end), 0) from bank_transfer t where t.booking_id = b.id and t.status = 'received')
   - ${CREDIT_ORDERS})`
 /** What the trip itself costs */
@@ -182,25 +182,8 @@ async function rewardReferrers(s: CodeSettings) {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`referral:${t.code}`}))`)
       const [{ n }] = (await tx.execute(sql`select count(*)::int as n from gift_card where referral_code = ${t.code} and source = 'referral' and created_at > now() - interval '365 days'`)).rows as [{ n: number }]
       if (n >= t.referrerCapPerYear) return 'the yearly cap is reached'
-      const terms = cardTerms(ghanaToday(), { ...s.giftCards, refundDays: 0 })
-      const [card] = await tx.insert(giftCard).values({
-        source: 'referral',
-        amountPesewas,
-        balancePesewas: 0,
-        validUntil: terms.validUntil,
-        refundUntil: null,
-        extendDays: terms.extendDays,
-        hostIds: terms.hostIds,
-        recipientName: (owner!.contact_name.split(/\s+/)[0] ?? '').slice(0, 60) || null,
-        fromName: siteBrand().name.slice(0, 60),
-        note: 'Thank you for sending a friend our way.',
-        sendTo,
-        referralCode: t.code
-      }).returning()
-      const code = await freshCardCode(tx)
-      const locked = (await lockCard(tx, { id: card!.id }))!
-      await moveBalance(tx, locked, { kind: 'issue', amountPesewas, bookingCode: d.code, reason: 'referral reward', set: { code, codeLast4: code.slice(-4), status: 'active', issuedAt: new Date() } })
-      return { cardId: card!.id, amountPesewas }
+      const cardId = await issueRewardCard(tx, s, { amountPesewas, sendTo, recipientName: owner!.contact_name.split(/\s+/)[0] ?? '', note: 'Thank you for sending a friend our way.', referralCode: t.code, bookingCode: d.code, reason: 'referral reward' })
+      return { cardId, amountPesewas }
     })
     if (typeof result === 'object') {
       given++
@@ -212,6 +195,34 @@ async function rewardReferrers(s: CodeSettings) {
     }
   }
   return given
+}
+
+/**
+ * A card nobody paid for: a referrer's reward (D171), or a spotter's for a tip
+ * (#1110, D508), which has no referral code. Under the card terms of the day,
+ * and never paid back in cash. The caller has decided that it is earned, once;
+ * `sendCard()` sends it after the transaction.
+ */
+export async function issueRewardCard(tx: Tx, s: CodeSettings, o: { amountPesewas: number, /** Null when no text can reach them: they have its page's link another way */ sendTo: string | null, recipientName: string | null, note: string, referralCode: string | null, bookingCode?: string, reason: string }): Promise<string> {
+  const terms = cardTerms(ghanaToday(), { ...s.giftCards, refundDays: 0 })
+  const [card] = await tx.insert(giftCard).values({
+    source: 'referral',
+    amountPesewas: o.amountPesewas,
+    balancePesewas: 0,
+    validUntil: terms.validUntil,
+    refundUntil: null,
+    extendDays: terms.extendDays,
+    hostIds: terms.hostIds,
+    recipientName: o.recipientName?.slice(0, 60) || null,
+    fromName: siteBrand().name.slice(0, 60),
+    note: o.note,
+    sendTo: o.sendTo,
+    referralCode: o.referralCode
+  }).returning()
+  const code = await freshCardCode(tx)
+  const locked = (await lockCard(tx, { id: card!.id }))!
+  await moveBalance(tx, locked, { kind: 'issue', amountPesewas: o.amountPesewas, bookingCode: o.bookingCode, reason: o.reason, set: { code, codeLast4: code.slice(-4), status: 'active', issuedAt: new Date() } })
+  return card!.id
 }
 
 async function freshCardCode(tx: Tx) {
