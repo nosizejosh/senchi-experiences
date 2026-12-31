@@ -249,7 +249,7 @@ async function mornings({ now, today, minute, until, rules }: Clock): Promise<Ar
     if (!morningDue({ minute, starts: meet?.time ?? null, from: rules.tripTodayFrom, lead: rules.tripTodayLead, until })) continue
     // Which pick-up's driver it named, by its id alone (D402)
     const own = meet?.own
-    out.push(await tellGuest(b, 'trip_today', subject, () => ({ meet }), now, own && (() => trace({ action: 'tripdays.driver_in_morning', subject: { type: 'booking', id: b.code }, facts: { line: own.line } }))))
+    out.push(await tellGuest(b, 'trip_today', subject, () => ({ meet }), now, own ? () => trace({ action: 'tripdays.driver_in_morning', subject: { type: 'booking', id: b.code }, facts: { line: own.line } }) : undefined))
   }
   return out
 }

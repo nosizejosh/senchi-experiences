@@ -67,16 +67,7 @@ export interface GuestNotice {
   /** booking_received: asked for a quote, or paid and waiting for a partner */
   waitingFor?: 'quote' | 'partner'
   /** Where and when the day starts; null when nothing says */
-  meet?: {
-    time: string
-    place: string | null
-    pickup: boolean
-    /** The partner that runs the pick-up, and its number */
-    driver?: string | null
-    phone?: string | null
-    /** Who drives it, when that is known and switched on (#1289); `line` is for the event log */
-    own?: { name: string, phone: string, car: string, line?: string } | null
-  } | null
+  meet?: { time: string, place: string | null, pickup: boolean, driver?: string | null, phone?: string | null, /** The driver's own details, when known and switched on (#1289); `line` for the event log */ own?: { name: string, phone: string, car: string, line?: string } | null } | null
   /** balance_due */
   leftPesewas?: number
   balanceDueDate?: string | null
