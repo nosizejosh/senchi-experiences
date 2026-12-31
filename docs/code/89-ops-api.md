@@ -38,10 +38,12 @@ Content-Type: application/json
 | `read_pipeline` | `listLeads()` | contact, role, source, next step's words, notes, owner; an organiser's name |
 | `read_atlas` | `atlasOffice()` | pin, and whether there is a contact |
 | `read_tasks` | `waitingTasks()` of its own desk, and its drafts, by title | a note, another desk's, or one the app left: those can name a lead |
+| `read_asks` | `asksForDesks()` (#1111) | who asked, and what fewer than the setting wanted. Empty while atlas leads are off |
 | `create_draft` | inserts `ops_draft` | |
 | `create_task` | `leaveTask()` | |
 | `create_lead` | `addLead()` | |
 | `create_atlas_entry` | `addEntry()` with source `lead`; 409 for one we have (`notKnown()`) | |
+| `propose_atlas_lead` | `proposeFromDesk()`: a lead to say yes or no to, in System → Atlas leads ([77](77-atlas.md#leads-1111-d499-d500)). 409 for one we have or were asked about, or while they are off | |
 
 ## Files
 
