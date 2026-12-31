@@ -31,8 +31,8 @@ useSeoMeta({
   // The product's page is the one to find in a search; this is for somebody on their way
   robots: 'noindex, follow'
 })
+useHead({ titleTemplate: null })
 useHead(() => ({
-  titleTemplate: null,
   link: [{ rel: 'canonical', href: link.value }],
   script: on.value ? ldScript([{ '@context': 'https://schema.org', '@type': 'Place', 'name': title.value, 'description': said.value, 'url': link.value, 'geo': { '@type': 'GeoCoordinates', 'latitude': on.value.gate.pin.lat, 'longitude': on.value.gate.pin.lng } }]) : []
 }))
