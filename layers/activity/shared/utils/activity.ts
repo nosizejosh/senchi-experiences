@@ -124,7 +124,7 @@ const FACTS: Record<string, FactKind[]> = {
   // Days
   date: ['day'], onDate: ['day'], dueOn: ['day'], validUntil: ['day'], receivedOn: ['day'], sentOn: ['day'], paidOn: ['day'], expiresOn: ['day'], weekOf: ['day'], usableFrom: ['day'], deadline: ['day'], cutoff: ['day'], month: ['month'],
   // How many
-  day: ['count'], daysBefore: ['count'], payer: ['count'], payers: ['count'], skipped: ['count'], unreachable: ['count'], refunds: ['count'], phones: ['count'], stops: ['count'], payouts: ['count'], nights: ['count'], guests: ['count'], bookings: ['count'], items: ['count'], itemsBefore: ['count'], treasures: ['count'], photos: ['count'], days: ['count'],
+  day: ['count'], daysBefore: ['count'], payer: ['count'], payers: ['count'], skipped: ['count'], unreachable: ['count'], refunds: ['count'], phones: ['count'], stops: ['count'], payouts: ['count'], nights: ['count'], guests: ['count'], bookings: ['count'], incidents: ['count'], items: ['count'], itemsBefore: ['count'], treasures: ['count'], photos: ['count'], days: ['count'],
   signups: ['count'], plans: ['count'], surprises: ['count'], testers: ['count'], teams: ['count'], made: ['count'], files: ['count'], accounts: ['count'], albums: ['count'], chats: ['count'], refused: ['count'], added: ['count'], updated: ['count'], retired: ['count'], issueNumber: ['count'], leads: ['count'],
   sent: ['count'], held: ['count'], failed: ['count'], gone: ['count'],
   // Yes or no

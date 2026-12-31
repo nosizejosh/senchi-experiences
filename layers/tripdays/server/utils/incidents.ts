@@ -21,6 +21,7 @@ import { minutesBetween, type IncidentLine, type IncidentView } from '../../shar
 import { TRIP_DAY_RULES } from '../../shared/utils/tripDayRules'
 import { newsMessage } from '../../shared/utils/tripDayWords'
 import { accraDay, dayStop, withItsTime } from './dayStops'
+import { clearIncidentWords } from './incidentGuestData'
 import { callAboutIncident, incidentRow, stopCallingAboutIncident, type Incident } from './incidentCalls'
 import { askedForStop, askIds, askParts, beingAsked, refundParts, remediesFor } from './remedies'
 import { runbookNow } from './runbookStore'
@@ -351,8 +352,7 @@ export async function incidentView(id: string, me: { id: string, staff: boolean 
 /** Once a night: what people typed about a guest who has since been forgotten, and the corrective action of one that is still open after a day, or whose own didn't open as it was closed */
 export async function tidyIncidents(): Promise<number> {
   const db = getAdminDB()
-  const words = (await db.execute(sql`update trip_incident_event e set words = null from trip_incident i join booking b on b.id = i.booking_id where e.incident_id = i.id and e.words is not null and b.forgotten_at is not null returning e.id`)).rows.length
-    + (await db.execute(sql`update trip_incident i set outcome = null, message = '' from booking b where b.id = i.booking_id and (i.outcome is not null or i.message <> '') and b.forgotten_at is not null returning i.id`)).rows.length
+  const words = await clearIncidentWords(db, sql`b.forgotten_at is not null`)
   if (words) await trace({ action: 'incident.words_cleared', level: 'platform', facts: { items: words } })
   for (const i of await db.select().from(tripIncident).where(sql`coalesce(${tripIncident.closedAt}, ${tripIncident.createdAt} + interval '1 day') between now() - interval '3 days' and now()`)) await openItsAction(i)
   return words
