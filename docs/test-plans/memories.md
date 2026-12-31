@@ -306,7 +306,7 @@ Set up first: as Josh, on a partner's product (Catalogue, the product's page), s
 **Steps:**
 1. Open **Privacy notice** and find **Memories: your group's photos and clips** and **How long we keep it**.
 
-**Expected:** it says the album is open from the trip's first day and who can open it (not our own team, the host or partners), and when a system administrator could reach a stored file (a fault, something reported, a photo whoever added it allowed, the law), that the site never asks for the camera, that photos are made smaller and lose hidden details including where they were taken, that the phone keeps unsent items for up to 3 days, that removing deletes for good, that the album is for the people who joined by the trip's last day, that each phone keeps the album's key in its storage and as a cookie only the album reads, that hidden details are removed from photos and clips when they arrive, that hearts and Not in our story marks are kept, that leaving the plan closes the album, that an organiser can invite a surprise's guest of honour with a link that works once for 7 days, that a photographer booked through us adds its own photos on a shelf of its own and sees only those, that the album is kept 13 months then deleted, that nothing is used for marketing unless whoever added it says so and everyone recognisable agrees in writing (a parent for a child), how that yes is seen, stopped and taken back, what an AI company gets (never the photo or a name), what a public link is and what switching it off can't do, and the anniversary reminder. "How long we keep it" points to it.
+**Expected:** it says the album is open from the trip's first day and who can open it (not our own team, the host or partners), and when a system administrator could reach a stored file (a fault, something reported, a photo whoever added it allowed, the law), that the site never asks for the camera, that photos are made smaller and lose hidden details including where they were taken, that the phone keeps unsent items for up to 3 days, that removing deletes for good, that the album is for the people who joined by the trip's last day, that each phone keeps the album's key in its storage and as a cookie only the album reads, that hidden details are removed from photos and clips when they arrive, that hearts and Not in our story marks are kept, that leaving the plan closes the album, that an organiser can invite a surprise's guest of honour with a link that works once for 7 days, that a photographer booked through us adds its own photos on a shelf of its own and sees only those, that the album is kept 13 months then deleted, that nothing is used for marketing unless whoever added it says so and everyone recognisable agrees in writing (a parent for a child), how that yes is seen, stopped and taken back, who can lift a Not in our story, that our team's look at an allowed photo is recorded, what an AI company gets (never the photo), what a public link is and what switching it off can't do, and the anniversary reminder. "How long we keep it" points to it.
 
 ### G2. The notice's version moved · 3 min · sysadmin
 **Steps:**
@@ -433,9 +433,10 @@ Run these with the content queue switched on (content queue plan, 0). With it of
 ### J4. Someone else stops it · 4 min · guest
 **Steps:**
 1. As member 1, allow the photo again. As member 2, tap **Not in our story** on it.
-2. As the organiser, put it back in the story.
+2. As the organiser, put it back in the story. As member 1, open it.
+3. As member 2, tap **Not in our story** on it again, then put it back yourself. As member 1, open it.
 
-**Expected:** 1: it is left out of the story, and no longer says it may be used. 2: it still doesn't: member 1 would have to say yes again.
+**Expected:** 1: it is left out of the story, and no longer says it may be used. 2: member 1 sees "Someone on the trip marked this photo Not in our story, so it can't be used publicly." and no **Allow public use…**. 3: member 1 is offered **Allow public use…** again.
 
 ### J5. A quiet occasion · 3 min · guest
 **Steps:**

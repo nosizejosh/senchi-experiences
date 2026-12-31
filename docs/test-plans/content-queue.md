@@ -50,7 +50,7 @@ Tests for System → Sales → Content queue: photos guests allowed for public u
 **Steps:**
 1. Take the name out, choose **Nobody can be recognised**, and tap **Write the words**.
 
-**Expected:** the window closes and the photo is on the screen under **To read and approve**, **Waits for your yes**, with a caption, a WhatsApp card's title and words, and a guide paragraph. No price, link, name or words in quotation marks. "On record: nobody in the photo can be recognised." There is nothing to copy or download yet.
+**Expected:** the window closes and the photo is on the screen under **To read and approve**, **Waits for your yes**, with a caption, a WhatsApp card's title and words, and a guide paragraph. No price, link, name or words in quotation marks. "On record: nobody in the photo can be recognised." There is nothing to copy or download yet. In **System → Approvals** it says "Approve it in System → Content queue, where the picture and the words are." and has no **Approve**.
 
 ### B4. A change is held to the rules · 3 min · sysadmin
 **Steps:**

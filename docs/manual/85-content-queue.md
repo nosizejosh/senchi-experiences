@@ -16,7 +16,7 @@ You need two-step sign-in to open a guest's photo or to do anything here.
 
 In the group's album, whoever added a photo can tap **Allow public use…** on it. They read what it means and can tick that AI was used. Everyone on the trip then sees that they said yes.
 
-The photo comes to **Photos you may use** the day after the trip's last day. You see what it is of, never whose it is or which trip. Photos from a funeral weekend are never asked for.
+The photo comes to **Photos you may use** the day after the trip's last day. You see what it is of, never whose it is or which trip. Each time you open one is recorded. Photos from a funeral weekend are never asked for.
 
 ## Write for a photo
 
@@ -30,7 +30,9 @@ You get a caption, a WhatsApp card and a paragraph for the guide. When the desk 
 
 ## Approve it
 
-Read the words beside the picture under **To read and approve**. **Change** what you like: the same rules hold for you, so no prices, names or links. Then **Approve**. By approving you say that what is on record about the people and about AI is right. It also waits in **System → Approvals**, where you can decline it with a reason.
+Read the words beside the picture under **To read and approve**. **Change** what you like: the same rules hold for you, so no prices, names or links. Then **Approve**. By approving you say that what is on record about the people and about AI is right. It also shows in **System → Approvals**, where you can decline it with a reason, but not approve it: the picture and the words are only here.
+
+The rules catch a lot, not everything. Read for a name, a claim or a price they missed.
 
 ## Publish it yourself
 
@@ -43,7 +45,7 @@ Under **Approved**:
 
 ## When somebody changes their mind
 
-A photo stops at once, approved or not, when whoever added it takes it back or removes it, when anyone on the trip marks it **Not in our story**, when whoever added it leaves the plan, or when the album ends. You can't download it any more. What you already posted stays where you posted it: take it down there.
+A photo stops at once, approved or not, when whoever added it takes it back or removes it, when anyone on the trip marks it **Not in our story**, when whoever added it leaves the plan, or when the album ends. You can't download it any more, and its words are deleted. After a **Not in our story**, it can't be allowed again until that person puts it back. What you already posted stays where you posted it: take it down there.
 
 ## A launch kit for a new partner
 

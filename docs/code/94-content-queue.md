@@ -22,14 +22,20 @@ Outside its own files: `allow` and `take_back` in the album's `act.post.ts`, and
 
 ## Tables
 
-- **`memory_item`**: `public_ok_at`, `public_ok_words`, `public_ok_ai`. The database refuses a permission on a clip or the photographer's set, or without its words.
-- **`content_item`**: 82Brands' own, row-level security on with no policy. `post` names a `memory_item` and goes with it (cascade). `kit` names a partner, a product and a photo. One at a time for each photo and each partner, by unique indexes. No name, and no copy of a picture.
+- **`memory_item`**: `public_ok_at`, `public_ok_words`, `public_ok_ai`, and `public_no_by`: who else said Not in our story, each by their own id. `hide` adds the one who says it, `unhide` takes out only the one who does, and `allow` is refused while anyone is there, whatever `hidden_from_story` says. The database refuses a permission on a clip or the photographer's set, or without its words.
+- **`content_item`**: 82Brands' own, row-level security on with no policy. `post` names a `memory_item` and goes with it (cascade). `kit` names a partner, a product and a photo. One at a time for each photo and each partner, by unique indexes. No name, and no copy of a picture. `words` is what the desk wrote or a person settled on; `edited` is a change that waits for a yes.
 
 ## The gate
 
 `photoNow(id)` reads a photo only where `public_ok_at` is set, then asks `whyNotPhoto()`: its adder left, Not in our story, a quiet occasion, the album ended, the trip not over. Nothing is cached. It is asked again each time one is shown, drafted, approved, copied or downloaded. A new reader goes through it: `one-way-doors.test.ts` lists the file that may reach the store.
 
-`stopContentFor()` is called where a no is said (`take_back`, `hide`), so the words go in the same request. Leaving the plan and the album's end need no call: the gate sees them.
+`stopContentFor()` is called where a no is said (`take_back`, `hide`), so everything written goes in the same request (`GONE`). Removing the photo and the album's end take the row with them. When its adder leaves the plan, the gate sees it at once, and `clearLeaversContent()` clears the words that night, in the albums' own job.
+
+## The approval holds a fingerprint
+
+An approval is kept, shown and emailed, and a guest's no can't reach it. So its input is `{ item, version, words }` with `words` a SHA-256 (`wordsPrint()`), and its lines never say what is in the picture or where agreements are kept. `wordsOf()` finds the words it is about, in `edited` or `words`. The seal still covers them: other words, another fingerprint. The kind's `there` makes the inbox offer no Approve, and say where to.
+
+A person's change goes to `…/items/:id/words`: it is kept in `edited`, then the approval's own `edit()` holds it to the rules and takes its fingerprint. Refused, `edited` is about no approval and is never used.
 
 ## An item's states
 
@@ -50,13 +56,14 @@ All but the first need two-step sign-in.
 | Route | What |
 | --- | --- |
 | `GET /api/admin/content-queue` | Photos to write for, partners without a kit, items |
-| `GET …/photos/:id` | An allowed photo's bytes; 404 for any other |
+| `GET …/photos/:id` | An allowed photo's bytes (`?small=1` for the small one), named `not-approved-…`; 404 for any other. Each is an event, `memory.photo_opened` (`looks.ts`) |
 | `POST …/photos/:id/draft` | `{ shows, people, peopleWhere?, made }` |
 | `POST …/kits` | `{ partner, product, photo, made }` |
+| `POST …/items/:id/words` | `{ seal, words }`: a person's change, every part |
 | `POST …/items/:id/again`, `/ask`, `/out`, `/used` | Write again, ask for the yes again, take out, "I published it" |
 | `GET …/items/:id/picture` | The approved picture as a JPEG file, named |
 
-Approve and change are the inbox's own routes.
+Approve is the inbox's own route.
 
 ## To change something
 

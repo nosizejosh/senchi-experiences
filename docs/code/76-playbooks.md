@@ -70,7 +70,7 @@ Call `perform()` and `putBack()`, never `act()` or `undo()`.
 
 `sales_draft` (#1096, D472) is a kind whose input is words: `look()` puts all of them in `will`, `edit()` takes new ones, and its `act()` marks a draft ready to copy. The inbox's own page changes amounts only (#1271), so words are changed where they were written, through the same `/edit` route.
 
-`content` (#1101, D513) is the content queue's, behind the publishing door: words and a picture a person publishes. The words are changed on its own page, as a sales draft's are.
+`content` (#1101, D513) is the content queue's, behind the publishing door: words and a picture a person publishes. Its input holds a fingerprint of the words, never the words, so a guest's no leaves none here (D512). A kind with `there` can't be approved from the inbox, which says where instead: on its own page, beside the picture.
 
 A playbook's action needs no kind of its own: `perform()` asks for the approval it is done under, claimed for that run (`claimedFor()`).
 

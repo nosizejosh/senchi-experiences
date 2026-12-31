@@ -14,7 +14,7 @@ The album is the group's photos and clips from one trip, private to the people o
 | Asks for a note in a year | Remind me on this phone in a year | One push on the first anniversary (D211) |
 | A surprise's guest of honour | `/m/<token>` | An organiser's invite: opens the album once, on the phone that taps it, for the album's invite days (7 by default, #662, D276) (D258) |
 | The photographer's set | The wall's shelf **From your photographer** | On its own shelf above the wall; **Save the set**; **Show them in the main album** per person (#587) |
-| Allows a photo of their own for public use, or takes it back | One photo: **Allow public use…** | Only while the content queue is on; everyone on the trip sees it, and anyone's Not in our story stops it (#1101, D512, [94](94-content-queue.md)) |
+| Allows a photo of their own for public use, or takes it back | One photo: **Allow public use…** | Only while the content queue is on; everyone on the trip sees it, and anyone's Not in our story stops it until they put it back themselves (#1101, D512, [94](94-content-queue.md)) |
 | The story and a public link | — | Phase 2 (D211) |
 
 ## Files
