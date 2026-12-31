@@ -115,6 +115,8 @@ const FACTS: Record<string, FactKind[]> = {
   rule: ['slug'], playbook: ['slug'], measure: ['slug'], level: ['count'], value: ['amount'], limit: ['amount'],
   // A trip-day incident: its step by its short name (#1113)
   incident: ['id'], step: ['slug'], minutes: ['count'],
+  // An ad campaign as it was logged, by its id (#1097)
+  campaign: ['id'],
   // A scout's prospect: its area, and what it offers (#1102)
   area: ['id'], category: ['slug'], metres: ['count'],
   // An atlas entry: who told us, and the one it was merged into (#1109)

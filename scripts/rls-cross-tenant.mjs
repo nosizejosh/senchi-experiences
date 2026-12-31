@@ -306,6 +306,12 @@ try {
     await client.query(`INSERT INTO runbook_version (id, organization_id, kind, version, content, reason) VALUES ($1, $2, 'weather', 1, '{}', 'RLS check')`, [id(), org])
   }
   await client.query(`INSERT INTO rule_entry (id, organization_id, kind, day, line, amount_pesewas, how) VALUES ($1, $2, 'cost', '2020-01-01', 'tools', 1, 'typed')`, [id(), A])
+  // What ads sell and cost (#1097): 82Brands' own, and only the server reads them
+  for (const org of [A, B]) {
+    const c = id()
+    await client.query(`INSERT INTO ad_campaign (id, organization_id, channel, campaign, ratings, ratings_needed, started_on) VALUES ($1, $2, 'rls-check', 'rls-check', 5, 5, '2020-01-01')`, [c, org])
+    await client.query(`INSERT INTO ad_spend (id, organization_id, campaign_id, day, amount_pesewas, micros, currency) VALUES ($1, $2, $3, '2020-01-01', 1, 1, 'GHS')`, [id(), org, c])
+  }
   // The risk register and its papers (#1125): 82Brands' own, and only the server reads them
   for (const org of [A, B]) {
     const [r, o] = [id(), id()]
@@ -389,6 +395,8 @@ try {
     ['approval', 0, 0, 0, 0],
     ['come_back', 0, 0, 0, 0],
     ['rule_entry', 0, 0, 0, 0],
+    ['ad_campaign', 0, 0, 0, 0],
+    ['ad_spend', 0, 0, 0, 0],
     ['duty_person', 0, 0, 0, 0],
     ['duty_day', 0, 0, 0, 0],
     ['duty_call', 0, 0, 0, 0],

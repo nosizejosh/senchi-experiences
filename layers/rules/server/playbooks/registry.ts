@@ -13,7 +13,7 @@ import type { RuleLevel } from '../../shared/utils/rulebook'
 import { businessRule } from '../../shared/utils/rulebook'
 
 /** The fixed list: nothing else can be named by a playbook, a desk or a request */
-export const ACTION_KEYS = ['pause_instant_booking', 'block_credit', 'raise_flag', 'chase_partner', 'chase_driver', 'call_duty_partner', 'call_duty_driver', 'call_duty_incident', 'send_come_back'] as const
+export const ACTION_KEYS = ['pause_instant_booking', 'block_credit', 'raise_flag', 'chase_partner', 'chase_driver', 'call_duty_partner', 'call_duty_driver', 'call_duty_incident', 'pause_ad_set', 'send_come_back'] as const
 export type ActionKey = typeof ACTION_KEYS[number]
 
 /**
@@ -34,6 +34,8 @@ export interface Test {
   fixed?: number
   /** From the limit's unit to the measure's: a percent is 100 basis points, a month 100 hundredths */
   times?: number
+  /** At its line is crossed already: R8's seven days are a breach on the seventh, not the eighth */
+  reached?: true
   /** What the task is about, when the part has another name for it: `used:<id>` is a company */
   about?: string
   /** It counts from the day this limit holds (R31's stop dates), or between these days (R2 has a limit for 2028 and one from 2029) */
@@ -136,6 +138,11 @@ export const PLAYBOOKS: Playbook[] = [
   {
     id: 'incident-call', name: 'Nobody has answered an incident: call whoever is on duty', rule: 'R28', breach: 'level', action: 'call_duty_incident',
     when: [{ measure: 'incident_first_response', part: 'incident:*', over: 'minutes', live: true, says: '{name}: nobody has answered for {value} minutes. The most is {limit}.' }]
+  },
+  // Ads that cost too much (#1097, D502): a run for each logged campaign
+  {
+    id: 'cost-pause', name: 'A campaign costs too much to win a booking: pause its ad set', rule: 'R8', breach: 'level', action: 'pause_ad_set',
+    when: [{ measure: 'cost_to_win', part: 'over:*', about: 'campaign', over: 'days', reached: true, says: '{name}: winning a booking has cost more than the most it may for {value} in a row. It is a breach at {limit}.' }]
   },
   // Come-back messages (#1099, D510): not a breach but somebody due one. The run is over once everyone due has been asked for. The first of each waits for a yes (`firstWaits`)
   {

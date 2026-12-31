@@ -228,7 +228,7 @@ export const CONTROL_JUDGES: Record<string, { /** The part whose days are the tr
       return run >= wait ? l : { ...l, state: 'amber' as const, why: `Over for ${run} ${run === 1 ? 'day' : 'days'}; it is a breach after ${wait}` }
     })
   } },
-  // The app knows no campaign's product, so nothing says that one runs too soon
+  // A campaign is held to it as it is logged (#1097), so nothing here says that one runs too soon
   R9: { trend: '', judge: x => x.parts.filter(p => p.part === '').map(p => bare(p, 'The fewest ratings any product on sale has', { limit: `${num(x.limits, 'ratings')} before ads` })) },
   R10: { trend: '', judge: x => held(x.of(''), { label: 'Given away this month', limit: cedis(x.limits, 'budgetCedis') }, x.nearPercent, 'most') },
   R11: { trend: 'guests', judge: x => [

@@ -32,7 +32,7 @@ const CUT_OFF = sql`now() - interval '5 minutes'`
 const platformId = async () => (await getAdminDB().select({ id: organization.id }).from(organization).where(eq(organization.isPlatform, true)).limit(1))[0]?.id ?? null
 const factsOf = (r: Run, c: Run['crossed'][number] | undefined, more: Record<string, unknown> = {}) => {
   const [kind, id] = r.subject.split(':')
-  return { rule: r.ruleId.toLowerCase(), playbook: r.playbook, level: r.level, ...(c ? { measure: c.measure, value: c.value, reason: c.why, limit: c.limit, date: c.day } : {}), ...(kind === 'partner' ? { partner: id } : kind === 'stop' ? { line: id } : kind === 'incident' ? { incident: id } : {}), ...more }
+  return { rule: r.ruleId.toLowerCase(), playbook: r.playbook, level: r.level, ...(c ? { measure: c.measure, value: c.value, reason: c.why, limit: c.limit, date: c.day } : {}), ...(kind === 'partner' ? { partner: id } : kind === 'stop' ? { line: id } : kind === 'incident' ? { incident: id } : kind === 'campaign' ? { campaign: id } : {}), ...more }
 }
 type Said = 'task' | 'done' | 'failed' | 'declined' | 'undone' | 'over'
 /** One line in the event log for each number that was over, with its value: two limits crossed are two lines */
@@ -168,6 +168,8 @@ async function goOn(run: Run, p: Playbook, crossed: Crossed[], level: RuleLevel)
 async function start(org: string, p: Playbook, level: RuleLevel, subject: string, crossed: Crossed[]): Promise<boolean> {
   const name = await nameOf(subject)
   const ready = await ACTIONS[p.action].ready(subject, p, name)
+  // The app has no way to do it now, so it is a task whatever the level: nothing acts, and nobody is asked to approve what can't be done
+  if (ready.byHand) level = 1
   const status = ready.nothing ? 'nothing' as const : level === 1 ? 'open' as const : level === 2 ? 'acting' as const : 'waiting' as const
   const run = await getAdminDB().transaction(async (tx) => {
     // One open run for a playbook and what it is about: the index refuses a second, whoever else is looking
@@ -268,7 +270,8 @@ export async function acceptRun(id: string, userId: string) {
     await db.update(ruleRun).set({ title: now.title, will: now.will }).where(asRead)
     throw createError({ statusCode: 409, statusMessage: 'What this would do has changed since it was written. Read it again, then decide.' })
   }
-  const [mine] = await db.update(ruleRun).set({ status: 'acting', decidedBy: userId, decidedAt: new Date(), accepted: r.accepted || r.level === 1 }).where(asRead).returning()
+  // Done by hand it says nothing of how well the app would do it, so it doesn't count towards level 2 (#1097)
+  const [mine] = await db.update(ruleRun).set({ status: 'acting', decidedBy: userId, decidedAt: new Date(), accepted: r.accepted || (r.level === 1 && !now.byHand) }).where(asRead).returning()
   if (!mine) throw createError({ statusCode: 409, statusMessage: 'Somebody got there first. Look at it again.' })
   const done = await finish(mine, userId)
   return { status: done.status, result: done.result }

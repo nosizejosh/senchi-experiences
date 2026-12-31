@@ -187,7 +187,8 @@ export const RULEBOOK: BusinessRule[] = [
     ],
     defaults: { maxPercent: 25, days: 7, dayOutCedis: 155, weekendCedis: 200, groupTripCedis: 304, companyDayCedis: 848, huntCedis: 575 },
     checked: 'daily', response: 'Pause the campaign that costs too much and move its budget to one that doesn\'t.',
-    level: [on('level', 'Over the limit for the days set', 2)], owner: PLATFORM_OWNER
+    level: [on('level', 'Over the limit for the days set', 2)], owner: PLATFORM_OWNER,
+    built: [{ what: 'Once Channel cost and its playbook are switched on, when a logged campaign is over for the days set: its ad set at Meta is paused at the rule\'s level, or a task is written where the app can\'t pause it', code: 'layers/rules/server/playbooks/registry.ts', decision: 'D502' }]
   },
   {
     id: 'R9', area: 'winning', name: 'No ads before ratings',
@@ -195,7 +196,9 @@ export const RULEBOOK: BusinessRule[] = [
     limits: [{ key: 'ratings', kind: 'number', label: 'Ratings a product needs first', unit: 'count', min: 1, max: 50 }],
     defaults: { ratings: 5 },
     checked: 'event', checkedWords: 'when a campaign starts', response: 'The campaign can\'t start until the product has them.',
-    level: 'block', owner: PLATFORM_OWNER
+    level: 'block', owner: PLATFORM_OWNER,
+    built: [{ what: 'Once Channel cost is switched on, a campaign for a product with fewer can\'t be logged', code: 'layers/rules/server/utils/channelCost.ts', decision: 'D501' }],
+    except: 'Ads started where they run and never logged aren\'t stopped. System → Channel cost lists what was spent on them.'
   },
   {
     id: 'R10', area: 'winning', name: 'What offer codes give away',

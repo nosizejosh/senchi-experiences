@@ -5,6 +5,7 @@ import { instantIsPaused, instantProducts, pauseInstant, resumeInstant } from '.
 import { creditOf, setCreditTerms } from '../../../booking/server/utils/credit'
 import { callAbout, callReady, chaseNow, chaseReady, stopCalling, stopName } from '../../../tripdays/server/utils/chasers'
 import { callAboutIncident, incidentCallReady, incidentName, stopCallingAboutIncident } from '../../../tripdays/server/utils/incidentCalls'
+import { adsName, pauseAds, pauseAdsReady, resumeAds } from '../utils/channelCost'
 import { comeBackFirstWaits, comeBackReady, queueComeBacks, stopComeBacks } from '../../../messaging/server/utils/comeBackSend'
 import { mustBeApproved } from './gate'
 import type { ActionKey, Door, Playbook } from './registry'
@@ -25,7 +26,7 @@ import type { ActionKey, Door, Playbook } from './registry'
  *   left as they made it, and said.
  */
 export type Run = typeof ruleRun.$inferSelect
-export interface Ready { title: string, /** What acting on it does */ will: string, /** What it stands on that its words may leave out: sealed with them (#1090) */ stands?: unknown, /** Why there is nothing to do */ nothing?: string }
+export interface Ready { title: string, /** What acting on it does */ will: string, /** What it stands on that its words may leave out: sealed with them (#1090) */ stands?: unknown, /** Why there is nothing to do */ nothing?: string, /** Only a person can do it now: a task at level 1, whatever the rule's level (#1097) */ byHand?: boolean }
 export interface Action {
   label: string
   door: Door | null
@@ -44,7 +45,7 @@ export interface Action {
   undo: (run: Run, by: string) => Promise<string>
 }
 
-export const idIn = (subject: string, kind: 'partner' | 'company' | 'stop' | 'incident'): string => {
+export const idIn = (subject: string, kind: 'partner' | 'company' | 'stop' | 'incident' | 'campaign'): string => {
   const [is, id] = subject.split(':')
   if (is !== kind || !id) throw createError({ statusCode: 409, statusMessage: `This task isn't about a ${kind}.` })
   return id
@@ -55,6 +56,7 @@ export async function nameOf(subject: string): Promise<string> {
   if (!id) return ''
   if (kind === 'stop') return stopName(id)
   if (kind === 'incident') return incidentName(id)
+  if (kind === 'campaign') return adsName(id)
   const db = getAdminDB()
   const [r] = kind === 'partner'
     ? await db.select({ name: organization.name }).from(organization).where(eq(organization.id, id)).limit(1)
@@ -197,6 +199,21 @@ export const ACTIONS: Record<ActionKey, Action> = {
     },
     act: run => callAboutIncident(idIn(run.subject, 'incident'), run.id),
     async undo(run) { return await stopCallingAboutIncident(idIn(run.subject, 'incident')) ? 'Nobody else is called about it.' : 'Nobody was being called any more.' }
+  },
+  // #1097: at Meta, only the ad set named for that campaign, in our own ad account. Its undo spends again, so it is a person's, with two-step sign-in
+  pause_ad_set: {
+    label: 'Pause a campaign\'s ad set',
+    door: null,
+    async ready(subject, _p, name) {
+      return { title: `Pause ads: ${name}`, ...await pauseAdsReady(idIn(subject, 'campaign')) }
+    },
+    act: (run, by) => pauseAds(idIn(run.subject, 'campaign'), { by, will: run.will, before: run.before }, was => getAdminDB().update(ruleRun).set({ before: was }).where(eq(ruleRun.id, run.id))),
+    async undo(run) {
+      const other = await alsoHeldBy(run)
+      // One done by hand holds nothing at Meta
+      if (run.before && other?.before) return `Still paused: another task holds it too, since ${dayOf(other)}. Undo that one as well to turn it back on.`
+      return resumeAds(idIn(run.subject, 'campaign'), run.before)
+    }
   },
   // #1099: guests who agreed to offers, once a year each. Who, the messaging layer decides, and looks again as each goes
   send_come_back: {

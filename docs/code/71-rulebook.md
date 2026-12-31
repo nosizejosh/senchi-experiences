@@ -50,8 +50,8 @@ Limits as the plan has them, with what each may be set to; System → Rules has 
 | R5 | Refunds | `refund_share_60d` | At most, overall: 1.50% (0.10% to 20.00%); At most, for one partner: 5% (1% to 50%) | Every day | 2 | Partly built |
 | R6 | Companies that owe us | `company_overdue` | No invoice unpaid more than: 14 days (1 day to 90 days) | Every day | 2 | Partly built |
 | R7 | Leaning on one company | `company_concentration_12m` | One company, at most: 20% (5% to 100%) | Every month | 1 | Measured |
-| R8 | What a booking costs to win | `cost_to_win` | At most, of what a booking leaves us: 25% (5% to 100%); A breach after: 7 days (1 day to 60 days); A day out, until we can measure it: GH₵155 (GH₵0 to GH₵20,000); A weekend: GH₵200 (GH₵0 to GH₵20,000); A group trip: GH₵304 (GH₵0 to GH₵20,000); A company day: GH₵848 (GH₵0 to GH₵20,000); A hunt: GH₵575 (GH₵0 to GH₵20,000) | Every day | 2 | Measured |
-| R9 | No ads before ratings | `ads_need_ratings` | Ratings a product needs first: 5 (1 to 50) | Each time, when a campaign starts | block | Not enforced yet |
+| R8 | What a booking costs to win | `cost_to_win` | At most, of what a booking leaves us: 25% (5% to 100%); A breach after: 7 days (1 day to 60 days); A day out, until we can measure it: GH₵155 (GH₵0 to GH₵20,000); A weekend: GH₵200 (GH₵0 to GH₵20,000); A group trip: GH₵304 (GH₵0 to GH₵20,000); A company day: GH₵848 (GH₵0 to GH₵20,000); A hunt: GH₵575 (GH₵0 to GH₵20,000) | Every day | 2 | Partly built |
+| R9 | No ads before ratings | `ads_need_ratings` | Ratings a product needs first: 5 (1 to 50) | Each time, when a campaign starts | block | Partly built |
 | R10 | What offer codes give away | `codes_budget` | Budget a month: Not set (Not set to GH₵100,000) | Each time, when a code is used | block | Partly built |
 | R11 | Guests and companies who come back | `repeat_rate_12m` | Guests, at least: 25% (1% to 100%); Companies, at least: 50% (1% to 100%) | Every month | 1, 3 | Partly built |
 | R12 | Groups that bring the next organiser | `group_loop_6m` | New organisers for every 10 group trips, at least: 3 (1 to 50) | Every month | 1 | Measured |
@@ -94,7 +94,7 @@ One function for each measure in `layers/rules/server/measures/work.ts`, listed 
 | **First answer stands** (`once`) | R11, R12, R15, R19, R21 and the partners and companies in R30: what they read changes later without anyone correcting it (people are forgotten 60 days after a group's trip, a product is taken off sale, a partner leaves, a quote is sent again). A day that has a value keeps it |
 | **As of now** (`now: true`) | R6, R9, R13, R14, R17, R26, R27, R28, R32, R33, R37, R38 and R39, and `come_backs_due`, which only R11's playbooks read ([93](93-come-back-messages.md)): read each hour for today. A past day of these is what was read then, and can't be worked out again |
 | **A setting it reads** | As it was on the day (`ruleLimitsOn()`, `rulesOn()`), so changing one never rewrites the past |
-| **`part`** | `''` is the whole (the largest, or the fewest, where each has its own); else `partner:<id>`, `company:<id>`, `product:<id>`, `channel:<source>`, `stop:<booking line>` (R26, R27; `late:` is one on its own day, `early:` tomorrow's pick-up before R27's time), `incident:<id>` (R28, one nobody has answered), or a word (`guests`, `direct`, `g1_kept`) |
+| **`part`** | `''` is the whole (the largest, or the fewest, where each has its own); else `partner:<id>`, `company:<id>`, `product:<id>`, `channel:<source>`, `stop:<booking line>` (R26, R27; `late:` is one on its own day, `early:` tomorrow's pick-up before R27's time), `incident:<id>` (R28, one nobody has answered), `over:<campaign>` (R8, the days in a row a logged campaign has cost too much, [90](90-channel-cost.md)), or a word (`guests`, `direct`, `g1_kept`) |
 | **`value`, `unit`** | A whole number. `bp` is hundredths of a percent, `hundredths` of a star, a trip or a month |
 | **`top`, `bottom`** | What a share is of, so a person can check it against Reports |
 | **`why`** | Set exactly when there is no value (a database check): a word from `WHY_NOT` in `layers/rules/shared/measures/sums.ts` |
@@ -104,6 +104,7 @@ One function for each measure in `layers/rules/server/measures/work.ts`, listed 
 - **One run at a time.** The night's and one a sys-admin asks for share a queue, so an older answer is never saved over a newer one. A run stops between days when its job is told to, and after five failures in a row.
 - **Never return 0 for "can't say".** `share()` gives `no()` with a reason when there is nothing to take a share of.
 - **No guest is in it.** A guest who came back is counted inside the database query as a number; no phone or email leaves it, and a check reads every row for one.
+- **R8 for yesterday is worked out again at once** when ad spend is saved or taken off (`workOutYesterday()`, #1097): typed spend comes after the morning's run.
 - **To read it:** `GET /api/admin/measures` (the latest of each), `GET /api/admin/measures/:measure?from&to&host` (its days). `POST /api/admin/measures {from, to}` asks the night's job to work days out again (202), for a correction older than the night looks back. Sys-admins only; RLS is on with no policy.
 - **Short names stay out of `shared/utils`.** `sums.ts` and `measures/` are imported by path, since Nuxt would give `share` and `is` to every file.
 
@@ -115,6 +116,7 @@ What the money rules need and the app can't know, entered in System → Costs an
 
 - **Missing is never 0.** `costsByMonth()` gives a month only when all six lines are in. `cashOn()` needs both accounts on one day, no older than the setting. `spendGaps()` asks for each day of a campaign from its first entry, until a day entered as 0 says it stopped. `monthsAbove()` gives null for a month it can't say about. A measure that lacks one answers `needs_costs`, `needs_cash` or `needs_spend`.
 - **`missingEntries()`** is what the page lists, and what the control room counts at its top ([75](75-control-room.md)).
+- **Meta's days join them** (#1097, D502): `liveEntries()` adds what Meta said of a logged campaign's day where nobody entered it ([90](90-channel-cost.md)). The Costs page lists only what was entered.
 - **An entry is ended, never changed:** `ended_at` and `ended_by`, and a new row. A partial unique index allows one live row for each thing, and changes take turns on a lock. `basedOn` in a save is the entry the page showed (409 when it is another now).
 - **Routes,** sys-admins only: `GET` and `PUT /api/admin/rule-entries`, `POST …/import` (`save: false` only checks), `DELETE …/:id`. RLS is on with no policy.
 
