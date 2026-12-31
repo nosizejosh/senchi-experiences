@@ -13,6 +13,7 @@ import { pipelineMeasures } from '../../../pipeline/server/utils/leads'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
 import { comeBackCounts } from '../../../messaging/server/utils/comeBackDue'
 import { atlasMeasure } from '../../../field/server/utils/atlas'
+import { triedAndSpent } from '../../../field/server/utils/scoutPayMeasure'
 import { driversWaiting } from '../../../tripdays/server/utils/tripDrivers'
 import { microUsdToPesewas } from '../../../concierge/shared/utils/concierge'
 import { runInUse } from '../../../concierge/server/lib/deskProof'
@@ -371,9 +372,12 @@ export async function bookingsPerPartner(a: Ask): Promise<Worked[]> {
   if (!rows.length) return [no('', 'count', 'no_stops')]
   return [is('', 'count', Math.min(...rows.map(r => Number(r.n)))), ...rows.map(r => is(`partner:${r.id}`, 'count', Number(r.n)))]
 }
-/** R22: scouts and their packs aren't in the app yet */
-export async function costPerTestedExperience(_: Ask): Promise<Worked[]> {
-  return [no('', 'pesewas', 'not_built'), no('first_time', 'bp', 'not_built')]
+/** R22: in the last whole month, what scouts were paid (first bookings aside) for each experience tried in person, and the share of first packs that passed (#1107) */
+export async function costPerTestedExperience(a: Ask): Promise<Worked[]> {
+  const { cost, whole, tried, packs, right } = await triedAndSpent(wholeMonths(a.day, 1))
+  // Trying something nobody was paid for through the app isn't free: it says so, never 0. Nor when only part of the month's pay is here, or more was taken back than earned
+  const each: Worked = !tried ? { ...no('', 'pesewas', 'nothing_tried'), top: cost, bottom: 0 } : !whole || cost <= 0 ? no('', 'pesewas', 'no_scout_pay') : { ...is('', 'pesewas', Math.round(cost / tried)), top: cost, bottom: tried }
+  return [each, share('first_time', right, packs, 'no_packs')]
 }
 
 // ---------------------------------------------------------------- the atlas (#1109)

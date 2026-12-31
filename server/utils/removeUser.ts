@@ -3,6 +3,7 @@ import { member, session as sessionTable, tester, user as userTable } from '~~/s
 import { cacheClient } from '~~/server/utils/drivers'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { trace } from '../../layers/activity/server/utils/trace'
+import { scoutPayBeforeRemoval } from '../../layers/field/server/utils/scoutPay'
 import { deleteStaffPhoto } from '~~/layers/files/server/utils/staffPhoto'
 
 export class RemoveUserError extends Error {
@@ -37,6 +38,9 @@ export async function removeUserAccount(by: string, input: { userId: string, con
   // lock, so two people deleting each other at once can't both pass (#510).
   let tokens: string[] = []
   let photo: string | null = null
+  // A scout's earnings are read from records that lose their name with them (#1107): written down first, and a month that has its base waits to be worked out
+  if (await scoutPayBeforeRemoval(u.id)) throw await refuse(409, 'They earned this month\'s base as a scout, which is worked out when the month ends. Delete them after that, or turn the account off with Ban now', 'unpaid_month')
+
   const outcome = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('user.remove'))`)
     const [isTester] = await tx.select({ id: tester.id }).from(tester).where(eq(tester.userId, u.id)).limit(1)

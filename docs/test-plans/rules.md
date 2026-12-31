@@ -41,7 +41,7 @@ Tests for System → Rules (#1086, D430), System → Costs and cash (#1091, D432
 **Steps:**
 1. Choose **Pending a measure**, then **Measured**.
 
-**Expected:** Three wait: R22, R24 and R25. Fifteen are measured, R1, R2, R3, R23 and R38 among them. **Partly measured** has R19 and R30, and each says which part when opened.
+**Expected:** Two wait: R24 and R25. Fifteen are measured, R1, R2, R3, R22, R23 and R38 among them. **Partly measured** has R19 and R30, and each says which part when opened.
 
 ## B. Changing one
 
@@ -163,9 +163,9 @@ What the numbers are depends on the bookings there are. These check that the pag
 ### D2. A number that isn't there · 2 min · sysadmin
 **Steps:**
 1. Choose **No number**.
-2. Open R22.
+2. Open R24.
 
-**Expected:** Each rule in the list says why in a few words, and none has a colour. R22 says it waits for a part of the app that isn't built yet (#1107).
+**Expected:** Each rule in the list says why in a few words, and none has a colour. R24 says it waits for a part of the app that isn't built yet (#1110).
 
 ### D3. A lead left too long, from inside to crossed · 8 min · sysadmin
 **Steps:**

@@ -24,7 +24,7 @@ export const CONTROL_STATES: Record<ControlState, { label: string, says: string 
 /** Worst first */
 export const CONTROL_ORDER: ControlState[] = ['red', 'amber', 'green', 'watch', 'none']
 /** Reasons for no number that mean a rule can't be told to be inside, rather than that nothing happened to count */
-const CANT_SAY = new Set(['needs_costs', 'needs_cash', 'needs_spend', 'not_tested', 'no_date'])
+const CANT_SAY = new Set(['needs_costs', 'needs_cash', 'needs_spend', 'not_tested', 'no_date', 'no_scout_pay'])
 /** Reasons that mean a part of the rule isn't built: said on its tile, and no fault of anyone's figures */
 const UNBUILT = new Set(['not_kept', 'not_built'])
 /** A line's place: one nobody can say about comes before the ones inside, so it is never hidden by them */
@@ -269,6 +269,10 @@ export const CONTROL_JUDGES: Record<string, { /** The part whose days are the tr
   R21: { trend: '', judge: x => x.each('partner').length
     ? each(x.each('partner'), p => held(p, { label: `${nameOf(p)}, last month`, limit: num(x.limits, 'perMonth') }, x.nearPercent, 'least'))
     : held(x.of(''), { label: 'The fewest a partner had last month', limit: num(x.limits, 'perMonth') }, x.nearPercent, 'least') },
+  R22: { trend: '', judge: x => [
+    ...held(x.of(''), { label: 'Each one tried in person last month', limit: cedis(x.limits, 'maxCedis') }, x.nearPercent, 'most'),
+    ...held(x.of('first_time'), { label: 'First packs that passed, last month', limit: percent(x.limits, 'firstTimePercent') }, x.nearPercent, 'least')
+  ] },
   // A gap in an open area is the breach, so a count at its least is enough, not close. Each open area and kind that is short has its line, by the first count that is: found, then bookable (#1298)
   R23: { trend: '', judge: (x) => {
     const share = x.of('')

@@ -1114,6 +1114,13 @@
       "when": 1798754513155,
       "tag": "0169_places_to_stay_kind",
       "breakpoints": true
+    },
+    {
+      "idx": 170,
+      "version": "7",
+      "when": 1798754578528,
+      "tag": "0170_scout_pay",
+      "breakpoints": true
     }
   ]
 }

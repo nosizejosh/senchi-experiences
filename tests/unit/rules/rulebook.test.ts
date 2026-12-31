@@ -184,7 +184,7 @@ describe('what the page says', () => {
     expect(by('built')).toEqual(['R32', 'R37', 'R39'])
     expect(by('unbuilt')).toEqual([])
     expect(rule('R9').except).toMatch(/never logged aren't stopped/)
-    expect(by('pending')).toEqual(['R22', 'R24', 'R25'])
+    expect(by('pending')).toEqual(['R24', 'R25'])
     expect(by('partly')).toEqual(['R19', 'R30'])
     expect(by('measured')).toHaveLength(15)
   })
