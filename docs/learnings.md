@@ -660,3 +660,9 @@ R23 said it waited for the atlas after the atlas answered it. The test for that 
 | What happened | Why | Now |
 |---|---|---|
 | Small text on the pass read 4.39 on Romantic weekend and 4.44 on Honeymoon | `axe-check.mjs` named the planners it opened, and those two weren't among them. The pass is drawn in the occasion's colours, so one passing says nothing of the next | The gate makes its planner list from `seeds/themes.json`, as it does the occasion pages |
+
+## A smoke step on a second database got half a setup (31 Dec 2026, #1278)
+
+| What happened | Why | Now |
+|---|---|---|
+| `activity-check` failed on a second local database with nothing wrong (#1096) | `smoke-step.mjs` moved the app with `NUXT_DATABASE_URL`, but forty lines of the workflow named `senchi` for psql, so "The admin owns Senchi Retreat" wrote its row in the other one | The job sets `PG*` once and no step names the database; `smoke-step.mjs` sets them from the address. `smoke-step.test.ts` fails a step that names it |
