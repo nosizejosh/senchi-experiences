@@ -41,7 +41,7 @@ A schema change: also migrate a second, empty database from zero (CLAUDE.md rule
 
 ## 2. Run the checks for the area
 
-Pick from the smoke test's steps; each script takes the base URL. Wait 11 s between sign-in-heavy scripts (rate limit, #126): two run back to back get a 429, which can look like "Booking opens in February 2027" (#1061). `group-check.mjs` a second time needs the server restarted: a number gets three codes an hour, kept in its memory (#1149). `tax-check.mjs` takes longer than 4 minutes on two cores: give it 9 (#1214).
+Pick from the smoke test's steps; each script takes the base URL. Wait 11 s between sign-in-heavy scripts (rate limit, #126): two run back to back get a 429, which can look like "Booking opens in February 2027" (#1061). `group-check.mjs` a second time needs the server restarted: a number gets three codes an hour, kept in its memory (#1149). `tax-check.mjs` takes longer than 4 minutes on two cores: give it 9 (#1214). The step "Ratings only from guests" keeps F2 rated for the gates, so run again on the same database it fails two lines about the stays list: `delete from trip_rating` for `senchi-f2` first (#1098).
 
 | Area | Run |
 | --- | --- |

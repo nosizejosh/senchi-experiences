@@ -103,6 +103,11 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - A record matched by one of several contacts (phone or email) and then written to: whose answer changes? (#1347: somebody else's yes to offers, by a shared email.)
   - A check that starts its own server leaves every table the next check reads as it found it, rows known by another id among them. Run the next check in the smoke test after it. (#1099: a STOP left under Meta's id failed `whatsapp-check.mjs`.)
 
+  - A form inside a list that refreshes by itself: fail one refresh, change the record from somewhere else, and have somebody else answer it. Are the words being typed still there? In Nuxt a `useFetch` that fails empties `data`, so `v-if="error"` in place of the list takes the form with it. (#1271)
+  - A record that says it answers or covers other rows: does it name them, or say "all up to this time"? Save one more between the read and the lock, leave one out and bring it back, and change the one thing its words depend on (the stars, not the text). (#1098)
+  - Something approved for a person to do by hand: can it be taken back before it is done, and recorded when it was done just before the approval went out of date? (#1098)
+  - A `catch` that swallows a refusal as "nothing to do" looks for that one reason, and logs every other. (#1098)
+
 Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
 
 ## 3. Act on it
