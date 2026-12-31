@@ -320,7 +320,7 @@ try {
   console.log('== no rating is touched')
   const after = await q(`SELECT product_id, stars, words, words_state, words_at, left_out_at FROM trip_rating WHERE booking_id = (SELECT id FROM booking WHERE code = $1) ORDER BY product_id`, [b.code])
   // When the words were written is the check's own doing, for the clock
-  const but = rows => JSON.stringify(rows.map(({ words_at: _w, ...x }) => x))
+  const but = rows => JSON.stringify(rows.map(x => ({ ...x, words_at: undefined })))
   check(but(after) === but(asGiven), 'the stars, the words and whether they show are as the guest gave them')
   const n = Number((await one(`SELECT count(*) AS n FROM message_log WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [codes])).n)
   check(n === 0, `no message went to anyone about these bookings (${n})`)

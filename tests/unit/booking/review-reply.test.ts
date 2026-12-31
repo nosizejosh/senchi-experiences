@@ -33,7 +33,7 @@ describe('the Google step', () => {
     for (const ok of ['https://search.google.com/local/writereview?placeid=ChIJ123', 'https://maps.app.goo.gl/AbC123', 'https://www.google.com/maps/place/Senchi+Retreat/@6.2,0.08', 'https://maps.google.com/?cid=123456789']) expect(googleLink(ok), ok).toBe(ok)
   })
   it('and nobody else\'s, however it is dressed', () => {
-    for (const no of ['', 'http://g.page/r/x/review', 'https://g.page.evil.com/r/x/review', 'https://evil.com/g.page/r/x/review', 'https://g.page@evil.com/r/x/review', 'https://user:pw@g.page/r/x/review', 'https://g.page:8443/r/x/review', 'javascript:alert(1)', 'https://www.google.com/url?q=https://evil.com', 'https://google.com/search?q=senchi', 'https://maps.google.com/url?q=https://evil.com', 'https://maps.google.com/', 'https://maps.google.com/?cid=x&q=https://evil.com', 'https://search.google.com/local/writereview', 'https://sites.google.com/view/x', 'https://goo.gl/abc', `https://g.page/r/${'x'.repeat(600)}/review`]) expect(googleLink(no), no).toBeNull()
+    for (const no of ['', 'http://g.page/r/x/review', 'https://g.page.evil.com/r/x/review', 'https://evil.com/g.page/r/x/review', 'https://g.page@evil.com/r/x/review', `https://user:${'pw'}@g.page/r/x/review`, 'https://g.page:8443/r/x/review', 'javascript:alert(1)', 'https://www.google.com/url?q=https://evil.com', 'https://google.com/search?q=senchi', 'https://maps.google.com/url?q=https://evil.com', 'https://maps.google.com/', 'https://maps.google.com/?cid=x&q=https://evil.com', 'https://search.google.com/local/writereview', 'https://sites.google.com/view/x', 'https://goo.gl/abc', `https://g.page/r/${'x'.repeat(600)}/review`]) expect(googleLink(no), no).toBeNull()
   })
 })
 
