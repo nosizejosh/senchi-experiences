@@ -20,17 +20,29 @@ describe('what comes off for the organiser\'s place', () => {
   })
 
   it('never takes the booking below what its partners are owed: to the pesewa, and nothing rather than a part', () => {
-    // Left after the place: 80,000. Owed at 88.88 each is 79,992; at 88.89, 80,001
-    expect(rewardPesewas(trip(88.88), free)).toBe(10_000)
-    expect(rewardPesewas(trip(88.89), free)).toBe(0)
+    // The organiser's share is the place: 80,000 is left. Owed at 88.88 each is 79,992; at 88.89, 80,001
+    expect(rewardPesewas(trip(88.88), free, 10_000)).toBe(10_000)
+    expect(rewardPesewas(trip(88.89), free, 10_000)).toBe(0)
+  })
+
+  it('before the split keeps room for a rest too small to charge, so what the plan promised still fits after it', () => {
+    // 80,000 less 99 is 79,901: 88.77 each is 79,893, 88.78 is 79,902
+    expect(rewardPesewas(trip(88.77), free)).toBe(10_000)
+    expect(rewardPesewas(trip(88.78), free)).toBe(0)
+    expect(rewardPesewas(trip(88.77), free, 10_099)).toBe(10_099)
+  })
+
+  it('counts money given back on the trip as gone', () => {
+    expect(rewardPesewas(trip(80, { givenBackPesewas: 8_000 }), free, 10_000)).toBe(10_000)
+    expect(rewardPesewas(trip(80, { givenBackPesewas: 8_001 }), free, 10_000)).toBe(0)
   })
 
   it('counts the taxes, Paystack\'s fee and the host\'s own stops as not ours', () => {
-    expect(rewardPesewas(trip(80, { taxesPesewas: 8_000 }), free)).toBe(10_000)
-    expect(rewardPesewas(trip(80, { taxesPesewas: 8_001 }), free)).toBe(0)
+    expect(rewardPesewas(trip(80, { taxesPesewas: 8_000 }), free, 10_000)).toBe(10_000)
+    expect(rewardPesewas(trip(80, { taxesPesewas: 8_001 }), free, 10_000)).toBe(0)
     // 1.95% of 90,000 is 1,755: 80,000 left, 78,245 at most owed
-    expect(rewardPesewas(trip(86.93), { ...free, feeBp: 195 })).toBe(10_000)
-    expect(rewardPesewas(trip(86.95), { ...free, feeBp: 195 })).toBe(0)
+    expect(rewardPesewas(trip(86.93), { ...free, feeBp: 195 }, 10_000)).toBe(10_000)
+    expect(rewardPesewas(trip(86.95), { ...free, feeBp: 195 }, 10_000)).toBe(0)
     // A trip of the host's own stops alone has nothing of ours in it
     expect(rewardPesewas(trip(80, { lines: [own], totalPesewas: 50_000 }), free)).toBe(0)
   })
@@ -47,12 +59,12 @@ describe('what comes off for the organiser\'s place', () => {
   })
 
   it('takes off no more than the organiser\'s share, and leaves nothing too small to charge', () => {
-    expect(rewardPesewas(trip(80), free, { pesewas: 6_000, smallestPesewas: 100 })).toBe(6_000)
-    expect(rewardPesewas(trip(80), free, { pesewas: 10_001, smallestPesewas: 100 })).toBe(10_001)
-    expect(rewardPesewas(trip(80), free, { pesewas: 10_100, smallestPesewas: 100 })).toBe(10_000)
-    expect(rewardPesewas(trip(80), free, { pesewas: 30_000, smallestPesewas: 100 })).toBe(10_000)
+    expect(rewardPesewas(trip(80), free, 6_000)).toBe(6_000)
+    expect(rewardPesewas(trip(80), free, 10_001)).toBe(10_001)
+    expect(rewardPesewas(trip(80), free, 10_100)).toBe(10_000)
+    expect(rewardPesewas(trip(80), free, 30_000)).toBe(10_000)
     // The rest it takes along is held to what is owed too: 90,000 - 10,008 is under 79,992
-    expect(rewardPesewas(trip(88.88), free, { pesewas: 10_050, smallestPesewas: 100 })).toBe(0)
+    expect(rewardPesewas(trip(88.88), free, 10_050)).toBe(0)
   })
 })
 
@@ -101,7 +113,7 @@ describe('the settings', () => {
 })
 
 describe('what the plan says', () => {
-  const v = { state: 'ahead' as const, people: 8, percent: 100, paid: 0, who: null, mine: true }
+  const v = { state: 'ahead' as const, people: 8, percent: 100, paid: 0, who: null, mine: true, several: false }
   it('says it before anyone pays, to the organiser and to everyone else', () => {
     expect(rewardWords(v).title).toBe('Your place is free once eight others have paid')
     expect(rewardWords({ ...v, mine: false }).title).toBe('The organiser\'s place is free once eight people have paid')
@@ -109,6 +121,13 @@ describe('what the plan says', () => {
     expect(rewardWords({ ...v, state: 'counting' }).line).toBe('Nobody has yet. Nobody else pays more for it.')
     expect(rewardWords({ ...v, percent: 50 }).title).toBe('50% off your place once eight others have paid')
     expect(rewardWords({ ...v, state: 'given' }).title).toBe('Your place is free')
+  })
+  it('with several organisers, promises it to whichever books, not to each', () => {
+    expect(rewardWords({ ...v, mine: false, several: true }).title).toBe('The place of whichever organiser books is free once eight people have paid')
+  })
+  it('says so when it can no longer happen', () => {
+    expect(rewardWords({ ...v, state: 'whole' }).line).toMatch(/won't happen/)
+    expect(rewardWords({ ...v, state: 'gone' }).title).toBe('There is no longer a free place on this trip')
   })
   it('promises nothing while it can\'t be known', () => {
     for (const state of ['small', 'priced'] as const) expect(Object.values(rewardWords({ ...v, state })).join(' ')).not.toMatch(/is free/)

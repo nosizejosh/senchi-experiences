@@ -100,7 +100,7 @@ async function change(kind: 'cover' | 'drop', number: number) {
 const confirmOut = ref<number | null>(null)
 
 /* The tracker (#102, D217, D218) */
-const STATE: Record<string, string> = { paid: 'Paid', deposit_paid: 'Deposit paid', part: 'Paid part', owes: 'Not paid yet', covered: 'Covered by the organiser', dropped: 'Dropped out' }
+const STATE: Record<string, string> = { paid: 'Paid', deposit_paid: 'Deposit paid', part: 'Paid part', owes: 'Not paid yet', covered: 'Covered by the organiser', dropped: 'Dropped out', free: 'Free' }
 const note = ref('')
 const owing = computed(() => b.value.payers.filter(p => p.status === 'due' && !p.me && (p.nowPesewas ?? 0) > 0))
 async function remind(payer: number | 'all', name?: string) {
@@ -159,7 +159,7 @@ async function pay(change?: string) {
           <span class="flex-1 font-semibold">{{ p.firstName }}<template v-if="p.me"> (you)</template><template v-if="b.teamBudget && p.number === 1"> for {{ b.teamBudget.company }}</template></span>
           <span v-if="p.status === 'covered'" class="text-ds-ink-muted">covered by the organiser</span>
           <span v-else-if="p.status === 'dropped'" class="text-ds-ink-muted">dropped out</span>
-          <span v-else-if="p.number === 1 && view.reward?.state === 'given' && p.sharePesewas === 0" class="tag paid">Free</span>
+          <span v-else-if="p.state === 'free'" class="tag paid">Free</span>
           <template v-else-if="p.sharePesewas != null && (p.status === 'due' || p.paidPesewas)">
             <span class="font-bold">{{ formatCedis(p.sharePesewas) }}</span>
             <span :class="p.leftPesewas ? 'tag' : 'tag paid'">{{ !p.leftPesewas ? 'Paid' : deposit ? (p.nowPesewas ? `${formatCedis(p.nowPesewas)} deposit to pay` : 'Deposit paid') : `${formatCedis(p.leftPesewas)} to pay` }}</span>
@@ -170,7 +170,7 @@ async function pay(change?: string) {
             <span v-if="p.remindedAt" class="text-[0.8125rem] text-ds-ink-muted">Reminded {{ when(p.remindedAt) }}</span>
             <span v-else-if="p.unreachable" class="text-[0.8125rem] text-ds-ink-muted">I can't reach them: tell them yourself</span>
           </span>
-          <span v-if="p.includes && p.sharePesewas !== 0 && (p.status === 'due' || p.paidPesewas)" class="w-full text-[0.75rem] text-ds-ink-muted">{{ p.me ? 'Your' : `${p.firstName}'s` }} share includes {{ words(p.includes) }}</span>
+          <span v-if="p.includes && p.state !== 'free' && (p.status === 'due' || p.paidPesewas)" class="w-full text-[0.75rem] text-ds-ink-muted">{{ p.me ? 'Your' : `${p.firstName}'s` }} share includes {{ words(p.includes) }}</span>
           <span v-if="organiser && collecting && p.number > 1 && p.status === 'due' && p.leftPesewas" class="flex w-full gap-2 pl-0">
             <button type="button" class="g-chip" :disabled="busy" @click="change('cover', p.number)">Cover {{ p.firstName }}'s share</button>
             <button v-if="!p.paidPesewas && confirmOut !== p.number" type="button" class="g-chip" :disabled="busy" @click="confirmOut = p.number">Take out of the split</button>

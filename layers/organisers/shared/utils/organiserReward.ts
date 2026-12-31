@@ -12,6 +12,7 @@
  */
 import type { RuleGroup } from '../../../shared/shared/utils/ruleSettings'
 import { lineNetPesewas } from '../../../booking/shared/utils/payouts'
+import { SPLIT_MIN_PESEWAS } from '../../../booking/shared/utils/split'
 
 export interface OrganiserRewardRules {
   [k: string]: number | string
@@ -82,21 +83,25 @@ export interface RewardTrip {
   guests: number
   /** The taxes in that price: counted whole, the host's included, so what is left is never overstated */
   taxesPesewas: number
+  /** Given back by hand and still counted as paid (a goodwill): it has left what is ours already */
+  givenBackPesewas?: number
 }
 
 /**
  * What comes off for the organiser's place, or 0 when it doesn't fit in what
  * is ours. `share`: what the organiser is to pay, once the bill is split; the
- * place never takes off more, and a rest Paystack couldn't charge
- * (`smallestPesewas`) goes with it.
+ * place never takes off more, and a rest under the GH₵1 Paystack can charge
+ * goes with it. Before the split there is room kept for that rest, so a place
+ * the plan promised still fits after it.
  */
-export function rewardPesewas(t: RewardTrip, terms: RewardTerms, share?: { pesewas: number, smallestPesewas: number }): number {
+export function rewardPesewas(t: RewardTrip, terms: RewardTerms, share?: number): number {
   const owed = owedPesewas(t.lines)
   if (owed == null || !t.lines.length || t.totalPesewas == null || t.totalPesewas <= 0 || t.guests < 1) return 0
   let off = Math.ceil(Math.ceil(t.totalPesewas / t.guests) * terms.percent / 100)
-  if (share) off = share.pesewas - off < share.smallestPesewas ? share.pesewas : off
+  if (share != null) off = share - off < SPLIT_MIN_PESEWAS ? share : off
+  const rest = share == null ? SPLIT_MIN_PESEWAS - 1 : 0
   const fee = Math.ceil(t.totalPesewas * terms.feeBp / 10_000)
-  return off > 0 && t.totalPesewas - off >= owed + t.taxesPesewas + fee ? off : 0
+  return off > 0 && t.totalPesewas - (t.givenBackPesewas ?? 0) - off - rest >= owed + t.taxesPesewas + fee ? off : 0
 }
 
 export interface RewardPayer { number: number, status: string, sharePesewas: number | null, paidPesewas: number }
@@ -116,17 +121,21 @@ export const payingOwnShare = (payers: RewardPayer[]) =>
  * - `ahead`: on, and nobody has split the bill yet;
  * - `counting`: `paid` of `people` have paid;
  * - `short`: this split has too few people paying;
+ * - `whole`: the bill is being paid in one go, or it is too late to split it;
+ * - `gone`: money given back on the trip since has left no room for it;
  * - `given`.
  */
 export interface OrganiserRewardView {
-  state: 'small' | 'priced' | 'ahead' | 'counting' | 'short' | 'given'
+  state: 'small' | 'priced' | 'ahead' | 'counting' | 'short' | 'whole' | 'gone' | 'given'
   people: number
   percent: number
   paid: number
   /** First name of whoever booked; null before the plan is booked */
   who: string | null
-  /** The person reading it is the one it is for: whoever booked, or before that an organiser */
+  /** The person reading it is the one it is for: whoever booked, or before that the only organiser */
   mine: boolean
+  /** Not booked yet, and more than one organiser could */
+  several: boolean
 }
 
 const NUMBERS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
@@ -135,7 +144,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /** The two lines on the plan's page */
 export function rewardWords(v: OrganiserRewardView): { title: string, line: string } {
-  const place = v.mine ? 'your place' : v.who ? `${v.who}'s place` : 'the organiser\'s place'
+  const place = v.mine ? 'your place' : v.who ? `${v.who}'s place` : v.several ? 'the place of whichever organiser books' : 'the organiser\'s place'
   const off = v.percent === 100 ? `${cap(place)} is free` : `${v.percent}% off ${place}`
   const others = `${count(v.people)} ${v.mine ? 'others' : 'people'}`
   const promise = `${off} once ${others} have paid`
@@ -146,6 +155,8 @@ export function rewardWords(v: OrganiserRewardView): { title: string, line: stri
     case 'ahead': return { title: promise, line: v.mine ? `Book, then split the bill so each person pays their own share. ${same}` : `Each person pays their own share. ${same}` }
     case 'counting': return { title: promise, line: `${v.paid ? `${cap(count(v.paid))} of ${count(v.people)} so far` : 'Nobody has yet'}. ${same}` }
     case 'short': return { title: promise, line: `Fewer than ${count(v.people)} people are paying a share of this bill, so it won't happen on this one.` }
+    case 'whole': return { title: promise, line: 'This bill is being paid in one go, so it won\'t happen on this one.' }
+    case 'gone': return { title: `There is no longer ${v.percent === 100 ? 'a free place' : 'money off a place'} on this trip`, line: 'Money was given back on it since, and that left no room for both.' }
     case 'given': return { title: `${off}`, line: `${cap(count(v.people))} people paid their share. ${same}` }
   }
 }

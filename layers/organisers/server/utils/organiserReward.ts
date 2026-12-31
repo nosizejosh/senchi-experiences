@@ -10,8 +10,8 @@ import { taxBreakdown, taxTotal } from '../../../catalogue/shared/utils/tax'
 import { refreshBookingTaxes } from '../../../booking/server/utils/bookingTaxes'
 import { changesOwedBack } from '../../../booking/server/utils/changesOwedBack'
 import { getSplitSettings } from '../../../booking/server/utils/splitSettings'
-import { ownedAmounts, tripMoney } from '../../../booking/shared/utils/payments'
-import { effectiveShare, paidBy } from '../../../booking/shared/utils/split'
+import { neverOwned, ownedAmounts, tripMoney } from '../../../booking/shared/utils/payments'
+import { effectiveShare, paidBy, splitDeadline } from '../../../booking/shared/utils/split'
 import { PAYSTACK_RULES } from '../../../booking/shared/utils/termsFeesRules'
 import { ORGANISER_PLACE, ORGANISER_REWARD_RULES, paidOwnShare, payingOwnShare, rewardPesewas, rewardTermsOf, type OrganiserRewardView, type RewardLine, type RewardPayer, type RewardTerms } from '../../shared/utils/organiserReward'
 
@@ -46,7 +46,10 @@ const mayHave = (b: Pick<BookingRow, 'groupPlanId' | 'teamBudget' | 'corporateAc
 async function tripOf(db: Db | Tx, b: BookingRow) {
   const rows = await db.select().from(bookingLine).where(and(eq(bookingLine.bookingId, b.id), isNull(bookingLine.stayOrderId)))
   const lines: RewardLine[] = rows.filter(l => !['cancelled', 'declined'].includes(l.status) || l.swappedAt).map(l => ({ amountPesewas: l.amountPesewas, partner: !!l.supplierOrganizationId && l.supplierOrganizationId !== b.organizationId, units: l.units, unitNetPesewas: l.unitNetPesewas, netPesewas: l.netPesewas }))
-  return { lines, totalPesewas: b.totalPesewas == null ? null : b.totalPesewas - b.inStayPesewas, guests: b.guests, taxesPesewas: taxTotal(b.taxBreakdown as Parameters<typeof taxTotal>[0]) }
+  const trip = tripMoney(await db.select().from(payment).where(eq(payment.bookingId, b.id)), await db.select().from(paymentRefund).where(eq(paymentRefund.bookingId, b.id)))
+  // A goodwill: late, second and weather money was never the trip's or is off its price already, and so is what came off for a cheaper day
+  const givenBackPesewas = trip.refunds.filter(r => r.status !== 'failed' && !neverOwned(r) && !r.weatherChangeId).reduce((n, r) => n + r.amountPesewas - (r.priceOffPesewas ?? 0), 0)
+  return { givenBackPesewas, lines, totalPesewas: b.totalPesewas == null ? null : b.totalPesewas - b.inStayPesewas, guests: b.guests, taxesPesewas: taxTotal(b.taxBreakdown as Parameters<typeof taxTotal>[0]) }
 }
 
 /** The payers with what each has paid towards their share, as checkout counts it */
@@ -70,7 +73,7 @@ const TAKING = ['awaiting_payment', 'quoted', 'awaiting_partner', 'confirmed', '
  * holds the booking's lock and has just counted a payment. Once a booking:
  * `organiser_reward_pesewas` is set with the total, so a notice that comes
  * twice changes nothing. What the organiser had paid of it goes back by
- * `organiserPayments()`, after the transaction.
+ * `refundOrganiserPlace()`, after the transaction.
  */
 export async function applyOrganiserReward(tx: Tx, b: BookingRow): Promise<BookingRow> {
   const terms = rewardTermsOf(b.rules)
@@ -83,7 +86,7 @@ export async function applyOrganiserReward(tx: Tx, b: BookingRow): Promise<Booki
   const payers = await payersOf(tx, b.id)
   const organiser = payers.find(p => p.number === 1)
   if (!organiser?.sharePesewas || paidOwnShare(payers) < terms.people) return b
-  const off = rewardPesewas(await tripOf(tx, b), terms, { pesewas: organiser.sharePesewas, smallestPesewas: (await getSplitSettings()).minSharePesewas })
+  const off = rewardPesewas(await tripOf(tx, b), terms, organiser.sharePesewas)
   if (!off) return b
 
   // The quote engine takes it off, as it does a code (D39); in-stay orders are paid by themselves
@@ -108,37 +111,38 @@ export async function applyOrganiserReward(tx: Tx, b: BookingRow): Promise<Booki
   return { ...now!, taxBreakdown: taxes as unknown as Record<string, unknown> }
 }
 
-/** The organiser's own payments on a rewarded booking, for `refundIfOwed()` to send back what is over their share. Asked again on every retry of a notice, so one that stopped half way still finishes */
-export async function organiserPayments(db: Db, bookingId: string): Promise<string[]> {
-  const rows = await db.select({ id: payment.id }).from(payment)
-    .innerJoin(booking, eq(booking.id, payment.bookingId)).innerJoin(bookingPayer, eq(bookingPayer.id, payment.payerId))
-    .where(and(eq(payment.bookingId, bookingId), eq(payment.status, 'success'), isNull(payment.stayOrderId), isNull(payment.weatherChangeId), eq(bookingPayer.number, 1), sql`${booking.organiserRewardPesewas} > 0`))
-    .orderBy(sql`${payment.paidAt} desc`)
-  return rows.map(r => r.id)
-}
-
-/** What the plan's page says of the reward to someone in the plan (`rewardWords()`), or null when there is nothing to say. Never an amount: what fits is our margin */
-export async function organiserRewardView(db: Db, o: { booked: BookingRow | null, day: PlannedDay | null, company: boolean, me: { id: string, role: string } }): Promise<OrganiserRewardView | null> {
+/** `booked`: the plan's booking that stands. What the plan's page says of the reward to someone in the plan (`rewardWords()`), or null when there is nothing to say. Never an amount: what fits is our margin */
+export async function organiserRewardView(db: Db, o: { booked: BookingRow | null, day: PlannedDay | null, company: boolean, organisers: number, me: { id: string, role: string } }): Promise<OrganiserRewardView | null> {
   const { booked: b, day, me } = o
-  if (b && !['cancelled', 'refunded', 'expired'].includes(b.status)) {
+  if (b) {
     const terms = rewardTermsOf(b.rules)
     if (!terms || !mayHave(b)) return null
     const payers = await payersOf(db, b.id)
     const booker = payers.find(p => p.number === 1)
     const mine = !!booker?.groupMemberId && booker.groupMemberId === me.id
     const who = booker?.groupMemberId ? (await db.select({ firstName: groupMember.firstName }).from(groupMember).where(eq(groupMember.id, booker.groupMemberId)).limit(1))[0]?.firstName ?? null : null
-    const say = (state: OrganiserRewardView['state'], paid = 0) => ({ state, people: terms.people, percent: terms.percent, paid, who, mine })
+    const say = (state: OrganiserRewardView['state'], paid = 0) => ({ state, people: terms.people, percent: terms.percent, paid, who, mine, several: false })
     if (b.organiserRewardPesewas) return say('given', terms.people)
     if (b.status === 'requested') return b.guests > terms.people ? say('priced') : null
     if (!TAKING.includes(b.status)) return null
     if (b.guests <= terms.people) return null
-    if (!rewardPesewas(await tripOf(db, b), terms, b.split && booker?.sharePesewas ? { pesewas: booker.sharePesewas, smallestPesewas: (await getSplitSettings()).minSharePesewas } : undefined)) return null
-    if (!b.split) return b.status === 'awaiting_payment' || b.status === 'quoted' ? say('ahead') : null
+    const trip = await tripOf(db, b)
+    const share = b.split ? booker?.sharePesewas ?? undefined : undefined
+    if (!rewardPesewas(trip, terms, share)) return rewardPesewas({ ...trip, givenBackPesewas: 0 }, terms, share) ? say('gone') : null
+    if (!b.split) {
+      if (b.status !== 'awaiting_payment' && b.status !== 'quoted') return null
+      // As `planSplit()` refuses it: someone has started paying, or too little time is left
+      const started = await db.$count(payment, eq(payment.bookingId, b.id))
+      return say(started || !splitDeadline(new Date(), b.onDate, await getSplitSettings(), b.status === 'quoted' ? b.quoteValidUntil : null) ? 'whole' : 'ahead')
+    }
     return payingOwnShare(payers) < terms.people ? say('short') : say('counting', paidOwnShare(payers))
   }
   const terms = o.company || !day ? null : await rewardNow()
   if (!terms || !day || day.promo?.ok && day.promo.founding) return null
-  const say = (state: OrganiserRewardView['state']) => ({ state, people: terms.people, percent: terms.percent, paid: 0, who: null, mine: me.role === 'organiser' })
+  // Too close to the day for a split: nobody could pay a share of their own
+  if (!splitDeadline(new Date(), day.quote.date, await getSplitSettings())) return null
+  const several = o.organisers > 1
+  const say = (state: OrganiserRewardView['state']) => ({ state, people: terms.people, percent: terms.percent, paid: 0, who: null, mine: me.role === 'organiser' && !several, several })
   if (day.quote.guests <= terms.people) return say('small')
   if (day.hostPrices) return say('priced')
   const lines = day.quote.lines.map((l): RewardLine => {

@@ -613,7 +613,8 @@ export async function groupView(g: GroupRow, me: MemberRow | null, asked: AskRow
   // The plan's price isn't the trip's once a weather change or a new date moved it: what was paid is under the group's booking
   if (booked && (booked.repriced.length || booked.onDate !== plan.date)) total = null
   // The organiser's place came off once enough had paid (#1100, D493): the page's total is the booking's
-  const held = me ? await groupBooking(db, g.id) : null
+  const latest = me ? await groupBooking(db, g.id) : null
+  const held = latest && !['cancelled', 'refunded', 'expired'].includes(latest.status) ? latest : null
   if (total?.totalPesewas != null && held?.organiserRewardPesewas) total = { ...total, totalPesewas: Math.max(0, total.totalPesewas - held.organiserRewardPesewas) }
   const stops: GroupViewStop[] = laid.map(s => {
     const l = repriced.get(s.product) ?? quoteLines.get(s.product)
@@ -721,7 +722,7 @@ export async function groupView(g: GroupRow, me: MemberRow | null, asked: AskRow
     open: await openViewOf(g, me),
     ask: null,
     joinBy: g.joinBy === 'ask' ? 'ask' : 'link',
-    reward: me ? await organiserRewardView(db, { booked: held, day, company: !!g.budget, me }) : null,
+    reward: me ? await organiserRewardView(db, { booked: held, day, company: !!g.budget, organisers: members.filter(m => m.role === 'organiser').length, me }) : null,
     door: me?.role === 'organiser' ? await doorOf(g) : null,
     locked: false
   }

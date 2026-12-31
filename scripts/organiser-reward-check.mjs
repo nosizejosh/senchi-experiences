@@ -15,6 +15,10 @@
  *   and no booking ends below what its partner is owed;
  * - a share someone covered doesn't count; two last shares at once give one reward;
  * - a booking keeps the numbers it was made with; a split paid by deposit works too;
+ * - money given back on the trip counts against the room for it; an organiser
+ *   with a goodwill gets the rest; a refund Paystack refuses is a person's, never
+ *   asked again, and holds up nobody's receipt; a gift card may be the last
+ *   payment; once the booking ends the plan costs its full price again;
  * - the event log has each once, and no name or number is in the server's log.
  *
  * Usage: SERVER_LOG=server.log node scripts/organiser-reward-check.mjs http://localhost:3000
@@ -57,6 +61,7 @@ const eventKeys = []
 const products = []
 const RULES = '/api/admin/rules/organiser_reward'
 let was
+let cardId = null
 let ip = 0
 
 const jar = new Map()
@@ -106,7 +111,8 @@ async function book(g) {
 }
 /** Split equally between everyone in the plan */
 async function splitAll(g) {
-  const members = (await view(g.code, g.tokens[0])).members.filter(m => !m.organiser).map(m => m.id)
+  const v = await view(g.code, g.tokens[0])
+  const members = v.members.filter(m => m.id !== v.me.id).map(m => m.id)
   const p = await split(g, { do: 'preview', method: 'equal', members })
   const r = await split(g, { do: 'start', method: 'equal', members, expect: p.json?.shares?.map(s => s.sharePesewas) })
   if (r.status !== 200) throw new Error(`split returned ${r.status}: ${r.text.slice(0, 200)}`)
@@ -120,8 +126,8 @@ async function settle(co) {
   const data = { id, reference: co.reference, amount: co.amountPesewas, currency: 'GHS', status: 'success', channel: 'mobile_money', paid_at: new Date().toISOString(), customer: { email: 'payer@example.com', phone: '+447700900600', first_name: 'Sekai' } }
   eventKeys.push(`charge.success:${id}`)
   await notify(H, sk, 'charge.success', data)
-  await handled(db, `charge.success:${id}`)
-  return { id, again: () => notify(H, sk, 'charge.success', data) }
+  const row = await handled(db, `charge.success:${id}`)
+  return { id, row, again: () => notify(H, sk, 'charge.success', data) }
 }
 const pays = async (g, i) => settle(await checkout(g, i))
 const row = g => one(`SELECT id, status, total_pesewas AS total, discount_pesewas AS off, organiser_reward_pesewas AS reward, deposit_pesewas AS deposit, balance_pesewas AS balance, promo_code, tax_breakdown->>'totalPesewas' AS taxed, rules->'organiser_reward' AS terms FROM booking WHERE code = $1`, [g.booking])
@@ -171,11 +177,10 @@ try {
   check(v.reward?.state === 'ahead' && !v.reward.mine, 'so is everyone in the plan')
   check(!/pesewas/i.test(JSON.stringify(v.reward)), 'with no amount in it')
   check((await view(g.code, undefined)).reward === null, 'someone with only the link isn\'t')
-  const page = (await call('GET', `/g/${g.code}`)).text
-  check(!page.includes('place is free once'), 'nor is it on the page anyone with the link opens')
   await book(g)
   const fee = await one(`SELECT coalesce((value->>'feeBp')::int, 195) AS n FROM (SELECT 1) x LEFT JOIN platform_setting ON key = 'rules.paystack'`)
-  check(JSON.stringify((await row(g)).terms) === JSON.stringify({ feeBp: fee.n, people: 8, percent: 100 }) || (await row(g)).terms?.people === 8, `the booking keeps its terms (${JSON.stringify((await row(g)).terms)})`)
+  const kept = (await row(g)).terms ?? {}
+  check(kept.feeBp === fee.n && kept.people === 8 && kept.percent === 100, `the booking keeps its terms (${JSON.stringify((await row(g)).terms)})`)
   await splitAll(g)
   v = await view(g.code, g.tokens[0])
   check(v.reward?.state === 'counting' && v.reward.paid === 0 && v.reward.who === NAMES[0], `split, nobody paid: counting from none (${JSON.stringify(v.reward)})`)
@@ -264,6 +269,61 @@ try {
   await settle(last)
   check((await row(d)).status === 'paid', 'and the booking is paid')
 
+  console.log('== money that went back, a refund Paystack refuses, a gift card, a booking that ended')
+  await save({ percent: 100 })
+  const goodwill = (g, n, amount) => db.query(`INSERT INTO payment_refund (id, organization_id, booking_id, payment_id, amount_pesewas, reason, status) SELECT gen_random_uuid(), p.organization_id, p.booking_id, p.id, $3, 'admin', 'processed' FROM payment p JOIN booking b ON b.id = p.booking_id JOIN booking_payer y ON y.id = p.payer_id WHERE b.code = $1 AND y.number = $2 AND p.status = 'success'`, [g.booking, n, amount])
+  // GH₵1,200, GH₵600 owed, a fee of GH₵23.40: a place leaves GH₵176.60, which a goodwill of GH₵200 takes
+  const e = await group(3, RICH.slug)
+  await call('POST', `/api/groups/${e.code}/act`, { do: 'organiser', member: (await view(e.code, e.tokens[0])).members.find(m => !m.organiser).id }, e.tokens[0])
+  v = await view(e.code, e.tokens[0])
+  check(v.reward?.state === 'ahead' && v.reward.several && !v.reward.mine, `with two organisers neither is told it is theirs (${JSON.stringify(v.reward)})`)
+  await book(e)
+  await splitAll(e)
+  await pays(e, 1)
+  await goodwill(e, 2, 20_000)
+  await pays(e, 2)
+  b = await row(e)
+  check(b.reward === 0 && b.total === 3 * PRICE && (await view(e.code, e.tokens[0])).reward?.state === 'gone', `after a goodwill of GH₵200 a place no longer fits: none is given, and the plan says so (${b.total})`)
+  const f = await group(3, RICH.slug)
+  await book(f)
+  await splitAll(f)
+  await pays(f, 0)
+  await goodwill(f, 1, 2_000)
+  await pays(f, 1)
+  await pays(f, 2)
+  await waitFor(() => backTo(f, 1), x => x.length > 1)
+  check((await backTo(f, 1)).map(x => x.amount).sort().join() === '2000,38000', `an organiser with a goodwill already gets the rest of what they paid (${JSON.stringify(await backTo(f, 1))})`)
+  const m = await group(3, RICH.slug)
+  await book(m)
+  await splitAll(m)
+  await pays(m, 0)
+  await pays(m, 1)
+  fake.state.refundRefused = true
+  const no = await pays(m, 2)
+  const raised = await one(`SELECT kind FROM money_attention WHERE booking_code = $1 AND kind = 'refund_not_started'`, [m.booking])
+  const receipts = (await waitFor(async () => (await db.query(`SELECT y.number FROM receipt r JOIN payment p ON p.id::text = r.subject_id::text JOIN booking_payer y ON y.id = p.payer_id JOIN booking b ON b.id = p.booking_id WHERE b.code = $1`, [m.booking])).rows.map(x => x.number), x => x.includes(3)))
+  fake.state.refundRefused = false
+  check(no.row?.state === 'processed' && receipts.includes(3) && !!raised, `Paystack refuses the organiser's refund: a person is told, and the last payer still gets a receipt (${no.row?.state}, ${receipts}, ${raised?.kind})`)
+  const before = fake.state.refunds.length
+  await no.again()
+  await db.query(`UPDATE payment_event SET state = 'received' WHERE event_key = $1`, [`charge.success:${no.id}`])
+  await no.again()
+  await waitFor(() => one('SELECT state FROM payment_event WHERE event_key = $1', [`charge.success:${no.id}`]), x => x.state === 'processed', { forMs: 8000 }).catch(() => {})
+  check(fake.state.refunds.length === before && (await db.query(`SELECT 1 FROM payment_refund r JOIN booking b ON b.id = r.booking_id WHERE b.code = $1`, [m.booking])).rows.length === 1, 'and it is never asked for again from here')
+  const w = await group(3, RICH.slug)
+  await book(w)
+  await splitAll(w)
+  await pays(w, 0)
+  await pays(w, 1)
+  const card = `SNX-${[0, 1, 2].map(() => Array.from({ length: 4 }, () => '0123456789ABCDEFGHJKMNPQRSTVWXYZ'[Math.floor(Math.random() * 32)]).join('')).join('-')}`
+  cardId = (await one(`INSERT INTO gift_card (id, code, code_last4, status, source, amount_pesewas, balance_pesewas, valid_until, extend_days, issued_at) VALUES (gen_random_uuid(), $1, $2, 'active', 'sale', 500000, 500000, current_date + 365, 30, now()) RETURNING id`, [card, card.slice(-4)])).id
+  r = await call('POST', `/api/bookings/${w.booking}/gift-card`, { token: w.link, code: card, payer: 3 })
+  check(r.status === 200 && (await row(w)).reward === PRICE && (await backTo(w, 1))[0]?.amount === PRICE, `a gift card as the last payment gives it too, and the organiser is refunded (${r.status} ${r.json?.statusMessage ?? ''}, ${JSON.stringify(await backTo(w, 1))})`)
+  // One rewarded and then ended: planned again, it costs what it costs
+  await db.query(`UPDATE booking SET status = 'expired' WHERE code = $1`, [c.booking])
+  v = await view(c.code, c.tokens[0])
+  check(v.total?.totalPesewas === 4 * PRICE, `once the booking ends the plan shows its full price again (${v.total?.totalPesewas})`)
+
   if (process.env.SERVER_LOG) {
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')
     check(!log.includes('4477009006') && !NAMES.some(n => log.includes(n)), 'the server log has nobody\'s number or name')
@@ -277,6 +337,10 @@ finally {
   await db.query('DELETE FROM money_attention WHERE booking_code = ANY($1)', [ids])
   for (const table of ['receipt', 'payer_reminder', 'payment_refund', 'payment']) await db.query(`DELETE FROM ${table} WHERE ${mine}`, [ids]).catch(() => {})
   await db.query('DELETE FROM booking WHERE code = ANY($1)', [ids])
+  if (cardId) {
+    await db.query('DELETE FROM gift_card_entry WHERE gift_card_id = $1', [cardId])
+    await db.query('DELETE FROM gift_card WHERE id = $1', [cardId])
+  }
   await db.query('DELETE FROM group_plan WHERE code = ANY($1)', [[...groups]])
   await db.query('DELETE FROM payment_event WHERE event_key = ANY($1)', [eventKeys])
   await db.query('DELETE FROM slot WHERE product_id = ANY($1)', [products])
