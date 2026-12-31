@@ -66,6 +66,10 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - A setting read "as it was then" has one "then" in every place that judges the same row. Lower it and raise it between the event and each reader. (#1126: one place opened a record and the next, a minute later, called it void.)
   - A run of days: is a day nobody could measure counted as bad, as good, or not at all, and does a window that moves each day give the same run a new name? (#1126)
   - A rule that refuses words by their pattern (a price, a name, a link): write ten ways round it and run them, and ten ordinary sentences it must let through. Where most get past, the words need another source, not a longer pattern. (#1096: "12 bucks" and "half off" passed as no price, and a lead called Hope couldn't be written to; now the model writes `[price]` and the app fills it.)
+  - A promise that starts on a day (what may be sent, kept or shown): follow what was there before it, what a phone kept before it and sent after, and what arrives between the migration and the deploy. A new column's default says no, unless the thing itself says yes. (#1104: a paper photographed under the old privacy notice could be sent to an AI.)
+  - Words copied into another record (a title, a message) from something that can be cleared or forgotten: do they go with it? An id does; a name doesn't. (#1268: a corrective action kept a cleared business's name.)
+  - Several things put on together, one refused: can the rest still follow, and is the first one still the first? (#1266: one photo went on, and closed the door on the others.)
+  - A reader that knows a fixed list of warnings: put a stray word beside a known one, and try one it doesn't know. Neither may pass as no warning. (#1104)
 
 Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
 
