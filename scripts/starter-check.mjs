@@ -310,9 +310,9 @@ try {
 
   // Our list comes late, or not at all: what they picked stands, and the towns are found as ever
   let letGo
-  const held = new Promise(z => { letGo = z })
+  const opened = new Promise(z => { letGo = z })
   let none = false
-  await g.page.route('**/api/places/proven', async (r) => { if (none) return r.abort(); await held; await r.continue() })
+  await g.page.route('**/api/places/proven', async (r) => { if (none) return r.abort(); await opened; await r.continue() })
   await g.page.evaluate(() => localStorage.clear())
   await g.page.goto(H, { waitUntil: 'domcontentloaded' })
   await g.page.locator('#tell-me').fill(`A quiet weekend near ${N.falls}`)
