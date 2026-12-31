@@ -66,6 +66,11 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - A setting read "as it was then" has one "then" in every place that judges the same row. Lower it and raise it between the event and each reader. (#1126: one place opened a record and the next, a minute later, called it void.)
   - A run of days: is a day nobody could measure counted as bad, as good, or not at all, and does a window that moves each day give the same run a new name? (#1126)
   - A rule that refuses words by their pattern (a price, a name, a link): write ten ways round it and run them, and ten ordinary sentences it must let through. Where most get past, the words need another source, not a longer pattern. (#1096: "12 bucks" and "half off" passed as no price, and a lead called Hope couldn't be written to; now the model writes `[price]` and the app fills it.)
+  - A payment that sets off a refund to somebody else: the other one is refused. Does whoever paid still get their receipt, and is the refund asked for again on every retry? (#1100: the last payer's notice failed eight times over the organiser's refund.)
+  - "Send back what they paid", on a payment that already has a goodwill on it, and by every way of paying: a gift card is one. (#1100: both kept the money and said nothing.)
+  - A floor ("never below what is owed") names everything that has already left: money given back by hand too. (#1100)
+  - A promise shown to a role ("the organiser") is tried with two people in that role, and with each later step that could break it. (#1100: two were each promised one free place, and a setting made a promised one vanish after the split.)
+  - A share of people: can everyone in the bottom ever be in the top? (#1100: people who had organised before counted against R12 for good.)
 
 Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
 
