@@ -5,7 +5,7 @@
  */
 import { scrubContact } from '../../../concierge/shared/utils/concierge'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
-import { ATLAS_TEXT, type AtlasStage } from './atlas'
+import type { AtlasStage } from './atlas'
 
 /* ---- what they write ---- */
 
@@ -30,13 +30,17 @@ export function phoneIn(text: string): string | null {
 /**
  * The place's name and nothing after it: what follows a comma, a stop or a
  * bracket is about somebody ("Esi's kente, she is a widow at house 12"), and
- * a tip keeps no more of a business than its name and a phone (D507).
+ * a tip keeps no more of a business than its name and a phone (D507). Words
+ * run on without one ("Esi's kente she is a widow") can't be told from a name
+ * here: whoever answers cuts them, and the length holds them short.
  */
 export function tipName(text: string): string {
   const bare = scrubContact(text.replace(PHONE, ' ')).text.replace(/\[(?:email|code|number) removed\]/g, ' ').replace(/https?:\/\/\S+/g, ' ')
   const first = bare.split(/[,;:\n([]|(?<=\w{4})[.!](?=\s|$)|\s[-–—]\s/).map(p => p.replace(/\s+/g, ' ').trim()).find(p => /\p{L}{2}/u.test(p)) ?? ''
-  return first.slice(0, ATLAS_TEXT.name).replace(/[\s.!]+$/, '')
+  return first.slice(0, TIP_NAME_MOST).replace(/[\s.!]+$/, '')
 }
+/** Longer than any place's name we have */
+export const TIP_NAME_MOST = 60
 /** What a message is about, when it is about tips. "Tip the driver?" is a question, not a tip */
 export function readTipWords(text: string | null | undefined): TipWords | null {
   const t = (text ?? '').trim()
@@ -46,8 +50,9 @@ export function readTipWords(text: string | null | undefined): TipWords | null {
     const name = tipName(credit[1]!).slice(0, CREDIT_MAX).trim()
     return { is: 'credit', name: !name || /^(?:nobody|no\s?one|off|no)$/i.test(name) ? null : name }
   }
-  const m = /^tip\b[\s:,.!-]*(.*)$/is.exec(t)
-  if (!m || /\?\s*$/.test(t)) return null
+  // "Tip-top", "Tip please confirm" and "Tip the driver?" are said to us, not a place
+  const m = /^tip(?:\s*[:,.!]|\s|$)[\s:,.!-]*(.*)$/is.exec(t)
+  if (!m || /\?\s*$/.test(t) || /^(?:please|pls|for|to|is|are|was|your|you|me|us|money|included|the (?:driver|guide|boat ?man|cook|staff))\b/i.test(m[1]!)) return null
   const name = tipName(m[1]!)
   return name ? { is: 'tip', name, phone: phoneIn(m[1]!) } : { is: 'how' }
 }
@@ -103,10 +108,10 @@ export function tipStands(t: { verdict: TipVerdict | null, stage: AtlasStage | n
 export const TIP_EARNS = { new: 'New to us', live: 'Guests can book it', booked: 'Its first booking is done', partner: 'A partner brought it' } as const
 export type TipEarns = keyof typeof TIP_EARNS
 export interface TipOutcome { /** Guests can book it, by a product made since the tip came in */ live: boolean, /** A trip with it is over and the money stayed */ booked: boolean, /** Its business passed our call, as a scout's fee asks */ verified: boolean }
-/** What a tip answered "new" has earned so far. A partner earns the scout's fee in place of the first two */
+/** What a tip answered "new" has earned so far. A partner earns the scout's fee in place of the first two: when the other one passed our call, or is on sale without a scout's pack */
 export function tipEarned(byPartner: boolean, o: TipOutcome): TipEarns[] {
   return byPartner
-    ? [...(o.verified ? ['partner' as const] : []), ...(o.booked ? ['booked' as const] : [])]
+    ? [...(o.verified || o.live ? ['partner' as const] : []), ...(o.booked ? ['booked' as const] : [])]
     : ['new', ...(o.live ? ['live' as const] : []), ...(o.booked ? ['booked' as const] : [])]
 }
 
@@ -115,18 +120,20 @@ export const badShareBp = (judged: number, bad: number): number | null => judged
 /** Over the limit holds their rewards (R25); at it doesn't */
 export const isHeld = (judged: number, bad: number, maxPercent: number) => (badShareBp(judged, bad) ?? 0) > maxPercent * 100
 
-export type TipWait = 'share' | 'month' | 'person'
+export type TipWait = 'share' | 'month' | 'person' | 'size'
 export const TIP_WAITS: Record<TipWait, { office: string, spotter: string }> = {
   share: { office: 'Too many of their tips were bad', spotter: 'it waits while we look at your other tips' },
   month: { office: 'This month\'s rewards are used up', spotter: 'it comes next month' },
-  person: { office: 'They\'ve had the most one person may in a month', spotter: 'it comes next month' }
+  person: { office: 'They\'ve had the most one person may in a month', spotter: 'it comes next month' },
+  size: { office: 'It is more than the most for a month, so it never fits: raise that here, or for one person in rule R25', spotter: 'we\'re looking at how to give it to you' }
 }
 
 export interface WaitingReward { id: string, spotterId: string, amountPesewas: number, /** Over R25's share */ held: boolean }
 /**
  * Which waiting rewards may go now, oldest first, and why each other waits.
  * Whole or not at all. Once one doesn't fit the month, no later one passes
- * it, or a small one would always take what a large one waits for.
+ * it, or a small one would always take what a large one waits for. One larger
+ * than the most itself can never fit: it stands aside and says so.
  */
 export function shareTips(waiting: WaitingReward[], given: { all: number, by: Map<string, number> }, caps: { month: number, /** Null: nobody has set one (R25) */ person: number | null }): Map<string, TipWait | null> {
   const out = new Map<string, TipWait | null>()
@@ -136,6 +143,7 @@ export function shareTips(waiting: WaitingReward[], given: { all: number, by: Ma
   for (const r of waiting) {
     const mine = by.get(r.spotterId) ?? 0
     const wait: TipWait | null = r.held ? 'share'
+      : r.amountPesewas > caps.month || (caps.person != null && r.amountPesewas > caps.person) ? 'size'
       : caps.person != null && mine + r.amountPesewas > caps.person ? 'person'
         : full || all + r.amountPesewas > caps.month ? 'month' : null
     if (wait === 'month') full = true
@@ -192,4 +200,4 @@ export function newsWords(n: TipNews, pesewas: number | null): string {
   }[n]
 }
 /** What we say first to a business a tip was about (D507): how we heard of it, never from whom */
-export const heardWords = (site: string) => `We heard of you from somebody who knows ${site}. They gave us your business's name and how to find you, nothing else.`
+export const heardWords = (site: string, photo = false) => `We heard of you from somebody who knows ${site}. They gave us your business's name${photo ? ', a photo of it' : ''} and how to find you.`

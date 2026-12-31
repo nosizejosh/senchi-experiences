@@ -360,8 +360,10 @@ export async function forgetGuest(q: string, expect: { bookings: number, signups
   // Their photos and clips first (#589, D259): a store that refuses stops here, before anything else is forgotten; search again, then forget, to finish it
   const album = await forgetAlbumPeople(m.plans.map(p => p.id), { userId: by }, m.surprises.map(p => p.id))
   if (m.bookings.length || m.signups.length || m.plans.length || m.surprises.length || m.asks.length) await anonymise(m, { userId: by, reason: 'request' }, album)
+  // As a spotter (#1110): the number, the name for "Found by" and what waited to be given. Before the cards, so none is made with their number after
+  if (tips && 'phone' in key) await forgetSpotters({ phones: [key.phone] }, by, 'request')
   // Gift cards sent to them (#62): the address, names and message go; the card keeps working
-  if (cards) {
+  if (cards || tips) {
     await getAdminDB().transaction(async (tx) => {
       await forgetCardContacts({ sendTo }, tx)
       await trace({ action: 'guest.gift_cards_forgotten', userId: by, subject: { type: 'guest' }, facts: { reason: 'request', items: cards } }, tx)
@@ -369,8 +371,6 @@ export async function forgetGuest(q: string, expect: { bookings: number, signups
   }
   // The chat's words and number go together, with what ties the message log to them (#61, D302)
   if ('phone' in key) await forgetWhatsApp([key.phone], by)
-  // As a spotter (#1110): the number, the name for "Found by" and what waited to be given
-  if ('phone' in key) await forgetSpotters({ phones: [key.phone] }, by, 'request')
   return { bookings: m.bookings.map(b => b.code), signups: m.signups.length, plans: m.plans.length, surprises: m.surprises.length, albumItems: album.items, alsoUsed: m.alsoUsed }
 }
 

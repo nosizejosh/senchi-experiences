@@ -8,7 +8,7 @@
  * The spotter's own number is what we answer to: it is on no page, in no
  * event and in no log, and goes when they ask or when it is old.
  */
-import { check, date, doublePrecision, index, integer, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, date, doublePrecision, index, integer, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import { user } from './auth'
@@ -53,6 +53,7 @@ export const tip = pgTable('tip', {
   photoId: uuid('photo_id'),
   /** What the chat asked last: kind | place | contact; null when nothing is asked any more */
   asking: text('asking'),
+  /** When we last wrote in the chat about it: it takes a pin or a photo for some hours after */
   askedAt: timestamp('asked_at', { withTimezone: true }),
   /** The partner whose number it came from, when it did: they earn the scout's fee (D508) */
   partnerId: uuid('partner_id').references(() => organization.id, { onDelete: 'set null' }),
@@ -63,6 +64,8 @@ export const tip = pgTable('tip', {
   verdict: text('verdict'),
   judgedAt: timestamp('judged_at', { withTimezone: true }),
   judgedBy: uuid('judged_by').references(() => user.id, { onDelete: 'set null' }),
+  /** The phone on it was the spotter's own, or their business's: seen at the first answer, before the phone goes, so no later one can say "new" */
+  ownNumber: boolean('own_number').notNull().default(false),
   /** The day we told the business how we heard of it */
   toldOn: date('told_on'),
   toldBy: uuid('told_by').references(() => user.id, { onDelete: 'set null' }),
@@ -73,7 +76,7 @@ export const tip = pgTable('tip', {
   index('tip_waiting_idx').on(t.organizationId, t.receivedAt).where(sql`${t.verdict} is null`),
   index('tip_entry_idx').on(t.atlasEntryId),
   check('tip_pin_check', sql`(${t.lat} is null) = (${t.lng} is null) and (${t.lat} is null or (${t.lat} between -90 and 90 and ${t.lng} between -180 and 180))`),
-  check('tip_asking_check', sql`(${t.asking} is null or ${t.asking} in ('kind', 'place', 'contact')) and (${t.asking} is null) = (${t.askedAt} is null)`),
+  check('tip_asking_check', sql`(${t.asking} is null or ${t.asking} in ('kind', 'place', 'contact')) and (${t.asking} is null or ${t.askedAt} is not null)`),
   check('tip_verdict_check', sql`(${t.verdict} is null or ${t.verdict} in ('new', 'duplicate', 'wrong', 'own')) and (${t.verdict} is null) = (${t.judgedAt} is null)`),
   // Answered: nothing more is asked, and the business's phone isn't kept here
   check('tip_answered_check', sql`${t.verdict} is null or (${t.asking} is null and ${t.contactPhone} is null)`)
@@ -87,12 +90,14 @@ export const tipReward = pgTable('tip_reward', {
   spotterId: uuid('spotter_id').notNull().references(() => tipSpotter.id, { onDelete: 'restrict' }),
   /** new | live | booked | partner (the scout's fee, for a partner who brought another) */
   what: text('what').notNull(),
+  /** The product or the scout's prospect it was earned for: one of those pays once, whichever tips are put together or kept apart later. Null for "new" */
+  about: uuid('about'),
   /** As the setting was when it was earned */
   amountPesewas: integer('amount_pesewas').notNull(),
   earnedAt: timestamp('earned_at', { withTimezone: true }).defaultNow().notNull(),
   /** waiting | card (trip credit given) | cash (for the payout list) | lapsed (their number was forgotten first) */
   state: text('state').notNull().default('waiting'),
-  /** What a waiting one waits for: share | month | person */
+  /** What a waiting one waits for: share | month | person | size (more than the most allowed, so a setting has to change) */
   waits: text('waits'),
   /** The day it was given: the month it counts in */
   givenOn: date('given_on'),
@@ -102,12 +107,13 @@ export const tipReward = pgTable('tip_reward', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
   unique('tip_reward_once').on(t.tipId, t.what),
+  unique('tip_reward_about_once').on(t.about, t.what),
   index('tip_reward_state_idx').on(t.organizationId, t.state, t.earnedAt),
   index('tip_reward_spotter_idx').on(t.spotterId, t.givenOn),
   index('tip_reward_payout_idx').on(t.payoutId),
   check('tip_reward_what_check', sql`${t.what} in ('new', 'live', 'booked', 'partner')`),
   check('tip_reward_amount_check', sql`${t.amountPesewas} > 0`),
-  check('tip_reward_state_check', sql`${t.state} in ('waiting', 'card', 'cash', 'lapsed') and (${t.waits} is null or (${t.state} = 'waiting' and ${t.waits} in ('share', 'month', 'person')))`),
+  check('tip_reward_state_check', sql`${t.state} in ('waiting', 'card', 'cash', 'lapsed') and (${t.waits} is null or (${t.state} = 'waiting' and ${t.waits} in ('share', 'month', 'person', 'size')))`),
   // Given has a day; a card has its card, and only cash is ever on a payout
   check('tip_reward_given_check', sql`(${t.state} in ('card', 'cash')) = (${t.givenOn} is not null) and (${t.state} = 'card') = (${t.giftCardId} is not null) and (${t.payoutId} is null or ${t.state} = 'cash')`)
 ])

@@ -17,13 +17,14 @@ CREATE TABLE "tip" (
 	"verdict" text,
 	"judged_at" timestamp with time zone,
 	"judged_by" uuid,
+	"own_number" boolean DEFAULT false NOT NULL,
 	"told_on" date,
 	"told_by" uuid,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "tip_message_key_unique" UNIQUE("message_key"),
 	CONSTRAINT "tip_pin_check" CHECK (("tip"."lat" is null) = ("tip"."lng" is null) and ("tip"."lat" is null or ("tip"."lat" between -90 and 90 and "tip"."lng" between -180 and 180))),
-	CONSTRAINT "tip_asking_check" CHECK (("tip"."asking" is null or "tip"."asking" in ('kind', 'place', 'contact')) and ("tip"."asking" is null) = ("tip"."asked_at" is null)),
+	CONSTRAINT "tip_asking_check" CHECK (("tip"."asking" is null or "tip"."asking" in ('kind', 'place', 'contact')) and ("tip"."asking" is null or "tip"."asked_at" is not null)),
 	CONSTRAINT "tip_verdict_check" CHECK (("tip"."verdict" is null or "tip"."verdict" in ('new', 'duplicate', 'wrong', 'own')) and ("tip"."verdict" is null) = ("tip"."judged_at" is null)),
 	CONSTRAINT "tip_answered_check" CHECK ("tip"."verdict" is null or ("tip"."asking" is null and "tip"."contact_phone" is null))
 );
@@ -34,6 +35,7 @@ CREATE TABLE "tip_reward" (
 	"tip_id" uuid NOT NULL,
 	"spotter_id" uuid NOT NULL,
 	"what" text NOT NULL,
+	"about" uuid,
 	"amount_pesewas" integer NOT NULL,
 	"earned_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"state" text DEFAULT 'waiting' NOT NULL,
@@ -45,9 +47,10 @@ CREATE TABLE "tip_reward" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "tip_reward_gift_card_id_unique" UNIQUE("gift_card_id"),
 	CONSTRAINT "tip_reward_once" UNIQUE("tip_id","what"),
+	CONSTRAINT "tip_reward_about_once" UNIQUE("about","what"),
 	CONSTRAINT "tip_reward_what_check" CHECK ("tip_reward"."what" in ('new', 'live', 'booked', 'partner')),
 	CONSTRAINT "tip_reward_amount_check" CHECK ("tip_reward"."amount_pesewas" > 0),
-	CONSTRAINT "tip_reward_state_check" CHECK ("tip_reward"."state" in ('waiting', 'card', 'cash', 'lapsed') and ("tip_reward"."waits" is null or ("tip_reward"."state" = 'waiting' and "tip_reward"."waits" in ('share', 'month', 'person')))),
+	CONSTRAINT "tip_reward_state_check" CHECK ("tip_reward"."state" in ('waiting', 'card', 'cash', 'lapsed') and ("tip_reward"."waits" is null or ("tip_reward"."state" = 'waiting' and "tip_reward"."waits" in ('share', 'month', 'person', 'size')))),
 	CONSTRAINT "tip_reward_given_check" CHECK (("tip_reward"."state" in ('card', 'cash')) = ("tip_reward"."given_on" is not null) and ("tip_reward"."state" = 'card') = ("tip_reward"."gift_card_id" is not null) and ("tip_reward"."payout_id" is null or "tip_reward"."state" = 'cash'))
 );
 --> statement-breakpoint

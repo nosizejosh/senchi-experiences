@@ -664,22 +664,26 @@ describe('spotters\' tips (#1110, D507, D508)', () => {
     const routes = files.filter(f => f.file.includes('/server/api/'))
     expect(routes.length).toBe(8)
     const bodies = routes.filter(f => /z\.object\(/.test(f.text)).map(f => [f.file.split('/admin/tips/')[1], [...f.text.split('const body = ')[1]!.split('.strict()')[0]!.matchAll(/(\w+): z\./g)].map(m => m[1])])
-    expect(Object.fromEntries(bodies)).toEqual({ '[id]/answer.post.ts': ['verdict', 'category', 'into', 'spoke'], 'spotters/[id].put.ts': ['payeeId'], 'payouts/[id]/paid.post.ts': ['reference', 'expectPesewas'] })
+    expect(Object.fromEntries(bodies)).toEqual({ '[id]/answer.post.ts': ['verdict', 'category', 'into', 'spoke', 'name'], 'spotters/[id].put.ts': ['payeeId'], 'payouts/[id]/paid.post.ts': ['reference', 'expectPesewas'] })
     // Whatever can earn or pay asks for a sys-admin with two-step sign-in, and the rest for a sys-admin
     for (const f of routes) expect(f.text.split('defineEventHandler(async (event) => {\n')[1]!.split('\n')[0], f.file).toContain(f.text.includes('z.object(') ? 'await requireMoneyAdmin(event)' : 'await requireSysAdmin(event)')
   })
 
   it('a reward is the setting\'s amount, for a tip answered new, once for each thing, and is given under one lock', () => {
     const r = read('server/utils/tipRewards.ts')
-    expect(r).toMatch(/onConflictDoNothing\(\{ target: \[tipReward\.tipId, tipReward\.what\] \}\)/)
+    // Either of the table's two rules stops a second one: once for the tip, once for what it is about
+    expect(r).toMatch(/insert\(tipReward\)\.values\(\{[^}]*about, amountPesewas \}\)\.onConflictDoNothing\(\)/)
     expect(r).toMatch(/const amountPesewas = Number\(rules\[AMOUNT\[w\]\]\)/)
+    // Nobody forgotten is given anything, and nothing is sent after a STOP
+    expect(r).toMatch(/eq\(tip\.verdict, 'new'\), isNull\(tipSpotter\.forgottenAt\)\)\)\.orderBy/)
+    expect(r).toMatch(/!await hasStopped\(contact\)\) await sendCard\(id\)/)
     const give = r.split('async function give(')[1]!.split('\n}\n')[0]!
     expect(give).toMatch(/eq\(tipReward\.state, 'waiting'\), eq\(tip\.verdict, 'new'\)/)
     expect(give.indexOf('lockRewards(')).toBeGreaterThan(0)
     expect(give.indexOf('issueRewardCard(')).toBeGreaterThan(give.indexOf('shareTips('))
     const unique = getTableConfig(schema.tipReward).uniqueConstraints.map(u => u.columns.map(c => c.name).join())
     const indexes = getTableConfig(schema.tipReward).indexes.filter(i => i.config.unique).map(i => i.config.columns.map(c => (c as { name: string }).name).join())
-    expect([...unique, ...indexes]).toContain('tip_id,what')
+    expect([...unique, ...indexes]).toEqual(expect.arrayContaining(['tip_id,what', 'about,what']))
     // A transfer is never made here: cash is paid by hand, and marked
     expect(files.map(code).join('\n')).not.toMatch(/usePayoutService|initiateTransfer|createRefund|payWithPaystack/)
   })

@@ -7,6 +7,7 @@ import { TIP_RULES } from '../../shared/utils/tipRules'
 import { atlasRefusal } from './atlas'
 import type { FieldTx } from './prospects'
 import { platformOrg } from './scoutAccess'
+import { lockRewards } from './tips'
 
 /**
  * Spotters' cash on the payout list (#1110, D508), as an affiliate's earnings
@@ -22,8 +23,13 @@ export async function addTipRewards(tx: FieldTx, o: { orgId: string | null, week
   // Whatever else is on one of these stays counted: an affiliate's own earnings, when 82Brands is their host too
   const total = () => tx.execute(sql`update payout p set amount_pesewas = (select coalesce(sum(amount_pesewas), 0) from tip_reward where payout_id = p.id) + (select coalesce(sum(amount_pesewas), 0) from affiliate_earning where payout_id = p.id)
     where p.organization_id = ${org.id}::uuid and p.status = 'owed' and exists (select 1 from tip_reward r where r.payout_id = p.id)`)
+  await lockRewards(tx, org.id)
   if ((await rulesNow(TIP_RULES)).cash !== 'on') {
-    await total()
+    // Cash went off with some on a list nobody has paid: they come off it, and are trip credit at the next look. An empty payout stays, at nothing, and takes the next ones
+    const off = (await tx.execute(sql`with open as (select id from payout where organization_id = ${org.id}::uuid and status = 'owed' order by id for update)
+      update tip_reward r set state = case when s.forgotten_at is null then 'waiting' else 'lapsed' end, given_on = null, payout_id = null, updated_at = now() from tip_spotter s, tip_reward was, open
+      where s.id = r.spotter_id and was.id = r.id and r.payout_id = open.id returning was.payout_id as id`)).rows as Array<{ id: string }>
+    for (const id of new Set(off.map(o => o.id))) await tx.execute(sql`update payout p set amount_pesewas = (select coalesce(sum(amount_pesewas), 0) from affiliate_earning where payout_id = p.id) where p.id = ${id}::uuid`)
     return []
   }
   const rows = await tx.select({ id: tipReward.id, payee: tipSpotter.payeeId }).from(tipReward).innerJoin(tipSpotter, eq(tipSpotter.id, tipReward.spotterId))

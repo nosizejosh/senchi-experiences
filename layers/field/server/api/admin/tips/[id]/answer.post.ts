@@ -1,12 +1,12 @@
 import { z } from '../../../../../../shared/app/utils/zod'
 import { requireMoneyAdmin } from '../../../../../../payments/server/utils/requireSysAdmin'
 import { routeId, UUID } from '../../../../../../catalogue/server/utils/hostCatalogue'
-import { TIP_VERDICT_KEYS } from '../../../../../shared/utils/tips'
+import { TIP_NAME_MOST, TIP_VERDICT_KEYS } from '../../../../../shared/utils/tips'
 import { answerFor } from '../../../../utils/tips'
 import { lookAtTips } from '../../../../utils/tipQueue'
 
 /** POST /api/admin/tips/:id/answer — our answer, which can earn a reward, so a sys-admin with two-step sign-in (D508). What it earns is the setting's, never the request's */
-const body = z.object({ verdict: z.enum(TIP_VERDICT_KEYS as [string, ...string[]]), category: z.string().max(40).nullish(), into: z.string().regex(UUID).nullish(), spoke: z.boolean().optional() }).strict()
+const body = z.object({ verdict: z.enum(TIP_VERDICT_KEYS as [string, ...string[]]), category: z.string().max(40).nullish(), into: z.string().regex(UUID).nullish(), spoke: z.boolean().optional(), name: z.string().trim().min(2).max(TIP_NAME_MOST).optional() }).strict()
 export default defineEventHandler(async (event) => {
   const me = await requireMoneyAdmin(event)
   setHeader(event, 'cache-control', 'private, no-store')

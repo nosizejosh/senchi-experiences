@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askWords, badShareBp, heardWords, howWords, isDone, isHeld, kindTap, mineWords, newsWords, nextAsk, phoneIn, readKindTap, readTipWords, shareTips, TIP_VERDICT_KEYS, tipDays, tipEarned, tipName, tipStands, TIPS_TOLD, type WaitingReward } from '../../../layers/field/shared/utils/tips'
+import { askWords, badShareBp, heardWords, howWords, isDone, isHeld, kindTap, mineWords, newsWords, nextAsk, phoneIn, readKindTap, readTipWords, shareTips, TIP_VERDICT_KEYS, tipDays, tipEarned, tipName, tipStands, TIP_NAME_MOST, TIPS_TOLD, type WaitingReward } from '../../../layers/field/shared/utils/tips'
 import { TIP_RULES } from '../../../layers/field/shared/utils/tipRules'
 
 describe('what somebody writes (#1110, D507)', () => {
@@ -16,6 +16,8 @@ describe('what somebody writes (#1110, D507)', () => {
     expect(tipName('esi@example.com Kente house')).toBe('Kente house')
     expect(tipName('Kente house https://example.com/esi')).toBe('Kente house')
     expect(tipName('Ama K.')).toBe('Ama K')
+    // No longer than a name can be: whoever answers cuts what runs on
+    expect(tipName(`Esi soap ${'she is a nurse '.repeat(9)}`).length).toBeLessThanOrEqual(TIP_NAME_MOST)
     // A short word with a stop is part of the name
     expect(tipName('St. Peter\'s bakery')).toBe('St. Peter\'s bakery')
   })
@@ -25,7 +27,7 @@ describe('what somebody writes (#1110, D507)', () => {
     expect(phoneIn('open 9 to 5')).toBeNull()
   })
   it('a question about tipping, or a word that begins with tip, is an ordinary message', () => {
-    for (const t of ['Tip the driver?', 'tipping', 'What tip should I give', 'my tip is to come early', '', null]) expect(readTipWords(t), String(t)).toBeNull()
+    for (const t of ['Tip the driver?', 'tipping', 'What tip should I give', 'my tip is to come early', 'Tip-top, thank you!', 'Tip please confirm my booking', 'Tip for the driver', '', null]) expect(readTipWords(t), String(t)).toBeNull()
   })
   it('MY TIPS and FOUND BY', () => {
     expect(readTipWords(' my tips ')).toEqual({ is: 'mine' })
@@ -67,7 +69,9 @@ describe('what a tip earns (D508)', () => {
     expect(tipEarned(false, o(true, true, true))).toEqual(['new', 'live', 'booked'])
   })
   it('a partner earns the scout\'s fee in place of the first two', () => {
-    expect(tipEarned(true, o(true, false))).toEqual([])
+    expect(tipEarned(true, o(false, false))).toEqual([])
+    // On sale without a scout's pack, so without our call: it was brought all the same
+    expect(tipEarned(true, o(true, false))).toEqual(['partner'])
     expect(tipEarned(true, o(true, true, true))).toEqual(['partner', 'booked'])
   })
   it('over the share holds, at it doesn\'t, and nobody without an answer is held', () => {
@@ -92,6 +96,10 @@ describe('which rewards go now', () => {
   })
   it('one person\'s most stops them alone, and what they had this month counts', () => {
     expect(run([r('1', 'a', 5000), r('2', 'b', 5000)], { all: 8000, by: new Map([['a', 8000]]) }, { month: 60_000, person: 10_000 })).toEqual(['person', null])
+  })
+  it('one larger than a most never fits, says so, and holds nobody else back', () => {
+    expect(run([r('1', 'a', 70_000), r('2', 'b', 2000)])).toEqual(['size', null])
+    expect(run([r('1', 'a', 10_000), r('2', 'a', 2000)], nothing, { month: 60_000, person: 5000 })).toEqual(['size', null])
   })
   it('somebody over the share waits, and takes no room', () => {
     expect(run([r('1', 'a', 60_000, true), r('2', 'b', 60_000)])).toEqual(['share', null])
@@ -123,7 +131,8 @@ describe('the words', () => {
     expect(tipStands({ verdict: 'new', stage: null })).toBe('new to us, and we\'re working on it')
   })
   it('a business hears that somebody told us, not who (D507)', () => {
-    expect(heardWords('Site')).toBe('We heard of you from somebody who knows Site. They gave us your business\'s name and how to find you, nothing else.')
+    expect(heardWords('Site')).toBe('We heard of you from somebody who knows Site. They gave us your business\'s name and how to find you.')
+    expect(heardWords('Site', true)).toContain('name, a photo of it and how to find you.')
   })
   it('days are whole days, in on Monday and answered on Tuesday is one', () => {
     expect([tipDays('2027-01-04T23:50:00Z', '2027-01-05'), tipDays('2027-01-04', '2027-01-04'), tipDays('2027-01-05', '2027-01-04')]).toEqual([1, 0, 0])

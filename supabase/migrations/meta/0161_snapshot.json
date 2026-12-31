@@ -1,5 +1,5 @@
 {
-  "id": "a996772b-d17e-4f92-8018-fe219cd2adb7",
+  "id": "30169dfe-9543-423a-b090-7ccf234cc9b7",
   "prevId": "e02b3bba-1199-4537-98b1-9b7e872d0c21",
   "version": "7",
   "dialect": "postgresql",
@@ -28079,6 +28079,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "own_number": {
+          "name": "own_number",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "told_on": {
           "name": "told_on",
           "type": "date",
@@ -28277,7 +28284,7 @@
         },
         "tip_asking_check": {
           "name": "tip_asking_check",
-          "value": "(\"tip\".\"asking\" is null or \"tip\".\"asking\" in ('kind', 'place', 'contact')) and (\"tip\".\"asking\" is null) = (\"tip\".\"asked_at\" is null)"
+          "value": "(\"tip\".\"asking\" is null or \"tip\".\"asking\" in ('kind', 'place', 'contact')) and (\"tip\".\"asking\" is null or \"tip\".\"asked_at\" is not null)"
         },
         "tip_verdict_check": {
           "name": "tip_verdict_check",
@@ -28323,6 +28330,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "about": {
+          "name": "about",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "amount_pesewas": {
           "name": "amount_pesewas",
@@ -28531,6 +28544,14 @@
             "tip_id",
             "what"
           ]
+        },
+        "tip_reward_about_once": {
+          "name": "tip_reward_about_once",
+          "nullsNotDistinct": false,
+          "columns": [
+            "about",
+            "what"
+          ]
         }
       },
       "policies": {},
@@ -28545,7 +28566,7 @@
         },
         "tip_reward_state_check": {
           "name": "tip_reward_state_check",
-          "value": "\"tip_reward\".\"state\" in ('waiting', 'card', 'cash', 'lapsed') and (\"tip_reward\".\"waits\" is null or (\"tip_reward\".\"state\" = 'waiting' and \"tip_reward\".\"waits\" in ('share', 'month', 'person')))"
+          "value": "\"tip_reward\".\"state\" in ('waiting', 'card', 'cash', 'lapsed') and (\"tip_reward\".\"waits\" is null or (\"tip_reward\".\"state\" = 'waiting' and \"tip_reward\".\"waits\" in ('share', 'month', 'person', 'size')))"
         },
         "tip_reward_given_check": {
           "name": "tip_reward_given_check",

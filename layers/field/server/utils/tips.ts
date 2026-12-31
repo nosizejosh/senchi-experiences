@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, inArray, isNull, isNotNull, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, inArray, isNull, isNotNull, or, sql } from 'drizzle-orm'
 import { affiliate, fieldVerify, giftCard, organization, partnerProfile, tip, tipReward, tipSpotter } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { hasStopped, sendToPhone } from '~~/server/utils/messageLog'
@@ -148,9 +148,9 @@ export async function tipPage(id: string) {
   const [entries, rewards, limit, limits, counts, categories] = [await tipEntries(org.id, x.t.atlasEntryId ? [x.t.atlasEntryId] : []), await db.select().from(tipReward).where(eq(tipReward.tipId, id)).orderBy(asc(tipReward.earnedAt)), await r24(), await r25(), await spotterCounts(org.id), await atlasCategories(db)]
   const c = counts.get(x.t.spotterId) ?? { judged: 0, bad: 0 }
   return {
-    ...line(x, limit, entries.get(x.t.atlasEntryId ?? '')), pin, limitDays: limit, categories, toldOn: x.t.toldOn, heard: heardWords(siteBrand().name),
+    ...line(x, limit, entries.get(x.t.atlasEntryId ?? '')), pin, limitDays: limit, categories, toldOn: x.t.toldOn, heard: heardWords(siteBrand().name, !!x.t.photoId),
     /** Their own number, or their own business's */
-    own: await looksOwn(x.t, x.contact),
+    own: x.t.ownNumber || await looksOwn(x.t, x.contact),
     spotterTips: { ...c, held: isHeld(c.judged, c.bad, limits.maxPercent) },
     like: x.t.verdict ? [] : await likeTip(org.id, x.t.atlasEntryId, { name: x.t.name, category: x.t.category, pin, contactPhone: x.t.contactPhone }),
     entries: x.t.verdict && !canChange(rewards) ? [] : (await atlasNames(org.id)).filter(e => e.id !== x.t.atlasEntryId),
@@ -178,7 +178,7 @@ export const lockRewards = (tx: FieldTx, orgId: string) => tx.execute(sql`select
 /** Once anything was given, the answer it was given for stands */
 const canChange = (rewards: Array<{ state: string }>) => !rewards.some(r => r.state === 'card' || r.state === 'cash')
 
-export interface TipAnswer { verdict: TipVerdict, /** What it is, when the spotter didn't say */ category?: string | null, /** For one we knew: which */ into?: string | null, /** We rang or went there, and told them how we heard of them */ spoke?: boolean }
+export interface TipAnswer { verdict: TipVerdict, /** What it is, when the spotter didn't say */ category?: string | null, /** For one we knew: which */ into?: string | null, /** We rang or went there, and told them how we heard of them */ spoke?: boolean, /** Its name, with anything else they wrote cut off (D507) */ name?: string }
 
 /**
  * Our answer to a tip: it goes with the atlas or leaves it, the first reward
@@ -211,18 +211,21 @@ export async function answerFor(by: string, id: string, a: TipAnswer) {
     if (!t || t.verdict !== before.verdict || t.updatedAt.getTime() !== before.updatedAt.getTime()) throw refuse(409, 'It changed since you opened it. Reload the page.', { reason: 'moved' })
     await lockRewards(tx, org.id)
     await stillOpen(tx)
-    const [s] = await tx.select({ contact: tipSpotter.contact }).from(tipSpotter).where(eq(tipSpotter.id, t.spotterId)).limit(1)
-    if (a.verdict === 'new' && await looksOwn(t, s?.contact ?? null, tx)) throw refuse(422, 'The number on it is their own, so it is their own business.', { reason: 'own' })
+    const [s] = await tx.select({ contact: tipSpotter.contact, forgottenAt: tipSpotter.forgottenAt }).from(tipSpotter).where(eq(tipSpotter.id, t.spotterId)).limit(1)
+    // Looked at while the phone is still here: a second answer has none to look at
+    const ownNumber = t.ownNumber || await looksOwn(t, s?.contact ?? null, tx)
+    if (a.verdict === 'new' && ownNumber) throw refuse(422, 'The number on it is their own, so it is their own business.', { reason: 'own' })
     const stays = a.verdict === 'new' || a.verdict === 'own'
-    const atlasEntryId = stays ? await enterTip(tx, { ...t, category: t.category ?? kind }) : t.atlasEntryId
-    if (stays && atlasEntryId) await provenTip(tx, org.id, atlasEntryId, by, { pin: t.lat == null ? null : { lat: t.lat, lng: t.lng! }, contactPhone: t.contactPhone, spoke: !!a.spoke }, settings)
+    const name = a.name ?? t.name
+    const atlasEntryId = stays ? await enterTip(tx, { ...t, name, category: t.category ?? kind }) : t.atlasEntryId
+    if (stays && atlasEntryId) await provenTip(tx, org.id, atlasEntryId, by, { name, pin: t.lat == null ? null : { lat: t.lat, lng: t.lng! }, contactPhone: t.contactPhone, spoke: !!a.spoke }, settings)
     // The business's phone leaves the tip whatever the answer: on the entry when it is there, nowhere when it isn't
-    await tx.update(tip).set({ category: t.category ?? kind, verdict: a.verdict, judgedAt: new Date(), judgedBy: by, asking: null, askedAt: null, contactPhone: null, atlasEntryId, ...(a.spoke && !t.toldOn ? { toldOn: today(), toldBy: by } : {}) }).where(eq(tip.id, id))
+    await tx.update(tip).set({ name, ownNumber, category: t.category ?? kind, verdict: a.verdict, judgedAt: new Date(), judgedBy: by, asking: null, contactPhone: null, atlasEntryId, ...(a.spoke && !t.toldOn ? { toldOn: today(), toldBy: by } : {}) }).where(eq(tip.id, id))
     const dropped = a.verdict === 'wrong' && !!t.atlasEntryId && await dropTipEntry(tx, org.id, t.atlasEntryId, by)
     // What an earlier answer earned and nobody had been given yet goes with it
     await tx.delete(tipReward).where(and(eq(tipReward.tipId, id), eq(tipReward.state, 'waiting')))
-    // A partner earns the scout's fee instead, once the other one passes our call
-    if (a.verdict === 'new' && !t.partnerId && Number(rules.newPesewas) > 0) await tx.insert(tipReward).values({ organizationId: org.id, tipId: id, spotterId: t.spotterId, what: 'new', amountPesewas: Number(rules.newPesewas) }).onConflictDoNothing()
+    // A partner earns the scout's fee instead, later; somebody who asked to be forgotten earns nothing more
+    if (a.verdict === 'new' && !t.partnerId && !s?.forgottenAt && Number(rules.newPesewas) > 0) await tx.insert(tipReward).values({ organizationId: org.id, tipId: id, spotterId: t.spotterId, what: 'new', amountPesewas: Number(rules.newPesewas) }).onConflictDoNothing({ target: [tipReward.tipId, tipReward.what] })
     await trace({ action: 'tip.answered', level: 'platform', userId: by, subject: { type: 'tip', id }, facts: { result: a.verdict, days: tipDays(t.receivedAt.toISOString(), today()), ...(before.verdict ? { was: before.verdict } : {}) } }, tx)
     if (a.spoke && !t.toldOn) await trace({ action: 'tip.business_told', level: 'platform', userId: by, subject: { type: 'tip', id } }, tx)
     // Somebody has put more on its entry since, so it stays there for them to settle
@@ -247,8 +250,16 @@ export async function heardBy(id: string): Promise<{ tipId: string, say: string 
   const org = await platformOrg()
   const reports = await reportsOf(org.id, id)
   if (!reports.length) return null
-  const [t] = await getAdminDB().select({ id: tip.id }).from(tip).where(and(inArray(tip.atlasEntryId, reports), inArray(tip.verdict, ['new', 'own']), isNull(tip.toldOn))).orderBy(asc(tip.receivedAt)).limit(1)
-  return t ? { tipId: t.id, say: heardWords(siteBrand().name) } : null
+  const [t] = await getAdminDB().select({ id: tip.id, photoId: tip.photoId }).from(tip).where(and(inArray(tip.atlasEntryId, reports), inArray(tip.verdict, ['new', 'own']), isNull(tip.toldOn))).orderBy(asc(tip.receivedAt)).limit(1)
+  return t ? { tipId: t.id, say: heardWords(siteBrand().name, !!t.photoId) } : null
+}
+
+/** The same for every experience at once, by its first entry, for the download */
+export async function heardOfAll(): Promise<Map<string, string>> {
+  const org = await platformOrg()
+  const tips = await getAdminDB().select({ entry: tip.atlasEntryId, photoId: tip.photoId }).from(tip).where(and(eq(tip.organizationId, org.id), inArray(tip.verdict, ['new', 'own']), isNull(tip.toldOn), isNotNull(tip.atlasEntryId)))
+  const entries = await tipEntries(org.id, tips.map(t => t.entry!))
+  return new Map(tips.flatMap(t => entries.has(t.entry!) ? [[entries.get(t.entry!)!.id, heardWords(siteBrand().name, !!t.photoId)] as const] : []))
 }
 
 /** Paid in cash, as this payee, or in trip credit (null). Cash has to be on (D508) */
@@ -292,11 +303,17 @@ export async function forgetSpotters(where: { phones: string[] } | { ids: string
   const list = 'phones' in where ? where.phones : where.ids
   if (!list.length) return 0
   return await getAdminDB().transaction(async (tx) => {
-    const rows = await tx.select({ id: tipSpotter.id }).from(tipSpotter).where(and('phones' in where ? inArray(tipSpotter.contact, list) : inArray(tipSpotter.id, list), isNull(tipSpotter.forgottenAt))).orderBy(tipSpotter.id).for('update')
+    const org = await platformOrg()
+    const theirs = and('phones' in where ? inArray(tipSpotter.contact, list) : inArray(tipSpotter.id, list), isNull(tipSpotter.forgottenAt))
+    // In the order every other path takes them: tips, the rewards' lock, then the spotter
+    await tx.select({ id: tip.id }).from(tip).innerJoin(tipSpotter, eq(tipSpotter.id, tip.spotterId)).where('phones' in where ? or(theirs, inArray(tip.contactPhone, list)) : theirs).orderBy(tip.id).for('update', { of: tip })
+    await lockRewards(tx, org.id)
+    const rows = await tx.select({ id: tipSpotter.id }).from(tipSpotter).where(theirs).orderBy(tipSpotter.id).for('update')
     if ('phones' in where) await tx.update(tip).set({ contactPhone: null }).where(inArray(tip.contactPhone, list))
     for (const { id } of rows) {
-      await tx.update(tipReward).set({ state: 'lapsed', waits: null }).where(and(eq(tipReward.spotterId, id), eq(tipReward.state, 'waiting')))
-      await tx.update(tip).set({ asking: null, askedAt: null }).where(eq(tip.spotterId, id))
+      // What no list has taken yet, in credit or in cash: there is nobody to give it to
+      await tx.update(tipReward).set({ state: 'lapsed', waits: null, givenOn: null }).where(and(eq(tipReward.spotterId, id), or(eq(tipReward.state, 'waiting'), and(eq(tipReward.state, 'cash'), isNull(tipReward.payoutId)))))
+      await tx.update(tip).set({ asking: null }).where(eq(tip.spotterId, id))
       await tx.update(tipSpotter).set({ contact: null, contactHash: null, creditName: null, payeeId: null, forgottenAt: new Date() }).where(eq(tipSpotter.id, id))
       await trace({ action: 'tip.spotter_forgotten', level: 'platform', userId: by ?? undefined, subject: { type: 'tip_spotter', id }, facts: { reason: why } }, tx)
     }
@@ -304,7 +321,7 @@ export async function forgetSpotters(where: { phones: string[] } | { ids: string
   })
 }
 
-/** The night's clear-out: photos some days after their answer, and spotters nobody has heard from in months, once nothing waits for them */
+/** The night's clear-out: photos some days after their answer, and spotters nobody has heard from in months. A reward still waiting then lapses, or one held for ever would keep a number for ever; cash already on a payout is paid first */
 export async function clearOldTips(now = new Date()) {
   const rules = await rulesNow(TIP_RULES)
   const db = getAdminDB()
@@ -318,6 +335,6 @@ export async function clearOldTips(now = new Date()) {
   })
   const quiet = await db.select({ id: tipSpotter.id }).from(tipSpotter).where(and(isNull(tipSpotter.forgottenAt),
     sql`greatest(${tipSpotter.createdAt}, (select max(t.received_at) from tip t where t.spotter_id = tip_spotter.id), (select max(coalesce(r.given_on::timestamptz, r.earned_at)) from tip_reward r where r.spotter_id = tip_spotter.id)) < ${now.toISOString()}::timestamptz - make_interval(months => ${Number(rules.keepMonths)})`,
-    sql`not exists (select 1 from tip t where t.spotter_id = tip_spotter.id and t.verdict is null) and not exists (select 1 from tip_reward r where r.spotter_id = tip_spotter.id and (r.state = 'waiting' or (r.state = 'cash' and not exists (select 1 from payout p where p.id = r.payout_id and p.status = 'paid'))))`)).limit(500)
+    sql`not exists (select 1 from tip_reward r join payout p on p.id = r.payout_id where r.spotter_id = tip_spotter.id and p.status <> 'paid')`)).limit(500)
   return { photos, spotters: await forgetSpotters({ ids: quiet.map(s => s.id) }, null, 'retention') }
 }

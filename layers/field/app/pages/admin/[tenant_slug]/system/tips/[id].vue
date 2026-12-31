@@ -7,7 +7,7 @@
 import { ATLAS_STAGE_WORDS } from '../../../../../../shared/utils/atlas'
 import type { AtlasStage } from '../../../../../../shared/utils/atlas'
 import { categoryName } from '../../../../../../shared/utils/scouts'
-import { TIP_EARNS, TIP_VERDICT_KEYS, TIP_VERDICTS, TIP_WAITS, type TipVerdict } from '../../../../../../shared/utils/tips'
+import { TIP_EARNS, TIP_NAME_MOST, TIP_VERDICT_KEYS, TIP_VERDICTS, TIP_WAITS, type TipVerdict } from '../../../../../../shared/utils/tips'
 import type { TipPage } from '../../../../../../server/utils/tips'
 
 const route = useRoute()
@@ -22,6 +22,7 @@ const mapLink = computed(() => data.value?.pin ? `https://www.google.com/maps/se
 
 const verdict = ref<TipVerdict>()
 const category = ref<string>()
+const name = ref(data.value?.name ?? '')
 const into = ref<string>()
 const spoke = ref(false)
 const answering = ref(false)
@@ -32,7 +33,8 @@ const entries = computed(() => (data.value?.entries ?? []).map(e => ({ value: e.
 const choices = TIP_VERDICT_KEYS.map(k => ({ value: k, label: TIP_VERDICTS[k].label, description: TIP_VERDICTS[k].does }))
 const stays = computed(() => verdict.value === 'new' || verdict.value === 'own')
 const needsKind = computed(() => stays.value && !data.value?.category)
-const ready = computed(() => !!verdict.value && verdict.value !== data.value?.verdict && (!needsKind.value || !!category.value) && (verdict.value !== 'duplicate' || !!into.value))
+const named = computed(() => name.value.trim().length >= 2 && name.value.trim().length <= TIP_NAME_MOST)
+const ready = computed(() => named.value && !!verdict.value && verdict.value !== data.value?.verdict && (!needsKind.value || !!category.value) && (verdict.value !== 'duplicate' || !!into.value))
 /** It is this one, from the list of what it might be */
 function same(entry: string) {
   verdict.value = 'duplicate'
@@ -43,7 +45,7 @@ async function answer() {
   busy.value = 'answer'
   problem.value = ''
   try {
-    const r = await $fetch<{ entryKept: boolean }>(`/api/admin/tips/${id.value}/answer`, { method: 'POST', body: { verdict: verdict.value, category: needsKind.value ? category.value : null, into: verdict.value === 'duplicate' ? into.value : null, spoke: stays.value && spoke.value } })
+    const r = await $fetch<{ entryKept: boolean }>(`/api/admin/tips/${id.value}/answer`, { method: 'POST', body: { name: name.value.trim(), verdict: verdict.value, category: needsKind.value ? category.value : null, into: verdict.value === 'duplicate' ? into.value : null, spoke: stays.value && spoke.value } })
     toast.add({ title: 'Answered', description: r.entryKept ? 'Somebody had added to its entry in the atlas, so that stays. Look at it there.' : 'Whoever sent it hears from us.', color: 'success' })
     answering.value = false
     verdict.value = undefined
@@ -109,6 +111,7 @@ async function told() {
           <UCard v-if="data.canAnswer">
             <template #header><h2 class="font-semibold text-highlighted">{{ data.verdict ? 'Put the answer right' : 'Our answer' }}</h2></template>
             <div class="space-y-4">
+              <UFormField label="Its name" help="Cut anything they wrote that isn't its name. We keep nothing else about anybody." :error="named ? undefined : `2 to ${TIP_NAME_MOST} characters.`"><UInput v-model="name" :maxlength="TIP_NAME_MOST" class="w-full sm:w-96" /></UFormField>
               <URadioGroup v-model="verdict" :items="choices" legend="What is it?" />
               <UFormField v-if="needsKind" label="What it is"><USelect v-model="category" :items="kinds" placeholder="Choose" class="w-full sm:w-72" /></UFormField>
               <UFormField v-if="verdict === 'duplicate'" label="Which one we knew"><USelectMenu v-model="into" value-key="value" :items="entries" placeholder="Choose from the atlas" class="w-full sm:w-96" /></UFormField>

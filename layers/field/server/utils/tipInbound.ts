@@ -28,7 +28,7 @@ import { tipsOfSpotter } from './tips'
 type About = Omit<Extract<WhatsAppEventData, { type: 'tip' }>, 'chatId'>
 type Row = typeof tip.$inferSelect
 const has = (t: Pick<Row, 'category' | 'lat' | 'photoId' | 'contactPhone'>) => ({ category: t.category, hasPin: t.lat != null, hasPhoto: !!t.photoId, hasPhone: !!t.contactPhone })
-const asks = (asking: TipAsk | null) => ({ asking, askedAt: asking ? new Date() : null })
+const asks = (asking: TipAsk | null) => ({ asking, askedAt: new Date() })
 const say = (what: About['say'], tipId: string | null = null, more: Partial<About> = {}): About => ({ type: 'tip', tipId, say: what, first: false, photo: null, ...more })
 
 /** Two numbers written or in a map's address: 6.20361, 0.08912 */
@@ -61,6 +61,8 @@ async function startTip(n: MessageNotice, hash: string, w: { name: string, phone
   const org = await platformOrg()
   const [partner] = n.from.startsWith('+') ? await getAdminDB().select({ id: partnerProfile.organizationId }).from(partnerProfile).where(eq(partnerProfile.whatsappContact, n.from)).limit(1) : []
   return await getAdminDB().transaction(async (tx) => {
+    // Tips before their spotter, as every other path takes them
+    await theirs(tx, hash, isNotNull(tip.asking))
     const [who] = await tx.insert(tipSpotter).values({ organizationId: org.id, contact: n.from, contactHash: hash })
       .onConflictDoUpdate({ target: tipSpotter.contactHash, set: { contact: n.from, updatedAt: new Date() } }).returning({ id: tipSpotter.id })
     const [had] = await tx.select({ id: tip.id }).from(tip).where(eq(tip.messageKey, n.key)).limit(1)
@@ -69,7 +71,7 @@ async function startTip(n: MessageNotice, hash: string, w: { name: string, phone
     const [today] = await tx.select({ n: count() }).from(tip).where(and(eq(tip.spotterId, who!.id), gte(tip.receivedAt, midnight)))
     if (today!.n >= most) return say('too_many')
     // One asked about at a time: the one before is taken as it is
-    await tx.update(tip).set(asks(null)).where(and(eq(tip.spotterId, who!.id), isNotNull(tip.asking)))
+    await tx.update(tip).set({ asking: null }).where(and(eq(tip.spotterId, who!.id), isNotNull(tip.asking)))
     const [row] = await tx.insert(tip).values({ organizationId: org.id, spotterId: who!.id, messageKey: n.key, name: w.name, contactPhone: w.phone, partnerId: partner?.id ?? null, ...asks('kind') }).returning({ id: tip.id })
     await trace({ action: 'tip.received', level: 'platform', subject: { type: 'tip', id: row!.id }, facts: { person: who!.id, source: 'whatsapp' } }, tx)
     return say('ask', row!.id, { first: true, photo: n.photo ?? null })
@@ -95,15 +97,20 @@ async function chooseKind(hash: string, tap: { tipId: string, key: string }): Pr
   })
 }
 
-/** A pin, a photo, a phone number or DONE, while we are asking about a tip of theirs. A pin, a photo or a contact card is taken after the last question too: they often send both */
+/** A pin, a photo, a phone number or DONE, while we are asking about a tip of theirs. A pin, a photo or a contact card it hasn't got is taken after the last question too, since they often send both; but not once anything else has been said in their chat, whose question it may answer */
 async function addToTip(n: MessageNotice, hash: string, hours: number): Promise<About | null> {
   const phone = n.cardPhone ? normalisePhone(n.cardPhone) : n.text ? phoneIn(n.text) : null
   const pin = n.pin && isPin(n.pin) ? n.pin : pinIn(n.text)
   const done = !!n.text && isDone(n.text)
   if (!phone && !pin && !n.photo && !done) return null
   return await getAdminDB().transaction(async (tx) => {
-    const t = await theirs(tx, hash, sql`coalesce(${tip.askedAt}, ${tip.receivedAt}) > now() - make_interval(hours => ${hours})`)
-    if (!t || (!t.asking && !n.pin && !n.photo && !n.cardPhone)) return null
+    const t = await theirs(tx, hash, sql`${tip.askedAt} > now() - make_interval(hours => ${hours})`)
+    if (!t) return null
+    if (!t.asking) {
+      if (!(n.pin && t.lat == null) && !(n.photo && !t.photoId) && !(n.cardPhone && !t.contactPhone)) return null
+      const [chat] = await tx.select({ messages: whatsappChat.messages }).from(whatsappChat).where(eq(whatsappChat.contactHash, hash)).limit(1)
+      if (Date.parse(chat?.messages.at(-1)?.at ?? '') > t.askedAt!.getTime()) return null
+    }
     // Words with a number in them are a phone only when that is what we asked for, or all they wrote
     const theirPhone = phone && (n.cardPhone || t.asking === 'contact' || n.text!.replace(/[\s\d+().-]/g, '').length < 12) ? phone : null
     if (!theirPhone && !pin && !n.photo && !done) return null

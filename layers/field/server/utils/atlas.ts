@@ -344,12 +344,13 @@ export async function atlasNames(orgId: string) {
  * typed on it meanwhile stays. Refused when the atlas surely had it, or when
  * it was put with another entry since: that is a duplicate.
  */
-export async function provenTip(tx: FieldTx, orgId: string, id: string, by: string, t: { pin: AtlasFacts['pin'], contactPhone: string | null, spoke: boolean }, settings: Settings): Promise<void> {
+export async function provenTip(tx: FieldTx, orgId: string, id: string, by: string, t: { name: string, pin: AtlasFacts['pin'], contactPhone: string | null, spoke: boolean }, settings: Settings): Promise<void> {
   await lockAtlas(tx, orgId)
   const [e] = await tx.select().from(atlasEntry).where(and(eq(atlasEntry.id, id), eq(atlasEntry.organizationId, orgId))).for('update').limit(1)
   if (!e) throw atlasRefusal(409, 'Its entry has gone from the atlas. Reload the page.', { reason: 'moved' })
   if (e.mergedInto) throw atlasRefusal(409, 'The atlas has it with another entry already, so we knew it.', { reason: 'known' })
-  const set = { ...(t.pin && e.lat == null ? { lat: t.pin.lat, lng: t.pin.lng } : {}), ...(t.contactPhone && !e.contactPhone ? { contactPhone: t.contactPhone } : {}), ...(t.spoke && !e.verifiedOn ? { verifiedOn: today(), verifiedBy: by } : {}) }
+  // The name as whoever answered has it, unless somebody put their own on the entry meanwhile
+  const set = { ...(e.name !== t.name && e.updatedAt.getTime() === e.createdAt.getTime() ? { name: t.name } : {}), ...(t.pin && e.lat == null ? { lat: t.pin.lat, lng: t.pin.lng } : {}), ...(t.contactPhone && !e.contactPhone ? { contactPhone: t.contactPhone } : {}), ...(t.spoke && !e.verifiedOn ? { verifiedOn: today(), verifiedBy: by } : {}) }
   if (Object.keys(set).length) {
     await tx.update(atlasEntry).set(set).where(eq(atlasEntry.id, id))
     await trace({ action: 'atlas.changed', level: 'platform', userId: by, subject: { type: 'atlas_entry', id }, change: Object.keys(set).filter(k => k !== 'verifiedBy').map(field => ({ field, before: '-', after: '-' })) }, tx)
@@ -366,12 +367,12 @@ export async function dropTipEntry(tx: FieldTx, orgId: string, id: string, by: s
   return !!gone
 }
 
-/** What came of some tips' entries: the experience each is part of now, how far it has come, its product and the scouts' prospects in it. Never a contact, a rate or a note */
+/** What came of some tips' entries: the experience each is part of now, how far it has come, its product and the scouts' prospects in it, when we first heard of it, and whose number is on it, to be compared and never shown. Never a rate or a note */
 export async function tipEntries(orgId: string, ids: string[], db: Db = getAdminDB()) {
   const wanted = new Set(ids)
-  if (!wanted.size) return new Map<string, { id: string, name: string, stage: AtlasStage, productId: string | null, live: boolean, prospects: string[] }>()
+  if (!wanted.size) return new Map<string, { id: string, name: string, stage: AtlasStage, productId: string | null, live: boolean, prospects: string[], heardAt: string, contactPhone: string | null }>()
   const { known } = await readAtlas(orgId, 0, db)
-  return new Map(known.flatMap(k => k.group.filter(r => wanted.has(r.id)).map(r => [r.id, { id: k.id, name: k.facts.name, stage: k.stage, productId: k.facts.product?.id ?? null, live: !!k.facts.product?.live, prospects: k.group.flatMap(x => x.prospect ? [x.prospect.id] : []) }] as const)))
+  return new Map(known.flatMap(k => k.group.filter(r => wanted.has(r.id)).map(r => [r.id, { id: k.id, name: k.facts.name, stage: k.stage, productId: k.facts.product?.id ?? null, live: !!k.facts.product?.live, prospects: k.group.flatMap(x => x.prospect ? [x.prospect.id] : []), heardAt: k.group.map(x => x.createdAt).sort()[0]!, contactPhone: k.facts.contactPhone }] as const)))
 }
 /** The reports of the experiences these scouts' prospects are part of: a tip may be among them */
 export async function reportsOf(orgId: string, id: string, db: Db = getAdminDB()): Promise<string[]> {

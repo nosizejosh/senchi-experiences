@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
-import { tip, tipReward, tipSpotter } from '~~/server/database/schema'
+import { partnerProfile, product, tip, tipReward, tipSpotter } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { hasStopped } from '~~/server/utils/messageLog'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
 import { getCodeSettings } from '../../../booking/server/utils/codeSettings'
@@ -40,38 +41,69 @@ async function bookedProducts(ids: string[]): Promise<Set<string>> {
   return new Set(rows.map(r => r.id))
 }
 
-/** Writes down what each tip answered "new" has earned since: its experience on sale, its first trip done, its business through our call */
+/** What is the spotter's own after all: a product they supply, or a business with their number on it, however it came to be there */
+async function theirOwn(t: { partnerId: string | null, contact: string | null }, e: { productId: string | null, contactPhone: string | null }): Promise<boolean> {
+  if (t.contact && e.contactPhone === t.contact) return true
+  if (!e.productId) return false
+  const [p] = await getAdminDB().select({ supplier: product.supplierOrganizationId, phone: partnerProfile.whatsappContact }).from(product).leftJoin(partnerProfile, eq(partnerProfile.organizationId, product.supplierOrganizationId)).where(eq(product.id, e.productId)).limit(1)
+  return !!p && ((!!t.partnerId && p.supplier === t.partnerId) || (!!t.contact && p.phone === t.contact))
+}
+
+/**
+ * Writes down what each tip answered "new" has earned since: its experience
+ * on sale, its first trip done, its business through our call. Only for one
+ * we first heard of from a tip, only its first tip, and once for each product
+ * or prospect whatever is put together or kept apart in the atlas later.
+ */
 async function earn(orgId: string, rules: TipRules): Promise<number> {
   const db = getAdminDB()
-  // The first tip about an experience earns; two that turned out to be one are one
-  const tips = await db.select().from(tip).where(and(eq(tip.organizationId, orgId), eq(tip.verdict, 'new'))).orderBy(asc(tip.receivedAt), asc(tip.id))
-  const entries = await tipEntries(orgId, tips.flatMap(t => t.atlasEntryId ? [t.atlasEntryId] : []))
-  const first = new Map<string, typeof tips[number]>()
-  for (const t of tips) { const e = entries.get(t.atlasEntryId ?? ''); if (e && !first.has(e.id)) first.set(e.id, t) }
+  const tips = await db.select({ t: tip, contact: tipSpotter.contact }).from(tip).innerJoin(tipSpotter, eq(tipSpotter.id, tip.spotterId)).where(and(eq(tip.organizationId, orgId), eq(tip.verdict, 'new'))).orderBy(asc(tip.receivedAt), asc(tip.id))
+  const entries = await tipEntries(orgId, tips.flatMap(x => x.t.atlasEntryId ? [x.t.atlasEntryId] : []))
+  const groups = Map.groupBy(tips.filter(x => entries.has(x.t.atlasEntryId ?? '')), x => entries.get(x.t.atlasEntryId!)!.id)
+  const had = Map.groupBy(await db.select({ tipId: tipReward.tipId, what: tipReward.what }).from(tipReward).where(eq(tipReward.organizationId, orgId)), r => r.tipId)
   const products = [...new Set([...entries.values()].flatMap(e => e.productId ? [e.productId] : []))]
-  const made = new Map(products.length ? ((await db.execute(sql`select id, created_at from product where id in (${sql.join(products.map(id => sql`${id}::uuid`), sql`, `)})`)).rows as Array<{ id: string, created_at: string | Date }>).map(p => [p.id, new Date(p.created_at)]) : [])
+  const made = new Map(products.length ? (await db.select({ id: product.id, at: product.createdAt }).from(product).where(inArray(product.id, products))).map(p => [p.id, p.at.getTime()]) : [])
   const [booked, verified] = [await bookedProducts(products), await prospectsVerified([...entries.values()].flatMap(e => e.prospects))]
   let n = 0
-  for (const [entryId, t] of first) {
-    const e = [...entries.values()].find(x => x.id === entryId)!
-    // On sale before the tip came: nothing of it came from the tip
-    const ours = !!e.productId && (made.get(e.productId)?.getTime() ?? 0) > t.receivedAt.getTime()
-    const what = tipEarned(!!t.partnerId, { live: ours && e.live, booked: ours && booked.has(e.productId!), verified: e.prospects.some(p => verified.has(p)) })
+  for (const mine of groups.values()) {
+    const { t, contact } = mine[0]!
+    const e = entries.get(t.atlasEntryId!)!
+    // We knew of it before the tip came, by an entry it was put with since; or it is on sale from before
+    if (!contact || Date.parse(e.heardAt) < t.receivedAt.getTime()) continue
+    const ours = !!e.productId && (made.get(e.productId) ?? 0) > t.receivedAt.getTime()
+    const passed = e.prospects.find(p => verified.has(p))
+    const already = new Set(mine.flatMap(x => had.get(x.t.id) ?? []).map(r => r.what))
+    // The first one is earned by the answer itself (`answerFor()`); one set to nothing earns nothing
+    const what = tipEarned(!!t.partnerId, { live: ours && e.live, booked: ours && booked.has(e.productId!), verified: !!passed }).filter(w => w !== 'new' && !already.has(w) && Number(rules[AMOUNT[w]]) > 0)
+    if (!what.length || await theirOwn({ partnerId: t.partnerId, contact }, e)) continue
     for (const w of what) {
       const amountPesewas = Number(rules[AMOUNT[w]])
-      // The first one is earned by the answer itself (`answerFor()`); one set to nothing earns nothing
-      if (w === 'new' || amountPesewas <= 0) continue
+      const about = w === 'partner' && passed ? passed : e.productId!
       n += await db.transaction(async (tx) => {
         // The answer may have been put right meanwhile, and a forgotten number has nobody to give it to
         const [still] = await tx.select({ id: tip.id }).from(tip).innerJoin(tipSpotter, eq(tipSpotter.id, tip.spotterId)).where(and(eq(tip.id, t.id), eq(tip.verdict, 'new'), isNull(tipSpotter.forgottenAt))).limit(1).for('update', { of: tip })
         if (!still) return 0
-        const [row] = await tx.insert(tipReward).values({ organizationId: orgId, tipId: t.id, spotterId: t.spotterId, what: w, amountPesewas }).onConflictDoNothing({ target: [tipReward.tipId, tipReward.what] }).returning({ id: tipReward.id })
+        // Once for the tip, and once for what it is about: either one there already stops it
+        const [row] = await tx.insert(tipReward).values({ organizationId: orgId, tipId: t.id, spotterId: t.spotterId, what: w, about, amountPesewas }).onConflictDoNothing().returning({ id: tipReward.id })
         if (row) await trace({ action: 'tip.earned', level: 'platform', subject: { type: 'tip', id: t.id }, facts: { kind: w, amountPesewas } }, tx)
         return row ? 1 : 0
       })
     }
   }
   return n
+}
+
+/** A first booking's reward that still waits when its money has gone back is taken off again: it is earned by a trip that was kept */
+async function unearn(orgId: string): Promise<void> {
+  const db = getAdminDB()
+  const waiting = await db.select({ id: tipReward.id, about: tipReward.about }).from(tipReward).where(and(eq(tipReward.organizationId, orgId), eq(tipReward.state, 'waiting'), eq(tipReward.what, 'booked')))
+  const kept = await bookedProducts([...new Set(waiting.flatMap(w => w.about ? [w.about] : []))])
+  const gone = waiting.filter(w => !kept.has(w.about ?? '')).map(w => w.id)
+  if (!gone.length) return
+  await db.transaction(async (tx) => {
+    await lockRewards(tx, orgId)
+    await tx.delete(tipReward).where(and(inArray(tipReward.id, gone), eq(tipReward.state, 'waiting')))
+  })
 }
 
 /** Gives what may be given now, oldest first. A card's code goes to the number the tip came from, after the transaction that made it */
@@ -81,14 +113,14 @@ async function give(orgId: string, rules: TipRules): Promise<{ cards: number, ca
   const { made, ...out } = await getAdminDB().transaction(async (tx) => {
     await lockRewards(tx, orgId)
     // Cash went off, or its payee did, before the list took it: it waits again, and is trip credit
-    await tx.execute(sql`update tip_reward r set state = 'waiting', given_on = null, updated_at = now() from tip_spotter s where s.id = r.spotter_id and r.organization_id = ${orgId}::uuid and r.state = 'cash' and r.payout_id is null and (not ${cashOn} or s.payee_id is null)`)
+    await tx.execute(sql`update tip_reward r set state = 'waiting', given_on = null, updated_at = now() from tip_spotter s where s.id = r.spotter_id and s.forgotten_at is null and r.organization_id = ${orgId}::uuid and r.state = 'cash' and r.payout_id is null and (not ${cashOn} or s.payee_id is null)`)
     const waiting = await tx.select({ r: tipReward, contact: tipSpotter.contact, payeeId: tipSpotter.payeeId, creditName: tipSpotter.creditName, name: tip.name, verdict: tip.verdict }).from(tipReward)
       .innerJoin(tipSpotter, eq(tipSpotter.id, tipReward.spotterId)).innerJoin(tip, eq(tip.id, tipReward.tipId))
-      .where(and(eq(tipReward.organizationId, orgId), eq(tipReward.state, 'waiting'), eq(tip.verdict, 'new'))).orderBy(asc(tipReward.earnedAt), asc(tipReward.id)).for('update', { of: tipReward })
+      .where(and(eq(tipReward.organizationId, orgId), eq(tipReward.state, 'waiting'), eq(tip.verdict, 'new'), isNull(tipSpotter.forgottenAt))).orderBy(asc(tipReward.earnedAt), asc(tipReward.id)).for('update', { of: tipReward })
     const [counts, given] = [await spotterCounts(orgId, null, tx), await givenIn(orgId, today(), tx)]
     const held = (id: string) => { const c = counts.get(id) ?? { judged: 0, bad: 0 }; return isHeld(c.judged, c.bad, limits.maxPercent) }
     const may = shareTips(waiting.map(w => ({ id: w.r.id, spotterId: w.r.spotterId, amountPesewas: w.r.amountPesewas, held: held(w.r.spotterId) })), given, { month: Number(rules.monthPesewas), person: limits.personPesewas })
-    const made: string[] = []
+    const made: Array<{ id: string, contact: string | null }> = []
     let cash = 0
     for (const w of waiting) {
       const wait = may.get(w.r.id) as TipWait | null
@@ -108,11 +140,12 @@ async function give(orgId: string, rules: TipRules): Promise<{ cards: number, ca
       const cardId = await issueRewardCard(tx, codes, { amountPesewas: w.r.amountPesewas, sendTo, recipientName: w.creditName, note: 'Thank you for telling us about a place.', referralCode: null, reason: 'tip reward' })
       await tx.update(tipReward).set({ state: 'card', waits: null, givenOn: today(), giftCardId: cardId }).where(eq(tipReward.id, w.r.id))
       await trace({ action: 'tip.reward_given', ...about, facts: { kind: w.r.what, amountPesewas: w.r.amountPesewas, method: 'gift_card' } }, tx)
-      made.push(cardId)
+      made.push({ id: cardId, contact: w.contact })
     }
     return { made, cards: made.length, cash, waiting: waiting.length - made.length - cash }
   })
-  for (const id of made) await sendCard(id).catch(e => console.error(`[tips] a reward's card wasn't sent: ${(e as Error).name}`))
+  // After a STOP nothing is sent about a tip: the card's page is in MY TIPS
+  for (const { id, contact } of made) if (contact && !await hasStopped(contact)) await sendCard(id).catch(e => console.error(`[tips] a reward's card wasn't sent: ${(e as Error).name}`))
   return out
 }
 
@@ -134,6 +167,7 @@ export async function runTips(now = new Date()): Promise<string> {
   // With a stand-in Meta (tests, on localhost only) the day's hours are always open
   if (!inDaylight(now.getUTCHours() * 60 + now.getUTCMinutes(), await rulesNow(REMINDER_RULES)) && !whatsappSettings().standIn) return 'it waits for the day'
   const org = await platformOrg()
+  await unearn(org.id)
   const earned = await earn(org.id, rules)
   const g = await give(org.id, rules)
   const told = await tellNews(org.id)
