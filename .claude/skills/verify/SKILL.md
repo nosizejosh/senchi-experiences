@@ -33,6 +33,8 @@ Walk by hand in one database and run the check scripts in another (`NUXT_DATABAS
 
 **Red first across builds:** never rebuild under a running server: it loads parts of `.output` as they are first used, so it ends up half old and half new (#777's first red run). Copy each build out (`cp -r .output /tmp/builds/<name>`) and start the server from the copy.
 
+**One server at a time on a database.** Two share its job queue, so the good build quietly settles the broken one's payments and a red line passes (#1100: the floor's own lines were green with the floor taken out). `$!` of a subshell isn't the server: before each run, `pgrep -af server/index.mjs` shows exactly one, from the build you mean.
+
 **Red and green side by side:** `unshare -n` gives a second server and its stand-ins their own ports (bring `lo` up in it first), with Postgres reached by its socket and a second database. `guest-data-check.mjs` needs the server started in the checkout, where it looks for stored files: a build copied to `/tmp/builds` fails two of its lines.
 
 A schema change: also migrate a second, empty database from zero (CLAUDE.md rule 6).
