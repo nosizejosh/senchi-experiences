@@ -18,7 +18,7 @@ export interface AiDeskRules {
 }
 
 /** Every new desk starts off, with GH₵200 a month (Josh, 27 December 2026) */
-export const AI_DESK_DEFAULTS: AiDeskRules = { switch: 'off', capCedis: 200, alertPercent: 80, modelCalls: 6, maxOutputTokens: 800, timeoutSeconds: 45}
+export const AI_DESK_DEFAULTS: AiDeskRules = { switch: 'off', capCedis: 200, alertPercent: 80, modelCalls: 6, maxOutputTokens: 800, timeoutSeconds: 45 }
 
 /** What a desk whose code lets it be shown photos has on its card as well (`photos` in aiDesks.ts, #1264, D488) */
 export const AI_PHOTO_DEFAULTS = { photos: 'off', mostPhotos: 2, photoMegabytes: 4 }
@@ -44,7 +44,7 @@ const groupFor = (desk: AiDeskId): RuleGroup<AiDeskRules> => {
       // Together they stay under the 20 MB one request may be with every provider (Gemini's, the smallest), as base64
       ...(AI_DESKS[desk].photos
         ? [
-            { key: 'photos', kind: 'choice' as const, label: 'It may look at photos', help: 'Phone numbers and names can\'t be taken out of a photo before the AI company sees it, as they are from words.', options: [{ value: 'off', label: 'No' }, { value: 'on', label: 'Yes' }] },
+            { key: 'photos', kind: 'choice' as const, label: 'It may look at photos', help: 'The AI company sees all of a photo. Phone numbers, emails and codes are taken out of words first, and can\'t be from a picture.', options: [{ value: 'off', label: 'No' }, { value: 'on', label: 'Yes' }] },
             { key: 'mostPhotos', kind: 'number' as const, label: 'Photos for one piece of work, at most', help: 'More are refused before the model is asked.', unit: 'count' as const, min: 1, max: 3, showIf: { key: 'photos', equals: 'on' } },
             { key: 'photoMegabytes', kind: 'number' as const, label: 'The largest photo', unit: 'megabytes' as const, min: 1, max: 4, showIf: { key: 'photos', equals: 'on' } }
           ]
