@@ -309,8 +309,10 @@ try {
   same((await g.page.locator('[data-chip="from"]').innerText()).trim(), `From ${N.falls}`, 'and its Starting from chip finds it')
 
   // Our list comes late, or not at all: what they picked stands, and the towns are found as ever
-  let lateBy = 4000
-  await g.page.route('**/api/places/proven', async (r) => { if (!lateBy) return r.abort(); await new Promise(z => setTimeout(z, lateBy)); await r.continue() })
+  let letGo
+  const held = new Promise(z => { letGo = z })
+  let none = false
+  await g.page.route('**/api/places/proven', async (r) => { if (none) return r.abort(); await held; await r.continue() })
   await g.page.evaluate(() => localStorage.clear())
   await g.page.goto(H, { waitUntil: 'domcontentloaded' })
   await g.page.locator('#tell-me').fill(`A quiet weekend near ${N.falls}`)
@@ -319,9 +321,11 @@ try {
   await g.page.locator('#heard-to').fill('akosom')
   await g.page.locator('[data-found]').first().tap()
   same((await goingTo())?.name, 'Akosombo', 'a town is found before our list is here')
-  await g.page.waitForResponse('**/api/places/proven'); await g.page.waitForTimeout(500)
-  same([(await goingTo())?.name, (await g.page.locator('[data-chip="to"]').innerText()).trim()], ['Akosombo', 'Near Akosombo'], 'the list comes late, and doesn\'t change what they picked')
-  lateBy = 0
+  letGo()
+  // My answer says "near" only once the list has read the words
+  await waitFor(() => g.page.locator('#tell-reply').innerText(), t => / near /.test(t), { ceilingMs: 10_000 })
+  same([(await goingTo())?.name, (await g.page.locator('[data-chip="to"]').innerText()).trim(), / near Akosombo\./.test(await g.page.locator('#tell-reply').innerText())], ['Akosombo', 'Near Akosombo', true], 'the list comes late, and doesn\'t change what they picked')
+  none = true
   await g.page.goto(`${H}/stays`, { waitUntil: 'networkidle' })
   await g.page.locator('[data-when-who]').tap()
   await slide.locator('[data-elsewhere]').tap()
