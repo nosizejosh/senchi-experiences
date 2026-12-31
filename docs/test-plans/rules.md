@@ -208,7 +208,7 @@ What the numbers are depends on the bookings there are. These check that the pag
 1. In **System → Atlas**, see that a scout area is open. The next day, open **System → Control room** and find R23.
 2. Open it, then tap **What is behind it** on a line with a place's name.
 
-**Expected:** 1: **Crossed** while any open area and kind is short, with how many have enough, as "1 of 8". Open, that share comes first, then a line for each one short, named as "Atlas test · Craft": "0 bookable", "At least 1", or "2 found", "At least 3". With none short it is **Inside**; with no area open it has no number. 2: the experiences counted, by name and stage, as the atlas is now. No phone number or contact name.
+**Expected:** 1: **Crossed** while any open area and kind is short, with how many have enough, as "1 of 9". Open, that share comes first, then a line for each one short, named as "Atlas test · Craft": "0 bookable", "At least 1", or "2 found", "At least 3". With none short it is **Inside**; with no area open it has no number. 2: the experiences counted, by name and stage, as the atlas is now. No phone number or contact name.
 
 ## E. Risks and dates to keep
 

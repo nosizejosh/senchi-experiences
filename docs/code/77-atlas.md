@@ -1,6 +1,6 @@
 # 77 The atlas: every experience we know of
 
-Decisions D453 to D455 (#1109). The files are `atlas*` in `layers/field/`; the tables are in `server/database/schema/atlas.ts` (migration 0152). The manual page is [77 The atlas](../manual/77-atlas.md), the test plan `docs/test-plans/atlas.md`.
+Decisions D453 to D455 (#1109) and D486 (#1318). The files are `atlas*` in `layers/field/`; the tables are in `server/database/schema/atlas.ts` (migration 0152). The manual page is [77 The atlas](../manual/77-atlas.md), the test plan `docs/test-plans/atlas.md`.
 
 ## Tables
 
@@ -9,6 +9,8 @@ Decisions D453 to D455 (#1109). The files are `atlas*` in `layers/field/`; the t
 | `atlas_entry` | One report of an experience: who told us, the scout's prospect it is (`prospect_id`), what the office typed, the product guests book, and the entry it was merged into (`merged_into`, `merged_how`) |
 | `atlas_apart` | Two entries somebody said are two, the smaller id first |
 | `atlas_category` | The kinds. Platform-wide; `key` never changes |
+
+**Nine kinds come with the migrations:** the eight of D454, and `stay`, Places to stay (D486). `FIRST_CATEGORIES` (`shared/utils/scouts.ts`) is the same nine, what a phone goes by until it has heard from the server, and each has a drawing in `app/utils/scoutIcons.ts`; `scouts.test.ts` holds the three together. Started from a place to stay, a prospect has `stay` chosen already (`kindFor()`, `shared/utils/starter.ts`); no other use of a starter place says which kind it is.
 
 Row-level security is on with no policy: only the server reads them.
 
@@ -55,7 +57,7 @@ Row-level security is on with no policy: only the server reads them.
 | `POST /api/admin/atlas/categories`, `PATCH …/categories/:key` | the kinds |
 | `POST /api/admin/scouts/prospects/:id/contact` | the same tap on System → Scouts |
 
-**No public route reads the atlas.** `tests/unit/field/atlas-private.test.ts` lists the files that may name its tables or use its functions; the guide (#1128) adds its own there.
+**No public route reads the atlas.** `tests/unit/field/atlas-private.test.ts` lists the files that may name its tables or use its functions; the guide (#1128) adds its own there. That includes places to stay: the guide shows one only once a scout has proved it (D486).
 
 ## What happened
 

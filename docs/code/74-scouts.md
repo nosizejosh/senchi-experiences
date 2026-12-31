@@ -42,7 +42,7 @@ Every query in `prospects.ts` and `packs.ts` is by organisation **and** scout, s
 
 Sys-admins: `/api/admin/scouts` (areas, people, prospects with their packs, photos, `find`) through `scoutOffice.ts`, and `POST /api/admin/scouts/prospects/:id/clear`. It says whether a prospect has a contact; `POST /api/admin/scouts/prospects/:id/contact` gives it and writes down who looked (D455).
 
-**Every prospect is an entry in the atlas** ([77](77-atlas.md)), made by the database. `addProspect()` and `changeProspect()` end with `settleProspect()`, which merges it when we had heard of it. What they offer is `atlas_category` (D454): `checkProspect()` takes the kinds, and `FIRST_CATEGORIES` is what a phone goes by until the server has told it.
+**Every prospect is an entry in the atlas** ([77](77-atlas.md)), made by the database. `addProspect()` and `changeProspect()` end with `settleProspect()`, which merges it when we had heard of it. What they offer is `atlas_category` (D454): `checkProspect()` takes the kinds, and `FIRST_CATEGORIES` (the nine the migrations make, D486) is what a phone goes by until the server has told it.
 
 ## The pack
 
