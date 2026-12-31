@@ -648,3 +648,9 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 ## A rule that waits can be left waiting (30 Dec 2026, #1298)
 
 R23 said it waited for the atlas after the atlas answered it. The test for that read any function declared `(_: Ask)` as having nothing to give, and `atlasCoverage(_: Ask)` returns a figure: the name of an argument is not what a function does. It now reads "nothing" only from a body that returns `no()` lines and no more.
+
+## A smoke step on a second database got half a setup (31 Dec 2026, #1278)
+
+| What happened | Why | Now |
+|---|---|---|
+| `activity-check` failed on a second local database with nothing wrong (#1096) | `smoke-step.mjs` moved the app with `NUXT_DATABASE_URL`, but forty lines of the workflow named `senchi` for psql, so "The admin owns Senchi Retreat" wrote its row in the other one | The job sets `PG*` once and no step names the database; `smoke-step.mjs` sets them from the address. `smoke-step.test.ts` fails a step that names it |
