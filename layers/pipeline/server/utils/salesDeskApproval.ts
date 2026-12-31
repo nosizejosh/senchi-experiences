@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { pipelineLead, salesCard, salesDraft, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -6,7 +6,7 @@ import { z } from '../../../shared/app/utils/zod'
 import { trace } from '../../../activity/server/utils/trace'
 import type { Kind } from '../../../rules/server/approvals/kinds'
 import { isOpenLead, type LeadStage } from '../../shared/utils/pipeline'
-import { draftProblem, fillNames, fillPrice, plainNumbers, PRICE_UNKNOWN, quoteStale, sameFigures, type DraftKind } from '../../shared/utils/salesDesk'
+import { draftProblem, fillNames, fillPrice, plainNumbers, PRICE_UNKNOWN, quoteStale, SALES_MESSAGE_CHARS, sameFigures, type DraftKind } from '../../shared/utils/salesDesk'
 import { SALES_DESK_RULES } from '../../shared/utils/salesDeskRules'
 import { priceRequest } from './salesDeskQuote'
 
@@ -18,8 +18,7 @@ import { priceRequest } from './salesDeskQuote'
  * file reaches. It is a message to someone, so its door is `new_contact` and
  * it is only ever level 3, whatever level its rule is at.
  */
-const LETTERS = 4000
-const draftInput = z.object({ draft: z.uuid(), messages: z.array(z.string().trim().min(1).max(LETTERS)).min(1).max(3) })
+const draftInput = z.object({ draft: z.uuid(), messages: z.array(z.string().trim().min(1).max(4000)).min(1).max(3) })
 const LABEL: Record<DraftKind, string> = { approach: 'First messages to', follow_up: 'A follow-up to', quote: 'A quote for' }
 
 /** A lead as the inbox and its emails name it: an organiser is a person, so theirs is never written there */
@@ -35,7 +34,7 @@ async function read(id: string) {
 export const salesDraftKind: Kind = {
   label: 'A message to a lead',
   door: 'new_contact',
-  fields: [{ key: 'messages', label: 'Message', unit: 'words', max: LETTERS, help: '[contact] and [sender] become the names when you copy, and [price] a quote\'s price.' }],
+  fields: [{ key: 'messages', label: 'Message', unit: 'words', max: SALES_MESSAGE_CHARS, help: '[contact] and [sender] become the names when you copy, and [price] a quote\'s price.' }],
   async look(input) {
     const { draft, messages } = draftInput.parse(input)
     const nothing = (why: string) => ({ title: 'A message to a lead', will: '', now: null, nothing: why })
@@ -88,11 +87,13 @@ export const salesDraftKind: Kind = {
   },
   async beside(list) {
     const ids = list.map(a => draftInput.safeParse(a.input).data?.draft).filter((id): id is string => !!id)
-    const rows = ids.length ? await getAdminDB().select({ id: salesDraft.id, leadId: salesDraft.leadId, status: salesDraft.status, approvalId: salesDraft.approvalId, n: sql<number>`jsonb_array_length(${salesDraft.messages})::int` }).from(salesDraft).where(inArray(salesDraft.id, ids)) : []
+    const rows = ids.length ? await getAdminDB().select({ id: salesDraft.id, leadId: salesDraft.leadId, status: salesDraft.status, approvalId: salesDraft.approvalId, messages: salesDraft.messages }).from(salesDraft).where(inArray(salesDraft.id, ids)) : []
     return new Map(list.flatMap((a) => {
       const d = rows.find(r => r.id === (a.input as { draft?: string }).draft)
+      if (!d) return []
+      const link = { label: 'Open the lead', to: `/admin/82brands/system/pipeline/${d.leadId}` }
       // Written again since: the lead has other words now, and these aren't copied
-      return d ? [[a.id, { link: { label: 'Open the lead', to: `/admin/82brands/system/pipeline/${d.leadId}` }, copies: d.status === 'ready' && d.approvalId === a.id ? Number(d.n) : 0 }] as const] : []
+      return [[a.id, d.status === 'ready' && d.approvalId === a.id ? { link, copies: d.messages.map(m => m.sentAt) } : { link, ...(a.status === 'approved' ? { note: 'It was written again since. Open the lead for the newest.' } : {}) }] as const]
     }))
   },
   async copy(a, by) {

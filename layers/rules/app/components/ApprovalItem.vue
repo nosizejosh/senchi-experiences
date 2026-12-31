@@ -8,13 +8,16 @@
 import type { ShownApproval } from '../../server/approvals/approvals'
 
 const props = defineProps<{ item: ShownApproval }>()
-const emit = defineEmits<{ changed: [] }>()
+/** `lost`: somebody answered it, or it ran out, while words were being typed here */
+const emit = defineEmits<{ changed: [], lost: [{ title: string, texts: string[] }] }>()
 const toast = useToast()
 const doing = ref<'approve' | 'edit' | 'decline' | null>(null)
 const mode = ref<'read' | 'edit' | 'decline'>('read')
 const reason = ref('')
 const cedis = ref<Record<string, number>>({})
 const texts = ref<Record<string, string[]>>({})
+/** The words as they were when Change was pressed: a box nobody touched follows what is there now */
+const opened = ref<Record<string, string[]>>({})
 /** The seal of what was being changed when somebody pressed Change: the list refreshes under an open form */
 const changing = ref('')
 const problem = ref('')
@@ -31,6 +34,7 @@ const changedFrom = computed(() => props.item.fields.flatMap((f) => {
 function change() {
   cedis.value = Object.fromEntries(props.item.fields.flatMap(f => f.unit === 'pesewas' ? [[f.key, f.value / 100]] : []))
   texts.value = Object.fromEntries(props.item.fields.flatMap(f => f.unit === 'words' ? [[f.key, [...f.value]]] : []))
+  opened.value = Object.fromEntries(Object.entries(texts.value).map(([k, v]) => [k, [...v]]))
   changing.value = props.item.seal
   problem.value = ''
   mode.value = 'edit'
@@ -55,7 +59,7 @@ async function send(what: 'approve' | 'edit' | 'decline') {
       emit('changed')
       const data = (e as { data?: { data?: { changed?: boolean } } }).data?.data
       if (what !== 'edit' || !props.item.fields.some(f => f.unit === 'words')) mode.value = 'read'
-      // What somebody typed is never thrown away: it goes over what is there now only when they press it again
+      // What somebody typed isn't thrown away: it goes over what is there now only when they press it again
       else if (data?.changed) {
         if (props.item.seal !== changing.value) anew(props.item.seal)
         else again.value = true
@@ -66,14 +70,29 @@ async function send(what: 'approve' | 'edit' | 'decline') {
     doing.value = null
   }
 }
-/** Somebody else changed it under an open form: the next press is about what the list shows now, and says so */
+/** It changed under an open form: the next press is about what the list shows now, and says so. A message nobody touched here takes what somebody else made of it */
 const again = ref(false)
 function anew(seal: string) {
   again.value = false
   changing.value = seal
-  problem.value = 'Somebody changed it since you opened it. It is above as it is now, and what you typed is still here: Change it puts yours in its place.'
+  for (const f of props.item.fields) {
+    if (f.unit !== 'words') continue
+    texts.value[f.key] = f.value.map((now, i) => { const mine = texts.value[f.key]?.[i]; return mine == null || mine === opened.value[f.key]?.[i] ? now : mine })
+    opened.value[f.key] = [...f.value]
+  }
+  problem.value = 'It has changed since you opened it. It is above as it is now, and what you typed is still in its box. Read it, then press Change it again.'
 }
 watch(() => props.item.seal, (seal) => { if (again.value) anew(seal) })
+function back() {
+  mode.value = 'read'
+  problem.value = ''
+  again.value = false
+}
+// Answered by somebody else: it leaves this list, and the form with it
+onBeforeUnmount(() => {
+  const mine = mode.value === 'edit' ? Object.entries(texts.value).flatMap(([k, v]) => v.filter((t, i) => t.trim() && t !== opened.value[k]?.[i])) : []
+  if (mine.length) emit('lost', { title: props.item.title, texts: mine })
+})
 
 const copying = ref<number | null>(null)
 /** Words the browser wouldn't copy, to select by hand */
@@ -84,11 +103,16 @@ async function copy(n: number) {
   byHand.value = ''
   try {
     // Asked for as it is copied: a price can have moved, and names are put in only now
-    const { messages } = await $fetch<{ messages: string[] }>(`/api/admin/approvals/${props.item.id}/words`)
-    const text = messages[n] ?? ''
+    const asked = $fetch<{ messages: string[] }>(`/api/admin/approvals/${props.item.id}/words`).then(r => r.messages[n] ?? '')
+    // Safari copies only within the tap itself, so the browser is handed the words to come
+    const copied = 'ClipboardItem' in window && navigator.clipboard?.write
+      ? navigator.clipboard.write([new ClipboardItem({ 'text/plain': asked.then(t => new Blob([t], { type: 'text/plain' })) })])
+      : asked.then(t => navigator.clipboard.writeText(t))
+    copied.catch(() => {})
+    const text = await asked
     try {
-      await navigator.clipboard.writeText(text)
-      toast.add({ title: props.item.copies > 1 ? `Message ${n + 1} copied` : 'Copied', description: 'Nothing was sent. Paste it where you write to them.', color: 'success' })
+      await copied
+      toast.add({ title: props.item.copies.length > 1 ? `Message ${n + 1} copied` : 'Copied', description: 'Nothing was sent. Paste it where you write to them.', color: 'success' })
     }
     catch { byHand.value = text }
   }
@@ -112,7 +136,7 @@ async function copy(n: number) {
       </span>
     </div>
     <p v-if="item.will && ['waiting', 'doing', 'approved'].includes(item.status)" class="whitespace-pre-line break-words text-sm">{{ item.will }}</p>
-    <NuxtLink v-if="item.link" :to="item.link.to" class="inline-block text-sm underline">{{ item.link.label }}</NuxtLink>
+    <NuxtLink v-if="item.link" :to="item.link.to" :target="mode === 'edit' ? '_blank' : undefined" class="inline-block text-sm underline">{{ item.link.label }}</NuxtLink>
     <dl class="text-sm text-muted">
       <div><dt class="inline font-medium">Why:</dt> <dd class="inline">{{ item.why.join(' ') }}</dd></div>
       <div><dt class="inline font-medium">Asked by:</dt> <dd class="inline">{{ item.from }}, {{ when(item.at) }}</dd></div>
@@ -124,9 +148,12 @@ async function copy(n: number) {
     <p v-if="item.result" class="text-sm" :class="['failed', 'unsure'].includes(item.status) ? 'text-error' : 'text-muted'">{{ item.result }}</p>
     <p v-if="problem" class="text-sm text-error" role="alert">{{ problem }}</p>
 
-    <div v-if="item.copies" class="space-y-2">
-      <div class="flex flex-wrap gap-2">
-        <UButton v-for="n in item.copies" :key="n" size="sm" color="neutral" variant="outline" icon="i-lucide-copy" :label="item.copies > 1 ? `Copy message ${n}` : 'Copy'" :loading="copying === n - 1" :disabled="copying != null" @click="copy(n - 1)" />
+    <div v-if="item.copies.length" class="space-y-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <template v-for="(sentAt, i) in item.copies" :key="i">
+          <span v-if="sentAt" class="text-sm text-muted">{{ item.copies.length > 1 ? `Message ${i + 1} sent` : 'Sent' }} {{ when(sentAt) }}</span>
+          <UButton v-else size="sm" color="neutral" variant="outline" icon="i-lucide-copy" :label="item.copies.length > 1 ? `Copy message ${i + 1}` : 'Copy'" :loading="copying === i" :disabled="copying != null" @click="copy(i)" />
+        </template>
       </div>
       <UFormField v-if="byHand" label="Your browser didn't allow it" help="Select the words and copy them."><UTextarea :model-value="byHand" class="w-full" readonly autoresize :rows="4" @focus="(e: FocusEvent) => (e.target as HTMLTextAreaElement).select()" /></UFormField>
     </div>
@@ -141,14 +168,14 @@ async function copy(n: number) {
         </template>
         <div class="flex gap-2">
           <UButton label="Change it" :loading="doing === 'edit'" :disabled="!typed" @click="send('edit')" />
-          <UButton label="Back" color="neutral" variant="ghost" @click="mode = 'read'" />
+          <UButton label="Back" color="neutral" variant="ghost" @click="back" />
         </div>
       </div>
       <div v-else-if="mode === 'decline'" class="space-y-2">
         <UFormField label="Why not" help="Kept with it. Leave a guest's name and number out."><UTextarea v-model="reason" class="w-full" :rows="2" maxlength="300" autofocus /></UFormField>
         <div class="flex gap-2">
           <UButton label="Decline" color="neutral" :loading="doing === 'decline'" :disabled="reason.trim().length < 3" @click="send('decline')" />
-          <UButton label="Back" color="neutral" variant="ghost" @click="mode = 'read'" />
+          <UButton label="Back" color="neutral" variant="ghost" @click="back" />
         </div>
       </div>
       <div v-else class="space-y-2">

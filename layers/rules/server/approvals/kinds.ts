@@ -40,7 +40,7 @@ export interface Held { refundId?: string, prepared: unknown }
 export interface Looked { title: string, will: string, now: unknown, /** Why it can't be done as it is, though it can be changed */ cant?: string, /** The rule's reasons, as they are now */ why?: string[], /** Nothing is left to approve, and why */ nothing?: string }
 /** What an approver may change. `words` are kept as a list of messages, one box each (#1271, D491) */
 export type KindField = { key: string, label: string, unit: 'pesewas', help: string } | { key: string, label: string, unit: 'words', help: string, /** Letters in each, at most */ max: number }
-export interface Beside { link?: { label: string, to: string }, /** Messages ready to copy; none when it can't be, or not any more */ copies?: number }
+export interface Beside { link?: { label: string, to: string }, /** Its messages, once they can be copied: when each was sent, or null while it wasn't */ copies?: Array<string | null>, /** What became of it since, said in place of its result */ note?: string }
 export interface Kind {
   label: string
   door: Door | null
