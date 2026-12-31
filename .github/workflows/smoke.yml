@@ -223,6 +223,8 @@ jobs:
       # checkout, so its date is older than every checked-out file and the stale-build
       # guard (#442) would stop every check. It guards local runs; here it can't apply
       FRESH_BUILD_SKIP: '1'
+      # Every check is watched for rows it leaves behind in the atlas, prospects and products (#1290)
+      BASH_ENV: scripts/lib/smoke-env.sh
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1029,6 +1031,7 @@ jobs:
           check "$H/api/stays/suggest?date=$sat&nights=1&guests=14"; [ "$code" = 200 ]; jq -e '[.options[].key | select(test("smoke-stay"))] as $k | ($k | map(select(test("eight") and test("six"))) | length) == 1 and ($k | map(select(test("partner"))) | length) == 0' /tmp/body  # one key, two suppliers: Senchi's two meet, the partner's never joins them
           check "$H/api/stays/suggest?date=$sat&nights=1&guests=8"; [ "$code" = 200 ]; jq -e '.options | map(.key) | index("smoke-stay-partner") != null' /tmp/body  # and the partner's is on sale by itself, so the line above could have seen it
           for x in $s6 $sp $sid; do check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"status":"unpublished"}' $H/api/host/senchi/products/$x; [ "$code" = 200 ]; done
+          psql -qc "delete from product where id in ('$s6', '$sp', '$sid')"   # this step's own three go: what a later check counts is its own (#1290)
           echo "== Senchi's own test flats, on sale at estimated rates: words save, a new estimated rate or a lost check doesn't (#618, D281)"
           check -b /tmp/cj $H/api/host/senchi/products; fid=$(jq -r '.products[] | select(.slug == "senchi-f2") | .id' /tmp/body); F=$H/api/host/senchi/products/$fid
           check -b /tmp/cj $F; [ "$code" = 200 ]; jq -e '.product.status == "published" and .product.rateIsEstimate' /tmp/body; jq -c '.product | {description, stayFit, netRatePesewas, publicPricePesewas, markupPercent, rateIsEstimate, rateInWriting, termsOnFile}' /tmp/body > /tmp/flat-was.json
