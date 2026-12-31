@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { sameAnswer } from '../../../layers/field/shared/utils/packs'
-import { changedAnswers, clashRows, DO, holds, inOrder, isLater, overClash, stuckTitle, withoutClash, withWaiting, type Delivered, type Doing, type QueueKind, type Queued, type Stuck } from '../../../layers/field/shared/utils/phoneQueue'
+import { changedAnswers, clashRows, DO, holds, inOrder, isLater, overClash, placesWithWaiting, starterOf, stuckTitle, withoutClash, withWaiting, type Delivered, type Doing, type QueueKind, type Queued, type Stuck } from '../../../layers/field/shared/utils/phoneQueue'
 import type { ProspectView } from '../../../layers/field/shared/utils/scouts'
 
 /** What waits on a scout's phone (#1103, D443) */
@@ -10,7 +10,7 @@ const root = join(__dirname, '../../..')
 const there: ProspectView = { id: 'p1', name: 'Kente', category: 'craft', lat: 6.2, lng: 0.1, contactName: null, contactPhone: null, note: null, areaId: 'a', area: 'Senchi', status: 'found', version: 1, foundAt: '2026-12-20T09:00:00Z', updatedAt: '2026-12-20T09:00:00Z', visits: [], pack: null, photos: [] }
 let seq = 0
 const done = (prospect: string, d: Doing): Queued => ({ ...d, seq: ++seq, slug: '82brands', user: 'u', at: '2026-12-28T10:00:00Z', prospect, name: 'Kente' })
-const KINDS: QueueKind[] = ['add', 'change', 'visit', 'pack', 'photo', 'photo-off', 'send', 'back']
+const KINDS: QueueKind[] = ['add', 'change', 'visit', 'pack', 'photo', 'photo-off', 'send', 'back', 'place', 'place-again', 'starter-gone']
 
 describe('the list with what waits in it', () => {
   it('shows a day\'s work at once, in order', () => {
@@ -37,6 +37,25 @@ describe('the list with what waits in it', () => {
   })
 })
 
+describe('places to check, with what waits (#1306)', () => {
+  const s1 = { id: 'gh_pl_aaaaaa', use: 'see' as const, what: 'Sight', name: 'Boti', town: null, lat: 6, lng: 0, areaId: 'a' }
+  const saw = { use: 'see', name: 'Boti Falls', lat: 6.001, lng: 0, provedAt: '2026-12-31T10:00:00Z' }
+  it('one that was answered leaves the list at once, whatever the answer', () => {
+    const says = [done('o1', DO.place({ ...saw, id: 'o1', starter: s1.id })), done(s1.id, DO.starterGone(s1.id, 'not_there')), done('p9', DO.add({ id: 'p9', name: 'Boti', category: 'nature', lat: 6, lng: 0, foundAt: saw.provedAt, starter: s1.id }))]
+    for (const e of says) {
+      expect(starterOf(e)).toBe(s1.id)
+      expect(placesWithWaiting([s1], [], [e]).starter).toEqual([])
+    }
+    expect(starterOf(done('p1', DO.back('p1')))).toBeNull()
+  })
+  it('one proved, and one checked again, show as ours while they wait', () => {
+    const ours = { id: 'o1', use: 'see' as const, name: 'Boti', lat: 6, lng: 0, areaId: 'a', provedAt: '2026-12-01T10:00:00Z' }
+    expect(placesWithWaiting([], [], [done('o1', DO.place({ ...saw, id: 'o1', starter: null }))]).ours).toEqual([{ ...saw, id: 'o1', areaId: '', waiting: true, unsent: true }])
+    expect(placesWithWaiting([], [ours], [done('o1', DO.placeAgain('o1', { ...saw, was: ours }))]).ours).toEqual([{ ...saw, id: 'o1', areaId: 'a', waiting: true }])
+    expect(placesWithWaiting([], [], [done('gone', DO.placeAgain('gone', { ...saw, was: { name: 'x', use: 'see' } }))]).ours).toEqual([])
+  })
+})
+
 /** The worker's own copy of the rules, taken out of the file the browser runs */
 const sw = readFileSync(join(root, 'public/scout/sw.js'), 'utf8')
 const worker = new Function(`${/^const holds = [\s\S]*?^}$/m.exec(sw)![0]}\nreturn { holds, isLater, inOrder }`)() as { holds: typeof holds, isLater: typeof isLater, inOrder: typeof inOrder }
@@ -54,6 +73,13 @@ describe.each([['the page', inOrder], ['its worker, with the app closed', worker
   })
   it('one not added holds up all that was done to it, and nothing of another\'s', async () => {
     expect(await went(['add', 'visit', 'photo', ['visit', 'p2']], { add: 'refused' })).toEqual(['add', 'visit p2'])
+  })
+  it('a place not proved yet holds up a check of it', async () => {
+    expect(await went(['place', 'place-again', ['place', 'p2']], { place: 'refused' })).toEqual(['place', 'place p2'])
+  })
+  it('a day that is full holds up its own kind alone, however many wait', async () => {
+    const places = ['a', 'b', 'c', 'd'].map(p => ['place', p] as [QueueKind, string])
+    expect(await went([...places, 'visit', ['add', 'p3'], 'pack'], { place: 'full' })).toEqual(['place a', 'visit', 'add p3', 'pack'])
   })
   it('a pack sent and taken back while a part of it is held up doesn\'t end up sent', async () => {
     expect(await went(['pack', 'send', 'back', 'pack', 'visit'], { pack: 'refused' })).toEqual(['pack', 'visit'])
