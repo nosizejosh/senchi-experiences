@@ -57,7 +57,7 @@ Row-level security is on with no policy: only the server reads them.
 | `POST /api/admin/atlas/categories`, `PATCH …/categories/:key` | the kinds |
 | `POST /api/admin/scouts/prospects/:id/contact` | the same tap on System → Scouts |
 
-**No public route reads the atlas.** `tests/unit/field/atlas-private.test.ts` lists the files that may name its tables or use its functions; the guide (#1128) adds its own there. That includes places to stay: the guide shows one only once a scout has proved it (D486).
+**No public route reads the atlas.** `tests/unit/field/atlas-private.test.ts` lists the files that may name its tables or use its functions; the guide (#1128) adds its own there. That includes places to stay: the guide, when it is built, will show one only once a scout has proved it (D486).
 
 ## What happened
 
