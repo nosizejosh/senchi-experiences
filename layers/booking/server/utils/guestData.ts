@@ -17,6 +17,7 @@ import { endSurpriseInAlbum } from '../../../memories/server/utils/memoryHonour'
 import { reportWaitingOn } from '../../../around/server/utils/aroundChat'
 import { aroundOfBookings, forgetAround } from '../../../around/server/utils/aroundForget'
 import { dropHuntPlayers, huntsOfMembers } from '../../../trails/server/utils/huntPeople'
+import { agreementsHeld } from '../../../field/server/utils/agreementOffice'
 import { prospectsHeld } from '../../../field/server/utils/scoutOffice'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 
@@ -302,6 +303,8 @@ export async function exportGuest(q: string, by: string) {
     whatsAppChat: 'phone' in m.key ? await whatsAppHeld(m.key.phone) : null,
     // A business a scout wrote down with their number (#1139): everything but who the scout was
     businessWeVisited: 'phone' in m.key ? await prospectsHeld(m.key.phone) : [],
+    // An agreement signed with it (#1105): one both signed is kept, as our record of the contract
+    partnerAgreements: 'phone' in m.key ? await agreementsHeld(m.key.phone) : [],
     surprisesForThem: m.surprises.map(p => ({
       occasion: p.theme,
       date: p.date,

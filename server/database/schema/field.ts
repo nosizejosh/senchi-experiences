@@ -18,7 +18,7 @@ import { user } from './auth'
 import { payout } from './booking'
 import { product } from './catalogue'
 import { affiliate } from './codes'
-import { organization } from './organization'
+import { organization, partnership } from './organization'
 
 export const fieldArea = pgTable('field_area', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
@@ -290,4 +290,91 @@ export const scoutPayLine = pgTable('scout_pay_line', {
   check('scout_pay_line_days_check', sql`(${t.kind} in ('base', 'transport')) = (${t.fieldDays} is not null)`),
   check('scout_pay_line_back_check', sql`(${t.kind} = 'claw_back') = (${t.takesBackId} is not null) and (${t.kind} = 'claw_back') = (${t.why} is not null) and (${t.why} is null or ${t.why} in ('false_details', 'never_agreed'))`),
   check('scout_pay_line_booking_check', sql`(${t.kind} = 'first_booking') = (${t.bookingCode} is not null)`)
+])
+
+/** One line of the schedule a partner ticks (#1105) */
+export interface AgreementLine { key: string, label: string, text: string }
+
+/**
+ * The partner agreement, read and signed on a phone (#1105, D505, D506). The
+ * words, the schedule, the business and its number are fixed the moment the
+ * link is made, and so is a signature once it is given: a trigger refuses any
+ * change of them (`partner_agreement_fixed`). New terms are a new row.
+ *
+ * Personal data: who signed and the number the code went to. Only sys-admins
+ * read it; neither is ever in a log or an event. docs/code/91-scout-pay-and-signing.md
+ */
+export const partnerAgreement = pgTable('partner_agreement', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** 82Brands, whose agreement it is */
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  /** The business a scout found; null once it asked to be cleared (D442): what both signed is kept */
+  prospectId: uuid('prospect_id').references(() => fieldProspect.id, { onDelete: 'set null' }),
+  /** The agreement in Catalogue it is, chosen by whoever countersigns */
+  partnershipId: uuid('partnership_id').references(() => partnership.id, { onDelete: 'set null' }),
+  /** Whose phone the link was made on */
+  scoutId: uuid('scout_id').references(() => user.id, { onDelete: 'set null' }),
+  /** open | signed (by the partner) | countersigned | void */
+  status: text('status').notNull().default('open'),
+  /** Which standard text, by its number */
+  version: text('version').notNull(),
+  /** The text itself as it was read, with the names in it */
+  body: text('body').notNull(),
+  schedule: jsonb('schedule').$type<AgreementLine[]>().notNull(),
+  /** The business's name in it */
+  party: text('party').notNull(),
+  /** The partner's own number, as the scout wrote it down: the only one a code goes to */
+  phone: text('phone').notNull(),
+  /** SHA-256 of the version, the business, the text and the schedule */
+  textHash: text('text_hash').notNull(),
+  /** Until when the link can be signed */
+  opensUntil: timestamp('opens_until', { withTimezone: true }).notNull(),
+  /** The last code, as a keyed hash; gone once it is used */
+  codeHash: text('code_hash'),
+  codeUntil: timestamp('code_until', { withTimezone: true }),
+  codeTries: integer('code_tries').notNull().default(0),
+  codesSent: integer('codes_sent').notNull().default(0),
+  codeSentAt: timestamp('code_sent_at', { withTimezone: true }),
+  /** The name they typed, the schedule's lines they ticked, and when */
+  signedName: text('signed_name'),
+  ticked: jsonb('ticked').$type<string[]>(),
+  signedAt: timestamp('signed_at', { withTimezone: true }),
+  /** scout | own: whose phone it was signed on */
+  signedOn: text('signed_on'),
+  countersignedBy: uuid('countersigned_by').references(() => user.id, { onDelete: 'set null' }),
+  countersignedName: text('countersigned_name'),
+  countersignedAt: timestamp('countersigned_at', { withTimezone: true }),
+  /** The text to the partner with their copy: sending | sent | held | failed | not_sent */
+  copyStatus: text('copy_status'),
+  /** Why it ended unsigned by us: replaced | changed | office | cleared */
+  voidWhy: text('void_why'),
+  voidAt: timestamp('void_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+}, t => [
+  // One at a time for a business: a new one ends the one before
+  uniqueIndex('partner_agreement_live_idx').on(t.prospectId).where(sql`${t.status} in ('open', 'signed')`),
+  index('partner_agreement_status_idx').on(t.organizationId, t.status),
+  index('partner_agreement_partnership_idx').on(t.partnershipId),
+  check('partner_agreement_status_check', sql`${t.status} in ('open', 'signed', 'countersigned', 'void')`),
+  check('partner_agreement_phone_check', sql`${t.phone} ~ '^\\+[1-9][0-9]{7,14}$'`),
+  check('partner_agreement_hash_check', sql`${t.textHash} ~ '^[0-9a-f]{64}$'`),
+  check('partner_agreement_signed_check', sql`(${t.signedAt} is null) = (${t.signedName} is null) and (${t.signedAt} is null) = (${t.ticked} is null) and (${t.signedAt} is null) = (${t.signedOn} is null) and (${t.signedOn} is null or ${t.signedOn} in ('scout', 'own'))`),
+  // Nobody countersigns what the partner hasn't signed, and nothing signed by both is without its agreement in Catalogue at the time
+  check('partner_agreement_order_check', sql`(${t.status} <> 'open' or ${t.signedAt} is null) and (${t.status} not in ('signed', 'countersigned') or ${t.signedAt} is not null) and (${t.status} = 'countersigned') = (${t.countersignedAt} is not null) and (${t.countersignedAt} is null) = (${t.countersignedName} is null)`),
+  check('partner_agreement_void_check', sql`(${t.status} = 'void') = (${t.voidAt} is not null) and (${t.status} = 'void') = (${t.voidWhy} is not null) and (${t.voidWhy} is null or ${t.voidWhy} in ('replaced', 'changed', 'office', 'cleared'))`),
+  check('partner_agreement_copy_check', sql`${t.copyStatus} is null or ${t.copyStatus} in ('sending', 'sent', 'held', 'failed', 'not_sent')`)
+])
+
+/**
+ * A scout's own number (#1105, D505): never one a partner's code goes to.
+ * With none here, no partner of theirs can sign on a phone. The server's
+ * alone: RLS on, no policy.
+ */
+export const scoutPhone = pgTable('scout_phone', {
+  userId: uuid('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'cascade' }),
+  phone: text('phone').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  check('scout_phone_check', sql`${t.phone} ~ '^\\+[1-9][0-9]{7,14}$'`)
 ])

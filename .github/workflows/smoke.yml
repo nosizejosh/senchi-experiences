@@ -1524,6 +1524,15 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/scout-pay-check.mjs http://localhost:3000
 
+      - name: The partner agreement signed on a phone, and nothing on sale before we sign (#1105, D505, D506)
+        if: matrix.group == 'payments'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== the agreement: off by default, the code to their own number, signed once, ours after, the PDF, never changed, publishing, the pages"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/agreement-check.mjs http://localhost:3000
+
       - name: "Paying hosts for their own stays and experiences, and what they are charged (#730, #731)"
         if: matrix.group == 'company'  # the money group is at its limit (#796)
         run: |

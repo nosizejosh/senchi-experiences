@@ -1,5 +1,5 @@
-import { eq, sql } from 'drizzle-orm'
-import { fieldPhoto, fieldProspect } from '~~/server/database/schema'
+import { and, eq, ne, sql } from 'drizzle-orm'
+import { fieldPhoto, fieldProspect, partnerAgreement } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { trace } from '../../../activity/server/utils/trace'
 import { retentionEras } from '../../../booking/server/utils/retentionPeriods'
@@ -48,6 +48,8 @@ async function clear(id: string, by: { userId?: string, why: 'request' | 'retent
     const photos = await tx.select({ id: fieldPhoto.id }).from(fieldPhoto).where(eq(fieldPhoto.prospectId, id))
     // Whose it was is read from its row, so before the row goes
     await trace({ action: 'prospect.cleared', subject: { type: 'field_prospect', id }, userId: by.userId, facts: { why: by.why, status: p.status, photos: photos.length } }, tx)
+    // An agreement both haven't signed goes with it; one they have is our record of the contract, and stays (#1105, D506)
+    await tx.delete(partnerAgreement).where(and(eq(partnerAgreement.prospectId, id), ne(partnerAgreement.status, 'countersigned')))
     await tx.delete(fieldProspect).where(eq(fieldProspect.id, id))
     await queueCopies({ organizationId: p.organizationId, prospectId: id, ids: photos.map(x => x.id) }, tx)
     return true

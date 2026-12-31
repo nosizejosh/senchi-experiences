@@ -1,4 +1,6 @@
-# 91 Scouts' pay
+# 91 Scouts' pay, and signing on a phone
+
+Two things in `layers/field/`: what a scout earns (#1107), and the agreement their partner signs (#1105, [below](#signing-the-agreement-on-a-phone)).
 
 Decisions D503 and D504 (#1107). The files are `scoutPay*` in `layers/field/`; the table is `scout_pay_line` in `server/database/schema/field.ts`. For people: [91 Scouts' pay](../manual/91-scouts-pay.md). Test plan: Scouts D.
 
@@ -68,3 +70,52 @@ What tells a scout's payout from an affiliate's is a line of theirs, not `scout_
 ## Checks
 
 `tests/unit/field/scout-pay.test.ts`; `scripts/scout-pay-check.mjs` (smoke, payments group; `SHOTS=<folder>` keeps pictures), also with `NUXT_PAYOUTS_ENABLED=false`; `tests/unit/platform/one-way-doors.test.ts`; `scripts/rls-cross-tenant.mjs`.
+
+# Signing the agreement on a phone
+
+Decisions D505 and D506 (#1105). The files are `agreement*` in `layers/field/`; the tables are `partner_agreement` and `scout_phone` in `server/database/schema/field.ts`. For people: [43 Scouts](../manual/43-scouts.md#the-agreement). Test plan: Scouts E.
+
+## Where an agreement stands
+
+`open` (a link to sign) → `signed` (by the partner) → `countersigned` (by us). Or `void`, with why: `replaced` by a new link, `changed` since, ended by the `office`, `cleared`. One `open` or `signed` for a business at a time (`partner_agreement_live_idx`).
+
+| File | What |
+| --- | --- |
+| `shared/utils/agreementText.ts` | the words, by version. Never edit one: add the next, and its fingerprint to `agreement.test.ts` |
+| `shared/utils/agreement.ts` | pure: the schedule from the pack, the body, what the fingerprint is of, the name, the PDF's lines |
+| `server/utils/agreement.ts` | the switch, links, whose numbers are ours, `changedSince()` |
+| `server/utils/agreementMake.ts` | the scout's: what is in the way, a new link |
+| `server/utils/agreementSign.ts` | the partner's: the page, the code, the signature |
+| `server/utils/agreementOffice.ts` | ours: the list, countersigning, the PDF, copies, scouts' numbers |
+| `server/utils/agreementGate.ts` | `agreementBlocks()`: why a product can't go on sale |
+
+## What holds it
+
+- **Nothing to steal in the table:** a link is the row's id and an HMAC (`agreementToken()`), one kind to sign with and one that opens the copy. A code is kept only as an HMAC tied to its agreement.
+- **Counted in the database,** each in one statement: a code before it is sent, a try before it is compared. Requests at once can't pass a limit.
+- **`changedSince()`** is asked before a code goes, before they sign and before we do. It compares the pack's schedule now with the one in the row.
+- **`partner_agreement_fixed`**, a trigger: the words, the schedule, the name of the business, the number and the fingerprint never change; a signature never changes; one both signed never changes and is never deleted. Ids of people and businesses may go null when they are deleted.
+- **RLS** is on for both tables with no policy.
+- **After signing** the link says only that it was signed.
+
+## Going on sale
+
+`products/[id].patch.ts` is the one place that puts a product on sale, and it asks `agreementBlocks()` when a product goes on. The product's page and the list ask it too, for what isn't on sale. It reads the unsigned agreement of the business the product came from (`field_verify.product_id`) first, whatever the switch says; then, while signing is on, whether the partner has one signed by both, here or on paper (`partnership.signed_on` or `agreement_file_id`).
+
+## Routes
+
+| Route | Who |
+| --- | --- |
+| `GET`, `POST /api/scout/:slug/prospects/:id/agreement` | the scout whose prospect it is; the request carries no words |
+| `GET /api/agreement/:token`, `POST …/code`, `POST …/sign` | public, by the link; limits by address and by link |
+| `GET /sign/copy/:token` | public, by the link in the text |
+| `GET /api/admin/agreements`, `…/:id`, `…/:id/pdf` | sys-admins |
+| `POST …/:id/countersign`, `…/:id/end`, `…/:id/copy`, `PUT …/scouts/:id` | sys-admins with two-step sign-in |
+
+## Events
+
+`agreement.opened`, `.code_sent`, `.code_wrong`, `.refused` (one of our numbers), `.signed`, `.countersigned`, `.copy_sent`, `.ended`, `.scout_number`. Platform only, by id: never a name, a number or a code.
+
+## Checking it
+
+`tests/unit/field/agreement.test.ts`; `scripts/agreement-check.mjs` (smoke, payments group; it answers as the SMS company; `SHOTS=<folder>`); `one-way-doors.test.ts`; `scripts/rls-cross-tenant.mjs`.

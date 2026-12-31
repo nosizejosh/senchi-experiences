@@ -74,7 +74,7 @@ export async function verifyOffice() {
 export type VerifyOffice = Awaited<ReturnType<typeof verifyOffice>>
 
 /** Everyone who brought this partner: whose prospect it is now, whoever sent a pack of it, and the same for another scout's prospect that is the same experience */
-async function broughtBy(tx: Pick<FieldTx, 'select'>, orgId: string, prospectId: string) {
+export async function broughtBy(tx: Pick<FieldTx, 'select'>, orgId: string, prospectId: string) {
   const ids = await sameBusiness(tx, orgId, prospectId)
   const sent = await tx.select({ id: fieldVerify.scoutId }).from(fieldVerify).where(inArray(fieldVerify.prospectId, ids))
   const now = await tx.select({ id: fieldProspect.scoutId }).from(fieldProspect).where(inArray(fieldProspect.id, ids))

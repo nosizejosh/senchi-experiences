@@ -111,6 +111,13 @@ describe('row-level security coverage (D24)', () => {
     expect(rlsOn('field_verify')).toBe(true)
     expect(hasPolicy('field_verify')).toBe(false)
   })
+  it('a partner\'s signed agreement and a scout\'s own number have RLS on and no policy: only the server reads them (#1105, D505)', () => {
+    for (const t of ['partner_agreement', 'scout_phone']) {
+      expect(tables.some(x => x.name === t), t).toBe(true)
+      expect(rlsOn(t), t).toBe(true)
+      expect(hasPolicy(t), t).toBe(false)
+    }
+  })
   it('what a scout earned has RLS on and no policy: only the server reads it (#1107, D503)', () => {
     expect(tables.some(t => t.name === 'scout_pay_line')).toBe(true)
     expect(rlsOn('scout_pay_line')).toBe(true)

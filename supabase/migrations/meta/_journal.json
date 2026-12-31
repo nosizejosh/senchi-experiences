@@ -1058,6 +1058,13 @@
       "when": 1798735701829,
       "tag": "0161_scout_pay",
       "breakpoints": true
+    },
+    {
+      "idx": 162,
+      "version": "7",
+      "when": 1798739794909,
+      "tag": "0162_partner_agreement",
+      "breakpoints": true
     }
   ]
 }

@@ -208,7 +208,7 @@ export const DOORS = [
   },
   {
     door: 'Messages to real people',
-    paths: [/^server\/utils\/(drivers|outbox|sms|push|notify|whatsapp|messageLog|orgEmail|teamAlert|attentionPhones|codeCover|changeEmail)\.ts$/, /^layers\/messaging\/(server|shared)\//, /^layers\/tripdays\/(server|shared)\//, /^public\/push\/sw\.js$/, /^layers\/booking\/server\/utils\/(pushReminders|companyReminders|sendOnce)\.ts$/, /^layers\/booking\/shared\/utils\/(reminderRules|tryAgain)\.ts$/],
+    paths: [/^server\/utils\/(drivers|outbox|sms|push|notify|whatsapp|messageLog|orgEmail|teamAlert|attentionPhones|codeCover|changeEmail)\.ts$/, /^layers\/messaging\/(server|shared)\//, /^layers\/tripdays\/(server|shared)\//, /^layers\/field\/server\/utils\/agreement(Sign|Office)\.ts$/, /^public\/push\/sw\.js$/, /^layers\/booking\/server\/utils\/(pushReminders|companyReminders|sendOnce)\.ts$/, /^layers\/booking\/shared\/utils\/(reminderRules|tryAgain)\.ts$/],
     lines: /resendInstance|emails\.send\(|emailAboutOrg\(|sendSms\(|sendPush\(|sendWhatsApp\(|sendTemplate\(|sendToPhone\(|coverBySms\(|sweepCovers\(|applyStatus\(|notifyGuest\(|alertTeam\(|sendChangeLink\(|afterEmailChanged\(|NUXT_ATTENTION_|arkesel|graph\.facebook\.com|api\.twilio\.com|NUXT_MESSAGES_|NUXT_SMS_|NUXT_WHATSAPP_|NUXT_PUSH_/i,
     within: /^(server|layers\/[^/]+\/(server|shared))\//
   },
@@ -221,12 +221,12 @@ export const DOORS = [
   {
     door: 'Deleting guest or tenant data',
     paths: [/^server\/api\/org\/delete/, /^server\/(utils\/removeApplicant\.ts|api\/admin\/organizations\/\[id\]\/remove-application)/, /^layers\/booking\/server\/(utils\/guestData\.ts|api\/admin\/guests\/)/, /^layers\/files\/server\/(utils\/(destroyFile|fieldPhoto)\.ts|api\/admin\/files\/)/, /^layers\/field\/server\/(utils\/(prospectClear|photoCopies)\.ts|api\/admin\/scouts\/prospects\/)/],
-    lines: /\.delete\(\s*(booking|bookingLine|bookingPayer|payment|paymentRefund|interestSignup|theme|organization|member|partnership|product|partnerProfile|fieldProspect)\s*\)/,
+    lines: /\.delete\(\s*(booking|bookingLine|bookingPayer|payment|paymentRefund|interestSignup|theme|organization|member|partnership|product|partnerProfile|fieldProspect|partnerAgreement)\s*\)/,
     within: /^(server|layers\/[^/]+\/server)\//
   },
   {
     door: 'Publishing',
-    paths: [/^\.github\/workflows\/release\.yml$/, /^layers\/catalogue\/(server\/api\/v1\/|(server|shared)\/utils\/(apiV1|v1Read)|server\/routes\/(sitemap|robots|llms))/, /^layers\/booking\/server\/(api\/v1\/|utils\/agentPath|routes\/mcp|mcp\/)/, /^docs\/releases\.md$/, /^layers\/themes\/server\/api\/admin\/themes\/\[slug\]\/publish/, /^layers\/trails\/server\/(utils\/trailData\.ts|api\/host\/)/]
+    paths: [/^\.github\/workflows\/release\.yml$/, /^layers\/catalogue\/(server\/api\/v1\/|(server|shared)\/utils\/(apiV1|v1Read)|server\/routes\/(sitemap|robots|llms))/, /^layers\/booking\/server\/(api\/v1\/|utils\/agentPath|routes\/mcp|mcp\/)/, /^docs\/releases\.md$/, /^layers\/themes\/server\/api\/admin\/themes\/\[slug\]\/publish/, /^layers\/trails\/server\/(utils\/trailData\.ts|api\/host\/)/, /^layers\/field\/(server\/(utils\/agreement\w*\.ts|api\/(admin\/agreements|agreement)\/)|shared\/utils\/agreement\w*\.ts)/]
   },
   {
     door: "Guests' words to an AI provider",
