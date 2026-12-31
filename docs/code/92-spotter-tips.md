@@ -27,8 +27,8 @@ Decisions D507 to D509 (#1110). The files are `tip*` in `layers/field/`; the tab
 | Table | What |
 | --- | --- |
 | `tip_spotter` | Who sends tips: their number, its keyed hash, the "Found by" name, and the affiliate they are paid as. Forgotten, all four are null |
-| `tip` | A name, what it is, a pin, a photo, the business's phone until our answer, the partner who sent it, our answer, and the day the business was told. `message_key` is Meta's id, so a notice that comes twice is one tip |
-| `tip_reward` | One for each tip and thing that came of it: the amount copied when earned, `state` waiting, card, cash or lapsed, and why it `waits`. Unique on tip and `what` |
+| `tip` | A name, what it is, a pin, a photo, the business's phone until our answer, the partner who sent it, our answer, whether the phone was the spotter's own (`own_number`, seen at the first answer), and the day the business was told. `message_key` is Meta's id, so a notice that comes twice is one tip |
+| `tip_reward` | One for each tip and thing that came of it: the amount copied when earned, `state` waiting, card, cash or lapsed, and why it `waits`. Unique on tip and `what`, and on `about` (the product or the scout's prospect) and `what` |
 
 Row-level security is on with no policy: only the server reads them.
 
@@ -37,13 +37,13 @@ Row-level security is on with no policy: only the server reads them.
 `storeNotices()` calls `takeTip()` after STOP and a duty tap, and before a partner's tap or a guest's chat. Null means it isn't about a tip, and everything after is as it was. While tips are off it is always null.
 
 - **The tip is written there and then.** The stored notice (`type: 'tip'`) says which tip and what to answer: no number, no name and no place.
-- **`readTipWords()`** (`shared/utils/tips.ts`, pure) reads TIP, MY TIPS and FOUND BY. "Tip the driver?" is a question and stays a chat. `tipName()` cuts everything after the first comma, stop, bracket or dash.
-- **A pin, a photo or a contact card** is taken for `askHours` after the last question. Loose words are a number only when that is what we asked for. Anything else in between is an ordinary chat.
+- **`readTipWords()`** (`shared/utils/tips.ts`, pure) reads TIP, MY TIPS and FOUND BY. "Tip the driver?" is a question and stays a chat. `tipName()` cuts everything after the first comma, stop, bracket or dash; whoever answers cuts the rest (`name` in the answer).
+- **A pin, a photo or a contact card** is taken for `askHours` after the last question. Once nothing is asked, only what the tip hasn't got, and only while nothing else has been said in the chat. Loose words are a number only when that is what we asked for. Anything else in between is an ordinary chat.
 - **`answerTip()`** is the job: it fetches the photo, draws it again (`drawFieldPhoto()`), makes the atlas entry and answers once.
 
 ## Our answer: `tips.ts`
 
-`answerFor()` takes the tip's row, then `lockRewards()`, then the atlas lock. Merging and separating are transactions of their own in the atlas, so they come first and can be done twice. An answer is refused (409) once anything was given for it, or when the tip changed since it was read, and (422) as new when the number on it is the spotter's own.
+**The order of locks, everywhere:** tips, `lockRewards()`, then the atlas or a spotter. `answerFor()` and `forgetSpotters()` keep it; the payout list's lock comes before all of them. Merging and separating are transactions of their own in the atlas, so they come first and can be done twice. An answer is refused (409) once anything was given for it, or when the tip changed since it was read, and (422) as new when the number on it is the spotter's own.
 
 **The words said first** are `heardWords()`. They come with a contact wherever one is opened (`heardBy()`): the tip, the atlas entry, the scout's prospect, and the script of our call. A call that was answered counts as told.
 
@@ -51,11 +51,12 @@ Row-level security is on with no policy: only the server reads them.
 
 ## What is earned and given: `tipRewards.ts`
 
-`runTips()` has three steps, each safe to run twice: `earn()`, `give()`, `tellNews()`. It runs at 41 past each hour and after each answer, inside the reminders' hours.
+`runTips()` has four steps, each safe to run twice: `unearn()`, `earn()`, `give()`, `tellNews()`. It runs at 41 past each hour and after each answer, inside the reminders' hours.
 
-- **earn** reads what is true now. `live` and `booked` need a product made after the tip came in. `booked` uses the referrals' own `TRIP_DONE` and `TRIP_KEPT`, and waits while a refund is on its way.
+- **unearn** takes off a first booking's reward that still waits when its money has gone back.
+- **earn** reads what is true now, for the first tip of each experience, and only when no report of it is older than the tip. `live` and `booked` need a product made after the tip came in. `booked` uses the referrals' own `TRIP_DONE` and `TRIP_KEPT`, and waits while a refund is on its way.
 - **give** goes oldest first through `shareTips()` (pure), under one lock, and issues with `issueRewardCard()` in `referrals.ts`: the one place a card nobody paid for is made.
-- **tellNews** claims each piece of news in `message_log` (`tip_news`), so it goes once. After a STOP none goes.
+- **tellNews** claims each piece of news in `message_log` (`tip_news`), so it goes once. After a STOP none goes, nor a card's text: its page is in MY TIPS.
 
 **A new thing to reward** is a line in `TIP_EARNS` and `tipEarned()`, a setting in `TIP_RULES`, a line in `AMOUNT` and in `newsWords()`, and a migration for the check on `tip_reward.what`.
 
@@ -63,7 +64,7 @@ Row-level security is on with no policy: only the server reads them.
 
 `addTipRewards()` runs in every build of the payout list, before withholding is worked out. The payout is the platform organisation's own, to an `affiliate`, so tax and the year's threshold are the list's own ([38](38-payouts.md)). `POST /api/admin/tips/payouts/:id/paid` is `markPaid()` with one more check: cash is on, and the payout has a tip on it.
 
-Cash switched off before the list took a reward: it is trip credit after all.
+Cash switched off: a reward the list hasn't taken is trip credit at the next look. One on a payout nobody has paid comes off it at the next build, and is then trip credit too.
 
 Rewards aren't in Reports' partner money: they are 82Brands' cost, not a partner's share.
 
@@ -85,7 +86,7 @@ Rewards aren't in Reports' partner money: they are 82Brands' cost, not a partner
 
 ## Forgetting
 
-`forgetSpotters()` is called by System → Guests and data (find, copy and forget know tips) and at night by `clearOldTips()`, which deletes old photos too. A reward still waiting lapses. One already on a payout stays there.
+`forgetSpotters()` is called by System → Guests and data (find, copy and forget know tips) and at night by `clearOldTips()`, which deletes old photos too. A reward still waiting lapses, and cash no list has taken. One already on a payout stays there.
 
 ## What happened
 

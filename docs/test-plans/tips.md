@@ -53,7 +53,7 @@ Tests for places people tell us of by WhatsApp: what we ask, what we answer, wha
 1. Open Test Loom House. Tap **Show contact**.
 2. Look in **System → Activity**.
 
-**Expected:** 1: the number, and under it "We heard of you from somebody who knows …. They gave us your business's name and how to find you, nothing else." 2: a line says you opened it, without the number.
+**Expected:** 1: the number, and under it "We heard of you from somebody who knows …. They gave us your business's name, a photo of it and how to find you." 2: a line says you opened it, without the number.
 
 ### B2. New to us · 4 min · sysadmin
 **Steps:**

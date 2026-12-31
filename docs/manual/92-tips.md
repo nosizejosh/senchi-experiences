@@ -21,7 +21,7 @@ It is **off** until you switch on **Take tips on WhatsApp**, at the foot of the 
 
 A pin, a photo and a number each help, and none is needed. **DONE** skips a question.
 
-We keep the name of the place and its number, and nothing else they wrote about anybody.
+We keep the name of the place and its number. What comes after the name is cut off. If they ran on without a comma, cut the rest yourself when you answer.
 
 ## Answer one
 
@@ -30,7 +30,8 @@ Those waiting longest are first. **Late** means longer than rule R24 says: seven
 1. Open it. The pin opens on a map. The business's number shows when you tap it, and that is written down with your name.
 2. Look under **It might be one of these**: the atlas may have it.
 3. When you ring or go there, first say the words on the page: how we heard of them. Tick **I spoke to them** if you did.
-4. Choose an answer and press **Give this answer**. It needs two-step sign-in, because it can earn a reward.
+4. Put **Its name** right: only the name.
+5. Choose an answer and press **Give this answer**. It needs two-step sign-in, because it can earn a reward.
 
 | Answer | What happens |
 | --- | --- |
@@ -52,7 +53,9 @@ Until the business knows how we heard of it, the words to say come up wherever t
 | We answer that it is new | GH₵20 |
 | Guests can book it | GH₵50 |
 | Its first booking is done, and paid | GH₵100 |
-| A partner brought another, and it passed our call | GH₵80, in place of the first two |
+| A partner brought another, and it passed our call or is on sale | GH₵80, in place of the first two |
+
+A place we had heard of before the tip, or that turns out to be their own, earns no more. If the first booking is refunded before its reward has gone, there is no reward.
 
 It goes by itself within the hour, as a card they can spend on a trip. The amounts are in the settings at the foot of the page. What was earned already keeps its amount.
 
@@ -61,6 +64,7 @@ It goes by itself within the hour, as a card they can spend on a trip. The amoun
 - **This month's rewards are used up:** GH₵600 for everyone together. It goes next month, the oldest first.
 - **They've had the most one person may in a month:** set in rule R25. It says **Not set** until you choose one.
 - **Too many of their tips were bad:** over 15%, in rule R25. A bad one is a place we knew, one that wasn't there, or their own business. The rewards go when they are under it again.
+- **It is more than the most for a month:** it can never fit. Raise the most, here or in rule R25.
 
 ## Cash
 
@@ -71,8 +75,10 @@ It goes by itself within the hour, as a card they can spend on a trip. The amoun
 3. What they earn from then on joins the payout list on Monday, with tax taken off, and shows here under **Rewards in cash**.
 4. Send it by mobile money yourself. Then press **Mark paid** and write the reference.
 
+Switch it off again, and what you haven't paid comes off the list on Monday and is trip credit instead.
+
 ## Forgetting somebody
 
-**System → Guests and data** finds a spotter by their number, gives them a copy and forgets them. The places stay. By itself, a photo goes 30 days after your answer, and a number after 24 months with no tip and no reward.
+**System → Guests and data** finds a spotter by their number, gives them a copy and forgets them. The places stay. By itself, a photo goes 30 days after your answer, and a number after 24 months with no tip and no reward. A reward that still waited then is gone.
 
-After **STOP**, nobody is written to about their tips. They can still ask with MY TIPS.
+After **STOP**, nobody is written to about their tips, not even with a card. They can still ask with MY TIPS, which has the card's page.
