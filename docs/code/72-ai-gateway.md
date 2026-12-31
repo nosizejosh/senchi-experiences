@@ -61,7 +61,7 @@ The gateway can't tell that text in `history` came from a page. The fresh review
 
 Calls at the same moment can each pass the cap check before either is counted, as the concierge's always could (D251): the most it can go over is the few calls in flight.
 
-**Thinking (#1280).** The providers count what a model thinks and what it writes against one limit, and Claude Haiku 5.5 thinks unless told not to. So a staff desk's call asks for the tokens it may write (the setting) plus `THINKING_ROOM` (4,000), and pays only for what it uses. An answer that ran out part way (`cut_off`) or that the provider's safeguards stopped (`declined`) is no answer: its words are never shown and its tool calls never run, and `ai.failed` says which. Anthropic's thinking blocks go back unchanged with a tool's answer. The guests' desk and Help have no such room until their own sets pass with it (#1282).
+**Thinking (#1280).** The providers count what a model thinks and what it writes against one limit, and Claude Haiku 5.5 thinks unless told not to. So every desk's call asks for the tokens it may write (the setting, or the desk's limit) plus `THINKING_ROOM` (4,000), and pays only for what it uses. A turn still stops at its seconds (20 for a guest and for Help), and the planner or Help's search answers instead. An answer that ran out part way (`cut_off`) or that the provider's safeguards stopped (`declined`) is no answer: its words are never shown and its tool calls never run, and `ai.failed` says which. Anthropic's thinking blocks go back unchanged with a tool's answer. The guests' desk and Help got the room once their own sets had passed with it (#1282).
 
 ## Files
 
