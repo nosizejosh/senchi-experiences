@@ -230,7 +230,7 @@ async function unsent(l: Lead, kind: DraftKind, bookingId: string | null): Promi
   return d ?? null
 }
 
-/** Asks for the yes again on one that was declined or ran out, as the desk wrote it */
+/** Asks for the yes again on one that was declined, ran out or was closed with nothing left to do, as the desk wrote it */
 export async function askAgain(leadId: string, draftId: string) {
   const { l, d, a } = await draftOf(leadId, draftId)
   if (d.status !== 'written' || (a && ['waiting', 'doing'].includes(a.status))) throw new PipelineError(409, 'It doesn\'t need asking for again. Reload the page.')
@@ -293,7 +293,7 @@ export async function salesDeskPage(leadId: string, by: string) {
     }
     return {
       id: d.id, kind: d.kind, code, at: d.createdAt.toISOString(),
-      state: d.status !== 'written' ? d.status : waits ? 'waiting' as const : a?.status === 'declined' ? 'declined' as const : a?.status === 'doing' ? 'waiting' as const : 'ran_out' as const,
+      state: d.status !== 'written' ? d.status : waits ? 'waiting' as const : a?.status === 'declined' ? 'declined' as const : a?.status === 'doing' ? 'waiting' as const : a?.status === 'withdrawn' ? 'withdrawn' as const : 'ran_out' as const,
       messages: texts.map((text, i) => ({ text, filled: stale ? null : fillPrice(fillNames(text, names), figures), sentAt: d.messages[i]?.sentAt ?? null })),
       stale, reason: a?.status === 'declined' ? a.reason : null,
       approval: waits ? { id: a.id, seal: a.seal, cannot: a.now?.short ? a.will.split('\n')[0]! : null, expiresAt: a.expiresAt.toISOString(), changed: !!a.firstInput } : null
