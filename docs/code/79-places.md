@@ -124,3 +124,7 @@ Going back is the same choice. OpenStreetMap's kept answers stay and are used ag
 
 - `tests/unit/catalogue/places.test.ts`: each adapter against answers in its documented shape, with no network. They are written by hand: Google's and Mapbox's real ones may not be kept.
 - `scripts/places-check.mjs` (smoke, rules): the route, its limit, the setting, the cache, failing over, R39, a phone, and no key or typed word anywhere.
+
+## Gates
+
+The last hundred metres aren't a map company's: a gate is pinned by somebody standing there (`docs/code/85-gates.md`, D484). Nothing about one is ever asked of, or sent to, a map company until a person taps **Directions**.

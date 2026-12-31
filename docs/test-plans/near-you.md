@@ -6,7 +6,7 @@ Tests for near you and planning from abroad (#131, D182) and near you, next (#54
 
 ### 0. Places on the products · 10 min · sysadmin
 **Steps:**
-1. In the back office, Catalogue, open each published experience and set **Where on the map**: the island cruise `6.2959, 0.0510` (Akosombo), the riverside meals and the resort day pass `6.221, 0.087` (Senchi). Save each. The test stays and Senchi's flats get a place from the seed (Senchi, or Akosombo for Hilltop and Lakeside) if they had none.
+1. In the back office, Catalogue, open each published experience and, under **Where guests meet**, set **The gate's pin**: the island cruise `6.2959, 0.0510` (Akosombo), the riverside meals and the resort day pass `6.221, 0.087` (Senchi). Tap **Save the gate** on each. The test stays and Senchi's flats get a place from the seed (Senchi, or Akosombo for Hilltop and Lakeside) if they had none.
 2. Leave one published experience without a place.
 3. In Catalogue, check **Kotoka arrivals to Senchi** from **Test driver: Airport Cars** is published (the seed adds it): **Picks up from the airport** ticked, Max guests 4, **Big bags a car** 4, **Children's seats** 1, **Minutes after landing** 45, guest price GH₵1,408 a car, and a schedule of 10 cars every day.
 

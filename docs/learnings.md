@@ -688,3 +688,15 @@ The first fix closed a refund request while an earlier refund of the same paymen
 | What happened | Why | Now |
 |---|---|---|
 | `activity-check` failed on a second local database with nothing wrong (#1096) | `smoke-step.mjs` moved the app with `NUXT_DATABASE_URL`, but forty lines of the workflow named `senchi` for psql, so "The admin owns Senchi Retreat" wrote its row in the other one | The job sets `PG*` once and no step names the database; `smoke-step.mjs` sets them from the address. `smoke-step.test.ts` fails a step that names it |
+
+## A link to pin a gate opened with no way to pin it (31 Dec 2026, #1307)
+
+| What happened | Why | Now |
+|---|---|---|
+| The form was missing from the link we send a partner, and only there | `canEdit?: boolean` was left out by that page, and Vue reads a boolean prop nobody passed as `false`, not as undefined. `canEdit !== false` was then false | `withDefaults(…, { canEdit: true })`. `gate-check.mjs` opens the link and uses the form |
+
+## A scout's new answer was kept on the phone and refused by the server (31 Dec 2026, #1307)
+
+| What happened | Why | Now |
+|---|---|---|
+| The gate in a pack never arrived, and the pack wasn't sent | The PATCH route lists every answer of a pack by name, strictly. The unit tests ran `checkPack()`, which knew it | `scout-phone.mjs` fills the gate with no signal and reads it back from the database; `docs/code/74-scouts.md` says to add a new answer in both |

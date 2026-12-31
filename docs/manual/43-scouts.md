@@ -33,8 +33,9 @@ Your page works with no signal: everything is kept on your phone and sent when t
 1. **Add a prospect.** Tap what they offer, type the name and tap **I'm standing here**. A photo, who to ask for and a note are extra. It takes under a minute.
 2. **Log a visit.** Open the business, tap **Log a visit** and say what came of it.
 3. **Fill the pack.** The bar shows how much is there, and the button at the bottom always opens the next missing part.
-4. **Send the pack.** The button appears once nothing is missing. It won't go while they last said no: log a new visit first. **Take it back** opens it again.
-5. **What happens next.** We ring them, then one of us goes to try it. The pack says how far it is. **We sent it back** means something has to be put right: read why, change it and send it again. One that passed can't be taken back.
+4. **Where guests meet them.** Walk it as a guest would. Stop at the place everybody knows, name it and tap **I'm at** it; if you can't stop there, tap **Skip its pin**. Go on to their gate and take one photo. Ask them first if guests may see it. Then say if the gate is before, across from or after that place, and on which side.
+5. **Send the pack.** The button appears once nothing is missing. It won't go while they last said no: log a new visit first. **Take it back** opens it again.
+6. **What happens next.** We ring them, then one of us goes to try it. The pack says how far it is. **We sent it back** means something has to be put right: read why, change it and send it again. One that passed can't be taken back.
 
 **Places to check** is a list of places in your area that nobody has been to. Some are wrong or gone. It works with no signal.
 
@@ -63,7 +64,7 @@ Never ask a business how to pay them. They give that themselves once they have j
 
 ## What a pack holds
 
-What a guest would buy and how it is booked, every price, what is included, the days and how many they take, the notice they need, where guests meet them, and photos with who took them: three to six by default. For something on the water, or a tour, photos of the licence and the insurance as well, by default.
+What a guest would buy and how it is booked, every price, what is included, the days and how many they take, the notice they need, where guests meet them (the gate, the place near it that everybody knows, and one photo), and photos with who took them: three to six by default. For something on the water, or a tour, photos of the licence and the insurance as well, by default.
 
 **In their own words** is what happens there, as the partner tells it: start to end, how long, what to bring or wear. Type it, or say it into your keyboard's microphone. No recording is kept. It may be left out by default; with it, 82Brands can start the listing from what they said (#1104).
 

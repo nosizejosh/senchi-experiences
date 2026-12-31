@@ -114,6 +114,7 @@ nuxt.config.ts extends: [
   layers/organisers,     # tour organisers /o/<slug>, /organise; shared plans open to join by link (D415 to D418, docs/code/70); off by default
   layers/field,          # scouts /scout/<organisation>: areas, prospects, visits, packs, all with or without signal; System → Scouts (D441 to D444, docs/code/74); the call and the test of a sent pack, System → Packs to check (D456, docs/code/78); the atlas, every experience we know of, System → Atlas (D453 to D455, docs/code/77); starter places, open data scouts prove into our own and no guest sees, System → Starter places (D482, D483, docs/code/84)
   layers/tripdays,       # Trip days: the board for whoever is on duty, the duty roster and calls, drivers; incidents, their runbooks and the emergency numbers (D474 to D477, docs/code/82)
+  layers/gates,          # the way to a gate: /at/<business>, its photo, pin and words, a link to pin one, a guest's own for their driver; Directions go to the pin (D484, D485, docs/code/85)
   layers/pipeline,       # 82Brands' own leads, their quotes' times, won as Companies (D439, D440, docs/code/73)
   layers/concierge,      # the AI concierge in the planner's talk bar, System → Concierge (D248 to D252, docs/code/53); off unless its switch and key are set; the AI gateway every model call goes through, System → AI desks (D435, docs/code/72)
   layers/activity,       # the one event log, trace(), a booking's history (D402, docs/code/69)

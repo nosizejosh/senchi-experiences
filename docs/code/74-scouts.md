@@ -90,3 +90,7 @@ The worker is plain JavaScript and repeats `holds`, `isLater`, `inOrder` and the
 ## Checks
 
 `tests/unit/field/`; `scripts/scout-check.mjs` (every route as a scout, with the same person as a member for a control); `scripts/rls-cross-tenant.mjs` (every tenant table as a scout); `scripts/lib/scout-phone.mjs`, part of `scripts/offline-check.mjs` (a day in the field with no signal, in a real browser: `--only=scout` runs it alone, `SCOUT_SHOTS=<folder>` keeps a picture of every screen).
+
+## Their gate (#1307, D484)
+
+A pack's `gate` is the rest of where guests meet them, beside its pin (`meeting`) and its line (`meetingNote`): the landmark and its pin, the side, the towns, how sure the phone was and the day. The photo is a `field_photo` with `is_gate`, one a pack; to the phone its kind is `gate`. `gateFromPack()` (`verify.ts`) makes it the partner's own when the product is made. The route's body lists each answer by name, so a new part of it is added in `pack/index.patch.ts` too.
