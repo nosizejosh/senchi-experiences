@@ -649,6 +649,12 @@ A check that has to wait waits for the thing it reads (`waitFor()`, or `runJob()
 
 R23 said it waited for the atlas after the atlas answered it. The test for that read any function declared `(_: Ask)` as having nothing to give, and `atlasCoverage(_: Ask)` returns a figure: the name of an argument is not what a function does. It now reads "nothing" only from a body that returns `no()` lines and no more.
 
+## The planner's pass was under 4.5:1 on two occasions, and the gate passed (31 Dec 2026, #1302)
+
+| What happened | Why | Now |
+|---|---|---|
+| Small text on the pass read 4.39 on Romantic weekend and 4.44 on Honeymoon | `axe-check.mjs` named the planners it opened, and those two weren't among them. The pass is drawn in the occasion's colours, so one passing says nothing of the next | The gate makes its planner list from `seeds/themes.json`, as it does the occasion pages |
+
 ## A sheet's title ran under its close button, and the gate passed (31 Dec 2026, #1284)
 
 | What happened | Why | Now |
