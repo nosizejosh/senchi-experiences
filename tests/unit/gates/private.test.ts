@@ -62,6 +62,7 @@ describe('where a guest\'s gate may be read', () => {
   it('the driver list says there is one and nothing about it; the access log holds no key', () => {
     expect(read('layers/tripdays/server/utils/tripDrivers.ts')).not.toMatch(/guestGateToken|giveGuestGate/)
     for (const p of ['/pin/', '/gate/', '/api/gates/pin/', '/api/gates/private/']) expect(maskPath(`${p}k3y.sig`), p).toBe(`${p}…`)
+    expect(read('server/middleware/0.common.ts')).toContain('maskPath(String(url))')
   })
   it('the public answer never reads a guest\'s own', () => {
     for (const f of ['layers/gates/server/api/gates/at/[business]/index.get.ts', 'layers/gates/server/api/gates/at/[business]/[product].get.ts']) expect(read(f)).not.toMatch(/guestGate/)

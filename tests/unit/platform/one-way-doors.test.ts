@@ -972,6 +972,7 @@ describe('the partner agreement signed on a phone (#1105, D505, D506): a contrac
     for (const p of ['/sign/', '/sign/copy/', '/api/agreement/']) expect(maskPath(`${p}${key}`), p).toBe(`${p}…`)
     expect(maskPath(`/api/agreement/${key}/code`)).toBe('/api/agreement/…/code')
     expect(maskPath('/c/tok_en-1')).toBe('/c/…')
+    expect(at('server/middleware/0.common.ts')).toContain('maskPath(String(url))')
     expect(at('pwa-options.ts')).toMatch(/\|sign\|signin\|/)
     expect(at('nuxt.config.ts')).toMatch(/'\/sign\/\*\*': \{ headers: \{ 'cache-control': 'private, no-store'/)
   })

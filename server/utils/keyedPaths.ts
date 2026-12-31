@@ -10,6 +10,8 @@ export interface KeyedPath {
   path: string
   /** A page only: why the guest worker may keep it on the phone that opened it, or false when it mustn't (pwa-options.ts) */
   kept?: string | false
+  /** Routes written out where the key would be: their names stay in the log */
+  not?: string[]
 }
 
 export const KEYED_PATHS: KeyedPath[] = [
@@ -42,7 +44,7 @@ export const KEYED_PATHS: KeyedPath[] = [
   // A shared plan, its album and the guest of honour's link: the code is the link (D160, D180, D208)
   { path: '/g/*', kept: 'the group\'s day, with no signal' },
   { path: '/g/*/memories', kept: 'the album\'s page; its photos ask the server' },
-  { path: '/api/groups/*' },
+  { path: '/api/groups/*', not: ['codes'] },
   { path: '/api/memories/*' },
   { path: '/s/*', kept: 'the guest of honour\'s day, with no signal' },
   { path: '/api/surprise/*' },
@@ -83,10 +85,10 @@ const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** Longest first, so /sign/copy/<key> isn't read as /sign/<key> */
 const MASKS = [...KEYED_PATHS]
-  .map(k => k.path.split('*')[0]!.split('/').filter(Boolean))
-  .sort((a, b) => b.join('/').length - a.join('/').length)
-  // As the router reads it: any case, a slash doubled, a language first
-  .map(parts => new RegExp(`^(/+(?:(?:fr|es)/+)?${parts.map(literal).join('/+')}/+)([^/]+)`, 'i'))
+  .map(k => ({ parts: k.path.split('*')[0]!.split('/').filter(Boolean), not: k.not }))
+  .sort((a, b) => b.parts.join('/').length - a.parts.join('/').length)
+  // As the router reads it: any case, a slash doubled, a language first; and a request line may name the whole address
+  .map(({ parts, not }) => new RegExp(`^((?:https?://[^/]+)?/+(?:(?:fr|es)/+)?${parts.map(literal).join('/+')}/+)${not ? `(?!(?:${not.map(literal).join('|')})(?:[/.?]|$))` : ''}([^/]+)`, 'i'))
 
 const maskOf = (path: string) => MASKS.find(re => re.test(path))
 

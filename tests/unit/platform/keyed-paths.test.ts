@@ -66,6 +66,11 @@ describe('a key in an address (#1383)', () => {
     for (const p of ['/api/bookings/[token]', '/api/bookings/[code]/share/[token]', '/booking/[code]/invite/[secret]', '/in/[code]/guest/[token]', '/api/host/[slug]/bookings/[code]/link/[key]']) expect(excused(p), p).toBe(false)
   })
 
+  it('masks only a part that changes: a route written out keeps its name', () => {
+    const lost = routes.filter(r => maskPath(sample(r.path)).split('/').some((part, i) => part === '…' && !r.path.split('/')[i]?.startsWith('[')))
+    expect(lost.map(r => r.path)).toEqual([])
+  })
+
   it('has no line in either list that matches nothing', () => {
     for (const n of NOT_KEYS) {
       expect(keyed.some(r => begins(n.start, r.path)), n.start).toBe(true)
@@ -82,6 +87,8 @@ describe('a key in an address (#1383)', () => {
     expect(maskPath(`/g/${KEY}/memories`)).toBe('/g/…/memories')
     expect(maskPath(`/gift/${KEY}/_payload.json`)).toBe('/gift/…/_payload.json')
     for (const p of [`/GIFT/${KEY}`, `//gift//${KEY}`, `/fr/gift/${KEY}`, `/api/gift/${KEY}/`]) expect(maskPath(p), p).not.toContain(KEY)
+    // A request line naming the whole address
+    expect(maskPath(`http://x.test/c/${KEY}`)).toBe('http://x.test/c/…')
     // Nothing else is touched
     for (const p of ['/', '/stays/near/accra', '/booking/SNCH-9', '/api/partner/x/gate/landmark', '/api/host/x/products/y/gate/ask', '/partners/t']) expect(maskPath(p), p).toBe(p)
   })
@@ -112,6 +119,23 @@ describe('the server\'s log', () => {
       expect(l, p).not.toContain(KEY)
       expect(l, p).toContain(`${p}… 200`)
     }
+  })
+
+  it('the offline page drops a family view kept before, and lists it no more', async () => {
+    const gone: string[] = []
+    const listed: string[] = []
+    const el = () => ({ addEventListener: () => {}, appendChild: (c: { href?: string }) => { if (c.href) listed.push(c.href) }, hidden: false })
+    const kept = ['https://x.test/live/k3y', 'https://x.test/fr/live/k3y', 'https://x.test/t/abc'].map(url => ({ url }))
+    const caches = { open: async (name: string) => ({
+      keys: async () => name === 'senchi-pages' ? kept : [],
+      match: async () => ({ headers: { get: () => null } }),
+      delete: async (r: { url: string }) => { gone.push(new URL(r.url).pathname) }
+    }) }
+    const run = new Function('document', 'window', 'caches', 'location', 'DOMParser', readFileSync(join(root, 'public/offline.js'), 'utf8'))
+    run({ getElementById: el, createElement: el }, { caches }, caches, { origin: 'https://x.test' }, class { parseFromString = () => ({ title: 'A page' }) })
+    await vi.waitFor(() => expect(listed).toContain('/t/abc'))
+    expect(listed).toEqual(['/t/abc'])
+    expect(gone).toEqual(['/live/k3y', '/fr/live/k3y'])
   })
 
   it('nor does the line for a request that failed, in its address or under it', async () => {
