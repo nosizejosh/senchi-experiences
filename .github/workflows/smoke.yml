@@ -1888,6 +1888,14 @@ jobs:
           sleep 11  # one sign-in per colour scheme; let the rate-limit window pass (#126)
           node scripts/backoffice-check.mjs http://localhost:3000
 
+      - name: A sheet's long title stays clear of its close button, on a phone and a laptop (#1284)
+        if: matrix.group == 'browser'
+        run: |
+          for vp in phone laptop; do
+            sleep 11  # one sign-in per width; let the rate-limit window pass (#126)
+            VP=$vp PAGES=/admin/82brands/system/approvals,/admin/senchi/companies node scripts/ui-sweep.mjs "$NUXT_SUPER_ADMIN_EMAILS" "$NUXT_SUPER_ADMIN_INITIAL_PASSWORD"
+          done
+
       - name: Linking Google on Your profile, with a stand-in for Google (#367, D27)
         if: matrix.group == 'browser'
         run: |

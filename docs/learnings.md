@@ -666,6 +666,11 @@ R23 said it waited for the atlas after the atlas answered it. The test for that 
 |---|---|---|
 | Small text on the pass read 4.39 on Romantic weekend and 4.44 on Honeymoon | `axe-check.mjs` named the planners it opened, and those two weren't among them. The pass is drawn in the occasion's colours, so one passing says nothing of the next | The gate makes its planner list from `seeds/themes.json`, as it does the occasion pages |
 
+## A sheet's title ran under its close button, and the gate passed (31 Dec 2026, #1284)
+
+| What happened | Why | Now |
+|---|---|---|
+| On a phone a long title went under the close button | Nuxt UI lays the button over the header. Axe measures names and contrast, not what covers what. The one-off `pe-14` fixed one sheet, on a phone only: from 640 px `sm:px-6` took the room back | The room is in `app/app.config.ts`, for both widths. `ui-sweep.mjs` opens a slideover and a modal with a long title, and the smoke test runs it at both widths |
 ## R15 counted only quotes to companies already won (31 Dec 2026, #1275)
 
 | What happened | Why | Now |
