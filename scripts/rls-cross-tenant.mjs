@@ -224,6 +224,7 @@ try {
 
   // Ratings from guests (#742, D334): each host's own; never the partner whose stop it was
   for (const [bid, org, pid] of [[bookingA, A, prodAP], [bookingB, B, prodB]]) await client.query(`INSERT INTO trip_rating (id, organization_id, booking_id, product_id, stars, words, words_state) VALUES ($1, $2, $3, $4, 5, 'RLS check', 'waiting')`, [id(), org, bid, pid])
+  for (const [bid, org] of [[bookingA, A], [bookingB, B]]) await client.query(`INSERT INTO review_reply (id, organization_id, booking_id, covers, message) VALUES ($1, $2, $3, '[]', 'RLS check')`, [id(), org, bid])
 
   // Where each host is paid (#730, D328)
   for (const org of [A, B]) await client.query(`INSERT INTO host_payout_account (id, organization_id, recipient_ref, hint, changed_at, usable_from) VALUES ($1, $2, 'RCP_RLS', 'MTN ••• 000', now(), now()) ON CONFLICT DO NOTHING`, [id(), org])
@@ -295,6 +296,8 @@ try {
   for (const org of [A, B]) await client.query(`INSERT INTO rule_measure (id, organization_id, measure, day, unit, value) VALUES ($1, $2, 'kept_share_30d', '1999-01-01', 'bp', 1)`, [id(), org])
   // What the rules asked or did (#1089, D449): 82Brands' own, whoever's id a row carried: only the server reads it
   for (const org of [A, B]) await client.query(`INSERT INTO rule_run (id, organization_id, playbook, rule_id, level, action, status, crossed, title, will) VALUES ($1, $2, 'rls-check', 'R5', 1, 'raise_flag', 'open', '[]', 'RLS check', 'x')`, [id(), org])
+  // Who was written to about coming back (#1099, D510): only the server reads it
+  for (const org of [A, B]) await client.query(`INSERT INTO come_back (id, organization_id, rule, person_hash, due_on) VALUES ($1, $2, 'rls_check', encode(sha256($3::bytea), 'hex'), '1999-01-01')`, [id(), org, org])
   for (const org of [A, B]) await client.query(`INSERT INTO approval (id, organization_id, kind, input, title, will, why, seal, source, expires_at) VALUES ($1, $2, 'refund', '{}', 'RLS check', 'x', '[]', repeat('0', 64), 'person', now())`, [id(), org])
   // Who is on duty, who was called and who drives (#1112): numbers of 82Brands' people and of drivers, so only the server reads them
   for (const org of [A, B]) {
@@ -304,6 +307,12 @@ try {
     await client.query(`INSERT INTO runbook_version (id, organization_id, kind, version, content, reason) VALUES ($1, $2, 'weather', 1, '{}', 'RLS check')`, [id(), org])
   }
   await client.query(`INSERT INTO rule_entry (id, organization_id, kind, day, line, amount_pesewas, how) VALUES ($1, $2, 'cost', '2020-01-01', 'tools', 1, 'typed')`, [id(), A])
+  // What ads sell and cost (#1097): 82Brands' own, and only the server reads them
+  for (const org of [A, B]) {
+    const c = id()
+    await client.query(`INSERT INTO ad_campaign (id, organization_id, channel, campaign, ratings, ratings_needed, started_on) VALUES ($1, $2, 'rls-check', 'rls-check', 5, 5, '2020-01-01')`, [c, org])
+    await client.query(`INSERT INTO ad_spend (id, organization_id, campaign_id, day, amount_pesewas, micros, currency) VALUES ($1, $2, $3, '2020-01-01', 1, 1, 'GHS')`, [id(), org, c])
+  }
   // The risk register and its papers (#1125): 82Brands' own, and only the server reads them
   for (const org of [A, B]) {
     const [r, o] = [id(), id()]
@@ -332,6 +341,8 @@ try {
     await client.query(`INSERT INTO sales_card (id, organization_id, lead_id, facts) VALUES ($1, $2, $3, '[]')`, [id(), org, lead])
     await client.query(`INSERT INTO sales_draft (id, organization_id, lead_id, kind, about) VALUES ($1, $2, $3, 'approach', 'approach')`, [id(), org, lead])
     await client.query(`INSERT INTO sales_batch (organization_id, week, quotes_out, quotes_wanted, lead_ids) VALUES ($1, '2027-01-04', 0, 1, '[]')`, [org])
+    // …and the content queue (#1101, D512): a launch kit, which needs no album
+    await client.query(`INSERT INTO content_item (id, organization_id, kind, partner_organization_id, product_id, photo_id, made, status) SELECT $1, $2, 'kit', p.supplier_organization_id, p.id, $1, 'camera', 'off' FROM product p LIMIT 1`, [id(), org])
   }
 
   // A partner's listings (#138, D292): both for the partner, only the sent one for the host
@@ -367,10 +378,22 @@ try {
   check((await client.query(`SELECT count(*)::int AS n FROM field_verify WHERE organization_id = $1 AND stage = 'call'`, [A])).rows[0].n === 2, 'a pack that is sent waits for its call')
   check((await client.query(`SELECT count(*)::int AS n FROM atlas_entry WHERE organization_id = $1`, [A])).rows[0].n >= 3, 'the atlas has an entry for every prospect')
   await client.query(`INSERT INTO atlas_apart (a, b, organization_id) SELECT least($1::uuid, $2::uuid), greatest($1::uuid, $2::uuid), $3`, [atlas.rows[0].id, atlas.rows[1].id, A])
+  // Leads for it (#1111, D499, D500): 82Brands' own
+  await client.query(`INSERT INTO atlas_lead_page (id, organization_id, kind, title, url) VALUES ($1, $2, 'register', 'RLS check', 'https://example.com')`, [id(), A])
+  await client.query(`INSERT INTO atlas_lead (id, organization_id, side, name, key, why) VALUES ($1, $2, 'guests', 'RLS check', 'rls check', 'x')`, [id(), A])
+  await client.query(`INSERT INTO atlas_ask (organization_id, topic, asker, via, month, on_date) VALUES ($1, 'rls check', repeat('a', 64), 'planner', date_trunc('month', current_date), current_date)`, [A])
+  await client.query(`INSERT INTO atlas_lead_report (organization_id, month, report) VALUES ($1, '2026-01-01', '{}')`, [A])
 
   // Open data to begin from (#1306, D482): no organisation's, and nobody's to read
   await client.query(`INSERT INTO starter_place (id, use, what, name, lat, lng) VALUES ('gh_pl_rlscheck0001', 'see', 'Sight', 'RLS check', 6.2, 0.1)`)
   await client.query(`INSERT INTO starter_run (id) VALUES ($1)`, [id()])
+
+  // A hunt by the ticket and its sponsor (#1114): a host's own product, and still not the host's to read
+  const [ticketId, sponsorId] = [id(), id()]
+  await client.query(`INSERT INTO hunt_ticket (id, organization_id, product_id, on_date, starts, ends, least, most, decide_at, if_short, rules) VALUES ($1, $2, $3, current_date + 30, '10:00', '12:00', 8, 24, now() + interval '27 days', 'refund', '{}')`, [ticketId, A, prodAOwn])
+  await client.query(`INSERT INTO hunt_ticket_booking (id, ticket_id, booking_id, to_do, from_date, paid) SELECT $1, $2, b.id, 'refund', current_date + 30, true FROM booking b WHERE b.organization_id = $3 LIMIT 1`, [id(), ticketId, A])
+  await client.query(`INSERT INTO sponsor (id, organization_id, kind, name) VALUES ($1, $2, 'mall', 'RLS check')`, [sponsorId, A])
+  await client.query(`INSERT INTO hunt_sponsor (id, organization_id, sponsor_id, ticket_id, title, on_date, places, funds_pesewas) VALUES ($1, $2, $3, $4, 'RLS check', current_date + 30, '["cards"]', 0)`, [id(), A, sponsorId, ticketId])
 
   const themeId = id()
   await client.query(`INSERT INTO theme (id, slug, name) VALUES ($1, $2, 'RLS check')`, [themeId, `rls-${themeId}`])
@@ -385,7 +408,10 @@ try {
     ['rule_measure', 0, 0, 0, 0],
     ['rule_run', 0, 0, 0, 0],
     ['approval', 0, 0, 0, 0],
+    ['come_back', 0, 0, 0, 0],
     ['rule_entry', 0, 0, 0, 0],
+    ['ad_campaign', 0, 0, 0, 0],
+    ['ad_spend', 0, 0, 0, 0],
     ['duty_person', 0, 0, 0, 0],
     ['duty_day', 0, 0, 0, 0],
     ['duty_call', 0, 0, 0, 0],
@@ -409,12 +435,21 @@ try {
     ['sales_card', 0, 0, 0, 0],
     ['sales_draft', 0, 0, 0, 0],
     ['sales_batch', 0, 0, 0, 0],
+    ['content_item', 0, 0, 0, 0],
     ['atlas_entry', 0, 0, 0, 0],
     ['atlas_apart', 0, 0, 0, 0],
     ['atlas_category', 0, 0, 0, 0],
+    ['atlas_lead_page', 0, 0, 0, 0],
+    ['atlas_lead', 0, 0, 0, 0],
+    ['atlas_ask', 0, 0, 0, 0],
+    ['atlas_lead_report', 0, 0, 0, 0],
     ['our_place', 0, 0, 0, 0],
     ['starter_place', 0, 0, 0, 0],
     ['starter_run', 0, 0, 0, 0],
+    ['hunt_ticket', 0, 0, 0, 0],
+    ['hunt_ticket_booking', 0, 0, 0, 0],
+    ['sponsor', 0, 0, 0, 0],
+    ['hunt_sponsor', 0, 0, 0, 0],
     ['partner_listing', 1, 0, 2, 0],
     ['product_photo', 1, 0, 2, 0],
     ['product', 2, 1, 1, 0],
@@ -447,6 +482,7 @@ try {
     ['weather_change', 1, 1, 0, 0],
     // In-stay orders, cards and taps: each host's own; the partner hears of its items through the server (#66)
     ['trip_rating', 1, 1, 0, 0],
+    ['review_reply', 1, 1, 0, 0],
     ['stay_unit', 1, 1, 0, 0],
     ['stay_order', 1, 1, 0, 0],
     ['stay_order_item', 1, 1, 0, 0],

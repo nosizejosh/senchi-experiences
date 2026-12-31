@@ -204,7 +204,7 @@ export async function planMove(organizationId: string, code: string, input: { da
  * stays; nothing is charged or refunded here. Audited as
  * `booking.date_changed` with the reason.
  */
-export async function moveBooking(organizationId: string, code: string, input: MoveBody, by: { userId: string, /** Owner or admin with two-step sign-in: refunds go at once (D312) */ mayRefund: boolean }, now = new Date()) {
+export async function moveBooking(organizationId: string, code: string, input: MoveBody, by: { /** None: the site's own rule moved it (a hunt short of players, D517) */ userId?: string, /** Owner or admin with two-step sign-in: refunds go at once (D312) */ mayRefund: boolean }, now = new Date()) {
   const { booking: b0, lines: lines0, plan, planned, orders, sharesBy, inStay, tripPaidPesewas, preview } = await planMove(organizationId, code, input)
   if (preview.needsPartners && !input.partnersAgreed) throw new BookingError(400, 'Agree the new day with every partner on the booking first, then tick that you have.', { needsPartners: true })
   // Money goes back only for what the box said would

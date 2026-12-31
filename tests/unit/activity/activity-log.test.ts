@@ -66,7 +66,7 @@ describe('how long', () => {
 describe('money is kept as money', () => {
   // An amount said, not money moved: the payment, refund, invoice or payout it leads to has its own event
   const SAID = ['booking.company_removed', 'booking.company_set', 'booking.date_changed', 'booking.in_stay_refused', 'booking.quoted', 'booking.requoted', 'booking.submitted', 'booking.weather_change_asked',
-    'company.added', 'company.saved', 'group.budget_cleared', 'group.budget_set', 'pipeline.draft_written', 'pipeline.lead_added', 'pipeline.lead_won']
+    'company.added', 'company.saved', 'group.budget_cleared', 'group.budget_set', 'pipeline.draft_written', 'pipeline.lead_added', 'pipeline.lead_won', 'sponsor.put_on']
 
   const withAmount = new Map<string, string>()
   for (const f of server) {
@@ -145,7 +145,7 @@ describe('who looked', () => {
     return m ? { method: m[2]!.toUpperCase(), path: `/api/${m[1]!.replace(/\[[^\]]+\]/g, 'x')}` } : null
   }
   /** Writes its own event, or has nothing about anyone in it */
-  const OWN = ['/api/org/activity', '/api/admin/activity/export', '/api/admin/lab/pay', '/api/admin/atlas/export']
+  const OWN = ['/api/org/activity', '/api/admin/activity/export', '/api/admin/lab/pay', '/api/admin/atlas/export', '/api/admin/content-queue/items/x/picture']
 
   it('a new route of staff\'s that sends a file is an event too', () => {
     const senders = server.filter(f => /content-disposition/i.test(readFileSync(f, 'utf8'))).map(routeOf).filter(r => r && /^\/api\/(?:host|partner|admin|org)\//.test(r.path)) as Array<{ method: string, path: string }>

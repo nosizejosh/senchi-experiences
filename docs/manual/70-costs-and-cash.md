@@ -30,6 +30,8 @@ When a campaign stops, enter **0** for it that day. The days after it count as 0
 
 Until you enter a first day for a channel, the rules take it that no ads run there.
 
+To see what each campaign costs against what its product leaves us, log it in [Channel cost](90-channel-cost.md). With Meta connected there, the app reads the days nobody has typed, and they aren't asked for here. What you type stands.
+
 ## From a CSV
 
 Open **Import a CSV** under any of the three, choose the file or paste it, and press **Check it**. It says how many rows can be saved, and names each one that can't by its line and why. Nothing is saved until you press **Save**, and then only the rows it could read.
@@ -54,7 +56,7 @@ The rules count a change from the next morning. They put right the last 35 days,
 | --- | --- |
 | R2 | Three months of fixed costs and ads, as a share of what we kept |
 | R3 | How many months the cash would last, with a share of guest spend set aside |
-| R8 | What a booking cost to win, by channel, campaign and kind of trip |
+| R8 | What a booking cost to win, by channel, campaign and kind of trip, and in [Channel cost](90-channel-cost.md) by product |
 | R30, R31 | Months above break-even, and the guest spend a month needs, for fixed costs and ads |
 
 These are the platform's own costs. The Senchi build has its own tracker.

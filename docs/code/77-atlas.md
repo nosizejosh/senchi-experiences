@@ -40,7 +40,7 @@ Row-level security is on with no policy: only the server reads them.
 - `noLongerOne()` undoes a merge nobody chose when a scout corrects their prospect and the halves are no longer surely one.
 - **One lock,** `atlas:<organisation>`, is held by every write to an entry, by the trigger that clears one, and by nothing else. It is taken after a prospect's row and phone number, before any entry's row.
 - **Settings, kinds and the organisation are read before a transaction,** never in it: a second connection inside one can use up the pool ([74](74-scouts.md)).
-- A tip (#1110) or a lead (#1111) inserts with its `source` and calls `settle()`.
+- A tip (#1110) inserts with its `source` and calls `settle()`. A lead is added by `addEntry()` with source `lead`, which refuses one we have (409), since it has no pin to be merged by.
 - `openContact()` and `atlasExport()` are the only ways a contact leaves, and both write the event first.
 - `atlasMeasure()` answers `atlas_coverage` for the measures (#1087), in the shape of D431's parts.
 - `atlasBehind()` is what the control room lists behind that figure (#1246): each open area and kind for the share, the experiences' names and stages for one count, from the atlas as it is now. Never a contact, a rate or a note.
@@ -57,11 +57,44 @@ Row-level security is on with no policy: only the server reads them.
 | `POST /api/admin/atlas/categories`, `PATCH …/categories/:key` | the kinds |
 | `POST /api/admin/scouts/prospects/:id/contact` | the same tap on System → Scouts |
 
+**A desk outside the app** with a token for it reads names, kinds, areas and stages, never a contact, a rate or a pin (D498), and can add an entry that is only heard of ([89](89-ops-api.md)).
+
 **No public route reads the atlas.** `tests/unit/field/atlas-private.test.ts` lists the files that may name its tables or use its functions; the guide (#1128) adds its own there. That includes places to stay: the guide, when it is built, will show one only once a scout has proved it (D486).
 
 ## What happened
 
 `trace()` writes `atlas.added`, `.changed` (which answers, and the stage when it moved), `.merged`, `.separated`, `.contact_opened`, `.exported`, `.category_added`, `.category_changed`, `.category_retired`, `.category_back`, and `prospect.contact_opened`. All of `atlas.` is 82Brands' alone.
+
+## Leads (#1111, D499, D500)
+
+What the atlas might want, for a yes or a no. The files are `atlasDiscovery*` and `atlasAsks.ts` in `layers/field/`; the page is `system/atlas-leads`.
+
+| Table | What |
+| --- | --- |
+| `atlas_lead_page` | A page somebody pasted. `words` is null once read |
+| `atlas_lead` | One proposal: `side` is `page`, `guests` or `desk`; `key` is its name as two are compared, one each; `waiting`, `accepted` with its `entry_id`, or `declined` with why |
+| `atlas_ask` | One phone, one topic: a thing on `WISH_TOPICS` or `other`, a hash, one line a month with the first day it was asked |
+| `atlas_lead_report` | A month's report, as it was made |
+
+Row-level security is on with no policy.
+
+- **The job** is `atlas.discovery`, 05:19 Accra, one at a time; **Look now** sends the same. `lookForLeads()`: last month's report, asks past their days deleted, guests' leads, then the pages. A report that can't be made stops nothing. Switched off, it only deletes: asks past `askDays`, and pages' words past `pageDays`.
+- **`readPage()`** is the one model call: `askDesk()` for `supply`, prompt `supply.leads`, the page in `outside`, `staffReadingTools('supply')`. An answer that is no use is tried three nights. A provider that fails isn't the page's fault: no try is counted, the page goes behind the others, and two running end the look. A page is read only while there is room for all its leads.
+- **`readLeads()`** (pure) holds the answer to the page. Nothing a model says is kept that hasn't been through it.
+- **`noteAsks()`** is called by `conciergeService.ts` when the helper's `search_experiences` finds nothing. It never throws. `askTopics()` turns the search into things on `WISH_TOPICS`, or `other`, before anything is written.
+- **`WISH_TOPICS`** is read for a search, for a guest's note (`topicsIn()`: from a "no" on, the rest of the sentence asks for nothing) and for the names of what is on sale (`answeredBy()`). **A new thing** is a line there: its topic, its kind, and how guests say it. Close the word's ends: "drumsticks" isn't drumming.
+- **`wantedOf()`** drops what is on sale, then holds searches and wishes to `askedBy` each by itself.
+- **`acceptLead()`** is the only way to an entry. It marks the lead inside `addEntry()`'s own transaction, so two at once make one entry and a stop leaves neither.
+- **`deskLeadProblem()`** holds what `propose_atlas_lead` brings to `readLeads()`'s rules on people, prices and links.
+
+| Route (sys-admins) | What |
+| --- | --- |
+| `GET /api/admin/atlas-leads` | the leads that wait, the pages without their words, the months |
+| `POST …/look` | 202 and the job's id |
+| `POST …/pages`, `DELETE …/pages/:id` | a page, or with an `id` the same one pasted again; off the list |
+| `POST …/:id/accept` `{ name, category, areaId }`, `…/decline` `{ no }`, `…/back` | yes; no; a no taken back. 409 when it was answered |
+
+`trace()` writes `atlas.page_pasted`, `.page_read`, `.page_dropped`, `.leads_proposed`, `.lead_accepted`, `.lead_declined`, `.lead_back`, `.leads_report`: counts and ids, never a topic. Checks: `tests/unit/field/atlas-discovery.test.ts`; `scripts/atlas-leads-check.mjs` (smoke, company group, with the stand-in model).
 
 ## Checks
 

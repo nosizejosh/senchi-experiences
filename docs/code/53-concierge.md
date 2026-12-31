@@ -55,6 +55,10 @@ Help's "Ask how to do something" uses this provider, key, model, stand-in and th
 
 `conciergeWhatsAppTurn()` answers a guest's chat with the same tools, model, cap and limits (`answerAndRecord()`), its own instructions (`guests.whatsapp`: this site's trips only, short plain words, a link to plan and pay) and tools (`conciergeWhatsAppTools()`: no `change_plan`, since a chat has no plan on screen; `price_plan` names its occasion; `not_understood` counts a miss towards a person). It can't see bookings: a question about one goes to a person. Conversations are kept with `theme` `whatsapp`. Off unless `NUXT_CONCIERGE_WHATSAPP_ENABLED=true`. The chat, the handover and the Inbox: [58](58-whatsapp.md).
 
+## What it couldn't find (D500)
+
+When `search_experiences` answers with nothing, `answerAndRecord()` hands the search to `noteAsks()` in the field layer once the answer is written. It counts which thing on our list it was for, never its words, and only while atlas leads are on: [77](77-atlas.md#leads-1111-d499-d500).
+
 ## Not yet
 
 - A real run of the desk's test set (D436), and the blind model test on the WhatsApp instructions (#716, D302), before `NUXT_CONCIERGE_WHATSAPP_ENABLED`.

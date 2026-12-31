@@ -61,6 +61,8 @@ What an organiser does, all from their phone at `/organise`:
 
 A trip counts once it's over. A whole month is paid on the first Monday after it, once it comes to the smallest payment (GH₵50 by default); less waits for the next month. Tax we must hold back goes to GRA in the organiser's name.
 
+The plan may also give you your own place free once enough people have paid: see [A free place for the organiser](08-guest-site.md#a-free-place-for-the-organiser).
+
 ## Join a trip
 
 The price is worked out with every place taken, and the page says it can be more with fewer.

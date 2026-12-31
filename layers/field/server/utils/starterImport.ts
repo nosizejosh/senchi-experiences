@@ -135,13 +135,22 @@ const waitingIn = async (db: Pick<FieldTx, 'select'>, which?: ReturnType<typeof 
 /** What waits from each list before a read, to tell a short one by */
 const heldNow = () => waitingIn(getAdminDB())
 
+/**
+ * Of the lists that came back empty, or without more than half of what we hold,
+ * the one missing most, then by name. The rows come in no set order, so with
+ * two short the same read must still name the same one (#1345)
+ */
+export function shortList(missing: Map<string, number>, held: Map<string, number>) {
+  return [...missing].map(([list, n]) => ({ list, missing: n, had: held.get(list) ?? 0 }))
+    .filter(l => l.missing * 2 > l.had)
+    .sort((a, b) => b.missing - a.missing || a.list.localeCompare(b.list))[0]
+}
+
 /** Once everything is in: what they no longer have goes, the same place twice becomes one, and what we proved already is settled */
 async function tidy(tx: FieldTx, at: Date, metres: number, held: Map<string, number>) {
   // A list that is empty, or without most of what we hold, is their trouble and not news about Ghana: nothing goes, of any list
-  for (const [list, missing] of await waitingIn(tx, oldRows(at))) {
-    const had = held.get(list) ?? 0
-    if (missing * 2 > had) throw new StarterStopped(`Their list for "${list}" came back without ${missing} of the ${had} we hold. Nothing was deleted. Start again later: what came in stays.`)
-  }
+  const short = shortList(await waitingIn(tx, oldRows(at)), held)
+  if (short) throw new StarterStopped(`Their list for "${short.list}" came back without ${short.missing} of the ${short.had} we hold. Nothing was deleted. Start again later: what came in stays.`)
   await tx.delete(starterPlace).where(oldRows(at))
   const rows = (await tx.select().from(starterPlace).where(isNull(starterPlace.outcome)).orderBy(starterPlace.id)).map(r => ({ id: r.id, name: r.name!, use: r.use!, lat: r.lat!, lng: r.lng! }))
   await settleStarter(tx, doubles(rows, metres), 'double')

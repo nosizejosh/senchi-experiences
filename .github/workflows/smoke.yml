@@ -203,6 +203,11 @@ jobs:
       NUXT_CHANNEL_TEST_BASE: http://localhost:4016
       # A stand-in for PlacesGH's open data (#1306, scripts/starter-check.mjs)
       NUXT_STARTER_TEST_BASE: http://localhost:4021
+      # Ads (#1097, D502): a stand-in Meta that scripts/channel-cost-check.mjs runs on this port, honoured only on localhost
+      # outside production, and a made-up token that check looks for where no token may be. Nothing asks it until the check switches Channel cost on
+      NUXT_META_ADS_API_BASE: http://localhost:4022
+      NUXT_META_ADS_ACCOUNT_ID: act_1234567890
+      NUXT_META_ADS_TOKEN: ciStandInAdsTokenNeverShown # made up betterleaks:allow
       # Finding places and roads (#1270, D467): a stand-in Photon and OSRM that scripts/places-check.mjs runs on this port, and
       # a made-up Google key it looks for where no key may be. Our own list answers until that check chooses otherwise
       NUXT_PLACES_OSM_SEARCH_URL: http://localhost:4020
@@ -1175,6 +1180,15 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/starter-check.mjs http://localhost:3000
 
+      - name: Desks outside the app, a token each, reads and drafts only (#1092, D497, D498)
+        if: matrix.group == 'admin'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== desks outside the app: who gets in, no contact in an answer, and one row in one table"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/ops-check.mjs http://localhost:3000
+
       - name: From a sent pack to a product tried in person, never by the scout who brought it (#1106, D456)
         if: matrix.group == 'admin'
         env:
@@ -1355,6 +1369,12 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/rule-entries-check.mjs http://localhost:3000
 
+      - name: Channel cost, what a booking costs to win against its product, and an ad set paused (#1097, D501, D502)
+        if: matrix.group == 'rules'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/channel-cost-check.mjs http://localhost:3000
+
       - name: The control room, its colours and what is behind each figure (#1088, D446)
         if: matrix.group == 'rules'
         run: |
@@ -1372,6 +1392,13 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/corrective-actions-check.mjs http://localhost:3000
+
+      - name: Answers to what guests write, R29's clock and the Google step, and nothing sent (#1098, D492)
+        # After the corrective actions' own check, which counts what opens one
+        if: matrix.group == 'rules'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/review-reply-check.mjs http://localhost:3000
 
       - name: Launch terms, Paystack's fee and the largest transfer as settings (#659, D272)
         if: matrix.group == 'money'
@@ -1597,6 +1624,24 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/sales-desk-check.mjs http://localhost:3000
 
+      - name: Leads for the atlas, from pasted pages and what guests looked for (#1111, D499, D500)
+        if: matrix.group == 'company'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== atlas leads: off by default, a page as someone else's words, a yes only heard of, counts nobody can be told by"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/atlas-leads-check.mjs http://localhost:3000
+
+      - name: The content queue uses only photos a guest allowed, says AI, and posts nothing (#1101, D512, D513)
+        if: matrix.group == 'company'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== the content queue: off by default, a guest's yes and any no, the desk's words, a yes to them, AI always said, a launch kit"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/content-queue-check.mjs http://localhost:3000
+
       - name: A guest's data, forgetting a guest, and the monthly totals (#47)
         if: matrix.group == 'people'
         run: |
@@ -1684,6 +1729,13 @@ jobs:
         run: |
           sleep 11  # one sign-in; let the rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/split-check.mjs http://localhost:3000
+
+      - name: The organiser's reward, when it is given and when it can't be (#1100, D493)
+        if: matrix.group == 'payments'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/organiser-reward-check.mjs http://localhost:3000
+
       - name: Rate limits can't be dodged by skipping Cloudflare (#359)
         if: matrix.group == 'admin'
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/client-ip-check.mjs
@@ -1833,6 +1885,13 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/hunt-flow-check.mjs http://localhost:3000
+
+      - name: Hunts by the ticket and their sponsors (#1114, D517, D518)
+        if: matrix.group == 'money'
+        run: |
+          echo "== off by default, too few at the cutoff, moved, called off, a sponsor's words, its counts"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/hunt-ticket-check.mjs http://localhost:3000
 
       - name: Tour organisers, their page and trips open to join (#892, D415 to D418)
         if: matrix.group == 'lighthouse-trips'
@@ -2037,6 +2096,11 @@ jobs:
         if: matrix.group == 'people'
         # After the one above, which stops its own server: this starts one too, with WhatsApp on and Meta saying to wait
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/weather-whatsapp-check.mjs
+
+      - name: Come-back messages, only to guests who agreed to offers (#1099, D510, D511)
+        if: matrix.group == 'people'
+        # After the two above, which stop their own servers: this starts one too, with WhatsApp on and its own Meta
+        run: SERVER_LOG=server.log NODE_ENV=test node scripts/come-back-check.mjs
 
       - name: Trip days, chasers, the duty roster and drivers (#1112, D474, D475)
         if: matrix.group == 'people'

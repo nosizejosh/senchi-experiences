@@ -60,6 +60,9 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 77. [The atlas: every experience we know of](manual/77-atlas.md) (sys-admins)
 78. [Packs to check: from a scout's pack to a tried product](manual/78-packs-to-check.md) (sys-admins)
 84. [Starter places: open data, until scouts prove it](manual/84-starter-places.md) (sys-admins)
+89. [Ops access: desks that run outside the app](manual/89-ops-access.md) (sys-admins)
+85. [The content queue: guests' photos and launch kits](manual/85-content-queue.md) (sys-admins)
+90. [Channel cost: what a booking costs to win, and pausing ads that cost too much](manual/90-channel-cost.md) (sys-admins)
 76. [Playbooks and approvals: what the rules do, and what waits for a yes](manual/76-playbooks.md) (sys-admins)
 83. [Corrective actions: until it can't happen the same way again](manual/83-corrective-actions.md) (sys-admins)
 34. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
@@ -129,8 +132,13 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [79 Places and roads: one service, any map company, what is kept, what it costs](code/79-places.md)
 - [75 The control room: each rule's number against its limit, the gates and stop rules, what is behind a figure, the week, the risk register and dated papers](code/75-control-room.md)
 - [83 Corrective actions: what opens one, its steps and clocks, what closes it, and what shows that a fix held](code/83-corrective-actions.md)
+- [87 Review replies: answering what guests write inside R29's clock, and the Google step](code/87-review-replies.md)
+- [90 Channel cost: a campaign held to what its product leaves us, R9 where it is logged, Meta's spend and the ad set it may pause](code/90-channel-cost.md)
 - [84 Starter places: open data scouts check, how each becomes ours, and how to work with the table](code/84-starter-places.md)
+- [89 The ops API: a desk's token, its tools, and why what it leaves is a draft](code/89-ops-api.md)
+- [94 The content queue: photos guests allowed, launch kits, the gate every read goes through, and how AI is always said](code/94-content-queue.md)
 - [56 The host brand add-on: what it changes, where it lives, who may do what](code/56-host-brand.md)
 - [58 WhatsApp: the sender, the templates, partners' Yes and No, and chats](code/58-whatsapp.md)
+- [93 Come-back messages: who is due one, the first yes, and what stops one](code/93-come-back-messages.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.

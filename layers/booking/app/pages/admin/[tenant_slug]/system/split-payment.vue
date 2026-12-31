@@ -92,6 +92,8 @@ const undoChanges = () => { if (setting.value) Object.assign(v, setting.value.se
     <AdminRuleSettings group="groups" />
     <!-- Tour organisers' trips are shared plans too (#892, D415) -->
     <AdminRuleSettings group="organisers" />
+
+    <AdminRuleSettings group="organiser_reward" />
     <AdminRuleSettings group="memories" />
   </div>
 </template>
