@@ -46,7 +46,7 @@
   },
   "gates": {
     "name": "Senchi test plan: gates",
-    "numbers": ["A1", "A2", "A3", "A4", "A5", "A6", "B1", "B2", "B3", "B4", "C1", "C2", "C3", "C4", "C5", "C6", "D1", "D2", "D3", "E1", "E2", "E3"],
+    "numbers": ["A1", "A2", "A3", "A4", "A5", "A6", "B1", "B2", "B3", "B4", "C1", "C2", "C3", "C4", "C5", "C6", "D1", "D2", "D3", "E1", "E2", "E3", "A7", "B5", "B6"],
     "retired": []
   },
   "gift-cards-codes": {

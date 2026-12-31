@@ -25,7 +25,7 @@ Decisions D484 and D485 (#1307). The layer is `layers/gates/`; the tables are in
                               ├─ never was ──────▶ 404, the same as nobody
                               ├─ was, isn't now ─▶ "isn't taking guests now", nothing else
                               └─ yes ─▶ the product's own gate, else its business's
-/gate/<token> ──▶ a guest's own: signed, on the ride's day, until some hours after
+/gate/<token> ──▶ a guest's own: signed with the ride's day; opens then, stops some hours after the trip's last day
 /pin/<token>  ──▶ may write one gate; its hash is in `gate_ask`
 ```
 
@@ -38,13 +38,13 @@ Decisions D484 and D485 (#1307). The layer is `layers/gates/`; the tables are in
 `saveGate()` checks the words, draws and stores the photo before it locks anything, then writes in one transaction with its event (`gate.pinned` or `gate.changed`: ids and which answers, never the answers). It also:
 
 - keeps `meeting_point`, `lat` and `lng` in step on the products that meet there (not transfers, extras or things ordered in a stay), so the planner's drives, the API and the calendar are right too;
-- refuses an older page (`version`);
+- refuses an older page (`version`), except from somebody standing there with a new pin: they are right;
 - sets `moved_on` when the pin moves further than the setting;
 - asks for the old photo's copies to be deleted.
 
 ## With no signal
 
-The page keeps itself, its photos and its script the first time it is opened (`gateKept.ts`), and `pwa-options.ts` asks the network first after that, so a gate that moved is right. `/pin/` is never kept.
+The page keeps itself, its photos and its script the first time it is opened (`gateKept.ts`), and `pwa-options.ts` asks the network first after that, so a gate that moved is right. `/pin/` is never kept. A guest's own gate is kept with its end beside it (`gateEnds.ts`): a small client plugin takes it off when any page is opened after that.
 
 ## Check it
 

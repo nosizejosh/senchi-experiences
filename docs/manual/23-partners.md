@@ -67,7 +67,7 @@ We send the guest the details at 18:00 the day before, or at once if you add the
 
 Hosts have the same page for their own pick-ups, and for partners who have no login here.
 
-When a guest pinned their own gate, their pick-up says so. On the day, an owner or admin taps **Get the guest's gate** and sends the link to the driver. It is the guest's home: send it to nobody else. It stops working once the trip is over.
+When a guest pinned their own gate, their pick-up says so. On the day, an owner or admin taps **Get the guest's gate** and sends the link to the driver. It is the guest's home: send it to nobody else. It works until the trip is over, for the ride home too. If the ride moves to another day, get a new link then.
 
 ## Your gate
 
@@ -88,7 +88,7 @@ One link shows anyone the way to your gate: a photo of it, and how far it is pas
 | Your phone isn't sharing where you are | Allow location, or paste the pin from your maps app |
 | It starts working when you go on sale | Nothing. Nobody can open it before then |
 
-**If your gate moves,** tap **Change it**. Every link you've sent shows the new one. An owner or admin can pin it; members can read it. If a host sent you a link to pin it, that works without signing in, for 14 days by default.
+**If your gate moves,** tap **Change it**. A new photo needs a new pin; if you only want a better photo, tap **The gate hasn't moved**. Every link you've sent shows the new one. An owner or admin can pin it; members can read it. If a host sent you a link to pin it, that works without signing in, for 14 days by default.
 
 ## Photos for the group
 

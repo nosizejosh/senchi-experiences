@@ -23,8 +23,8 @@ Tap a product to edit it.
 
 **Where guests meet (#1307).** Each product that guests go to has a card for its gate: the place everybody knows, before, across from or after it, the side of the road, one line, the pin and a photo. **What guests will see** draws it as you type.
 
-- **Ask them to pin it** sends the partner a link, by WhatsApp or text, to the number you have for them. They stand at the gate and take one photo. **Make a link** gives you the link to send yourself, or to open on your own phone at your own gate.
-- If the partner pinned a gate for everything they do, you see it here. Save a change and it is for this product alone; theirs stays.
+- **Ask them to pin it** sends the partner a link, by WhatsApp or text, to the number you have for them. They stand at the gate and take one photo. If they have no gate for this product alone, it becomes their gate for everything they do. **Make a link** gives you a link to send yourself, or to open on your own phone; it pins this product alone.
+- If the partner pinned a gate for everything they do, you see it here. Save a change and it is for this product alone; theirs stays. **Use theirs again** takes this product's own off.
 - A pin you type isn't shown as checked at the gate. One that somebody pinned standing there is, with the day.
 - The link opens once the product is on sale.
 

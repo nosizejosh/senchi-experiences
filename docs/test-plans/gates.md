@@ -54,13 +54,20 @@ One link that shows the way to a gate: who pins it, what a guest sees, and a gue
 
 **Expected:** the gate and its link, with no **Change it**.
 
+### A7. A new photo needs a new pin · 3 min · backoffice
+**Steps:**
+1. Tap **Change it** with location turned off. Take a new photo and tap **Save**.
+2. Tap **The gate hasn't moved**, then **Save**.
+
+**Expected:** 1: "Wait for the pin, or say the gate hasn't moved.", and nothing is saved. 2: the new photo is on the page and the pin is as it was.
+
 ## B. The host
 
 ### B1. Ask them to pin it · 5 min · backoffice
 **Steps:**
 1. As the host, open Catalogue and the partner's product. Under **Where guests meet** tap **Ask them to pin it**.
 2. Open the link from the message on a phone where nobody is signed in. Change the line and tap **Save**.
-3. As the host, tap **Make a link**. Open the first link again.
+3. As the host, tap **Ask them to pin it** again. Open the first link again.
 
 **Expected:** 1: it says it was sent, and "Asked on … Not pinned yet. That link works until …", 14 days on. 2: the form opens with no sign-in; the product shows the new line. 3: the first link says "This link has stopped working".
 
@@ -82,6 +89,19 @@ One link that shows the way to a gate: who pins it, what a guest sees, and a gue
 1. Copy the link of the draft product's gate and open it on a phone that isn't signed in.
 
 **Expected:** "Page not found".
+
+### B5. Back to the partner's · 2 min · backoffice
+**Steps:**
+1. After B2, tap **Use theirs again** and say yes. Open the product's link.
+
+**Expected:** "Guests are shown the partner's gate now", and the link shows the partner's.
+
+### B6. A link of your own · 3 min · backoffice
+**Steps:**
+1. On a product with no gate of its own, tap **Make a link**, open it on a phone and pin a gate with another line.
+2. Open the partner's **Your gate**.
+
+**Expected:** 1: the product shows the new gate. 2: the partner's own is as it was.
 
 ## C. A guest finds it
 
@@ -142,9 +162,9 @@ One link that shows the way to a gate: who pins it, what a guest sees, and a gue
 
 ### D3. After the trip · 3 min · guest
 **Steps:**
-1. After 06:00 the next morning, open the driver's link.
+1. After 06:00 the morning after the trip's last day, open the driver's link.
 
-**Expected:** "This link has stopped working. It was for one trip, and that trip is over."
+**Expected:** "This link has stopped working. It was for one ride, on one day. If that ride has moved, get a new link from the Drivers page."
 
 ## E. A scout
 
