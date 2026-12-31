@@ -661,6 +661,11 @@ R23 said it waited for the atlas after the atlas answered it. The test for that 
 |---|---|---|
 | Small text on the pass read 4.39 on Romantic weekend and 4.44 on Honeymoon | `axe-check.mjs` named the planners it opened, and those two weren't among them. The pass is drawn in the occasion's colours, so one passing says nothing of the next | The gate makes its planner list from `seeds/themes.json`, as it does the occasion pages |
 
+## R15 counted only quotes to companies already won (31 Dec 2026, #1275)
+
+| What happened | Why | Now |
+|---|---|---|
+| Quotes out to companies still being won counted as none, so R15 could stay red | The measure read `corporate_account_id`, which a lead gets only when it is won. `measures-check.mjs` had a quote to a Company and none to a lead | `companyQuotes()` reads the pipeline too, for the figure and the list behind it; the check has one of each kind of lead |
 ## A smoke step on a second database got half a setup (31 Dec 2026, #1278)
 
 | What happened | Why | Now |
