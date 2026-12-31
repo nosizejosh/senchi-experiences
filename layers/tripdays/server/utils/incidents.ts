@@ -21,7 +21,7 @@ import { minutesBetween, type IncidentLine, type IncidentView } from '../../shar
 import { TRIP_DAY_RULES } from '../../shared/utils/tripDayRules'
 import { newsMessage } from '../../shared/utils/tripDayWords'
 import { accraDay, dayStop, withItsTime } from './dayStops'
-import { clearIncidentWords } from './incidentGuestData'
+import { clearIncidentWords, incidentsAreTheirs } from './incidentGuestData'
 import { callAboutIncident, incidentRow, stopCallingAboutIncident, type Incident } from './incidentCalls'
 import { askedForStop, askIds, askParts, beingAsked, refundParts, remediesFor } from './remedies'
 import { runbookNow } from './runbookStore'
@@ -57,6 +57,12 @@ async function opened(tx: Tx, id: string): Promise<Incident> {
   if (!i) throw problem(404, 'Not found')
   if (i.closedAt) throw problem(409, 'It is closed. Open it again to add to it.')
   return i
+}
+
+/** With the setting on, nothing typed about a forgotten guest is kept (#1292, D519). Read under the incident's lock, which forgetting takes first */
+async function forgotten(tx: Tx, i: Incident): Promise<boolean> {
+  const [b] = await tx.select({ at: booking.forgottenAt }).from(booking).where(eq(booking.id, i.bookingId)).limit(1)
+  return !!b?.at
 }
 
 /** Whose record of failures it goes on (#1126): as it was closed, the partner's when it was their doing, nobody's when it was the guest's, else the thing on sale's. One still open goes by its kind */
@@ -164,7 +170,12 @@ const someWords = (v: string, most: number, what: string) => {
 }
 export async function addNote(id: string, words: string, by: string) {
   const said = someWords(words, 1000, 'Write what happened')
-  await getAdminDB().transaction(async tx => kept(tx, await opened(tx, id), 'note', by, { words: said }))
+  const theirs = await incidentsAreTheirs()
+  await getAdminDB().transaction(async (tx) => {
+    const i = await opened(tx, id)
+    if (theirs && await forgotten(tx, i)) throw problem(410, 'This guest asked to be forgotten, so nothing more is written about them.')
+    await kept(tx, i, 'note', by, { words: said })
+  })
 }
 
 const OUTCOMES = ['whatsapp', 'sms', 'email'] as const
@@ -176,8 +187,10 @@ const OUTCOMES = ['whatsapp', 'sms', 'email'] as const
 export async function messageGuest(id: string, words: string, key: string, by: string): Promise<{ went: boolean, says: string }> {
   const said = oneLine(someWords(words, MESSAGE_MAX, 'Write the message'))
   const db = getAdminDB()
+  const theirs = await incidentsAreTheirs()
   const i = await db.transaction(async (tx) => {
     const row = await opened(tx, id)
+    if (theirs && await forgotten(tx, row)) throw problem(410, 'This guest asked to be forgotten, so there is nobody to write to.')
     await kept(tx, row, 'message', by, { id: key, words: said })
     return row
   })
@@ -223,6 +236,7 @@ export async function messageGuest(id: string, words: string, key: string, by: s
 export async function askRefund(id: string, amountPesewas: number, why: string, key: string, by: string, now = new Date()): Promise<{ asked: number }> {
   const reason = someWords(why, 300, 'Say why')
   const db = getAdminDB()
+  const theirs = await incidentsAreTheirs()
   const press = await db.transaction(async (tx) => {
     const i = await opened(tx, id)
     await tx.execute(sql`select id from booking where id = ${i.bookingId}::uuid for update`)
@@ -230,20 +244,22 @@ export async function askRefund(id: string, amountPesewas: number, why: string, 
     const [was] = await tx.select().from(tripIncidentEvent).where(eq(tripIncidentEvent.id, key)).limit(1)
     if (was && (was.incidentId !== id || was.what !== 'refund_asked' || Number(was.facts?.amountPesewas) !== amountPesewas)) throw problem(409, 'Another amount was asked for already. Look at what was done, then ask again.')
     const asked = askIds(was?.facts ?? null)
+    // Money can still go back to a forgotten guest; why, in the duty person's words, isn't written down
+    const gone = theirs && !!b!.forgottenAt
     const before = await askedForStop(tx, i.bookingId, i.lineId, now)
-    if (was && asked.length && asked.length === askParts(was.facts).length) return { i, parts: [], asked, before }
+    if (was && asked.length && asked.length === askParts(was.facts).length) return { i, parts: [], asked, before, gone }
     if (was && beingAsked(was.facts, now)) throw problem(409, 'It is being asked for now. Look again in a moment.')
     const all = askParts(was?.facts ?? null)
     const [done, rest] = [all.slice(0, asked.length), all.slice(asked.length)]
     const parts = await refundParts(tx, b!, amountPesewas - done.reduce((n, p) => n + p.amountPesewas, 0), now, was ? rest : undefined)
     const facts = { amountPesewas, parts: JSON.stringify([...done, ...parts]), approvals: asked.join(' ') || null, asking: now.toISOString() }
     if (was) await tx.update(tripIncidentEvent).set({ facts }).where(eq(tripIncidentEvent.id, key))
-    else await kept(tx, i, 'refund_asked', by, { id: key, words: reason, facts, trace: { amountPesewas } })
-    return { i, parts, asked, before, facts }
+    else await kept(tx, i, 'refund_asked', by, { id: key, words: gone ? undefined : reason, facts, trace: { amountPesewas } })
+    return { i, parts, asked, before, facts, gone }
   })
-  const { i, parts, asked, before, facts } = press
+  const { i, parts, asked, before, facts, gone } = press
   // Whoever approves it reads that some of this stop's money was asked for before
-  const said = `${TROUBLE_WORDS[i.kind as IncidentKind].label}, ${i.stop}: ${before ? `${formatCedis(before)} was asked for already for this stop. ` : ''}${reason}`.slice(0, 300)
+  const said = `${TROUBLE_WORDS[i.kind as IncidentKind].label}, ${i.stop}: ${before ? `${formatCedis(before)} was asked for already for this stop. ` : ''}${gone ? 'The guest has been forgotten, so no reason is kept.' : reason}`.slice(0, 300)
   try {
     for (const p of parts) asked.push((await askAsPerson('refund', p, said, by)).id)
   }
@@ -257,11 +273,13 @@ export async function askRefund(id: string, amountPesewas: number, why: string, 
 export async function closeIncident(id: string, o: { fault: IncidentFault, outcome: string }, by: string) {
   const outcome = someWords(o.outcome, 500, 'Say what it came to')
   await answerIncident(id, by)
+  const theirs = await incidentsAreTheirs()
   const i = await getAdminDB().transaction(async (tx) => {
     const row = await opened(tx, id)
     if (o.fault === 'partner' && !row.partnerId) throw problem(422, 'The host runs this stop itself: choose Us.')
-    const [shut] = await tx.update(tripIncident).set({ closedAt: new Date(), closedBy: by, fault: o.fault, outcome }).where(eq(tripIncident.id, id)).returning()
-    await kept(tx, row, 'closed', by, { words: outcome, trace: { why: o.fault } })
+    const gone = theirs && await forgotten(tx, row)
+    const [shut] = await tx.update(tripIncident).set({ closedAt: new Date(), closedBy: by, fault: o.fault, outcome: gone ? null : outcome }).where(eq(tripIncident.id, id)).returning()
+    await kept(tx, row, 'closed', by, { words: gone ? undefined : outcome, trace: { why: o.fault } })
     return shut!
   })
   await openItsAction(i)

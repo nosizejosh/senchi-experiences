@@ -32,8 +32,8 @@ export async function incidentsOfBookings(bookingIds: string[]) {
       kind: TROUBLE_WORDS[i.kind as IncidentKind].label,
       day: i.toldAt.toISOString().slice(0, 10),
       stop: i.stop,
-      // `sent`: a channel took it, or holds it. Words no channel took are still held, so they are still given
-      messagesToYou: of('message').map(e => ({ at: e.at.toISOString(), words: e.words, sent: Object.values(e.facts ?? {}).some(x => ['sent', 'unclear', 'held'].includes(String(x))) })),
+      // `sent`: a channel took it, or may have. Words no channel took are still written down, so they are still given
+      messagesToYou: of('message').map(e => ({ at: e.at.toISOString(), words: e.words, sent: Object.values(e.facts ?? {}).some(x => ['sent', 'unclear'].includes(String(x))) })),
       notes: of('note').map(e => ({ at: e.at.toISOString(), words: e.words })),
       refundsAsked: of('refund_asked').map(e => ({ at: e.at.toISOString(), why: e.words, amountPesewas: Number(e.facts?.amountPesewas ?? 0) })),
       howItEnded: of('closed').map(e => ({ at: e.at.toISOString(), words: e.words }))
