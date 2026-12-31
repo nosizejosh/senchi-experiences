@@ -6,12 +6,13 @@
  * a person must settle (`stuck`). A change here is a new version in
  * public/scout/sw.js too, which sends the queue with the app closed.
  */
+import type { StarterPlace } from '../../shared/utils/basePlaces'
 import type { PackRules } from '../../shared/utils/packRules'
 import type { Queued, Stuck, Undone } from '../../shared/utils/phoneQueue'
 import type { ProspectView, ScoutArea, ScoutCategory } from '../../shared/utils/scouts'
 
 export const SCOUT_DB = 'senchi-scout'
-export interface ScoutHome { user: string, at: string, areas: ScoutArea[], prospects: ProspectView[], edgeMetres: number, duplicateMetres: number, pack: PackRules, /** Missing on a phone that hasn't been online since they became data (#1109) */ categories?: ScoutCategory[], /** Their part of the manual, as HTML (#1196); none on a phone that last had signal before it was sent */ help?: string }
+export interface ScoutHome { user: string, at: string, areas: ScoutArea[], prospects: ProspectView[], edgeMetres: number, duplicateMetres: number, pack: PackRules, /** Missing on a phone that hasn't been online since they became data (#1109) */ categories?: ScoutCategory[], /** Places nobody has checked (#1306), nearest first; `more` when there are too many for a phone. Missing on one that hasn't been online since */ starters?: { list: StarterPlace[], more: boolean }, /** Their part of the manual, as HTML (#1196); none on a phone that last had signal before it was sent */ help?: string }
 export interface KeptPhoto { id: string, prospect: string, blob: Blob }
 
 function open(): Promise<IDBDatabase> {

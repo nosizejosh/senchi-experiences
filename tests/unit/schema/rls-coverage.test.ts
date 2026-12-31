@@ -106,6 +106,12 @@ describe('row-level security coverage (D24)', () => {
     expect(hasPolicy(name)).toBe(false)
   })
 
+  it.each(['base_place', 'base_town', 'base_read'])('the starter places\' table %s has RLS on and no policy: unchecked rows are read through the server, for scouts and nobody else (D482)', (name) => {
+    expect(tables.some(t => t.name === name)).toBe(true)
+    expect(rlsOn(name)).toBe(true)
+    expect(hasPolicy(name)).toBe(false)
+  })
+
   it('the calls and tests of scouts\' packs have RLS on and no policy: what we wrote about a partner is read through the server (D456)', () => {
     expect(tables.some(t => t.name === 'field_verify')).toBe(true)
     expect(rlsOn('field_verify')).toBe(true)

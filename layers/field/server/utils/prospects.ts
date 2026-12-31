@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, getTableColumns, gte, inArray, ne, sql } from 'drizzle-orm'
-import { activityEvent, fieldArea, fieldAreaScout, fieldPack, fieldPhoto, fieldProspect, fieldVisit } from '~~/server/database/schema'
+import { activityEvent, basePlace, fieldArea, fieldAreaScout, fieldPack, fieldPhoto, fieldProspect, fieldVisit } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { distanceMetres } from '../../../booking/shared/utils/liveDay'
@@ -109,8 +109,21 @@ async function staysIn(tx: FieldTx, me: ScoutMe, { edgeMetres }: ScoutRules, was
   return !!area && distanceMetres(area, to) <= area.radiusMetres + edgeMetres
 }
 
+/**
+ * The starter place it was started from (#1306, D482), to point at. Null, and
+ * never a refusal, when the row is gone or somebody's prospect points at it
+ * already: what the scout found stands by itself, and whether it is one
+ * business is for the phone number and the atlas to say, as ever.
+ */
+async function startedFrom(tx: FieldTx, me: ScoutMe, id: string | null | undefined): Promise<string | null> {
+  if (!id) return null
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`field_base:${me.orgId}:${id}`}))`)
+  const [row] = await tx.select({ id: basePlace.id }).from(basePlace).where(eq(basePlace.id, id)).for('key share').limit(1)
+  return row && !await tx.$count(fieldProspect, and(eq(fieldProspect.basePlaceId, id), eq(fieldProspect.organizationId, me.orgId))) ? row.id : null
+}
+
 /** Adds one, or answers with it when this phone already sent it */
-export async function addProspect(me: ScoutMe, input: ProspectInput & { id: string, foundAt?: string }): Promise<ProspectView> {
+export async function addProspect(me: ScoutMe, input: ProspectInput & { id: string, foundAt?: string, basePlace?: string | null }): Promise<ProspectView> {
   const checked = checkProspect(input, await atlasCategories())
   if ('problem' in checked) throw scoutRefusal(422, checked.problem, { reason: 'check' })
   const f = checked.fields
@@ -129,8 +142,9 @@ export async function addProspect(me: ScoutMe, input: ProspectInput & { id: stri
     const today = new Date(new Date().toISOString().slice(0, 10))
     if (await tx.$count(fieldProspect, and(eq(fieldProspect.scoutId, me.userId), gte(fieldProspect.createdAt, today))) >= rules.prospectsADay) throw scoutRefusal(429, `That's ${rules.prospectsADay} prospects today, the most for one day. Send the rest tomorrow.`, { reason: 'day' })
     const area = await areaOf(tx, me, rules, f)
+    const basePlaceId = await startedFrom(tx, me, input.basePlace)
     await refuseTwice(tx, me, rules, { id: input.id, lat: f.lat, lng: f.lng, phone: f.contactPhone })
-    await tx.insert(fieldProspect).values({ id: input.id, organizationId: me.orgId, areaId: area.id, scoutId: me.userId, ...f, foundAt: phoneTime(input.foundAt) ?? new Date() })
+    await tx.insert(fieldProspect).values({ id: input.id, organizationId: me.orgId, areaId: area.id, scoutId: me.userId, ...f, basePlaceId, foundAt: phoneTime(input.foundAt) ?? new Date() })
     await trace({ action: 'prospect.added', subject: { type: 'field_prospect', id: input.id }, userId: me.userId, facts: { area: area.id, category: f.category } }, tx)
     // It is in the atlas by now (#1109): merged there when we had heard of it already, which the scout isn't told
     await settleProspect(tx, me.orgId, input.id, me.userId, atlas)

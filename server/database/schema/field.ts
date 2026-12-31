@@ -15,6 +15,7 @@ import { sql } from 'drizzle-orm'
 import { check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { v7 as uuidv7 } from 'uuid'
 import { user } from './auth'
+import { basePlace } from './basePlaces'
 import { product } from './catalogue'
 import { organization } from './organization'
 
@@ -65,6 +66,8 @@ export const fieldProspect = pgTable('field_prospect', {
   /** +233…, as `normalisePhone()` writes it: the duplicate check compares it as it is */
   contactPhone: text('contact_phone'),
   note: text('note'),
+  /** The starter place it was started from (#1306, D482): where the scout read of it. Nothing of that row is copied here */
+  basePlaceId: text('base_place_id').references(() => basePlace.id, { onDelete: 'set null' }),
   /** found | talking | agreed | declined */
   status: text('status').notNull().default('found'),
   /** Counts up on every change, so a phone that was offline can tell its copy is old */
@@ -79,6 +82,8 @@ export const fieldProspect = pgTable('field_prospect', {
   index('field_prospect_scout_idx').on(t.scoutId, t.updatedAt),
   index('field_prospect_phone_idx').on(t.organizationId, t.contactPhone),
   index('field_prospect_area_idx').on(t.areaId),
+  // One starter place is started once, whoever does it
+  uniqueIndex('field_prospect_base_place_idx').on(t.basePlaceId, t.organizationId),
   check('field_prospect_status_check', sql`${t.status} in ('found', 'talking', 'agreed', 'declined')`),
   check('field_prospect_pin_check', sql`${t.lat} between -90 and 90 and ${t.lng} between -180 and 180`)
 ])

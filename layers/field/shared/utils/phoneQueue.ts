@@ -9,7 +9,7 @@
 import { emptyPack, PACK_KINDS, PACK_MODES, PACK_OUTINGS, packDayWords, noticeWords, rateWords, type FieldPhotoView, type PackFields } from './packs'
 import { categoryName, FIRST_CATEGORIES, pinWords, statusAfter, VISIT_OUTCOMES, type Pin, type ProspectInput, type ProspectView, type ProspectVisit, type ScoutCategory, type VisitOutcome } from './scouts'
 
-export type AddInput = ProspectInput & { id: string, foundAt: string }
+export type AddInput = ProspectInput & { id: string, foundAt: string, /** The starter place it was started from (#1306) */ basePlace?: string }
 interface Sent { method: 'POST' | 'PATCH' | 'DELETE', /** After /api/scout/<organisation>/ */ path: string }
 export type Doing =
   | { kind: 'add', send: Sent & { body: AddInput } }
@@ -77,6 +77,9 @@ export async function inOrder(waiting: Queued[], refused: Queued[], deliver: (e:
 export const isLater = (status: number) => status === 401 || status === 403 || status === 408 || status === 425 || status === 429 || status >= 500
 
 export type ShownProspect = ProspectView & { waiting?: boolean }
+
+/** The starter places they have started on this phone and the server hasn't heard of: offered no more, sent, waiting or refused */
+export const startedHere = (entries: Queued[]) => new Set(entries.flatMap(e => e.kind === 'add' && e.send.body.basePlace ? [e.send.body.basePlace] : []))
 
 /** The server's list with everything still on the phone done to it, so a scout always sees their own work */
 export function withWaiting(list: ProspectView[], queue: Queued[]): ShownProspect[] {

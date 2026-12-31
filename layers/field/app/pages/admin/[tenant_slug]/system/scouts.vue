@@ -196,7 +196,10 @@ const photoWords = (x: OfficeProspect['photos'][number]) => x.kind === 'photo' ?
         </template>
       </UCard>
 
+      <BasePlaces />
+
       <AdminRuleSettings group="scouts" />
+      <AdminRuleSettings group="starter-places" />
       <AdminRuleSettings group="scout-packs" />
     </template>
 

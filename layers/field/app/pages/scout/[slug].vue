@@ -8,8 +8,9 @@
  * now or when the signal returns. What the server can't take is shown until
  * the scout settles it, never dropped. No Nuxt UI, no auth client.
  */
+import type { StarterPlace } from '../../../shared/utils/basePlaces'
 import { emptyPack, sameAnswer, type FieldPhotoKind, type FieldPhotoView, type PackFields, type PackItemKey } from '../../../shared/utils/packs'
-import { changedAnswers, DO, overClash, withoutClash, type ShownProspect, type Stuck } from '../../../shared/utils/phoneQueue'
+import { changedAnswers, DO, overClash, startedHere, withoutClash, type ShownProspect, type Stuck } from '../../../shared/utils/phoneQueue'
 import { categoryName, FIRST_CATEGORIES, PROSPECT_STATUSES, type ProspectFields, type ProspectInput, type ProspectStatus, type VisitOutcome } from '../../../shared/utils/scouts'
 
 definePageMeta({ layout: 'host', auth: false })
@@ -20,7 +21,7 @@ const said = ref('')
 const today = ref('')
 
 /* ---- which screen: kept in the phone's own history, so Back goes back one screen and never out of the app ---- */
-type Screen = { at: 'list' | 'help' | 'add' | 'prospect' | 'visit' | 'change' | 'pack', id?: string, item?: PackItemKey, stuck?: number }
+type Screen = { at: 'list' | 'help' | 'starters' | 'add' | 'prospect' | 'visit' | 'change' | 'pack', id?: string, item?: PackItemKey, stuck?: number, /** The starter place a new one is started from */ base?: string }
 const LIST: Screen = { at: 'list' }
 const screen = shallowRef<Screen>(LIST)
 async function go(to: Screen) {
@@ -43,9 +44,16 @@ async function arrived() {
 const shown = computed(() => prospects.value.find(p => p.id === screen.value.id) ?? null)
 /** The prospect as it was when this screen opened: what a form was filled from, so what changed meanwhile is a clash and not written over */
 const seen = shallowRef<ShownProspect | null>(null)
-watch(screen, () => { seen.value = shown.value }, { flush: 'sync' })
+/** Places nobody has checked (#1306), without those started on this phone already */
+const starters = computed(() => { const mine = startedHere([...queue.value, ...stuck.value.map(s => s.entry)]); return (home.value?.starters?.list ?? []).filter(b => !mine.has(b.id)) })
+/** The one this form was opened from, kept while it is open whatever the list does meanwhile */
+const starter = shallowRef<StarterPlace | null>(null)
+watch(screen, (to) => {
+  seen.value = shown.value
+  starter.value = starters.value.find(b => b.id === to.base) ?? null
+}, { flush: 'sync' })
 // Opened again on a screen, or its prospect is gone: the list, until there is one to show
-const at = computed(() => !['list', 'help', 'add'].includes(screen.value.at) && !shown.value && screen.value.stuck == null ? 'list' : screen.value.at)
+const at = computed(() => !['list', 'help', 'starters', 'add'].includes(screen.value.at) && !shown.value && screen.value.stuck == null ? 'list' : screen.value.at)
 
 /* ---- the list ---- */
 const ORDER: ProspectStatus[] = ['agreed', 'talking', 'found', 'declined']
@@ -103,8 +111,9 @@ async function keepPhoto(p: { id: string, name: string }, file: Blob, kind: Fiel
 }
 async function add(f: ProspectFields, photo: Blob | null) {
   const p = { id: crypto.randomUUID(), name: f.name }
+  const basePlace = starter.value?.id
   // The prospect first: whatever becomes of its photo, it is kept
-  if (await keep(() => act(p, [DO.add({ ...f, id: p.id, foundAt: new Date().toISOString() })]), `${f.name} is saved.`) && photo) await keepPhoto(p, photo, 'photo', null)
+  if (await keep(() => act(p, [DO.add({ ...f, id: p.id, foundAt: new Date().toISOString(), ...(basePlace && { basePlace }) })]), `${f.name} is saved.`) && photo) await keepPhoto(p, photo, 'photo', null)
 }
 function change(f: ProspectFields) {
   const s = fixing.value
@@ -176,7 +185,8 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/m
     <p class="sr-only" role="status">{{ said }}</p>
     <p v-if="trouble" class="trouble" role="alert"><span>{{ trouble }}</span><button type="button" class="icon" aria-label="Close" @click="trouble = ''"><ScoutIcon name="close" /></button></p>
     <ScoutHelp v-if="at === 'help' && home?.help" :html="home.help" @close="back" />
-    <ScoutAdd v-else-if="at === 'add' && home" :home="home" :prospects="prospects" @save="add" @close="back" />
+    <ScoutStarters v-else-if="at === 'starters' && home" :starters="starters" :more="!!home.starters?.more" @open="b => go({ at: 'add', base: b.id })" @close="back" />
+    <ScoutAdd v-else-if="at === 'add' && home" :key="screen.base" :home="home" :prospects="prospects" :starter="starter" @save="add" @close="back" />
     <ScoutAdd v-else-if="at === 'change' && home && formFrom" :home="home" :prospects="prospects" :from="formFrom" :there="fixing?.entry.kind !== 'add'" @save="change" @close="back" />
     <ScoutVisit v-else-if="at === 'visit' && shown" :prospect="shown" @save="visit" @close="back" />
     <ScoutPackItem v-else-if="at === 'pack' && screen.item && shown && home" :key="screen.item" :item="screen.item" :prospect="shown" :home="home" :slug="slug" :taking="shrinking > 0" @save="answer" @photo="(file, kind, by) => keepPhoto(shown!, file, kind, by)" @off="takePhotoOff" @close="back" />
@@ -208,6 +218,12 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/m
 
           <section v-if="!openAreas.length" class="card"><h2>You aren't on an open area yet</h2><p class="sub">Whoever invited you puts you on one. Then you can start adding.</p></section>
           <section v-else-if="!prospects.length && !stuck.length" class="card"><h2>Who have you spotted?</h2><p class="sub">A weaver, a cook, a boat, a farm: stand at the gate and tap Add a prospect. It takes under a minute, and you don't need signal.</p></section>
+
+          <button v-if="openAreas.length && starters.length" type="button" class="card row" @click="go({ at: 'starters' })">
+            <span class="tile"><ScoutIcon name="pin" /></span>
+            <span class="grow"><b>Nobody has checked these</b><span class="sub">{{ starters.length }}{{ home.starters?.more ? ' or more' : '' }} {{ starters.length === 1 ? 'place' : 'places' }} in your areas, from a public map</span></span>
+            <ScoutIcon name="next" class="go" />
+          </button>
 
           <section v-for="s in sections" :key="s.key" :aria-labelledby="`h-${s.key}`">
             <h2 :id="`h-${s.key}`" class="cap">{{ s.title }} <span>{{ s.list.length }}</span></h2>
