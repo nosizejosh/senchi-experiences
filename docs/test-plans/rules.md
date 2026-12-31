@@ -276,14 +276,14 @@ What the numbers are depends on the bookings there are. These check that the pag
 **Steps:**
 1. Open System → Rules and read **What needs you**. Press **Playbooks**.
 
-**Expected:** "Nothing runs yet: every playbook is off." The panel lists twelve, for R5, R18, R6, R2, R3, R31, R26 (two), R27 (two), R28 and R8, each level 1, and each switch says **Off**.
+**Expected:** "Nothing runs yet: every playbook is off." The panel lists fifteen: one each for R5, R18, R6, R2, R3, R31, R28 and R8, two each for R26 and R27, and three for R11, which say "the first one waits for a yes". Each is level 1, and each switch says **Off**.
 
 ### F2. Switch one on · 3 min · sysadmin
 **Steps:**
 1. In **Playbooks**, set **R31 · A stop rule is met: the banner** to **On**, say why and save.
 2. Set it back to **Off** the same way.
 
-**Expected:** The button says **1 of 6 on**, then **all off**. The history has both changes with why.
+**Expected:** The button says **1 of 14 on**, then **all off**. The history has both changes with why.
 
 ### F3. A task, done and undone · 6 min · sysadmin
 **Steps:**

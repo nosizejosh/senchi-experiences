@@ -178,7 +178,7 @@ export async function namesOf(parts: string[]): Promise<Map<string, string>> {
 }
 
 export const shown = (r: Row, names: Map<string, string>) => ({ part: r.part, name: names.get(r.part) ?? names.get(r.part.split(':')[1] ?? '') ?? null, value: r.value, unit: r.unit, top: r.top, bottom: r.bottom, why: r.why, words: measureWords({ value: r.value, unit: r.unit as Worked['unit'], why: (r.why ?? undefined) as WhyNot | undefined }) })
-const ruleOf = (measure: string) => RULEBOOK.find(r => r.measure === measure || r.also === measure)?.id ?? null
+const ruleOf = (measure: string) => RULEBOOK.find(r => [r.measure, r.also, r.forPlaybooks].includes(measure))?.id ?? null
 export const platformId = async () => (await whose())[0]?.id ?? null
 
 /** The latest answer of every measure, for the whole platform */

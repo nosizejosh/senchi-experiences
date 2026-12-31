@@ -19,6 +19,7 @@ When a rule's number crosses its limit, its playbook runs: it writes you a task,
 | R5, R18 | Pauses one partner's instant booking: its stops are sold on request until you undo it |
 | R6 | Takes a company's credit terms off, so new bookings are paid like anyone's |
 | R8 | Pauses a campaign's ad set at Meta when it has cost too much for 7 days, or asks you to where the app can't ([90 Channel cost](90-channel-cost.md#when-one-is-over-for-7-days)) |
+| R11 | Writes to guests who agreed to offers when a trip comes round again: three playbooks ([35 WhatsApp](35-whatsapp.md#come-back-messages)) |
 | R26 | Asks a partner again about a stop tomorrow with no answer, then calls whoever is on duty ([82 Trip days](82-trip-days.md)) |
 | R27 | Sends a guest their driver, or asks who is driving, then calls whoever is on duty |
 | R28 | Calls whoever is on duty again when nobody has answered an incident in time ([82 Trip days](82-trip-days.md#when-something-goes-wrong)) |
@@ -45,18 +46,21 @@ What was done stays under **Done, and still in force**, also after the number co
 - **A company** gets the same credit terms back, unless another task holds them off too. If somebody has given it new ones since, those stay. If System → Bookings allows less by now, it says what the company had, and you give it new terms on its own page.
 - **A partner asked again, or a call:** nothing more is sent about it. What was sent stays sent.
 - **An ad set** is turned on again and starts spending, if the app paused it. One you paused by hand, you turn on yourself.
+- **Come-back messages:** the ones that haven't gone don't. What was sent stays sent.
 - **A banner** comes down. It also comes down by itself when the number is back.
 
 ## Levels
 
-The level is the rule's own: open the rule to change it. **1** writes a task. **2** does it, tells you and offers the undo; it opens after 20 tasks done as they were written. What the app can't do by itself is a task at any level. **3** prepares it and waits for a yes in **System → Approvals**. Anything that moves money, writes to someone new, deletes or publishes always waits for a yes, whatever the level.
+The level is the rule's own: open the rule to change it. **1** writes a task. **2** does it, tells you and offers the undo; it opens after 20 tasks done as they were written. What the app can't do by itself is a task at any level. **3** prepares it and waits for a yes in **System → Approvals**. Anything that moves money, writes to someone new, deletes or publishes always waits for a yes, whatever the level. So does the first come-back message of each rule; later ones follow R11's level.
 
 ## Approvals
 
 **System → Approvals** is one list of what waits for a yes: from a rule at level 3, an AI desk, or somebody on the team. Each says what will happen, why, who asked and when it runs out.
 
 - **Approve** does what is written, and nothing else. It needs two-step sign-in. If something has changed since the page showed it, nothing is done and you read it again.
-- **Change** is there for an amount: you can make it less, not more. Then approve it as it is now.
+- **Change** is there for an amount: you can make it less, not more. For a draft it is the words, with a box for each message. Leave marks like **[contact]** as they are. Then approve it as it is now. If it changed while you were typing, you are told: what you typed stays in its box, and the messages you didn't touch are as they are now. Read them and press **Change it** again. If somebody answered it meanwhile, your words are given back at the top of the page to copy.
+- **Open the lead** takes you to what a draft is about.
+- **Copy** is there once a draft is approved, under **Answered**. The names go in as you copy. Nothing is sent: paste it where you write to them, then say on the lead's page that you sent it. A quote whose price has moved since can't be copied, and a message somebody has sent says when instead.
 - **Decline** asks why, and keeps it.
 - **Nothing left to do** closes a refund request or a Sales desk draft by itself, within about ten minutes: a payment already refunded in full, or a draft to a lead that is lost. Nobody is emailed about it. While an earlier refund is still on its way, the request waits.
 - **It runs out** after 72 hours, or 48 for money, by default. Nothing is done after that. **How long they wait** changes it, for what is asked from then on.

@@ -13,6 +13,7 @@ import { TRAIL_RULES } from '../../layers/trails/shared/utils/trailRules'
 import { HUNT_RULES } from '../../layers/trails/shared/utils/huntRules'
 import { AROUND_HOST_RULES, AROUND_RULES } from '../../layers/around/shared/utils/aroundRules'
 import { ORGANISER_RULES } from '../../layers/organisers/shared/utils/organiserRules'
+import { ORGANISER_REWARD_RULES } from '../../layers/organisers/shared/utils/organiserReward'
 import { ATLAS_RULES } from '../../layers/field/shared/utils/atlasRules'
 import { STARTER_RULES } from '../../layers/field/shared/utils/starterRules'
 import { SCOUT_RULES } from '../../layers/field/shared/utils/scoutRules'
@@ -37,6 +38,7 @@ import { COMPANY_RULES } from '../../layers/booking/shared/utils/companyRules'
 import { REFUND_RULES } from '../../layers/booking/shared/utils/refundRules'
 import { RATING_RULES } from '../../layers/booking/shared/utils/ratings'
 import { ACTIVITY_ALERT_RULES, ACTIVITY_KEEP_RULES } from '../../layers/activity/shared/utils/activityRules'
+import { COME_BACK_RULES } from '../../layers/messaging/shared/utils/comeBackRules'
 import { MESSAGE_RULES } from '../../layers/messaging/shared/utils/messageRules'
 import { APPROVAL_RULES } from '../../layers/rules/server/approvals/settings'
 import { PLAYBOOK_RULES } from '../../layers/rules/server/playbooks/registry'
@@ -49,7 +51,7 @@ import { CHANNEL_COST_RULES } from '../../layers/rules/shared/utils/channelCostR
  * `/api/admin/rules/<key>` and the page's `<AdminRuleSettings group="…">`
  * name one of these. Add a group here when its area moves to settings.
  */
-export const RULE_GROUPS: Record<string, RuleGroup<RuleValues>> = Object.fromEntries(([WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PLACE_RULES, PICKUP_RULES, DECK_RULES, KEEP_RULES, GROUP_RULES, MEMORY_RULES, TRAIL_RULES, HUNT_RULES, AROUND_RULES, AROUND_HOST_RULES, ORGANISER_RULES, SCOUT_RULES, PACK_RULES, VERIFY_RULES, ATLAS_RULES, STARTER_RULES, PIPELINE_RULES, SALES_DESK_RULES, TRIP_DAY_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES, BOOKING_RULES, HOST_BOOKING_RULES, PARTNER_ANSWER_RULES, PARTNER_SCHEDULE_RULES, PERCENT_RULES, CHANNEL_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, PARTNER_PAYOUT_RULES, HOST_PAY_RULES, HOST_CHARGE_RULES, COMPANY_RULES, REFUND_RULES, RETENTION_RULES, ACTIVITY_KEEP_RULES, ACTIVITY_ALERT_RULES, MESSAGE_RULES, IN_STAY_RULES, RATING_RULES, PLAYBOOK_RULES, APPROVAL_RULES, CONTROL_ROOM_RULES, CORRECTIVE_RULES, CHANNEL_COST_RULES, ...Object.values(AI_DESK_RULES)] as unknown as RuleGroup<RuleValues>[]).map(g => [g.key, g]))
+export const RULE_GROUPS: Record<string, RuleGroup<RuleValues>> = Object.fromEntries(([WEATHER_RULES, REMINDER_RULES, LIVE_DAY_RULES, DAY_RULES, ROAD_RULES, PLACE_RULES, PICKUP_RULES, DECK_RULES, KEEP_RULES, GROUP_RULES, MEMORY_RULES, TRAIL_RULES, HUNT_RULES, AROUND_RULES, AROUND_HOST_RULES, ORGANISER_RULES, ORGANISER_REWARD_RULES, SCOUT_RULES, PACK_RULES, VERIFY_RULES, ATLAS_RULES, STARTER_RULES, PIPELINE_RULES, SALES_DESK_RULES, TRIP_DAY_RULES, CONCIERGE_LIMIT_RULES, ASK_HELP_RULES, BOOKING_RULES, HOST_BOOKING_RULES, PARTNER_ANSWER_RULES, PARTNER_SCHEDULE_RULES, PERCENT_RULES, CHANNEL_RULES, LAUNCH_TERMS_RULES, PAYSTACK_RULES, PARTNER_PAYOUT_RULES, HOST_PAY_RULES, HOST_CHARGE_RULES, COMPANY_RULES, REFUND_RULES, RETENTION_RULES, ACTIVITY_KEEP_RULES, ACTIVITY_ALERT_RULES, MESSAGE_RULES, COME_BACK_RULES, IN_STAY_RULES, RATING_RULES, PLAYBOOK_RULES, APPROVAL_RULES, CONTROL_ROOM_RULES, CORRECTIVE_RULES, CHANNEL_COST_RULES, ...Object.values(AI_DESK_RULES)] as unknown as RuleGroup<RuleValues>[]).map(g => [g.key, g]))
 
 export function ruleGroupOf(key: string | undefined): RuleGroup<RuleValues> {
   const g = key ? RULE_GROUPS[key] : undefined

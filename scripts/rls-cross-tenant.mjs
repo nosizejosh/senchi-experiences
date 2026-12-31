@@ -295,6 +295,8 @@ try {
   for (const org of [A, B]) await client.query(`INSERT INTO rule_measure (id, organization_id, measure, day, unit, value) VALUES ($1, $2, 'kept_share_30d', '1999-01-01', 'bp', 1)`, [id(), org])
   // What the rules asked or did (#1089, D449): 82Brands' own, whoever's id a row carried: only the server reads it
   for (const org of [A, B]) await client.query(`INSERT INTO rule_run (id, organization_id, playbook, rule_id, level, action, status, crossed, title, will) VALUES ($1, $2, 'rls-check', 'R5', 1, 'raise_flag', 'open', '[]', 'RLS check', 'x')`, [id(), org])
+  // Who was written to about coming back (#1099, D510): only the server reads it
+  for (const org of [A, B]) await client.query(`INSERT INTO come_back (id, organization_id, rule, person_hash, due_on) VALUES ($1, $2, 'rls_check', encode(sha256($3::bytea), 'hex'), '1999-01-01')`, [id(), org, org])
   for (const org of [A, B]) await client.query(`INSERT INTO approval (id, organization_id, kind, input, title, will, why, seal, source, expires_at) VALUES ($1, $2, 'refund', '{}', 'RLS check', 'x', '[]', repeat('0', 64), 'person', now())`, [id(), org])
   // Who is on duty, who was called and who drives (#1112): numbers of 82Brands' people and of drivers, so only the server reads them
   for (const org of [A, B]) {
@@ -391,6 +393,7 @@ try {
     ['rule_measure', 0, 0, 0, 0],
     ['rule_run', 0, 0, 0, 0],
     ['approval', 0, 0, 0, 0],
+    ['come_back', 0, 0, 0, 0],
     ['rule_entry', 0, 0, 0, 0],
     ['ad_campaign', 0, 0, 0, 0],
     ['ad_spend', 0, 0, 0, 0],

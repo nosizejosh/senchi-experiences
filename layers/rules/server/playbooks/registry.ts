@@ -13,7 +13,7 @@ import type { RuleLevel } from '../../shared/utils/rulebook'
 import { businessRule } from '../../shared/utils/rulebook'
 
 /** The fixed list: nothing else can be named by a playbook, a desk or a request */
-export const ACTION_KEYS = ['pause_instant_booking', 'block_credit', 'raise_flag', 'chase_partner', 'chase_driver', 'call_duty_partner', 'call_duty_driver', 'call_duty_incident', 'pause_ad_set'] as const
+export const ACTION_KEYS = ['pause_instant_booking', 'block_credit', 'raise_flag', 'chase_partner', 'chase_driver', 'call_duty_partner', 'call_duty_driver', 'call_duty_incident', 'pause_ad_set', 'send_come_back'] as const
 export type ActionKey = typeof ACTION_KEYS[number]
 
 /**
@@ -143,6 +143,19 @@ export const PLAYBOOKS: Playbook[] = [
   {
     id: 'cost-pause', name: 'A campaign costs too much to win a booking: pause its ad set', rule: 'R8', breach: 'level', action: 'pause_ad_set',
     when: [{ measure: 'cost_to_win', part: 'over:*', about: 'campaign', over: 'days', reached: true, says: '{name}: winning a booking has cost more than the most it may for {value} in a row. It is a breach at {limit}.' }]
+  },
+  // Come-back messages (#1099, D510): not a breach but somebody due one. The run is over once everyone due has been asked for. The first of each waits for a yes (`firstWaits`)
+  {
+    id: 'come-back-anniversary', name: 'An anniversary or birthday trip comes round again: write to the guest', rule: 'R11', breach: 'level', action: 'send_come_back',
+    when: [{ measure: 'come_backs_due', part: 'anniversary', over: 'fixed', fixed: 0, live: true, says: 'An anniversary or birthday trip comes round again, for guests who agreed to offers.' }]
+  },
+  {
+    id: 'come-back-company', name: 'A company\'s day comes round again: write to whoever booked it', rule: 'R11', breach: 'companiesLevel', action: 'send_come_back',
+    when: [{ measure: 'come_backs_due', part: 'company', over: 'fixed', fixed: 0, live: true, says: 'A company\'s day comes round again, and whoever booked it agreed to offers.' }]
+  },
+  {
+    id: 'come-back-quiet', name: 'A first trip, and nothing booked since: write to the guest', rule: 'R11', breach: 'level', action: 'send_come_back',
+    when: [{ measure: 'come_backs_due', part: 'quiet', over: 'fixed', fixed: 0, live: true, says: 'Guests who agreed to offers went on a first trip and haven\'t booked since.' }]
   }
 ]
 export const playbook = (id: string | undefined): Playbook | null => PLAYBOOKS.find(p => p.id === id) ?? null
@@ -172,7 +185,7 @@ export function playbookProblems(p: Playbook): string[] {
   if ((p.action === 'raise_flag') !== !!p.flag) out.push(`${p.id}: a flag says something, and only a flag does`)
   if (!p.when.length) out.push(`${p.id}: nothing counts as crossed`)
   for (const t of p.when) {
-    if (t.measure !== r.measure && t.measure !== r.also) out.push(`${p.id}: ${t.measure} isn't ${p.rule}'s measure`)
+    if (t.measure !== r.measure && t.measure !== r.also && t.measure !== r.forPlaybooks) out.push(`${p.id}: ${t.measure} isn't ${p.rule}'s measure`)
     if (!t.over === !t.under) out.push(`${p.id}: over or under, one of them`)
     for (const k of [t.over ?? t.under!, t.fromLimit]) if (k && k !== 'fixed' && !r.limits.some(l => l.key === k)) out.push(`${p.id}: ${p.rule} has no limit ${k}`)
     if (t.at && !r.limits.some(l => l.key === t.at && l.kind === 'number' && l.unit === 'time')) out.push(`${p.id}: ${p.rule} has no time ${t.at}`)

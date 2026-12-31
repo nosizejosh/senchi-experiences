@@ -74,22 +74,25 @@ export default defineEventHandler(async (event) => {
     sentence = input.wording.trim()
   }
 
-  const contactMatch = [phone ? eq(interestSignup.phone, phone) : undefined, email ? eq(interestSignup.email, email) : undefined]
-    .filter(Boolean) as ReturnType<typeof eq>[]
-  const [existing] = await db.select({ id: interestSignup.id }).from(interestSignup)
-    .where(and(eq(interestSignup.themeId, t.id), or(...contactMatch))).limit(1)
+  // Whose sign-up this is (#1347): the number's own; else one by this email that has no number, or, when they give none, any by it.
+  // Another number's stays as it is, though both gave one email: a yes or a no is only ever its own number's
+  const rows = await db.select({ id: interestSignup.id, phone: interestSignup.phone, consentOffers: interestSignup.consentOffers }).from(interestSignup)
+    .where(and(eq(interestSignup.themeId, t.id), or(phone ? eq(interestSignup.phone, phone) : undefined, email ? eq(interestSignup.email, email) : undefined)))
+  const existing = phone ? rows.find(r => r.phone === phone) ?? rows.find(r => !r.phone) : rows.find(r => !r.phone) ?? rows[0]
+  // Ticked with an email alone, it isn't a yes from the number kept beside it
+  const offers = input.offers && (phone || !existing?.phone ? true : existing.consentOffers)
 
   // What they agreed to and when (D133, D150, D174). An older version's offers
   // sentence isn't in this release: the version names it
   const agreed = {
     consentAt: consentTime(input.agreedAt),
-    consentOffers: input.offers,
-    consentWording: input.offers && version.startsWith(PRIVACY_VERSION) ? `${sentence}\n${OFFERS_CONSENT}` : sentence,
+    consentOffers: offers,
+    consentWording: offers && version.startsWith(PRIVACY_VERSION) ? `${sentence}\n${OFFERS_CONSENT}` : sentence,
     consentVersion: version
   }
   // Signing up again is a fresh agreement (#433, D134): its time and words replace the old, so its months start again
   if (existing && !input.website) {
-    await db.update(interestSignup).set(agreed).where(eq(interestSignup.id, existing.id))
+    await db.update(interestSignup).set({ ...agreed, ...(phone ? { phone } : {}) }).where(eq(interestSignup.id, existing.id))
   }
   if (!existing && !input.website) {
     await db.insert(interestSignup).values({

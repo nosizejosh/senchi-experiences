@@ -13,7 +13,7 @@ import { ruleLimits } from '../../../rules/server/utils/rulebook'
 import { controlLines, type ControlPart } from '../../../rules/shared/utils/controlRoom'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 import { hoursInWords, isOpenLead, LEAD_STAGE_WORDS, quoteHours, type LeadKind, type LeadStage } from '../../shared/utils/pipeline'
-import { maskedWords, draftProblem, fillNames, fillPrice, followUpDue, pagesProblem, plainNumbers, publicUrl, readCard, readMessages, sameFigures, saysSteered, weekOf, type CardFact, type DraftKind, type SalesPage } from '../../shared/utils/salesDesk'
+import { maskedWords, draftProblem, fillNames, fillPrice, followUpDue, pagesProblem, plainNumbers, PRICE_UNKNOWN, publicUrl, quoteStale, readCard, readMessages, saysSteered, weekOf, type CardFact, type DraftKind, type SalesPage } from '../../shared/utils/salesDesk'
 import { SALES_DESK_RULES } from '../../shared/utils/salesDeskRules'
 import { againWords, approachAsk, followUpAsk, quoteAsk, readAsk, SALES_TOOLS, type SalesAsk } from '../lib/salesDeskWork'
 import { changeLead, PipelineError, platformOrgId } from './leads'
@@ -283,14 +283,10 @@ export async function salesDeskPage(leadId: string, by: string) {
     const waits = d.status === 'written' && a?.status === 'waiting' && a.expiresAt > new Date()
     // What waits is the approval's own words, changed or not
     const texts = waits ? (a.input as { messages: string[] }).messages : d.messages.map(m => m.text)
-    // A ready quote is copied at the price the engine gives now, or not at all
-    let stale: string | null = null
     // What waits is shown with the price its approval was sealed with
     const figures = waits ? (a.now as { figures?: Draft['figures'] } | null)?.figures ?? d.figures : d.figures
-    if (d.kind === 'quote' && d.status === 'ready' && !d.messages[0]?.sentAt) {
-      const p = await priceRequest(d.bookingId!, l.id).catch(() => ({ cant: 'The price couldn\'t be checked just now. Reload the page.' }))
-      stale = 'cant' in p ? p.cant : !sameFigures(p.figures, d.figures) ? 'The price has changed since. Write it again.' : null
-    }
+    // A ready quote is copied at the price the engine gives now, or not at all
+    const stale = d.kind === 'quote' && d.status === 'ready' && !d.messages[0]?.sentAt ? quoteStale(await priceRequest(d.bookingId!, l.id).catch(() => PRICE_UNKNOWN), d.figures) : null
     return {
       id: d.id, kind: d.kind, code, at: d.createdAt.toISOString(),
       state: d.status !== 'written' ? d.status : waits ? 'waiting' as const : a?.status === 'declined' ? 'declined' as const : a?.status === 'doing' ? 'waiting' as const : a?.status === 'withdrawn' ? 'withdrawn' as const : 'ran_out' as const,
