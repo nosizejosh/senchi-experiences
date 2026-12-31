@@ -123,6 +123,7 @@ A run counts for one desk, one model, and the exact instructions, tools and leve
 
 - **A prompt:** copy the file to the next version, change that, name it in `prompts/index.ts`, and add its fingerprint to `tests/ai/prompt-versions.test.ts`. Never edit a merged version. Then its test set: with the real model if the desk is the guests' or Help's, or is switched on.
 - **A tool:** add it to `AI_TOOLS` with what it touches, to the desk's list with its level, to `deskToolDefs.ts` and to `staffDeskExec()`. A tool that pays, sends, publishes, deletes or changes a rule has no level it can have (D88).
+- **A file the desks share** (`SHARED` in `tests/ai/set-print.ts`: the cases, the runner, the adapters, `deskCall.ts`, the tools): any change, however small, puts every run on file out of date. The guests' desk and Help then need a paid run by Josh before it can merge, so ask for it at the start, and put all such changes in the first pull request of a chain (#1264).
 - **A desk:** add it to `AI_DESK_IDS` and `AI_DESKS`, with a prompt. Its settings card appears by itself.
 - **A refusal's reason:** `AI_REFUSALS`, and `WORDS` in `layers/activity/shared/utils/activity.ts`, or the log leaves it out.
 
