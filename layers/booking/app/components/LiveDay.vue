@@ -190,7 +190,7 @@ const nowBefore = computed(() => skyRows.value.findIndex(s => s.time > nowClock.
       </ol>
 
       <!-- Their own driver once entered, else the partner's number (#1289) -->
-      <p v-if="cur.transfer && cur.driver" class="mt-3 text-base">Driving you: <b>{{ cur.driver.name }}</b>, {{ cur.driver.phone }}, in {{ cur.driver.car }}.</p>
+      <p v-if="cur.transfer && cur.driver && !over" class="mt-3 text-base">Driving you: <b>{{ cur.driver.name }}</b>, {{ cur.driver.phone }}, in {{ cur.driver.car }}.</p>
 
       <div class="mt-4 flex flex-wrap gap-2">
         <a v-if="cur.transfer && (cur.driver || cur.phone)" :href="`tel:${cur.driver?.phone ?? cur.phone}`" class="btn-on">Call {{ cur.driver?.name ?? cur.who }}</a>

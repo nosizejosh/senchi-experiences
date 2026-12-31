@@ -81,7 +81,7 @@ async function meetOf(b: Booking): Promise<GuestNotice['meet']> {
 }
 
 /** `more` is worked out only for a message that is going */
-async function tellGuest(b: Booking, kind: NoticeKind, subject: string, more: () => Partial<GuestNotice> | Promise<Partial<GuestNotice>>, now: Date): Promise<string | null> {
+async function tellGuest(b: Booking, kind: NoticeKind, subject: string, more: () => Partial<GuestNotice> | Promise<Partial<GuestNotice>>, now: Date, went?: () => Promise<unknown>): Promise<string | null> {
   const db = getAdminDB()
   if (b.forgottenAt || !(await toTell(kind, [{ subject }], now)).length) return null
   const s = receiptSettings()
@@ -96,7 +96,7 @@ async function tellGuest(b: Booking, kind: NoticeKind, subject: string, more: ()
   }
   const smsMissing = s.missing.filter(x => x !== 'NUXT_APP_NOTIFY_EMAIL')
   try {
-    const { summary } = await notifyGuest({
+    const { summary, outcomes } = await notifyGuest({
       kind,
       subject,
       booking: { id: b.id, code: b.code, contactEmail: b.contactEmail, contactPhone: b.contactPhone },
@@ -108,6 +108,8 @@ async function tellGuest(b: Booking, kind: NoticeKind, subject: string, more: ()
         email: () => s.missing.length ? { missing: s.missing } : { subject: m.subject, text: m.text, from: `${s.brand.name} <${s.from}>`, idempotencyKey: `${kind}-${subject}` }
       }
     })
+    // Only once a channel has it: a refusal told nobody anything
+    if (Object.values(outcomes).some(o => o === 'sent' || o === 'unclear' || o === 'held')) await went?.()
     return summary
   }
   catch (err) {
@@ -245,10 +247,9 @@ async function mornings({ now, today, minute, until, rules }: Clock): Promise<Ar
   for (const { subject, b } of await toTell('trip_today', trips.map(b => ({ subject: `${b.id}:${today}`, b })), now)) {
     const meet = await meetOf(b)
     if (!morningDue({ minute, starts: meet?.time ?? null, from: rules.tripTodayFrom, lead: rules.tripTodayLead, until })) continue
-    const sent = await tellGuest(b, 'trip_today', subject, () => ({ meet }), now)
     // Which pick-up's driver it named, by its id alone (D402)
-    if (sent && meet?.own) await trace({ action: 'tripdays.driver_in_morning', subject: { type: 'booking', id: b.code }, facts: { line: meet.own.line } })
-    out.push(sent)
+    const own = meet?.own
+    out.push(await tellGuest(b, 'trip_today', subject, () => ({ meet }), now, own && (() => trace({ action: 'tripdays.driver_in_morning', subject: { type: 'booking', id: b.code }, facts: { line: own.line } }))))
   }
   return out
 }

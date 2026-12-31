@@ -15,7 +15,7 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { LIVE_DAY_RULES } from '../../shared/utils/liveDayRules'
 import { BookingError } from './submitBooking'
 import { isSurprisePlan } from './bookingView'
-import { driversOf } from '../../../tripdays/server/utils/tripDrivers'
+import { driversOf } from '../../../tripdays/server/utils/driverRead'
 
 /**
  * The trip on the day (#132, D204 to D207). Every status is a tap, kept in
