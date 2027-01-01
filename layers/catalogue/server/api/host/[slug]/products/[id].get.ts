@@ -49,6 +49,7 @@ export default defineEventHandler(async (event) => {
   const { checkWarnDays } = await rulesNow(REMINDER_RULES)
   const kept = p.partnershipId ? (await keptChecks(org.id, [p.supplierOrganizationId])).get(p.supplierOrganizationId) ?? [] : []
   const latest = latestByKind(kept)
+  const fleetCarCount = p.kind === 'transfer' && p.priceBasis === 'car' ? await fleetCarsFor(db, p) : 0
   return {
     canEdit,
     product: p,
@@ -62,7 +63,9 @@ export default defineEventHandler(async (event) => {
     feeRate: fee,
     /** The taxes on this kind of item while they're on (#549, D215): the price preview splits them out */
     taxes: kindTaxes,
-    blockers: [...publishBlockers({ ...p, licenceOnFile: true, partnershipStatus: deal?.status ?? null }), ...(p.partnershipId ? checkBlockers(p, kept, today) : ownProductProblems(p)), ...(p.status === 'published' ? [] : (await agreementBlocks([p])).values())],
+    blockers: [...publishBlockers({ ...p, licenceOnFile: true, partnershipStatus: deal?.status ?? null }), ...(p.partnershipId ? checkBlockers(p, kept, today) : ownProductProblems(p)), ...(p.fromFleet && !fleetCarCount ? [NO_CARS] : []), ...(p.status === 'published' ? [] : (await agreementBlocks([p])).values())],
+    /** The supplier's cars of this vehicle and size that can go today (#1118) */
+    fleetCars: fleetCarCount,
     checks: CHECK_KIND_KEYS.map(k => ({ kind: k, label: CHECK_KINDS[k].label, expiresOn: latest.get(k) ?? null, status: checkStatus(latest.get(k), today, checkWarnDays) })),
     /** What its price was, who changed it and why (#710) */
     priceHistory: await priceHistory(p.id),

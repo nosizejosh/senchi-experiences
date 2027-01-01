@@ -649,6 +649,37 @@ try {
   r = await b.call('DELETE', `/api/org/files/${made.fileId}?slug=senchi`); check(r.status === 403, `remove Senchi's file under Senchi's address → 403 (got ${r.status})`)
   r = await b.call('GET', `/api/org/files?slug=${bSlug}`); check(r.status === 200 && !r.text.includes(made.fileId), `host B's file list holds none of Senchi's files (got ${r.status})`)
   check((await one(`SELECT is_active FROM file WHERE id = $1`, [made.fileId]))?.is_active === true, `Senchi's file unchanged`)
+
+  console.log('== cars for hire (#1118): another organisation neither reads nor changes them, and their plates')
+  const [carId, carPhoto, carPaper] = [randomUUID(), randomUUID(), randomUUID()]
+  made.carId = carId
+  await q(`INSERT INTO vehicle (id, organization_id, type, seats, make, model, year, colour, plate, plate_key, photo_ids, cleared_at) VALUES ($1, $2, 'car', 4, 'XT', 'car', 2020, 'White', 'XT 9911-20', 'XT991120', $3, now())`, [carId, senchi.id, [carPhoto]])
+  await q(`INSERT INTO vehicle_paper (id, organization_id, vehicle_id, kind, expires_on, file_id) VALUES ($1, $2, $3, 'insurance', current_date, $4)`, [carPaper, senchi.id, carId, made.fileId])
+  const aCar = { type: 'car', seats: 4, make: 'XT', model: 'taken', year: 2020, colour: 'Red', plate: 'XT 9912-20', airCon: true, bigBags: 2, childSeats: 0, price: null }
+  const soon = new Date(Date.now() + 200 * 86_400_000).toISOString().slice(0, 10)
+  const carCalls = at => [
+    ['GET', `/api/org/vehicles/${carId}?slug=${at}`],
+    ['PATCH', `/api/org/vehicles/${carId}?slug=${at}`, { offRoad: true, seenAt: new Date().toISOString() }],
+    ['DELETE', `/api/org/vehicles/${carId}?slug=${at}`],
+    ['POST', `/api/org/vehicles/${carId}/papers?slug=${at}`, { kind: 'insurance', expiresOn: soon, fileId: made.fileId }],
+    ['DELETE', `/api/org/vehicles/${carId}/papers/${carPaper}?slug=${at}`],
+    ['POST', `/api/org/vehicles/${carId}/photos?slug=${at}`, {}],
+    ['GET', `/api/org/vehicles/${carId}/photos/${carPhoto}?slug=${at}`],
+    ['DELETE', `/api/org/vehicles/${carId}/photos/${carPhoto}?slug=${at}`]
+  ]
+  r = await b.call('GET', '/api/org/vehicles?slug=senchi'); check(r.status === 403 && !r.text.includes('XT 9911'), `GET Senchi's cars → 403 (got ${r.status})`)
+  r = await b.call('POST', '/api/org/vehicles?slug=senchi', aCar); check(r.status === 403, `add a car to Senchi's list → 403 (got ${r.status})`)
+  for (const [at, want] of [['senchi', 403], [bSlug, 404]]) {
+    for (const [method, path, body] of carCalls(at)) { r = await b.call(method, path, body); check(r.status === want && !r.text.includes('XT 9911'), `${method} ${path.replace(carId, ':car')} as host B's owner → ${want} (got ${r.status})`) }
+  }
+  r = await b.call('GET', `/api/org/vehicles?slug=${bSlug}`); check(r.status === 200 && !r.text.includes('XT 9911'), `host B's own list holds none of Senchi's cars (got ${r.status})`)
+  for (const [method, path, body] of [['GET', '/api/admin/vehicles'], ['POST', '/api/admin/vehicles/answer', { cars: [{ id: carId, seenAt: new Date().toISOString() }], yes: true }], ['POST', `/api/admin/vehicles/papers/${carPaper}`, { ok: true, expiresOn: soon }], ['GET', `/api/admin/vehicles/papers/${carPaper}/file`], ['GET', '/api/admin/fleet/types'], ['PUT', '/api/admin/fleet/areas', { value: {}, reason: 'taken', basedOn: null }]]) {
+    r = await b.call(method, path, body); check(r.status === 403, `${method} ${path.replace(carPaper, ':paper')} as a host owner → 403 (got ${r.status})`)
+    r = await person().call(method, path, body); check(r.status === 401, `${method} ${path.replace(carPaper, ':paper')} signed out → 401 (got ${r.status})`)
+  }
+  const carRow = await one(`SELECT colour, off_road_since, retired_at, cardinality(photo_ids) AS photos, (SELECT count(*)::int FROM vehicle_paper WHERE vehicle_id = v.id AND archived_at IS NULL AND checked_at IS NULL) AS papers FROM vehicle v WHERE id = $1`, [carId])
+  check(carRow.colour === 'White' && !carRow.off_road_since && !carRow.retired_at && carRow.photos === 1 && carRow.papers === 1, `Senchi's car unchanged (${JSON.stringify(carRow)})`)
+  await q(`DELETE FROM vehicle WHERE id = $1`, [carId])
   for (const page of ['/admin/senchi', '/admin/senchi/catalogue', '/admin/senchi/files']) {
     r = await b.call('GET', page); check(r.status !== 200, `${page} not served to host B's owner (got ${r.status})`)
   }
@@ -670,6 +701,7 @@ try {
 } finally {
   if (made.tapTheme) await q(`DELETE FROM group_share_tap WHERE theme_slug = $1`, [made.tapTheme])
   if (made.checkId) await q(`DELETE FROM partner_check WHERE id = $1`, [made.checkId])
+  if (made.carId) await q(`DELETE FROM vehicle WHERE id = $1`, [made.carId])
   if (made.fileId) await q(`DELETE FROM file WHERE id = $1`, [made.fileId])
   if (made.payoutId) await q(`DELETE FROM payout WHERE id = $1`, [made.payoutId])
   if (made.affiliateId) {

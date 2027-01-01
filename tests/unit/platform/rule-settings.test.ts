@@ -25,6 +25,7 @@ import { TRIP_DAY_RULES } from '../../../layers/tripdays/shared/utils/tripDayRul
 import { AI_DESK_RULES } from '../../../layers/concierge/shared/utils/aiDeskRules'
 import { CONCIERGE_LIMIT_RULES } from '../../../layers/concierge/shared/utils/conciergeRules'
 import { DAY_RULES, DECK_RULES, PICKUP_RULES, ROAD_RULES, layoutRulesOf } from '../../../layers/catalogue/shared/utils/plannerRules'
+import { FLEET_RULES } from '../../../layers/catalogue/shared/utils/fleetRules'
 import { RATING_RULES } from '../../../layers/booking/shared/utils/ratings'
 import { APPROVAL_RULES } from '../../../layers/rules/server/approvals/settings'
 import { PLAYBOOK_RULES } from '../../../layers/rules/server/playbooks/registry'
@@ -165,6 +166,7 @@ const GROUPS = [
   DAY_RULES,
   DECK_RULES,
   FIELD_REPORT_RULES,
+  FLEET_RULES,
   GATE_RULES,
   GROUP_RULES,
   HOST_BOOKING_RULES,

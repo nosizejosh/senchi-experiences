@@ -17,6 +17,7 @@ import { RETENTION_RULES } from '../../layers/booking/shared/utils/retentionRule
 import { REVIEW_REPLY_RULES } from '../../layers/booking/shared/utils/reviewReply'
 import { LAUNCH_TERMS_RULES, PAYSTACK_RULES } from '../../layers/booking/shared/utils/termsFeesRules'
 import { WEATHER_RULES } from '../../layers/booking/shared/utils/weatherRules'
+import { FLEET_RULES } from '../../layers/catalogue/shared/utils/fleetRules'
 import { PAPER_COPY_RULES } from '../../layers/catalogue/shared/utils/paperCopyRules'
 import { PARTNER_SCHEDULE_RULES } from '../../layers/catalogue/shared/utils/partnerScheduleRules'
 import { PERCENT_RULES } from '../../layers/catalogue/shared/utils/percentRules'
@@ -81,6 +82,7 @@ const GROUPS = [
   DAY_RULES,
   DECK_RULES,
   FIELD_REPORT_RULES,
+  FLEET_RULES,
   GATE_RULES,
   GROUP_RULES,
   HOST_BOOKING_RULES,

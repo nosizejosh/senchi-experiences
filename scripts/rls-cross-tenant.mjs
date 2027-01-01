@@ -364,6 +364,16 @@ try {
   await client.query(`INSERT INTO gate (id, organization_id, kind, booking_line_id, lat, lng) SELECT $1, $2, 'guest', id, 5.6, -0.1 FROM booking_line WHERE organization_id = $2 LIMIT 1`, [id(), A])
   await client.query(`INSERT INTO gate_ask (id, organization_id, product_id, token_hash, ends_at) VALUES ($1, $2, $3, 'rls-check', now() + interval '1 day')`, [id(), A, prodAP])
 
+  // Cars for hire (#1118, D527): each owner its own cars and their papers; a host never its partner's, whose plates are in them
+  const carOf = {}
+  for (const org of [A, B, P]) {
+    const [car, doc] = [id(), id()]
+    carOf[org] = car
+    await client.query(`INSERT INTO file (id, organization_id, original_name, file_name, mime_type, file_type, size, path, storage_provider) VALUES ($1, $2, 'car.pdf', 'c.pdf', 'application/pdf', 'application', 1, 'rls/c.pdf', 'local')`, [doc, org])
+    await client.query(`INSERT INTO vehicle (id, organization_id, type, seats, make, model, year, colour, plate, plate_key) VALUES ($1, $2, 'car', 4, 'RLS', 'check', 2020, 'White', 'GT 1-20', 'GT120')`, [car, org])
+    await client.query(`INSERT INTO vehicle_paper (id, organization_id, vehicle_id, kind, expires_on, file_id) VALUES ($1, $2, $3, 'insurance', current_date, $4)`, [id(), org, car, doc])
+  }
+
   // Scouts (#1102, D441): A's two scouts, each with a prospect; A's owner reads both, its member none
   const uS1 = id(), uS2 = id(), uAdmin = id(), uTwo = id(), uPlain = id()
   for (const [u, role] of [[uS1, 'scout'], [uS2, 'scout'], [uAdmin, 'admin'], [uTwo, 'member,scout'], [uPlain, 'member']]) {
@@ -499,8 +509,8 @@ try {
     ['invitation', 1, 0, 0, 0],
     ['org_kind_request', 0, 0, 1, 0],
     // A's own legacy upload (no organisation), not the one A's member put in B's store, and A's
-    // check document; B's two and its own document; P's one, by membership (#267, #136)
-    ['file', 2, 3, 1, 0],
+    // check document; B's two and its own document; P's one, by membership (#267, #136); each a car's paper (#1118)
+    ['file', 3, 4, 2, 0],
     // Partner checks: the host that keeps them; never the partner or another host (#136)
     ['partner_check', 1, 0, 0, 0],
     ['audit_log', 1, 0, 0, 0],
@@ -524,6 +534,8 @@ try {
     // Gates (#1307, D484): each business's own and its products'; a guest's own and the links that pin one are the server's alone
     ['gate', 2, 1, 1, 0],
     ['gate_ask', 0, 0, 0, 0],
+    ['vehicle', 1, 1, 1, 0],
+    ['vehicle_paper', 1, 1, 1, 0],
     ['receipt', 1, 1, 0, 0],
     ['payer_reminder', 1, 1, 0, 0],
     // Staff notes: each host's own; never the partner (#379)
@@ -654,6 +666,12 @@ try {
   await client.query(`SELECT set_config('request.jwt.claim.email', $1, true)`, [`rls-${uB}@example.invalid`])
   check(await visible('invitation', uB) === 0, 'invitation: someone else\'s email sees none of it')
   await client.query('ROLLBACK TO SAVEPOINT inv')
+
+  // Cars for hire (#1118): a paper stays with its car and its owner's own files, and a car has one way of pricing
+  check(await refused(`INSERT INTO vehicle_paper (id, organization_id, vehicle_id, kind, expires_on, file_id) VALUES ($1, $2, $3, 'insurance', current_date, $4)`, [id(), A, carOf[A], fileB]), 'a car\'s paper with another organisation\'s document is refused')
+  check(await refused(`INSERT INTO vehicle_paper (id, organization_id, vehicle_id, kind, expires_on, file_id) VALUES ($1, $2, $3, 'insurance', current_date, $4)`, [id(), A, carOf[P], fileA]), 'a paper on another organisation\'s car is refused')
+  check(await refused(`INSERT INTO vehicle (id, organization_id, type, seats, make, model, year, colour, plate, plate_key) VALUES ($1, $2, 'car', 4, 'RLS', 'check', 2020, 'White', 'GT-1-20', 'GT120')`, [id(), A]), 'the same plate twice on one owner\'s list is refused')
+  check(await refused(`UPDATE vehicle SET price = '{"mode": "km", "kmPesewas": 900, "leastPesewas": 15000, "insidePesewas": 90000}' WHERE id = $1`, [carOf[A]]), 'a car priced two ways at once is refused')
 
   // Partner checks (#136): the database refuses mixed or impossible ones
   check(await refused(`INSERT INTO partner_check (id, organization_id, partnership_id, partner_organization_id, kind, checked_on, expires_on, file_id)

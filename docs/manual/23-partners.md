@@ -79,6 +79,10 @@ Hosts have the same page for their own pick-ups, and for partners who have no lo
 
 When a guest pinned their own gate, their pick-up says so. On the day, an owner or admin taps **Get the guest's gate** and sends the link to the driver. It is the guest's home: send it to nobody else. It works until the trip is over, for the ride home too. If the ride moves to another day, get a new link then.
 
+## Your cars
+
+If you hire out cars, **Your cars** in the menu is your list, with each one's price and papers. How: [97 Your cars](97-your-cars.md).
+
 ## Your gate
 
 One link shows anyone the way to your gate: a photo of it, and how far it is past a place everybody knows. Guests, drivers and family open it with no sign-in.
