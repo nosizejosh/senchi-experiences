@@ -256,6 +256,16 @@ Do B4 first, so Test Canoes has a sent pack. You must not be the scout who sent 
 
 **Expected:** 2: one record, "What a scout's pack offers didn't pass when it was tried in person", at its first step. **In the atlas** opens which one. Neither the business's name nor anything you wrote for the scout is in it.
 
+### C13. A paper becomes the partner's check · 6 min · sysadmin
+**Steps:**
+1. Take a pack whose two papers are confirmed (C9), one with a day ahead and one with a day last year. Look at them before its draft product is made, and after (C5).
+2. Tap **Record it as their check** on the first. Tap the partner's name.
+3. In the partner's host, open **Files**.
+4. Back on the pack tap **Change it** on the second, set a day next year, confirm it and record it. Reload.
+5. Change one to **Another paper** and confirm it.
+
+**Expected:** 1: before, nothing about checks. After, the first has **Record it as their check**, and the second says "Not a partner check yet. It ran out. Ask them for the new one." 2: "It is the partner's check now", then "On … page as a check, seen on" and the day of the test. The partner's page has it under **Licences and checks**, **In date**, with its document. 3: the photo is there, named after the kind and the partner. 4: the same, and after the reload neither can be recorded again. 5: nothing about checks on it.
+
 ## D. Field reports and check-ins, on the scout's phone
 
 First, as a sys-admin: put yourself on the duty roster in **Trip days**, with a number on staging's list of numbers that may get texts. In **System → Scouts**, in **Field reports and check-ins**, choose **On**, give a reason and save. Reload the scout's page.
