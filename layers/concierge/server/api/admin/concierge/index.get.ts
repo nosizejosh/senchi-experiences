@@ -7,6 +7,7 @@ import { conciergeOn, conciergeSettingsHistory } from '../../../utils/conciergeS
 import { getConciergeSettings, monthSpend } from '../../../utils/conciergeSettings'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { RETENTION_RULES } from '../../../../../booking/shared/utils/retentionRules'
+import { CHAT_KEEP_DAYS } from '../../../../../messaging/shared/utils/webhookNotice'
 import { conciergeEnv } from '../../../utils/conciergeEnv'
 
 /**
@@ -49,6 +50,8 @@ export default defineEventHandler(async (event) => {
     },
     /** Days a conversation is kept after its last message, for ones begun now */
     keepDays: conciergeDays,
+    /** …and one from WhatsApp, which goes with its chat at the latest (#1398, D546) */
+    whatsappKeepDays: Math.min(conciergeDays, CHAT_KEEP_DAYS),
     settings,
     labels: CONCIERGE_LABELS,
     updatedAt,

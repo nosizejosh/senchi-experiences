@@ -8,7 +8,7 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { hasStopped } from '~~/server/utils/messageLog'
 import { contactHash, sendWhatsApp, type WhatsAppResult } from '~~/server/utils/whatsapp'
 import { scrubContact } from '../../../concierge/shared/utils/concierge'
-import { conciergeOn, conciergeWhatsAppIntro, conciergeWhatsAppTurn } from '../../../concierge/server/utils/conciergeService'
+import { conciergeOn, conciergeWhatsAppIntro, conciergeWhatsAppTurn, deleteOldWhatsAppConversations, dropConversation } from '../../../concierge/server/utils/conciergeService'
 import { attentionRecipients } from '../../../booking/server/utils/attention'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
 import { MESSAGE_RULES } from '../../shared/utils/messageRules'
@@ -187,7 +187,12 @@ export async function answerGuest(chatId: string, m: { text: string | null, medi
     return r.ended === 'limit' ? 'limit, to a person' : 'concierge off, to a person'
   }
   const misses = r.missed ? chat.misses + 1 : 0
-  await db.update(whatsappChat).set({ conversationId: r.conversationId, misses }).where(eq(whatsappChat.id, chat.id))
+  const [there] = await db.update(whatsappChat).set({ conversationId: r.conversationId, misses }).where(eq(whatsappChat.id, chat.id)).returning({ id: whatsappChat.id })
+  // They were forgotten while it was being answered: what the concierge has just kept of it goes too, and nothing more is said (#1393)
+  if (!there) {
+    await dropConversation(r.conversationId)
+    return 'chat gone'
+  }
   if (r.reply) await say(chat, 'concierge', r.link && !r.reply.includes(r.link) ? `${r.reply}\n\n${r.link}` : r.reply, {}, eventId)
   if (r.person || misses >= rules.missesBeforePerson) {
     await toPerson(chat, r.person ? 'asked' : r.reply ? 'not_understood' : 'error', CHAT_LINES.person, eventId)
@@ -245,10 +250,12 @@ export async function closeChat(organizationId: string, id: string, by: string) 
 /** STOP or START, kept in the chat so whoever answers sees it */
 export const noteStop = (chatId: string, word: 'stop' | 'start', eventId: string) => append(chatId, [line('guest', word.toUpperCase(), eventId)])
 
-/** Chats and notices go 30 days after the last word (D302). The AI helper's own record of them goes by its setting (D282) */
+/** Chats and notices go 30 days after the last word (D302), and the AI helper's own record of a chat goes with it, or sooner by its setting (#1398, D546) */
 export async function deleteOldChats(now = new Date()) {
   const cutoff = new Date(now.getTime() - CHAT_KEEP_DAYS * 86_400_000)
-  const chats = await getAdminDB().delete(whatsappChat).where(lt(whatsappChat.lastGuestAt, cutoff)).returning({ id: whatsappChat.id })
   const events = await getAdminDB().delete(whatsappEvent).where(lt(whatsappEvent.receivedAt, cutoff)).returning({ id: whatsappEvent.id })
-  return { chats: chats.length, events: events.length }
+  // Before the chats it goes by: stopped between the two, the next run finds both again
+  const conversations = await deleteOldWhatsAppConversations(cutoff)
+  const chats = await getAdminDB().delete(whatsappChat).where(lt(whatsappChat.lastGuestAt, cutoff)).returning({ id: whatsappChat.id })
+  return { chats: chats.length, conversations, events: events.length }
 }

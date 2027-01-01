@@ -16,6 +16,7 @@
  *   then left alone, not looked at again every minute (#817);
  * - STOP, START, and a number that isn't on the allowlist (held); a STOP from
  *   somebody who hides their number, kept for the number we wrote to (#1350);
+ *   their chat under Meta's id, in their copy and gone when they're forgotten (#1393);
  * - the reminders, the balance, the partner's day-before and How was it?, whose
  *   button opens the stars; never after a funeral (#885) or with nothing to rate;
  * - a guest's chat: the concierge without contact details, the engine's
@@ -118,8 +119,9 @@ const meta = createServer((req, res) => {
     if (no) return send(400, { error: no })
     const id = `wamid.${suffix}${wa.length}`
     wa.push({ id, path: req.url, ...body })
-    const change = during.get(body.template?.name)
-    during.delete(body.template?.name)
+    const about = body.template?.name ?? (body.text?.body.startsWith('Hello, I\'m an AI') ? 'hello' : undefined)
+    const change = during.get(about)
+    during.delete(about)
     await change?.()
     send(200, { messages: [{ id }] })
   })
@@ -189,7 +191,7 @@ const admin = person(H)
 let ip = 0
 const codes = new Set()
 const eventKeys = []
-const made = { orgs: [], products: [], users: [], groups: [] }
+const made = { orgs: [], products: [], users: [], groups: [], talks: [] }
 const waitFor = async (what, ms = 90_000) => {
   const until = Date.now() + ms
   for (;;) {
@@ -876,6 +878,43 @@ try {
   check(alerts().filter(m => values(m)[1].includes(b2.code) && values(m)[0].startsWith('A partner said no')).length === 1 && button(alerts()[0], 0)?.text.startsWith('82brands/system/'), `a partner's no and its refund: one alert, with the page to open (${alerts().map(m => values(m)[1]).join(' · ').slice(0, 120)})`)
   check(new Set(alerts().map(m => values(m).join())).size === alerts().length && !JSON.stringify(alerts()).includes(`Wa Guest ${suffix}`) && texts(TEAM).length === 0, 'each once, no guest in any, and no text beside them')
 
+  console.log('== forgetting somebody who hides their number, and their copy (#1393)')
+  const chatsOf = async (...who) => (await db.query(`SELECT contact, conversation_id AS helper, messages::text AS words FROM whatsapp_chat WHERE contact = ANY($1)`, [who])).rows
+  const answeredTo = id => waitFor(async () => (await chatsOf(id))[0]?.helper, 25_000)
+  await goneSays('Written with my number showing')
+  await answeredTo(GONE)
+  await unseen(ID_GONE, 'Written with my number hidden')
+  // Somebody else who hides theirs: nothing of theirs is given out or forgotten
+  await unseen(ID_ONE, 'Written by somebody else')
+  const [withId, others] = [await answeredTo(ID_GONE), await answeredTo(ID_ONE)]
+  const helperKeeps = async id => (await db.query(`SELECT count(*)::int AS n FROM concierge_conversation WHERE id = $1`, [id])).rows[0].n
+  check((await chatsOf(GONE, ID_GONE)).length === 2 && await helperKeeps(withId) === 1 && await helperKeeps(others) === 1, 'they have two chats, one under Meta\'s id alone, and the AI helper keeps its own record')
+  const copy = await withTwoStep(db, admins, () => admin('POST', '/api/admin/guests/export', { q: GONE }))
+  const inCopy = copy.json?.whatsAppChat?.messages?.filter(m => m.from === 'guest').map(m => m.text) ?? []
+  check(copy.status === 200 && inCopy.includes('Written with my number hidden'), `their copy has the chat under Meta's id (${copy.status}, ${inCopy.length} of their messages)`)
+  check(inCopy.at(-2) === 'Written with my number showing' && inCopy.at(-1) === 'Written with my number hidden' && !copy.text.includes('somebody else') && !copy.text.includes(ID_GONE.slice(3)), 'both chats in the order they were written, nobody else\'s, and not the id')
+  // Stopped at its last step, as a lost connection would: nothing is half forgotten, or the page couldn't find them to finish
+  await db.query(`CREATE OR REPLACE FUNCTION wa_check_stop() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'whatsapp-check stops it here'; END $$`)
+  await db.query(`CREATE TRIGGER wa_check_stop BEFORE DELETE ON platform_setting FOR EACH ROW WHEN (old.key LIKE 'whatsapp.id:%') EXECUTE FUNCTION wa_check_stop()`)
+  const stopped = await withTwoStep(db, admins, () => admin('POST', '/api/admin/guests/forget', { q: GONE, expect: { bookings: 0, signups: 0 } }))
+  await db.query(`DROP FUNCTION wa_check_stop() CASCADE`)
+  check(stopped.status === 500 && (await chatsOf(GONE, ID_GONE)).length === 2 && await helperKeeps(withId) === 1, `a forgetting that fails half way forgets nothing, so it can be done again (${stopped.status}, ${(await chatsOf(GONE, ID_GONE)).length} chats left)`)
+  const forgotHidden = await withTwoStep(db, admins, () => admin('POST', '/api/admin/guests/forget', { q: GONE, expect: { bookings: 0, signups: 0 } }))
+  const left = (await chatsOf(GONE, ID_GONE)).length
+  check(forgotHidden.status === 200 && left === 0 && await helperKeeps(withId) === 0, `forgotten: nothing is left under the number or the id, nor in the AI helper's record (${forgotHidden.status}, ${left} chats, ${await helperKeeps(withId)} records)`)
+  check((await chatsOf(ID_ONE)).length === 1 && await helperKeeps(others) === 1, 'somebody else\'s chat stays')
+  const nothingHeld = await withTwoStep(db, admins, () => admin('POST', '/api/admin/guests/forget', { q: GONE, expect: { bookings: 0, signups: 0 } }))
+  check(nothingHeld.status === 404, `asked again, there is nothing to forget (got ${nothingHeld.status})`)
+  // Forgotten while the concierge is answering them: between its first line and what it then writes down
+  let midway
+  const wentMidway = async () => (await db.query(`SELECT count(*)::int AS n FROM whatsapp_event WHERE note = 'chat gone'`)).rows[0].n
+  const wentBefore = await wentMidway()
+  during.set('hello', async () => { midway = await withTwoStep(db, admins, () => admin('POST', '/api/admin/guests/forget', { q: GONE, expect: { bookings: 0, signups: 0 } })) })
+  await goneSays('Forget me while you answer this')
+  const ended = await waitFor(async () => await wentMidway() > wentBefore, 20_000)
+  const wordsLeft = (await db.query(`SELECT count(*)::int AS n FROM concierge_conversation WHERE messages::text LIKE '%Forget me while%'`)).rows[0].n
+  check(midway?.status === 200 && !!ended && wordsLeft === 0 && (await chatsOf(GONE)).length === 0, `forgotten while it was being answered: no record of it is left behind (${midway?.status}, ${wordsLeft} left)`)
+
   console.log('== a guest writes: the concierge, then a person')
   await says(GUEST_CHAT, `hi, this is Xanthe Darkwah. how much for 3 of us? call me on 024 555 0177, booking SNCH-AB12CD`)
   await waitFor(() => lastText(GUEST_CHAT).startsWith('That day'), 25_000)
@@ -968,16 +1007,33 @@ try {
   await db.query(`UPDATE whatsapp_chat SET last_guest_at = now() - interval '29 days' WHERE contact = $1`, [ABROAD])
   await db.query(`UPDATE whatsapp_event SET received_at = now() - interval '31 days' WHERE event_key = $1`, [oldId])
   await db.query(`UPDATE whatsapp_event SET received_at = now() - interval '29 days' WHERE event_key = $1`, [freshId])
+  // The AI helper's own record of them (#1398): it goes with its chat or 30 days after its own last word, whatever System → Guests and data says of the planner's
+  const helperOf = async n => (await waitFor(async () => (await chatsOf(n))[0]?.helper, 25_000))
+  const [withOld, withFresh] = [await helperOf(GUEST_CHAT), await helperOf(ABROAD)]
+  const lastWord = (id, when) => db.query(`UPDATE concierge_conversation SET last_at = now() + $2::interval WHERE id = $1`, [id, when])
+  const another = async (like, when, theme = 'whatsapp') => (await db.query(`INSERT INTO concierge_conversation (id, token_hash, device_hash, theme, turns, model, last_at) SELECT gen_random_uuid(), token_hash, device_hash, $3, 1, model, now() + $2::interval FROM concierge_conversation WHERE id = $1 RETURNING id`, [like, when, theme])).rows[0].id
+  // Answered a little after they wrote, so by its own day it isn't quite 30 yet
+  await lastWord(withOld, '-29 days -23 hours')
+  await lastWord(withFresh, '-29 days')
+  const earlier = await another(withFresh, '-31 days')
+  // One whose chat is gone already, as when a run stopped half way
+  const noChat = await another(withFresh, '-2 days')
+  await db.query(`UPDATE concierge_conversation SET device_hash = repeat('0', 64) WHERE id = $1`, [noChat])
+  const planners = await another(withFresh, '-31 days', 'lake-day-out')
+  made.talks.push(planners)
   const job = await boss.send('whatsapp.retention', {})
   await wakeWorker(db, 'whatsapp.retention')
   const ran = await waitFor(async () => (await db.query(`SELECT state, output FROM pgboss.job WHERE id = $1 AND state IN ('completed', 'failed', 'retry')`, [job])).rows[0], 60_000)
   check(ran?.state === 'completed', `the clear-out runs through (${ran?.state}${ran?.state === 'completed' ? '' : `: ${ran?.output?.message}`})`)
   check(await chatOf(GUEST_CHAT) === 0 && await noticeOf(oldId) === 0, 'a chat 31 days quiet is deleted, and its notice')
   check(await chatOf(ABROAD) === 1 && await noticeOf(freshId) === 1, 'one 29 days quiet is kept, and its notice')
+  check(await helperKeeps(withOld) === 0, 'the AI helper\'s record of the deleted chat goes with it')
+  check(await helperKeeps(earlier) === 0 && await helperKeeps(withFresh) === 1, 'of the kept chat, what it has from 31 days ago goes and what is 29 days old stays')
+  check(await helperKeeps(noChat) === 0 && await helperKeeps(planners) === 1, 'one with no chat left goes, and one in the planner, which has its own days, stays')
 
   console.log('== nothing about anyone in the log, the audit rows or the notices')
   const out = readFileSync(LOG, 'utf8').slice(logFrom)
-  const people = /24 ?000 ?009[0-9]|20 ?555 ?019[12]|555 0177|1349120865530274191/
+  const people = /24 ?000 ?009[0-9]|20 ?555 ?019[12]|555 0177|134912086553027419/
   check(!people.test(out) && !out.includes(TOKEN) && !out.includes('blurgh') && !out.includes(`Wa Guest ${suffix}`), 'server log')
   const trail = JSON.stringify((await db.query(`SELECT details, target_id FROM audit_log WHERE category = 'messages' AND created_at > now() - interval '15 minutes'`)).rows)
   check(!people.test(trail) && !trail.includes('blurgh'), 'audit rows')
@@ -999,13 +1055,14 @@ finally {
   closeSync(log)
   const list = [...codes]
   const people = [GUEST, GUEST_REFUSED, GUEST_STOP, GUEST_CHAT, PARTNER, HELD, STRANGER, TEAM, WAITING, CODE_PHONE, HIDDEN, ID_ONE, ID_TWO, GONE, ID_GONE]
+  await db.query(`DROP FUNCTION IF EXISTS wa_check_stop() CASCADE`)
   await db.query(`DELETE FROM message_log WHERE booking_id IS NULL`)
   await db.query(`DELETE FROM group_join_code WHERE created_at > now() - interval '1 hour'`)
   await db.query(`DELETE FROM interest_signup WHERE theme_id IN (SELECT id FROM theme WHERE slug = $1)`, [OCCASION])
   await db.query(`DELETE FROM theme WHERE slug = $1`, [OCCASION])
   // This server had booking open; the next one works out for itself what is
   await db.query(`UPDATE theme SET opened_at = NULL`)
-  await db.query(`DELETE FROM concierge_conversation WHERE theme = 'whatsapp'`)
+  await db.query(`DELETE FROM concierge_conversation WHERE theme = 'whatsapp' OR id = ANY($1)`, [made.talks])
   await db.query(`DELETE FROM whatsapp_chat WHERE contact = ANY($1)`, [people])
   await db.query(`DELETE FROM whatsapp_event`)
   await clearEvents(db, `booking_code LIKE 'AAWA-%'`)

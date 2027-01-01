@@ -2,8 +2,8 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { retentionEras } from '../../../booking/server/utils/retentionPeriods'
 import { CONCIERGE_LIMIT_RULES, type ConciergeLimitRules } from '../../shared/utils/conciergeRules'
-import { and, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm'
-import { conciergeConversation, conciergeSpend, platformSetting, settingChange, theme as themeTable, user as userTable, type ConciergeStoredMessage } from '~~/server/database/schema'
+import { and, desc, eq, gte, inArray, lt, notInArray, or, sql } from 'drizzle-orm'
+import { conciergeConversation, conciergeSpend, platformSetting, settingChange, theme as themeTable, user as userTable, whatsappChat, type ConciergeStoredMessage } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { trace } from '../../../activity/server/utils/trace'
 import { fieldsChanged } from '../../../activity/shared/utils/activity'
@@ -36,6 +36,8 @@ import { brandSubject, siteBrand } from '../../../themes/shared/utils/siteBrand'
 
 /** Meta's window: free replies for 24 hours after the guest last wrote. Its rule, not ours */
 const WHATSAPP_WINDOW_MS = 24 * 3_600_000
+/** What a conversation from WhatsApp has where the planner's has its occasion */
+const WHATSAPP_THEME = 'whatsapp'
 
 /** Saves the settings as the tax settings are saved (D215, D251): a reason, bounds, the version read, the history and the audit log */
 export async function saveConciergeSettings(next: ConciergeSettings, opts: { userId: string, reason: string, basedOn: string | null }) {
@@ -303,14 +305,31 @@ export type WhatsAppTurn =
   | { conversationId: string, reply: string | null, link: string | null, person: boolean, missed: boolean }
 
 /** What a number's conversations are found by; the number itself is never kept with them */
-const whatsAppDevice = (contactHash: string) => sha(`concierge-whatsapp:${contactHash}`)
+const WHATSAPP_DEVICE = 'concierge-whatsapp:'
+const whatsAppDevice = (contactHash: string) => sha(WHATSAPP_DEVICE + contactHash)
 
 /** Forgets these numbers' WhatsApp conversations with the concierge (D125, D302); what they cost stays counted */
-export async function forgetWhatsAppConversations(contactHashes: string[]) {
+export async function forgetWhatsAppConversations(contactHashes: string[], db: Pick<ReturnType<typeof getAdminDB>, 'delete'> = getAdminDB()) {
   if (!contactHashes.length) return
   const devices = contactHashes.map(whatsAppDevice)
-  await getAdminDB().delete(conciergeConversation).where(inArray(conciergeConversation.deviceHash, devices))
-  await forgetAsks(devices)
+  await db.delete(conciergeConversation).where(inArray(conciergeConversation.deviceHash, devices))
+  await forgetAsks(devices, db)
+}
+
+/** A conversation whose chat was forgotten while it was being answered (#1393): its words go too */
+export const dropConversation = (id: string) => getAdminDB().delete(conciergeConversation).where(eq(conciergeConversation.id, id))
+
+/**
+ * The concierge's record of a WhatsApp chat is never kept longer than the chat (#1398, D546), whatever System → Guests and data
+ * allows the planner's. `cutoff` is the chats' own: what goes is any conversation quiet since then, and any whose chat is gone or about
+ * to go, so call it before the chats are deleted. What they cost stays counted
+ */
+export async function deleteOldWhatsAppConversations(cutoff: Date): Promise<number> {
+  const kept = getAdminDB().select({ device: sql`encode(sha256(convert_to(${WHATSAPP_DEVICE} || ${whatsappChat.contactHash}, 'UTF8')), 'hex')` }).from(whatsappChat).where(gte(whatsappChat.lastGuestAt, cutoff))
+  return (await getAdminDB().delete(conciergeConversation).where(and(
+    eq(conciergeConversation.theme, WHATSAPP_THEME),
+    or(lt(conciergeConversation.lastAt, cutoff), notInArray(conciergeConversation.deviceHash, kept))
+  )).returning({ id: conciergeConversation.id })).length
 }
 
 /** Said once in a chat before the first answer (D239): that an AI answers, who runs it and where, and how to get a person */
@@ -353,7 +372,7 @@ export async function conciergeWhatsAppTurn(input: { introduced: boolean, contac
       const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(conciergeConversation).where(and(eq(conciergeConversation.deviceHash, deviceHash), gte(conciergeConversation.startedAt, dayStart)))
       if ((n ?? 0) >= lim.conversationsPerDevice) return undefined
       // No browser holds this one: the token's hash is of random bytes nobody keeps, so the planner's route can never open it
-      const [row] = await tx.insert(conciergeConversation).values({ tokenHash: sha(randomBytes(24).toString('base64url')), deviceHash, theme: 'whatsapp', turns: 1, model: `${env.provider}:${env.model}` }).returning()
+      const [row] = await tx.insert(conciergeConversation).values({ tokenHash: sha(randomBytes(24).toString('base64url')), deviceHash, theme: WHATSAPP_THEME, turns: 1, model: `${env.provider}:${env.model}` }).returning()
       return row
     })
     if (!c) return { ended: 'limit' }
@@ -411,7 +430,7 @@ async function alertIfNeeded(spend: typeof conciergeSpend.$inferSelect, settings
   }
 }
 
-/** Conversations past their days from the last message go (D239), the days in force when each began (#664, D282); the daily job calls this */
+/** Conversations past their days from the last message go (D239), the days in force when each began (#664, D282); the daily job calls this. One from WhatsApp goes with its chat at the latest (`deleteOldWhatsAppConversations()`) */
 export async function deleteOldConversations(now = new Date()) {
   let deleted = 0
   let cutoff = now

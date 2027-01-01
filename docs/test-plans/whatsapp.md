@@ -270,6 +270,24 @@ Needs the concierge on for WhatsApp (01.3). Its words vary; its prices don't.
 
 **Expected:** The chat shows STOP, and the reply is refused: they replied STOP, so nothing more goes to them on WhatsApp.
 
+### F9. Forgetting a guest who hides their number · 10 min · sysadmin
+**Steps:**
+1. Take a third phone on the allowlist, with a finished booking under its number and a WhatsApp username that hides the number. Have the site send that phone a message of ours on WhatsApp: its receipt, or **Text their booking** on the booking's page. See it arrive.
+2. From it, write `What can I do on a Saturday?` and have the chat passed to a person. Open it in **Inbox**.
+3. System → Guests and data: find the phone's number, download the copy, then forget them.
+
+**Expected:** 2: the chat shows no number at the top. 3: the copy has the words from step 2 under `whatsAppChat`. After forgetting, the chat is gone from Inbox.
+
+### F10. How long the AI helper's record is kept · 5 min · sysadmin
+**Steps:**
+1. System → Guests and data: set the AI helper's conversations to 60 days and save. Wait a minute.
+2. Open System → Concierge and find **Conversations kept**.
+3. Open `/privacy` and find **The AI helper in the planner**, then **Messages and chats on WhatsApp**.
+4. Set it to 10, save, wait a minute and reload `/privacy`.
+5. Put the setting back to 30.
+
+**Expected:** 2: "Kept 60 days from the last message", then "but 30 from WhatsApp, where a conversation goes with its chat". 3: the planner's conversation is kept for 60 days; on WhatsApp the helper's own record is kept "for 30 days after your last message to it, and never longer than the chat itself". 4: both say 10 days. After step 5, **Conversations kept** says 30 days and nothing about WhatsApp.
+
 ## G. System
 
 ### G1. Sending the templates · 5 min · sysadmin

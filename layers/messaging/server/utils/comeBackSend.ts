@@ -189,8 +189,8 @@ export async function noteComeBackReply(who: string[], quotes: string | null, st
 }
 
 /** Forgetting a guest (D125): what is kept of them here goes. A reply stays as a keyed hash, as a STOP does: forgetting it would start messages again */
-export async function forgetComeBacks(hashes: string[]): Promise<void> {
+export async function forgetComeBacks(hashes: string[], tx: Pick<ReturnType<typeof db>, 'delete' | 'update'> = db()): Promise<void> {
   if (!hashes.length) return
-  await db().delete(comeBack).where(and(inArray(comeBack.personHash, hashes), isNull(comeBack.stoppedAt)))
-  await db().update(comeBack).set({ bookingId: null }).where(inArray(comeBack.personHash, hashes))
+  await tx.delete(comeBack).where(and(inArray(comeBack.personHash, hashes), isNull(comeBack.stoppedAt)))
+  await tx.update(comeBack).set({ bookingId: null }).where(inArray(comeBack.personHash, hashes))
 }

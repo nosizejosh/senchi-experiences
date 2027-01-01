@@ -37,8 +37,8 @@ export async function noteAsks(device: string, via: AskVia, searches: unknown[])
 }
 
 /** Forgetting a guest (D125) takes what their chats looked for with them */
-export async function forgetAsks(devices: string[]) {
-  for (const d of devices) await getAdminDB().delete(atlasAsk).where(sql`${atlasAsk.asker} = encode(sha256(convert_to('atlas-ask:' || ${atlasAsk.topic} || ':' || ${d}::text, 'UTF8')), 'hex')`)
+export async function forgetAsks(devices: string[], db: Pick<ReturnType<typeof getAdminDB>, 'delete'> = getAdminDB()) {
+  for (const d of devices) await db.delete(atlasAsk).where(sql`${atlasAsk.asker} = encode(sha256(convert_to('atlas-ask:' || ${atlasAsk.topic} || ':' || ${d}::text, 'UTF8')), 'hex')`)
 }
 
 export async function clearAsks(askDays: number) {
