@@ -5,6 +5,7 @@ import { CONCIERGE_LIMIT_RULES, type ConciergeLimitRules } from '../../shared/ut
 import { and, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm'
 import { conciergeConversation, conciergeSpend, platformSetting, settingChange, theme as themeTable, user as userTable, type ConciergeStoredMessage } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { settingStore } from '~~/server/utils/settingStore'
 import { trace } from '../../../activity/server/utils/trace'
 import { fieldsChanged } from '../../../activity/shared/utils/activity'
 import { resendInstance } from '~~/server/utils/drivers'
@@ -60,7 +61,7 @@ export async function saveConciergeSettings(next: ConciergeSettings, opts: { use
     return { changes, updatedAt: now.toISOString() }
   })
   clearConciergeSettings()
-  statusCache = null
+  status.drop()
   await trace({ action: 'concierge.settings_changed', userId: opts.userId, subject: { type: 'platform_setting', id: CONCIERGE_KEY }, facts: { reason }, change: changed })
   return out
 }
@@ -72,17 +73,17 @@ export async function conciergeSettingsHistory(limit = 20) {
   return rows.map(r => ({ id: r.id, at: r.createdAt.toISOString(), by: r.by ?? 'Someone', reason: r.reason, changes: conciergeDiff(conciergeWithDefaults(r.before), conciergeWithDefaults(r.after)) }))
 }
 
-/** On for guests: the switch, a key and room under the cap. Kept 30 seconds; the planner asks once a page */
-let statusCache: { at: number, value: { on: boolean, why: 'switch' | 'key' | 'cap' | null } } | null = null
-export async function conciergeOn(): Promise<{ on: boolean, why: 'switch' | 'key' | 'cap' | null }> {
+/** On for guests: the switch, a key and room under the cap. Kept 30 seconds; the planner asks once a page. Dropped by a save and at the cap, a look that began before either too (#1135) */
+type ConciergeOn = { on: boolean, why: 'switch' | 'key' | 'cap' | null }
+const status = settingStore<ConciergeOn>(30_000)
+export async function conciergeOn(): Promise<ConciergeOn> {
   const env = conciergeEnv()
   if (!env.enabled) return { on: false, why: 'switch' }
   if (!env.keySet) return { on: false, why: 'key' }
-  if (statusCache && Date.now() - statusCache.at < 30_000) return statusCache.value
-  const [{ settings }, spend] = await Promise.all([getConciergeSettings(), monthSpend()])
-  const value = capState(microUsdToPesewas(spend.costMicroUsd, settings), settings) === 'over' ? { on: false, why: 'cap' as const } : { on: true, why: null }
-  statusCache = { at: Date.now(), value }
-  return value
+  return status.get('on', async () => {
+    const [{ settings }, spend] = await Promise.all([getConciergeSettings(), monthSpend()])
+    return capState(microUsdToPesewas(spend.costMicroUsd, settings), settings) === 'over' ? { on: false, why: 'cap' } : { on: true, why: null }
+  })
 }
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
@@ -386,7 +387,7 @@ async function alertIfNeeded(spend: typeof conciergeSpend.$inferSelect, settings
   const [claimed] = await getAdminDB().update(conciergeSpend).set(state === 'over' ? { alertedCapAt: new Date() } : { alertedNearAt: new Date() })
     .where(and(eq(conciergeSpend.month, spend.month), sql`${column} is null`)).returning({ month: conciergeSpend.month })
   if (!claimed) return
-  if (state === 'over') statusCache = null
+  if (state === 'over') status.drop()
   const to = attentionRecipients()
   const config = useRuntimeConfig()
   const from = String(config.public.appNotifyEmail || process.env.NUXT_APP_NOTIFY_EMAIL || '')

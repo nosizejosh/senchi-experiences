@@ -73,13 +73,13 @@ describe('settingStore', () => {
     expect(await s.get('a', read, true)).toEqual({ n: 4 })
   })
 
-  // The concierge's is #1135: its layer is another chat's. Reads of the table alone: `retentionPeriods.ts` keeps what `rulesEras()` gave, which no page is made from
+  // Reads of the table alone: `retentionPeriods.ts` keeps what `rulesEras()` gave, which no page is made from
   it('is what every platform setting is kept in: a cache of its own would miss a save again', () => {
+    const ownCache = (code: string) => /from\(platformSetting\)/.test(code) && /(let|const) \w+(: [^=\n]*)? = (null|new Map)/.test(code) && /Date\.now\(\) - \w+\.at/.test(code)
+    // What the last one looked like (#1135): with none left, this is what shows the search still sees them
+    expect(ownCache('let cached: { at: number, value: Row } | null = null\nif (cached && Date.now() - cached.at < 15_000) return cached.value\nawait db.select().from(platformSetting)')).toBe(true)
     const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', 'server', 'layers'], { encoding: 'utf8' }).split('\n').filter(f => /server\/utils\/.*\.ts$/.test(f))
-    const own = files.filter((f) => {
-      const code = readFileSync(f, 'utf8')
-      return /from\(platformSetting\)/.test(code) && /(let|const) \w+(: [^=\n]*)? = (null|new Map)/.test(code) && /Date\.now\(\) - \w+\.at/.test(code)
-    })
-    expect(own).toEqual(['layers/concierge/server/utils/conciergeService.ts', 'layers/concierge/server/utils/conciergeSettings.ts'])
+    expect(files.length).toBeGreaterThan(50)
+    expect(files.filter(f => ownCache(readFileSync(f, 'utf8')))).toEqual([])
   })
 })
