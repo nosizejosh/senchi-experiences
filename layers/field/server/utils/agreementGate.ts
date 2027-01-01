@@ -1,6 +1,7 @@
-import { and, desc, eq, inArray, isNotNull, lte, ne, or } from 'drizzle-orm'
+import { and, desc, eq, inArray, lte, ne } from 'drizzle-orm'
 import { fieldVerify, partnerAgreement, partnership, product } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { withoutCopy } from '../../../catalogue/server/utils/paperCopy'
 import { rateNotSigned, type PaidRates } from '../../shared/utils/agreement'
 import { packMoved, packRulesNow, signingNow } from './agreement'
 
@@ -12,8 +13,9 @@ import { packMoved, packRulesNow, signingNow } from './agreement'
  *   by both for something the pack doesn't say any more, keeps it off. So does
  *   a rate on the product itself that isn't one they signed (#1381, D538).
  * - While signing is on, every other product of a partner, and one whose
- *   business never had one, needs the paper agreement: its day or file is on
- *   the partner's page, and a day still to come counts for nothing. What was signed on a phone covers what is in its
+ *   business never had one, needs the paper agreement: its day is on the
+ *   partner's page, with its photo or scan where 82Brands asks for one (#1436),
+ *   and a day still to come counts for nothing. What was signed on a phone covers what is in its
  *   schedule, so it says nothing about another product of the same partner.
  *   A host's own product needs none.
  *
@@ -23,7 +25,8 @@ import { packMoved, packRulesNow, signingNow } from './agreement'
 export const AGREEMENT_WAITS = {
   signed: 'The partner signed the agreement and we haven\'t: System → Agreements', open: 'The partner hasn\'t signed its agreement yet',
   changed: 'What they offer changed since both signed: have them sign it again',
-  none: 'No agreement signed by both: sign one on a phone, or put the day the paper one was signed on the partner\'s page'
+  none: 'No agreement signed by both: sign one on a phone, or put the day the paper one was signed on the partner\'s page',
+  copy: 'Its paper agreement needs a photo or scan: add it beside Signed on, on the partner\'s page'
 } as const
 const rateWaits = (signed: string) => `What we pay isn't what the partner signed, which is ${signed}. Put that back, or have them sign the new price`
 
@@ -60,7 +63,8 @@ export async function agreementBlocks(products: Array<PaidRates & { id: string, 
   const newest = new Map<string, (typeof rows)[number]>()
   for (const r of rows) if (!newest.has(r.product!)) newest.set(r.product!, r)
   const deals = [...new Set(theirs.map(p => p.partnershipId!))]
-  const paper = open ? new Set((await db.select({ id: partnership.id }).from(partnership).where(and(inArray(partnership.id, deals), or(lte(partnership.signedOn, new Date().toISOString().slice(0, 10)), isNotNull(partnership.agreementFileId))))).map(d => d.id)) : new Set<string>()
+  const paper = open ? new Set((await db.select({ id: partnership.id }).from(partnership).where(and(inArray(partnership.id, deals), lte(partnership.signedOn, new Date().toISOString().slice(0, 10))))).map(d => d.id)) : new Set<string>()
+  const noCopy = await withoutCopy([...paper])
   const commission = new Set((await db.select({ id: partnership.id }).from(partnership).where(and(inArray(partnership.id, deals), eq(partnership.rateBasis, 'commission')))).map(d => d.id))
   for (const p of theirs) {
     const at = newest.get(p.id)
@@ -71,6 +75,7 @@ export async function agreementBlocks(products: Array<PaidRates & { id: string, 
       else if (signed) out.set(p.id, rateWaits(signed))
     }
     else if (open && !paper.has(p.partnershipId!)) out.set(p.id, AGREEMENT_WAITS.none)
+    else if (noCopy.has(p.partnershipId!)) out.set(p.id, AGREEMENT_WAITS.copy)
   }
   return out
 }

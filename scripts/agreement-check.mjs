@@ -14,6 +14,9 @@
  *   change of it; only for a partner we rang on that number, with every
  *   scout's number known, and a pack nobody is changing at that moment;
  * - nothing is published before that, and paper still counts;
+ * - a paper one's photo or scan (#1436): asked of a kind of partner or of one,
+ *   by a sys-admin alone; the day isn't taken without it where it is, and
+ *   nothing new goes on sale; the host's own file, and it stays while the day does;
  * - a cleared business takes its unsigned agreement with it, never a contract;
  * - no number, name or code in an event or the log; the three pages on a
  *   phone and a laptop, with axe, and a signature given in a browser.
@@ -26,8 +29,9 @@
  * when NODE_ENV=production.
  */
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { join } from 'node:path'
 import { AxeBuilder } from '@axe-core/playwright'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
@@ -76,6 +80,7 @@ const password = `Ag-${s}-Passw0rd!`
 const started = new Date()
 const NAME = `Agreement ${s}`
 const PARTNER = '+233240000099'
+const PAPER = `agreement-check ${s}.jpg`
 const users = [], partners = [], productIds = [], prospects = []
 let ip = 0, area, platform, browser, leftOpen, leftScout, north = 0
 const admin = person(H), anon = person(H)
@@ -298,6 +303,80 @@ try {
     r = await publish(other)
     check(r.status === 200, `the day of a paper one lets it on (${r.status} ${r.status === 200 ? '' : r.why})`)
 
+    console.log('== a paper one that needs a photo or scan')
+    const boss = await someone('boss', 'senchi', 'owner')
+    const partnerPage = async (d, who = admin) => (await who('GET', `/api/host/senchi/partners/${d.deal}`)).json
+    const save = (d, agreement, who = admin) => who('PATCH', `/api/host/senchi/partners/${d.deal}`, { agreement })
+    const paperRules = (who, settings, reason = 'agreement-check') => admin('GET', '/api/admin/rules/paper-agreements').then(r => who('PUT', '/api/admin/rules/paper-agreements', { settings: { ...r.json.settings, ...settings }, reason, basedOn: r.json.updatedAt }))
+    const setOwn = (d, answer, { was = null, who = admin, reason = 'agreement-check' } = {}) => who('PUT', `/api/host/senchi/partners/${d.deal}/paper-copy`, { own: answer, was, reason })
+    const twoStep = on => q('UPDATE "user" SET two_factor_enabled = $2 WHERE email = $1', [adminEmail, on])
+    const twoStepFor = (x, on) => q('UPDATE "user" SET two_factor_enabled = $2 WHERE id = $1', [x.id, on])
+    const missing = async () => (await admin('GET', API)).json.copies.map(c => c.id)
+    const fresh = await partnerDeal('paper')
+    const newer = await draft(paperless, 'newer')
+    r = await admin('GET', '/api/admin/rules/paper-agreements')
+    check(r.status === 200 && Object.values(r.json.settings).every(v => v === 'no') && !(await partnerPage(fresh)).paper.needed && !(await missing()).includes(paperless.deal), 'nobody needs one to start')
+    const before = await paperRules(boss.who, { copy_cruise: 'yes' })
+    await twoStep(false)
+    const noSecondStep = [await paperRules(admin, { copy_cruise: 'yes' }), await setOwn(fresh, 'needed')].map(x => x.status)
+    await twoStep(true)
+    check(before.status === 403 && noSecondStep.join() === '403,403', `a host's owner can't ask for them, nor anyone without two-step sign-in (${before.status}, ${noSecondStep})`)
+    r = [await setOwn(fresh, 'needed', { who: anon }), await setOwn(fresh, 'needed', { who: boss.who }), await setOwn(fresh, 'needed', { reason: ' ' }), await setOwn(fresh, 'maybe'), await setOwn(fresh, 'needed', { was: 'not_needed' })].map(x => x.status)
+    check(r.join() === '401,403,400,400,409', `one partner's answer: signed out, the host's owner, no reason, no such answer, a page from before (${r})`)
+    r = await admin('PUT', `/api/host/82brands/partners/${fresh.deal}/paper-copy`, { own: 'needed', was: null, reason: 'agreement-check' })
+    check(r.status === 404 && (await one('SELECT paper_copy AS c FROM partnership WHERE id = $1', [fresh.deal])).c === null, `nor is it changed from another organisation's address (${r.status})`)
+    r = await paperRules(admin, { copy_cruise: 'yes' })
+    check(r.status === 200 && (await partnerPage(fresh)).paper.needed && (await missing()).includes(paperless.deal), `asked of a kind, its partners need one, and who has a day and none is listed (${r.status})`)
+    await put({ signing: 'off' })
+    const quiet = await publish(newer)
+    check(quiet.status === 200 && (await save(fresh, { signedOn: dayOf(0) })).status === 422, `with signing on a phone off nothing is held back for it, and the day is still not taken without it (${quiet.status})`)
+    await q(`UPDATE product SET status = 'draft' WHERE id = $1`, [newer])
+    await put({ signing: 'on' })
+    r = await publish(newer)
+    check(r.status === 422 && /needs a photo or scan/.test(r.why) && (await one('SELECT status FROM product WHERE id = $1', [other])).status === 'published', `a day alone lets nothing new on sale, and what is on stays (${r.status}: ${r.why})`)
+    check((await save(paperless, { guestDataDays: 29 })).status === 200 && (await save(paperless, { guestDataDays: 30, signedOn: dayOf(0) })).status === 200, 'the rest of that page still saves')
+    r = await save(fresh, { signedOn: dayOf(0) })
+    check(r.status === 422 && /needs a photo or scan/.test(r.json.statusMessage) && !(await partnerPage(fresh)).agreement.signedOn, `the day alone isn't taken (${r.status})`)
+    const photo = Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.from(`JFIF agreement-check ${s}`)])
+    const keep1 = async (slug) => { const form = new FormData(); form.append('file', new Blob([photo], { type: 'image/jpeg' }), PAPER); await admin.form(`/api/org/files?slug=${slug}`, form); return (await one(`SELECT f.id FROM file f JOIN organization o ON o.id = f.organization_id WHERE f.original_name = $1 AND o.slug = $2 ORDER BY f.created_at DESC LIMIT 1`, [PAPER, slug]))?.id }
+    const [mine, theirs] = [await keep1('senchi'), await keep1('82brands')]
+    r = [await save(fresh, { signedOn: dayOf(0), agreementFileId: theirs }), await save(fresh, { signedOn: dayOf(0), agreementFileId: randomUUID() })].map(x => x.status)
+    await twoStep(false)
+    r.push((await save(fresh, { agreementFileId: mine })).status)
+    await twoStep(true)
+    check(!!mine && !!theirs && r.join() === '400,400,403', `another organisation's file, none there is, and one without two-step sign-in aren't taken (${r})`)
+    r = await save(fresh, { signedOn: dayOf(0), agreementFileId: mine })
+    const now = await partnerPage(fresh, boss.who)
+    check(r.status === 200 && now.agreement.signedOn === dayOf(0) && now.paper.copy?.id === mine && now.paper.exception === null, `with its photo the day is taken, and the host's owner sees it (${r.status})`)
+    check((await boss.who('GET', `/api/org/files/${mine}?slug=senchi`)).status === 200, 'and opens it from Files')
+    r = [await save(fresh, { agreementFileId: null }), await admin('DELETE', `/api/org/files/${mine}?slug=senchi`)]
+    check(r.map(x => x.status).join() === '422,409' && (await partnerPage(fresh)).paper.copy?.id === mine, `while the day stays it can't be taken off, nor archived in Files (${r.map(x => x.status)})`)
+    // Its type is the host's to put right, but not as a way out
+    const typed = (d, partnerType, agreement, who = boss.who) => who('PATCH', `/api/host/senchi/partners/${d.deal}`, { ...(agreement ? { agreement } : {}), profile: { partnerType } })
+    const plain = await partnerDeal('plain')
+    await twoStepFor(boss, true)
+    r = [await typed(plain, 'driver', { signedOn: dayOf(0) }), await typed(fresh, 'driver', { agreementFileId: null }), await typed(plain, 'driver')].map(x => x.status)
+    const stands = await one('SELECT p.signed_on, f.partner_type AS kind FROM partnership p JOIN partner_profile f ON f.organization_id = p.partner_organization_id WHERE p.id = $1', [plain.deal])
+    check(r.join() === '403,403,403' && !stands.signed_on && stands.kind === 'cruise' && (await partnerPage(fresh)).paper.copy?.id === mine, `a host can't step out of it by changing the type, in the same save or before it (${r})`)
+    r = await typed(plain, 'driver', { signedOn: dayOf(0) }, admin)
+    check(r.status === 200 && (await typed(plain, 'cook')).status === 200, `a sys-admin can, and between two that aren't asked the host can (${r.status})`)
+    await q('DELETE FROM partner_profile WHERE organization_id = $1', [plain.org])
+    check(!(await partnerPage(plain)).paper.needed && !(await missing()).includes(plain.deal), 'one with no type written down goes by Other, which isn\'t asked')
+    check((await save(paperless, { agreementFileId: mine })).status === 200 && !(await missing()).includes(paperless.deal), 'added to a day from before, it is off the list')
+    r = await publish(newer)
+    check(r.status === 200, `and its new product goes on sale (${r.status} ${r.status === 200 ? '' : r.why})`)
+    r = await setOwn(fresh, 'not_needed')
+    check(r.status === 200 && !(await partnerPage(fresh)).paper.needed && (await partnerPage(fresh)).paper.exception.history[0]?.after === 'no copy needed' && (await save(fresh, { agreementFileId: null })).status === 200, `one partner set apart from its kind needs none (${r.status})`)
+    await paperRules(admin, { copy_cruise: 'no' })
+    r = await setOwn(fresh, 'needed', { was: 'not_needed' })
+    check(r.status === 200 && (await missing()).includes(fresh.deal) && !(await missing()).includes(paperless.deal), 'or needs one when its kind doesn\'t')
+    check((await setOwn(fresh, null, { was: 'needed' })).status === 200 && !(await missing()).includes(fresh.deal), 'and goes by its kind again')
+    r = [await save(paperless, { signedOn: null, agreementFileId: null }), await admin('DELETE', `/api/org/files/${mine}?slug=senchi`)].map(x => x.status)
+    check(r.join() === '200,200', `the day and its copy come off together, and then Files archives it (${r})`)
+    await save(paperless, { signedOn: dayOf(0) })
+    const said = (await q(`SELECT coalesce(facts::text, '') || coalesce(change::text, '') AS t FROM activity_event WHERE subject_id = $1 AND action IN ('partner.update', 'partner.paper_copy_changed')`, [fresh.deal])).map(e => e.t)
+    check(said.some(t => t.includes(mine)) && said.some(t => /copyNeeded/.test(t) && /"after": ?false/.test(t)) && !said.some(t => t.includes('agreement-check')) && (await q(`SELECT change::text AS t FROM activity_event WHERE subject_id = $1 AND action = 'partner.update'`, [plain.deal])).some(e => /cruise/.test(e.t) && /driver/.test(e.t)), 'which copy, which answer and which type are in the event log, no name or reason in it')
+
     console.log('== we sign')
     r = await admin('GET', `${API}/${a.id}`)
     const words = r.json
@@ -436,6 +515,7 @@ try {
 
     console.log('== the pages')
     const errors = []
+    const dayNow = new Date().toISOString().slice(0, 10)
     for (const { size, office, scout, partner } of screens) {
       const looksFine = async (tab, what, whole = false) => {
         await tab.waitForFunction(() => document.getAnimations().every(x => x.playState !== 'running'))
@@ -490,6 +570,27 @@ try {
       await signIt.click()
       await tab.getByText(/Signed by both\. Their copy/).first().waitFor()
       check((await row(id)).status === 'countersigned', `${size}: we signed it from the page`)
+      // A partner whose paper agreement needs a copy: its page, the picture added there, and the list
+      const paper = await partnerDeal(`${size}-paper`)
+      await q(`UPDATE partnership SET paper_copy = 'needed' WHERE id = $1`, [paper.deal])
+      await tab.goto(`${H}/admin/senchi/catalogue/partners/${paper.deal}`, { waitUntil: 'networkidle' })
+      await tab.getByLabel('Signed on').fill(dayNow)
+      await tab.getByText('This partner needs one before the day can be saved.').waitFor()
+      await tab.getByText('Signed on', { exact: true }).scrollIntoViewIfNeeded()
+      await looksFine(tab, 'a paper agreement with no copy')
+      await tab.getByLabel('Choose a photo or scan of the agreement').setInputFiles({ name: PAPER, mimeType: 'image/jpeg', buffer: Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.from(`JFIF ${size} ${s}`)]) })
+      await tab.getByRole('link', { name: 'Open it' }).waitFor()
+      await tab.getByRole('button', { name: 'Save', exact: true }).click()
+      const was = await waitFor(() => one('SELECT signed_on::text AS d, agreement_file_id AS f FROM partnership WHERE id = $1', [paper.deal]), x => !!x.d)
+      check(was.d === dayNow && !!was.f, `${size}: the day and its photo are saved from the page`)
+      await looksFine(tab, 'a paper agreement with its copy', true)
+      await q('UPDATE partnership SET agreement_file_id = NULL WHERE id = $1', [paper.deal])
+      await tab.goto(`${H}/admin/82brands/system/agreements`, { waitUntil: 'networkidle' })
+      check(await tab.getByRole('list', { name: 'Paper agreements with no copy' }).getByRole('link', { name: new RegExp(`${NAME} ${size}-paper`) }).count() === 1, `${size}: System → Agreements lists who needs one`)
+      await tab.getByRole('heading', { name: 'Paper agreements with no copy' }).scrollIntoViewIfNeeded()
+      await looksFine(tab, 'who has no copy')
+      await tab.getByRole('heading', { name: 'Paper agreements that need a copy' }).scrollIntoViewIfNeeded()
+      await looksFine(tab, 'which ones need a copy')
       for (const ctx of [office, scout, partner]) await ctx.close()
     }
     if (process.env.KEEP_SIGN) {
@@ -534,7 +635,12 @@ finally {
   if (area && !keep) { await gone('DELETE FROM field_area_scout WHERE area_id = $1', [area]); await gone('DELETE FROM field_area WHERE id = $1', [area]) }
   await gone('DELETE FROM atlas_entry WHERE name LIKE $1', [`${NAME}%`])
   await gone('DELETE FROM product WHERE id = ANY($1)', [productIds])
+  await gone(`DELETE FROM setting_change WHERE key IN (SELECT 'partnership.paper_copy@' || id FROM partnership WHERE partner_organization_id = ANY($1))`, [partners])
   await gone('DELETE FROM partnership WHERE partner_organization_id = ANY($1)', [partners])
+  for (const f of await q('SELECT path FROM file WHERE original_name = $1', [PAPER])) rmSync(join(process.env.NUXT_LOCAL_UPLOAD_DIR ?? './uploads', f.path), { force: true })
+  await gone('DELETE FROM file WHERE original_name = $1', [PAPER])
+  await gone(`DELETE FROM platform_setting WHERE key = 'rules.paper-agreements'`)
+  await gone(`DELETE FROM setting_change WHERE key = 'rules.paper-agreements'`)
   await gone('DELETE FROM organization WHERE id = ANY($1)', [partners])
   if (!keep) {
     await gone(`DELETE FROM platform_setting WHERE key = 'rules.agreements'`)

@@ -1,13 +1,15 @@
 import { z } from 'zod'
 import { PARTNER_TYPES } from '../../../../../shared/utils/partnerTypes'
 import { and, eq } from 'drizzle-orm'
-import { organization, partnerProfile, partnership, user as userTable } from '~~/server/database/schema'
+import { file, organization, partnerProfile, partnership, user as userTable } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { trace } from '~~/layers/activity/server/utils/trace'
+import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { whatsappOn } from '~~/server/utils/whatsapp'
 import { signedOnSale } from '../../../../../../field/server/utils/agreementGate'
 import { requireTwoStep } from '../../../../../../booking/server/utils/twoStep'
+import { copyNeeded, PAPER_COPY_RULES } from '../../../../../shared/utils/paperCopyRules'
 import { PERCENT_RULES, percentProblem, scaleProblem } from '../../../../../shared/utils/percentRules'
 
 /**
@@ -16,7 +18,8 @@ import { PERCENT_RULES, percentProblem, scaleProblem } from '../../../../../shar
  * the host keeps their profile. Where a partner is paid is never changed
  * here: only `savePayoutAccount()` does, with two-step sign-in (#67, D290).
  * The day a paper agreement was signed needs two-step sign-in too, and is never
- * one still to come: it lets the partner's products on sale (#1381, D538).
+ * one still to come: it lets the partner's products on sale (#1381, D538). So
+ * does the photo or scan of it, which 82Brands may ask for (#1436).
  */
 // Whole percents inside System → Bookings' bounds: `percentProblem()` says so in words (#1084)
 const tier = z.object({ minDaysBefore: z.number().int().min(0).max(365), partnerKeepsPercent: z.number().min(0).max(100) })
@@ -31,7 +34,9 @@ const body = z.object({
     guestDataDays: z.number().int().min(1).max(365).optional(),
     ratesAreEstimates: z.boolean().optional(),
     status: z.enum(['active', 'paused', 'ended']).optional(),
-    signedOn: date.optional()
+    signedOn: date.optional(),
+    /** The photo or scan of the paper one, from this host's own Files */
+    agreementFileId: z.string().uuid().nullable().optional()
   }).optional(),
   profile: z.object({
     partnerType: z.enum(PARTNER_TYPES).optional(),
@@ -99,8 +104,31 @@ export default defineEventHandler(async (event) => {
     if (signedOn && signedOn > ghanaToday()) throw createError({ statusCode: 422, statusMessage: 'Signed on: a day still to come can\'t be when it was signed' })
     await requireTwoStep(user.id, 'change the day a paper agreement was signed')
   }
+  const fileId = input.agreement?.agreementFileId
+  const newFile = fileId !== undefined && fileId !== deal.agreementFileId
+  if (newFile) {
+    await requireTwoStep(user.id, 'change the copy of a paper agreement')
+  }
+  const copyRules = await rulesNow(PAPER_COPY_RULES)
+  const kind = input.profile?.partnerType
+  let newKind: { before: string | null } | null = null
 
   await db.transaction(async (tx) => {
+    const [now] = await tx.select({ day: partnership.signedOn, copy: partnership.agreementFileId, own: partnership.paperCopy }).from(partnership).where(eq(partnership.id, deal.id)).for('update').limit(1)
+    const [is] = await tx.select({ kind: partnerProfile.partnerType }).from(partnerProfile).where(eq(partnerProfile.organizationId, deal.partnerOrganizationId)).for('update').limit(1)
+    const was = is?.kind ?? null
+    if (kind !== undefined && kind !== was) {
+      newKind = { before: was }
+      // Who needs a copy is 82Brands' to say, and it goes by the kind: a host can't step out of it (#1436)
+      if (!isSystemAdmin((user as { role?: string | null }).role) && copyNeeded(null, was, copyRules) && !copyNeeded(null, kind, copyRules)) throw createError({ statusCode: 403, statusMessage: 'Type: 82Brands asks for a copy of the agreement from this kind of partner, so only 82Brands can change it to one it doesn\'t ask' })
+    }
+    // Locked, so nobody archives it in Files at that moment
+    if (newFile && fileId && !(await tx.select({ id: file.id }).from(file).where(and(eq(file.id, fileId), eq(file.organizationId, org.id), eq(file.isActive, true))).for('update').limit(1)).length) throw createError({ statusCode: 400, statusMessage: 'That copy isn\'t in your Files' })
+    // Only when the day or its copy changes: a day written down before a copy was asked for never stops another save
+    if (newDay || newFile) {
+      const [day, copy] = [signedOn === undefined ? now!.day : signedOn, fileId === undefined ? now!.copy : fileId]
+      if (day && !copy && copyNeeded(now!.own, kind ?? was, copyRules)) throw createError({ statusCode: 422, statusMessage: 'Signed on: this partner\'s paper agreement needs a photo or scan. Add it with the day' })
+    }
     if (input.name) await tx.update(organization).set({ name: input.name }).where(eq(organization.id, deal.partnerOrganizationId))
     if (input.agreement && Object.keys(input.agreement).length) await tx.update(partnership).set(input.agreement).where(eq(partnership.id, deal.id))
     if (input.profile && Object.keys(input.profile).length) {
@@ -113,9 +141,9 @@ export default defineEventHandler(async (event) => {
     action: 'partner.update',
     userId: user.id,
     subject: { type: 'partnership', id: deal.id },
-    change: [...(input.name ? ['name'] : []), ...Object.keys(input.agreement ?? {}), ...Object.keys(input.profile ?? {})]
+    change: [...(input.name ? ['name'] : []), ...Object.keys(input.agreement ?? {}), ...Object.keys(input.profile ?? {}).filter(f => f !== 'partnerType' || newKind)]
       // Which day, and the one before it: the rest says only that it changed
-      .map(field => field === 'signedOn' && newDay ? { field, before: deal.signedOn, after: signedOn } : { field })
+      .map(field => field === 'signedOn' && newDay ? { field, before: deal.signedOn, after: signedOn } : field === 'agreementFileId' && newFile ? { field, before: deal.agreementFileId, after: fileId } : field === 'partnerType' && newKind ? { field, before: newKind.before, after: kind } : { field })
   })
   // Guests see the change on their next page load (#177)
   await clearPublicCaches()

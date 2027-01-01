@@ -99,10 +99,12 @@ Guests see when it runs on the experience page ("Weekends at 10:00 and 14:00") a
 ## Partners
 
 The **Partners** tab shows each partner. Tap one to set:
-- the agreement: how we pay, rates fixed until, the day a paper one was signed (**Signed on**: needs two-step sign-in, and can't be a day still to come), how long they keep guest details, and the cancellation scale (what they keep when a guest cancels);
+- the agreement: how we pay, rates fixed until, the day a paper one was signed (**Signed on**: needs two-step sign-in, and can't be a day still to come) and a photo or scan of it, how long they keep guest details, and the cancellation scale (what they keep when a guest cancels);
 - their details: WhatsApp for notices, and where they're paid (read only: the partner sets it under Your money, or a sys-admin on [Payouts](18-payouts.md#pay-now-by-paystack-transfer-82brands));
 - their **time to answer** (below);
 - their **licences and checks** (below).
+
+**A copy of a paper agreement.** Beside **Signed on**, tap **Add a photo or scan**: a phone offers its camera. It holds one file: a photo of the signed page, or a PDF of all pages. It goes into your Files, and **Save** puts it on the agreement. It is optional unless 82Brands asks for one from this partner. Then the day can't be saved without it. Files won't archive it while it is on the agreement. Where a copy is asked of this **Type** of partner, only 82Brands can change it to one that isn't asked.
 
 ### Time to answer
 
