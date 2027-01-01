@@ -79,6 +79,8 @@ Never point it at Supabase production: it refuses `NODE_ENV=production`, and alt
 
 `scripts/seed-catalogue.mjs` loads three files in one transaction. It runs after every migration on `develop` (`migrate.yml`) and twice in the smoke test, where the second run must create nothing.
 
+**For the checks, seed with `NODE_ENV=test`** (#1014, D543): the test data below is then loaded whatever the day, 90 days from today in place of its end dates. The smoke test does, and so does a local database made for it. Staging never does, so there the dates stand; production loads none of it.
+
 | File | What | How it loads |
 | --- | --- | --- |
 | `seeds/themes.json` | The 10 themes (#20, `code/19-themes-seed.md`) | Upserted by slug: **the repository wins**. Change wording in the file, not the database |
