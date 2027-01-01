@@ -105,6 +105,8 @@ export async function putSponsorOn(ask: PutOnAsk, userId: string): Promise<{ id:
 /** Takes it off a hunt still to come, while no money has arrived for it and no invoice was raised */
 export async function takeSponsorOff(id: string, userId: string): Promise<void> {
   await getAdminDB().transaction(async (tx) => {
+    // Its row first: an invoice being raised holds it
+    await tx.select({ id: huntSponsor.id }).from(huntSponsor).where(eq(huntSponsor.id, id)).for('update')
     if (await tx.$count(sponsorInvoice, eq(sponsorInvoice.huntSponsorId, id))) throw refuse(409, 'An invoice was raised for it, so it stays. Switch the sponsor off to take its name away.')
     const [gone] = await tx.delete(huntSponsor).where(and(eq(huntSponsor.id, id), isNull(huntSponsor.receivedOn), isNull(huntSponsor.report))).returning({ id: huntSponsor.id })
     if (!gone) throw refuse(409, 'Its money has arrived or its report is made, so it stays. Switch the sponsor off to take its name away.')
@@ -162,7 +164,7 @@ export async function makeReports(): Promise<number> {
 }
 
 export interface SponsorForAdmin { id: string, kind: string, name: string, line: string | null, logoUrl: string | null, enabled: boolean, billing: { name: string | null, address: string | null, tin: string | null } }
-export interface SponsoredForAdmin { id: string, sponsor: string, title: string, onDate: string, byTicket: boolean, places: SponsorPlace[], fundsPesewas: number, receivedOn: string | null, report: SponsorReport | null, /** The newest first; one at most stands */ invoices: InvoiceForAdmin[], /** Its sponsor has a name to bill */ billable: boolean }
+export interface SponsoredForAdmin { id: string, sponsor: string, title: string, onDate: string, byTicket: boolean, places: SponsorPlace[], fundsPesewas: number, receivedOn: string | null, report: SponsorReport | null, /** The newest first; one at most stands */ invoices: InvoiceForAdmin[], /** Its sponsor has a name to bill */ billable: boolean, /** The hunt was called off, or refunded */ off: boolean }
 /** Everything on System → Hunts → Sponsors */
 export async function sponsorPage() {
   const db = getAdminDB()
@@ -177,7 +179,7 @@ export async function sponsorPage() {
   return {
     open: rules.open === 'on',
     sponsors: sponsors as SponsorForAdmin[],
-    sponsored: rows.map(({ s, name, clips, billTo }): SponsoredForAdmin => ({ id: s.id, sponsor: name, title: s.title, onDate: s.onDate, byTicket: !!s.ticketId, places: s.places, fundsPesewas: s.fundsPesewas, receivedOn: s.receivedOn, report: withClips(s.report, clips), invoices: money.invoices.get(s.id) ?? [], billable: !!billTo })),
+    sponsored: rows.map(({ s, name, clips, billTo }): SponsoredForAdmin => ({ id: s.id, sponsor: name, title: s.title, onDate: s.onDate, byTicket: !!s.ticketId, places: s.places, fundsPesewas: s.fundsPesewas, receivedOn: s.receivedOn, report: withClips(s.report, clips), invoices: money.invoices.get(s.id) ?? [], billable: !!billTo, off: money.off.has(s.id) })),
     months: money.months,
     // What can still be sponsored: a hunt opened for a group, or one on sale
     hunts: [...hunts.map(h => ({ hunt: h.id, ticket: null, title: h.title, onDate: h.startsAt.toISOString().slice(0, 10) })), ...tickets.map(t => ({ hunt: null, ticket: t.id, title: t.title, onDate: t.onDate }))]

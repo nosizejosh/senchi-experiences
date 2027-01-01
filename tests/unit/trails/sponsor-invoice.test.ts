@@ -30,20 +30,21 @@ describe('a sponsor\'s invoice (#1338, D526)', () => {
 describe('sponsors\' money by month', () => {
   const inv = (issuedOn: string, taxesPesewas = 0) => ({ issuedOn, totalPesewas: 50000, taxesPesewas })
   const rows = [
-    { onDate: '2027-03-13', fundsPesewas: 50000, receivedOn: '2027-04-02', invoice: inv('2027-02-28', 8000) },
-    { onDate: '2027-03-20', fundsPesewas: 20000, receivedOn: null, invoice: null },
-    { onDate: '2027-04-10', fundsPesewas: 30000, receivedOn: '2027-04-01', invoice: null },
-    { onDate: '2027-04-11', fundsPesewas: 0, receivedOn: null, invoice: null }
+    { off: false, onDate: '2027-03-13', fundsPesewas: 50000, receivedOn: '2027-04-02', invoice: inv('2027-02-28', 8000) },
+    { off: false, onDate: '2027-03-20', fundsPesewas: 20000, receivedOn: null, invoice: null },
+    { off: false, onDate: '2027-04-10', fundsPesewas: 30000, receivedOn: '2027-04-01', invoice: null },
+    { off: false, onDate: '2027-04-11', fundsPesewas: 0, receivedOn: null, invoice: null },
+    { off: true, onDate: '2027-04-12', fundsPesewas: 70000, receivedOn: null, invoice: null }
   ]
-  it('each amount is in the month it happened, and a gift in kind in none', () => {
+  it('each amount is in the month it happened; a gift in kind and a hunt called off in none; money with no invoice says so', () => {
     expect(sponsorMonths(rows)).toEqual([
-      { month: '2027-04', agreedPesewas: 30000, invoicedPesewas: 0, arrivedPesewas: 80000, taxesPesewas: 8000 },
-      { month: '2027-03', agreedPesewas: 70000, invoicedPesewas: 0, arrivedPesewas: 0, taxesPesewas: 0 },
-      { month: '2027-02', agreedPesewas: 0, invoicedPesewas: 50000, arrivedPesewas: 0, taxesPesewas: 0 }
+      { month: '2027-04', agreedPesewas: 30000, invoicedPesewas: 0, arrivedPesewas: 80000, uninvoicedPesewas: 30000, taxesPesewas: 8000 },
+      { month: '2027-03', agreedPesewas: 70000, invoicedPesewas: 0, arrivedPesewas: 0, uninvoicedPesewas: 0, taxesPesewas: 0 },
+      { month: '2027-02', agreedPesewas: 0, invoicedPesewas: 50000, arrivedPesewas: 0, uninvoicedPesewas: 0, taxesPesewas: 0 }
     ])
     expect(sponsorMonths([])).toEqual([])
   })
   it('copies into a sheet, in cedis', () => {
-    expect(sponsorMonthsText(sponsorMonths(rows)).split('\n')).toEqual(['Month\tAgreed\tInvoiced\tArrived\tTaxes in it', '2027-04\t300.00\t0.00\t800.00\t80.00', '2027-03\t700.00\t0.00\t0.00\t0.00', '2027-02\t0.00\t500.00\t0.00\t0.00'])
+    expect(sponsorMonthsText(sponsorMonths(rows)).split('\n')).toEqual(['Month\tAgreed\tInvoiced\tArrived\tOf it, not invoiced\tTaxes in the rest', '2027-04\t300.00\t0.00\t800.00\t300.00\t80.00', '2027-03\t700.00\t0.00\t0.00\t0.00\t0.00', '2027-02\t0.00\t500.00\t0.00\t0.00\t0.00'])
   })
 })

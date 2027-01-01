@@ -94,7 +94,6 @@ async function raise() {
   const x = raising.value!
   if (await act('raise', 'Invoice raised. Download it and send it to them', () => $fetch(`/api/admin/hunts/sponsored/${x.id}/invoices`, { method: 'POST', body: { amountPesewas: x.fundsPesewas, po: po.value, confirm: true } }))) {
     raising.value = null
-    po.value = ''
   }
 }
 const voiding = ref<{ id: string, number: string } | null>(null)
@@ -103,8 +102,16 @@ async function voidIt() {
   const x = voiding.value!
   if (await act('void', `${x.number} is void`, () => $fetch(`/api/admin/hunts/sponsored/${x.id}/invoices/void`, { method: 'POST', body: { number: x.number, reason: voidWhy.value } }))) {
     voiding.value = null
-    voidWhy.value = ''
   }
+}
+/* Each opens empty: what was typed for one sponsor never lands on another's */
+function startRaise(x: Sponsored) {
+  po.value = ''
+  raising.value = x
+}
+function startVoid(x: Sponsored) {
+  voidWhy.value = ''
+  voiding.value = { id: x.id, number: standing(x)!.number }
 }
 const standing = (x: Sponsored) => x.invoices.find(i => !i.void)
 async function copyMonths() {
@@ -200,7 +207,10 @@ async function copyReport(x: Sponsored) {
             <p class="text-sm text-muted">{{ x.sponsor }} · on {{ placeNames(x.places) }}</p>
             <p class="text-sm">{{ x.fundsPesewas ? `${staffCedis(x.fundsPesewas)} agreed, ${x.receivedOn ? `arrived ${day(x.receivedOn)}` : 'not arrived yet'}` : 'No money agreed' }}</p>
             <p v-if="x.invoices.length" class="text-sm">Invoice: <template v-for="(i, n) in x.invoices" :key="i.number"><template v-if="n">, </template><a class="underline" :href="`/api/admin/hunts/sponsored/${x.id}/invoices/${i.number}`">{{ i.number }}</a>{{ i.void ? ' (void)' : '' }}</template></p>
-            <p v-else-if="x.fundsPesewas && !x.billable" class="text-sm text-muted">To raise its invoice, say who to bill, above.</p>
+            <p v-if="standing(x) && x.off" class="text-sm font-medium">The hunt was called off: void its invoice.</p>
+            <p v-else-if="standing(x) && standing(x)!.day !== x.onDate" class="text-sm font-medium">The hunt's day has changed since: void its invoice and raise another.</p>
+            <p v-else-if="x.off && x.fundsPesewas && !x.receivedOn" class="text-sm text-muted">The hunt was called off, so there is nothing to bill for.</p>
+            <p v-else-if="!x.invoices.length && x.fundsPesewas && !x.billable" class="text-sm text-muted">To raise its invoice, say who to bill, above.</p>
             <ul v-if="x.report" class="text-sm">
               <li v-for="l in reportWords(day(x.onDate), x.report).slice(1)" :key="l">{{ l }}</li>
             </ul>
@@ -209,8 +219,8 @@ async function copyReport(x: Sponsored) {
           <div class="flex flex-wrap gap-2">
             <UButton v-if="x.report" label="Copy the report" icon="i-lucide-copy" color="neutral" variant="outline" size="sm" @click="copyReport(x)" />
             <UButton v-if="x.fundsPesewas && !x.receivedOn" label="The money arrived" color="neutral" variant="outline" size="sm" @click="paying = x" />
-            <UButton v-if="x.fundsPesewas && x.billable && !standing(x)" label="Raise its invoice" color="neutral" variant="outline" size="sm" @click="raising = x" />
-            <UButton v-if="standing(x) && !x.receivedOn" label="Void the invoice" color="neutral" variant="ghost" size="sm" @click="voiding = { id: x.id, number: standing(x)!.number }" />
+            <UButton v-if="x.fundsPesewas && x.billable && !x.off && !standing(x)" label="Raise its invoice" color="neutral" variant="outline" size="sm" @click="startRaise(x)" />
+            <UButton v-if="standing(x)" label="Void the invoice" color="neutral" variant="ghost" size="sm" @click="startVoid(x)" />
             <UButton v-if="!x.report && !x.receivedOn && !x.invoices.length" label="Take it off" color="neutral" variant="ghost" size="sm" :loading="busy === x.id" @click="act(x.id, 'Taken off', () => $fetch(`/api/admin/hunts/sponsored/${x.id}`, { method: 'DELETE' }))" />
           </div>
         </div>
@@ -223,14 +233,14 @@ async function copyReport(x: Sponsored) {
         <UButton label="Copy for a sheet" icon="i-lucide-copy" color="neutral" variant="outline" size="sm" @click="copyMonths" />
       </div>
       <div class="overflow-x-auto" tabindex="0" role="region" aria-labelledby="months-h">
-        <table class="w-full min-w-[34rem] text-sm">
-          <thead><tr class="text-left text-muted"><th scope="col" class="py-2 font-medium">Month</th><th v-for="h in ['Agreed', 'Invoiced', 'Arrived', 'Taxes in it']" :key="h" scope="col" class="py-2 text-right font-medium">{{ h }}</th></tr></thead>
+        <table class="w-full min-w-[40rem] text-sm">
+          <thead><tr class="text-left text-muted"><th scope="col" class="py-2 font-medium">Month</th><th v-for="h in ['Agreed', 'Invoiced', 'Arrived', 'Of it, not invoiced', 'Taxes in the rest']" :key="h" scope="col" class="py-2 text-right font-medium">{{ h }}</th></tr></thead>
           <tbody class="divide-y divide-default">
-            <tr v-for="m in data.months" :key="m.month"><th scope="row" class="py-2 text-left font-normal">{{ formatDate(new Date(`${m.month}-01T00:00:00Z`), { month: 'long', year: 'numeric', timeZone: 'UTC' }) }}</th><td v-for="(v, n) in [m.agreedPesewas, m.invoicedPesewas, m.arrivedPesewas, m.taxesPesewas]" :key="n" class="py-2 text-right tabular-nums">{{ staffCedis(v) }}</td></tr>
+            <tr v-for="m in data.months" :key="m.month"><th scope="row" class="py-2 text-left font-normal">{{ formatDate(new Date(`${m.month}-01T00:00:00Z`), { month: 'long', year: 'numeric', timeZone: 'UTC' }) }}</th><td v-for="(v, n) in [m.agreedPesewas, m.invoicedPesewas, m.arrivedPesewas, m.uninvoicedPesewas, m.taxesPesewas]" :key="n" class="py-2 text-right tabular-nums">{{ staffCedis(v) }}</td></tr>
           </tbody>
         </table>
       </div>
-      <p class="text-sm text-muted">Agreed by the hunt's day, invoiced by the day it was raised, arrived by the day it reached the account. Reports, which is each host's, doesn't have it; rule R4, how close sales are to VAT, does.</p>
+      <p class="text-sm text-muted">Agreed by the hunt's day, invoiced by the day it was raised, arrived by the day it reached the account. What came with no invoice has no taxes worked out: raise one. Reports, which is each host's, doesn't have it; rule R4, how close sales are to VAT, does.</p>
     </section>
 
     <UModal :open="!!billing" title="Who to bill" description="As it is registered, for the invoice. Players never see it. An invoice keeps the details it was raised with." @update:open="v => { if (!v) billing = null }">

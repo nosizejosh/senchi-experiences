@@ -232,9 +232,11 @@ try {
   const sponsorId = randomUUID()
   made.sponsor = sponsorId
   await q(`INSERT INTO sponsor (id, organization_id, kind, name) SELECT $1, id, 'mall', 'Measures mall' FROM organization WHERE is_platform ORDER BY created_at LIMIT 1`, [sponsorId])
-  for (const [on, funds, seq] of [['2019-04-20', 12000, 1], ['2019-05-20', 90000, 2]]) {
+  for (const [on, funds, seq] of [['2019-04-20', 12000, 1], ['2019-05-20', 90000, 2], ['2019-04-22', 3000, null]]) {
     const id = randomUUID()
     await q(`INSERT INTO hunt_sponsor (id, organization_id, sponsor_id, title, on_date, places, funds_pesewas, received_on, received_reference) SELECT $1, organization_id, id, 'Measures hunt', $2, '["cards"]', $3, $2, 'GCB 1' FROM sponsor WHERE id = $4`, [id, on, funds, sponsorId])
+    if (!seq) continue
+    if (seq === 1) await q(`INSERT INTO sponsor_invoice (id, organization_id, hunt_sponsor_id, year, seq, number, content, total_pesewas, voided_at, void_reason) SELECT gen_random_uuid(), organization_id, id, 2019, 9, 'SPN-2019-0009', '{"taxes":[{"label":"VAT","rateBp":2000,"amountPesewas":6000}]}', 12000, now(), 'Wrong name' FROM hunt_sponsor WHERE id = $1`, [id])
     await q(`INSERT INTO sponsor_invoice (id, organization_id, hunt_sponsor_id, year, seq, number, content, total_pesewas) SELECT gen_random_uuid(), organization_id, id, 2019, $2::int, 'SPN-2019-000' || $2, $3, $4 FROM hunt_sponsor WHERE id = $1`, [id, seq, JSON.stringify({ taxes: [{ label: 'VAT', rateBp: 2000, amountPesewas: funds / 6 }] }), funds])
   }
 
@@ -270,8 +272,8 @@ try {
   console.log('== the others, by hand')
   const read = async (measure, day) => Object.fromEntries(Object.entries(await at(measure, day)).map(([k, p]) => [k, p.value]))
   const vat = await read('vat_turnover_12m', '2019-04-30')
-  // 405,000 and 296,000 from guests, and 10,000 of a sponsor's 12,000: 2,000 of it is taxes (#1338)
-  same(`${vat.guest_price} ${vat.margin}`, '415000 306000', 'sales for VAT, on guest price and on margin, a hunt\'s sponsor in both')
+  // 405,000 and 296,000 from guests, and 13,000 from sponsors: 12,000 less the 2,000 of taxes its standing invoice says (a void one said 6,000), and 3,000 that came with none (#1338)
+  same(`${vat.guest_price} ${vat.margin}`, '418000 309000', 'sales for VAT, on guest price and on margin, a hunt\'s sponsor in both')
   const back = await read('refund_share_60d', '2019-04-30')
   same(`${back['']} ${back[`partner:${p1}`]} ${back[`partner:${p2}`]}`, '1633 125 7500', 'refunds: all, and each partner\'s: a no is its own partner\'s, a guest\'s change of mind nobody\'s')
   const comp = await read('company_concentration_12m', '2019-04-30')

@@ -281,4 +281,4 @@ Start with a sponsor on a hunt for GH₵5,000, its money not arrived (G2, step 1
 2. Look at **Sponsors' money by month**, tap **Copy for a sheet** and paste it into one.
 3. Look at **System → Rules**, R4, the next morning.
 
-**Expected:** 1: "Paid" and the day; **Void the invoice** is gone. 2: this month has GH₵5,000.00 invoiced once and arrived; the paste is five columns. 3: both of R4's figures are up by the amount, less its taxes.
+**Expected:** 1: "Paid" and the day. 2: this month has GH₵5,000.00 invoiced once and arrived, and nothing **not invoiced**; the paste is six columns. 3: both of R4's figures are up by the amount, less its taxes.

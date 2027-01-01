@@ -236,7 +236,7 @@ export async function applyStatus (e: { id: string, ref: string | null, status: 
 }
 
 /** Worth a text soon when it hasn't arrived: an ask's clock is running, or it is about today */
-export const URGENT_KINDS = ['partner_ask', 'trip_today', 'weather_alert', 'weather_move_answer', 'weather_change', 'partner_move', 'partner_change', 'team_alert', 'partner_chase', 'driver_ask', 'driver_details', 'duty_page', 'trip_news'] as const
+export const URGENT_KINDS = ['partner_ask', 'trip_today', 'weather_alert', 'weather_move_answer', 'weather_change', 'partner_move', 'partner_change', 'team_alert', 'partner_chase', 'driver_ask', 'driver_details', 'duty_page', 'trip_news', 'hunt_ticket'] as const
 
 export interface CoverTimes {
   /** Minutes an urgent message may wait to be delivered before its text goes */
@@ -253,7 +253,8 @@ export interface CoverTimes {
  * trying and tells us nothing); and a text the provider refused, tried again
  * less and less often. An ask, a move or a change already answered or out of
  * time, or a call to whoever is on duty that somebody took, gets none, nor does an
- * occasion that closed again, a driver who changed since or one asked for and given.
+ * occasion that closed again, a driver who changed since or one asked for and given,
+ * nor a hunt said to be on, or moved, that has been called off or has started since.
  * A call's text goes half way to the next person's turn, so it is still theirs to take.
  * Words kept for cover go after two days.
  */
@@ -276,6 +277,9 @@ export async function sweepCovers (t: CoverTimes): Promise<string[]> {
       and (m.kind <> 'driver_details' or exists (select 1 from trip_driver d join booking_line l on l.id = d.booking_line_id where m.subject = l.id::text || ':' || d.version::text || ':' || l.on_date::text))
       and (m.kind <> 'driver_ask' or exists (select 1 from booking_line l where l.id = m.line_id and l.status in ('held', 'quoted', 'accepted') and not exists (select 1 from trip_driver d where d.booking_line_id = l.id)))
       and (m.kind <> 'gate_ask' or ${t.daytime} and exists (select 1 from gate_ask a where a.id::text = m.subject and a.stopped_at is null and a.used_at is null and a.ends_at > now()))
+      and (m.kind <> 'hunt_ticket' or case when m.subject like 'on:%'
+        then exists (select 1 from hunt_ticket h where h.id::text = split_part(m.subject, ':', 2) and h.status = 'going' and (h.on_date + h.starts::time) at time zone 'UTC' > now())
+        else not exists (select 1 from hunt_ticket_booking x join hunt_ticket_booking y on y.ticket_id = x.ticket_id and y.booking_id = x.booking_id and y.created_at > x.created_at where x.id::text = m.subject) end)
       and (m.kind <> 'occasion_open' or ${t.daytime} and exists (select 1 from interest_signup i join theme t on t.id = i.theme_id where i.id::text = split_part(m.subject, ':', 1) and i.forgotten_at is null and t.opened_at is not null))
     limit 50`)).rows as Array<{ id: string }>
   const out: string[] = []

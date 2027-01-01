@@ -138,6 +138,7 @@ Checks: `trail-privacy.test.ts`, `sponsor.test.ts`; `hunt-holders-check.mjs`, `h
 - **There is no "paid" on an invoice:** `hunt_sponsor.received_on` says it, written by `sponsorPaid()`. A partial unique index lets one stand for each hunt.
 - **Lock order:** the sponsored hunt's row, then the series' advisory lock.
 - `sponsorsPaid()` in `layers/rules/server/measures/money.ts` gives R4 the money without its taxes; `measures-check.mjs` holds it to a sum done by hand.
+- **A late text never says what is no longer true:** `sweepCovers()` looks at the ticket before it covers a `hunt_ticket` message.
 - `writeTo()` offers `hunt_news` first, with `ticketNews().line`. Off, unapproved or refused, the text goes.
 
 | Route | Who |

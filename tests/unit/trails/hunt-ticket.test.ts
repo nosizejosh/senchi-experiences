@@ -96,8 +96,8 @@ describe('what a ticket holder reads', () => {
       expect(n.line).not.toMatch(/[\n\t]| {2}|https?:/)
       const t = template('hunt_news', ['SNCH-7KQ2MD', n.line], { link: 'SNCH-7KQ2MD?token=x' })
       expect(t.body).toHaveLength(3)
-      // Meta's limit for a whole body
-      expect(t.body.join('').length).toBeLessThan(900)
+      // `templateValue()` cuts a value at 400
+      expect(n.line.length).toBeLessThanOrEqual(400)
     }
     expect(news({ what: 'moved', moveTo: '2027-03-20', until }).line).toBe('Hill Town Hunt moves from Sat 13 Mar to Sat 20 Mar, same time, 10:00. Too few people had tickets by the cutoff. Your ticket has moved with it. If that day doesn\'t suit you, ask from your booking\'s page before Wed 17 Mar at 10:00 and all your money goes back.')
   })

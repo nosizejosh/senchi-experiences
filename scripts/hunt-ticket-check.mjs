@@ -325,6 +325,8 @@ try {
   check(seen.every(x => x.status === 200) && [seen[0], seen[2]].every(x => x.text.includes('Check hunt four')) && !seen.some(x => x.text.includes('Secretmark')), `a booking of it names the hunt and never the sponsor (${seen.map(x => x.status).join(' ')})`)
   const money = more => admin('POST', `/api/admin/hunts/sponsored/${on}/paid`, { on: inDays(0), reference: 'GCB 1234', amountPesewas: 500000, seen: true, ...more })
   // Its invoice (#1338, D526)
+  const monthNow = async () => (await admin('GET', '/api/admin/hunts/sponsors')).json.months.find(x => x.month === inDays(0).slice(0, 7)) ?? { invoicedPesewas: 0, arrivedPesewas: 0 }
+  const none = await monthNow()
   const invoice = (body, at = '') => admin('POST', `/api/admin/hunts/sponsored/${on}/invoices${at}`, body)
   const bill = { amountPesewas: 500000, po: 'PO 12', confirm: true }
   const page = async () => (await admin('GET', '/api/admin/hunts/sponsors')).json
@@ -344,14 +346,17 @@ try {
   check((await invoice({ number, reason: 'x' }, '/void')).status === 400 && (await invoice({ number, reason: 'Wrong address' }, '/void')).status === 200 && (await invoice({ number, reason: 'Wrong address' }, '/void')).status === 409 && (await pdf(number)).text.includes('VOID'), 'voided once, with why; it still downloads, marked void')
   const again = (await invoice(bill)).json?.number
   check(again && again !== number && (await mineOn()).invoices.map(x => `${x.number} ${x.void}`).join() === `${again} false,${number} true`, `then another, with the next number (${again})`)
-  const month = inDays(0).slice(0, 7)
-  const monthNow = async () => (await page()).months.find(x => x.month === month)
   const early = await monthNow()
   check((await money({ amountPesewas: 400000 })).status === 409 && (await money({ on: inDays(1) })).status === 400 && (await money({ seen: false })).status === 400, 'its money: another amount, a day to come or unseen, refused')
   check((await money()).status === 200 && (await money()).status === 409, 'written down once')
   const month2 = await monthNow()
-  check(early.invoicedPesewas === 500000 && month2.arrivedPesewas - early.arrivedPesewas === 500000 && (await pdf(again)).text.includes('Thank you'), `in this month's totals: invoiced once, and arrived; its invoice says paid (${JSON.stringify(month2)})`)
-  check((await invoice({ number: again, reason: 'Too late' }, '/void')).status === 409, 'a paid one can\'t be voided')
+  check(early.invoicedPesewas - none.invoicedPesewas === 500000 && month2.arrivedPesewas - early.arrivedPesewas === 500000 && (await pdf(again)).text.includes('Thank you'), `in this month's totals: invoiced once, and arrived; its invoice says paid (${JSON.stringify(month2)})`)
+  check((await invoice({ number: again, reason: 'Wrong TIN' }, '/void')).status === 200 && (await monthNow()).uninvoicedPesewas === 500000, 'a paid one with a mistake is voided too, and its money says it has no invoice')
+  const third = (await invoice(bill)).json?.number
+  check((await pdf(third)).text.includes('Thank you') && (await monthNow()).uninvoicedPesewas === 0, `and another says paid at once (${third})`)
+  await q(`UPDATE hunt SET stopped_at = now(), stopped_reason = 'Rain' WHERE id = $1`, [h.id])
+  check((await mineOn()).off === true && (await invoice({ number: third, reason: 'Called off' }, '/void')).status === 200 && (await invoice(bill)).status === 409, 'called off: nothing to bill for')
+  await q(`UPDATE hunt SET stopped_at = NULL, stopped_reason = NULL WHERE id = $1`, [h.id])
   check((await admin('DELETE', `/api/admin/hunts/sponsored/${on}`)).status === 409, 'once its money is in, it can\'t be taken off')
   // Six played in two teams, one more never said yes; one team found all three
   const people = []
