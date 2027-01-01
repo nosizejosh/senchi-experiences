@@ -156,7 +156,7 @@ export interface TicketNews {
 }
 const ended = (s: string) => /[.!?]$/.test(s) ? s : `${s}.`
 /** What a ticket holder is told: a text and an email. The sponsor is never named in either */
-export function ticketNews(n: TicketNews): { sms: string, subject: string, text: string } {
+export function ticketNews(n: TicketNews): { sms: string, subject: string, text: string, /** The same in one line, for WhatsApp's `hunt_news` (#1338) */ line: string } {
   const day = shortDay(n.date)
   const why = n.calledOff ? ended(n.calledOff) : 'Too few people had tickets by the cutoff.'
   const said = n.what === 'on'
@@ -167,6 +167,7 @@ export function ticketNews(n: TicketNews): { sms: string, subject: string, text:
   return {
     sms: `${brandLead(n.brand)}: ${said.first} ${said.next} ${n.code}. ${n.link}`,
     subject: said.subject,
+    line: `${said.first} ${said.next}`.replace(/\s+/g, ' ').trim(),
     text: [said.first, '', said.next, '', `Your booking: ${n.link}`, '', brandSignOff(n.brand, null)].join('\n')
   }
 }

@@ -198,6 +198,14 @@ export const WHATSAPP_TEMPLATES = {
     examples: ['123456'],
     link: { text: 'Copy code', path: '', example: '123456' }
   },
+  hunt_news: {
+    to: 'guest',
+    urgent: true,
+    when: 'A public hunt goes ahead, moves to its second day, or is off and refunded',
+    body: 'News about the hunt in your {{name}} booking {{1}}: {{2}} The details are on your booking page.',
+    examples: ['SNCH-7KQ2MD', 'Hill Town Hunt moves from Sat 13 Mar to Sat 20 Mar, same time, 10:00. Too few people had tickets by the cutoff. Your ticket has moved with it. If that day doesn\'t suit you, ask from your booking\'s page before Wed 17 Mar at 10:00 and all your money goes back.'],
+    link: BOOKING_LINK
+  },
   partner_ask: {
     to: 'partner',
     urgent: true,

@@ -29,7 +29,7 @@ export const TRAIL_RULES: RuleGroup<TrailRules> = {
     { key: 'seeMetres', kind: 'number', label: 'Treasures show from', help: 'On a boat trip, at least twice as far as they open.', unit: 'metres', min: 50, max: 2000 },
     { key: 'waterMetres', kind: 'number', label: 'The camera closes near water within', help: 'Measured from each treasure marked By the water.', unit: 'metres', min: 20, max: 200 },
     { key: 'walkKmh', kind: 'number', label: 'Walking faster than this closes the view', unit: 'kmh', min: 1, max: 4 },
-    { key: 'clipSeconds', kind: 'number', label: 'A shared clip\'s length', unit: 'seconds', min: 10, max: 30 },
+    { key: 'clipSeconds', kind: 'number', label: 'A shared clip\'s length', help: 'On a trail, and in a hunt.', unit: 'seconds', min: 10, max: 30 },
     { key: 'maxTreasures', kind: 'number', label: 'Treasures on one trail', unit: 'count', min: 3, max: 30 }
   ],
   defaults: { foundMetres: 25, boatMetres: 300, seeMetres: 400, waterMetres: 30, walkKmh: 2, clipSeconds: 20, maxTreasures: 12 }

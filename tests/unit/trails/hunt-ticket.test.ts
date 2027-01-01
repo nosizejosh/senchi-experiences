@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { template } from '../../../layers/messaging/shared/utils/templates'
 import { readdirSync, readFileSync } from 'node:fs'
 import { decideAt, needWords, promiseWords, startsAt, ticketBlockers, ticketNews, ticketVerdict, type TicketAsk, type TicketNews, type TicketProduct } from '../../../layers/trails/shared/utils/huntTicket'
 import { HUNT_TICKET_RULES } from '../../../layers/trails/shared/utils/huntTicketRules'
@@ -88,6 +89,17 @@ describe('what a ticket holder reads', () => {
     expect(n.subject).toContain(' is on (')
     expect(n.sms).toContain('each plays on their own phone')
     expect(n.text).not.toMatch(/money|refund/i)
+  })
+  it('the same news in one line, for WhatsApp\'s template, however it was typed (#1338)', () => {
+    const until = new Date('2027-03-17T10:00:00Z')
+    for (const n of [news({ what: 'on' }), news({ what: 'moved', moveTo: '2027-03-20', until }), news({ calledOff: 'Heavy rain\nall day' }), news({ what: 'unpaid' })]) {
+      expect(n.line).not.toMatch(/[\n\t]| {2}|https?:/)
+      const t = template('hunt_news', ['SNCH-7KQ2MD', n.line], { link: 'SNCH-7KQ2MD?token=x' })
+      expect(t.body).toHaveLength(3)
+      // `templateValue()` cuts a value at 400
+      expect(n.line.length).toBeLessThanOrEqual(400)
+    }
+    expect(news({ what: 'moved', moveTo: '2027-03-20', until }).line).toBe('Hill Town Hunt moves from Sat 13 Mar to Sat 20 Mar, same time, 10:00. Too few people had tickets by the cutoff. Your ticket has moved with it. If that day doesn\'t suit you, ask from your booking\'s page before Wed 17 Mar at 10:00 and all your money goes back.')
   })
   it('the headline until the least is reached', () => {
     expect([0, 5, 7, 8, 11].map(s => needWords(s, 8))).toEqual(['Eight more and it\'s on', 'Three more and it\'s on', 'One more and it\'s on', 'It\'s on', 'It\'s on'])

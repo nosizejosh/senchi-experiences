@@ -133,7 +133,7 @@ export const RULEBOOK: BusinessRule[] = [
   },
   {
     id: 'R4', area: 'money', name: 'How close sales are to VAT',
-    measure: 'vat_turnover_12m', measures: 'Twelve months of sales, worked out twice: on the whole guest price, and on what 82Brands keeps.',
+    measure: 'vat_turnover_12m', measures: 'Twelve months of sales, worked out twice: on the whole guest price, and on what 82Brands keeps. What sponsors of hunts paid is in both.',
     limits: [
       { key: 'thresholdCedis', kind: 'number', label: 'VAT registration at', help: 'The law\'s figure, not ours: change it only when the law does.', unit: 'cedis', min: 100_000, max: 10_000_000 },
       { key: 'firstPercent', kind: 'number', label: 'Warn at', unit: 'percent', min: 10, max: 95 },

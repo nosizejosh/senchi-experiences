@@ -318,6 +318,13 @@ try {
   const unfound = ['The holdermark gate', 'The holdermark mango', cards['The holdermark gate'], cards['The holdermark mango'], word]
   check(!unfound.some(w => shown.includes(w)) && !/6\.218|0\.087/.test(shown), 'no answer held a word, a spot or a treasure not found yet')
   check(!shown.includes(MAIL) && !shown.includes('Holdercheck Guest'), 'nor who bought a ticket')
+  // A clip shared (#1337): one more, with nothing of whose, and no other phone is told that something happened
+  const clip = (token, body) => call('POST', `/api/hunts/${c.lobby.split('/hunt/')[1]}/clip`, { token, body, ip: '10.95.1.1' })
+  const [v0] = await q('SELECT version, updated_at, clips_shared FROM hunt WHERE id = $1', [hunt])
+  const went = await Promise.all([clip(fresh.token), clip(fresh.token), clip(kwame.token, { clip: 'x'.repeat(2000) })])
+  const [v1] = await q('SELECT version, updated_at, clips_shared FROM hunt WHERE id = $1', [hunt])
+  check(v0.clips_shared === 0 && went.every(y => y.status === 204 && !y.text) && v1.clips_shared === 3 && v1.version === v0.version && v1.updated_at.getTime() === v0.updated_at.getTime(), `three clips shared: a number, and nothing else changes (${went.map(y => y.status).join(' ')}; ${v1.clips_shared})`)
+  check((await clip(null)).status === 401 && (await clip('x'.repeat(43))).status === 401 && (await q('SELECT clips_shared FROM hunt WHERE id = $1', [hunt]))[0].clips_shared === 3, 'a stranger with the link adds nothing')
   await q(`UPDATE hunt SET ends_at = now() - interval '1 second', version = version + 1 WHERE id = $1`, [hunt])
   r = await fresh.look()
   check(await card(trio) === null, 'over, the booking no longer says it\'s on')
@@ -399,7 +406,7 @@ try {
   const logs = process.env.SERVER_LOG
   if (logs) {
     const log = readFileSync(logs, 'utf8')
-    check(!new RegExp(`${MAIL}|Holdercheck Guest|Efuamark|Amamark|Abenamark`).test(log) && !log.includes(trio.code + '.'), 'no guest, player or link in the server\'s log')
+    check(!new RegExp(`${MAIL}|Holdercheck Guest|Efuamark|Amamark|Abenamark`).test(log) && !log.includes(trio.code + '.') && !/POST \/api\/hunts\/\S+\/clip 204/.test(log), 'no guest, player, link or shared clip in the server\'s log')
   }
 
   if (KEEP) {
