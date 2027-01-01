@@ -16,6 +16,8 @@
  *   again, refunded; one that can't move goes to a person after five tries
  * - a server that stopped between the refund and writing it down goes on
  * - each ticket holder is told once, and no guest is in the server's log
+ * - a sponsor's invoice: one at a time, for what was agreed, voided with a
+ *   reason while unpaid, and its money in the month's totals (#1338)
  * - a sponsor's words and logo are held to a host's brand's checks, show on the
  *   cards alone, never on a booking or an invoice, and its report is counts
  *
@@ -344,11 +346,11 @@ try {
   check(again && again !== number && (await mineOn()).invoices.map(x => `${x.number} ${x.void}`).join() === `${again} false,${number} true`, `then another, with the next number (${again})`)
   const month = inDays(0).slice(0, 7)
   const monthNow = async () => (await page()).months.find(x => x.month === month)
-  const before = await monthNow()
+  const early = await monthNow()
   check((await money({ amountPesewas: 400000 })).status === 409 && (await money({ on: inDays(1) })).status === 400 && (await money({ seen: false })).status === 400, 'its money: another amount, a day to come or unseen, refused')
   check((await money()).status === 200 && (await money()).status === 409, 'written down once')
-  const after = await monthNow()
-  check(before.invoicedPesewas === 500000 && after.arrivedPesewas - before.arrivedPesewas === 500000 && (await pdf(again)).text.includes('Thank you'), `in this month's totals: invoiced once, and arrived; its invoice says paid (${JSON.stringify(after)})`)
+  const month2 = await monthNow()
+  check(early.invoicedPesewas === 500000 && month2.arrivedPesewas - early.arrivedPesewas === 500000 && (await pdf(again)).text.includes('Thank you'), `in this month's totals: invoiced once, and arrived; its invoice says paid (${JSON.stringify(month2)})`)
   check((await invoice({ number: again, reason: 'Too late' }, '/void')).status === 409, 'a paid one can\'t be voided')
   check((await admin('DELETE', `/api/admin/hunts/sponsored/${on}`)).status === 409, 'once its money is in, it can\'t be taken off')
   // Six played in two teams, one more never said yes; one team found all three

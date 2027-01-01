@@ -262,3 +262,23 @@ Needs a hunt that is on, as in C1, on a phone with a camera.
 1. After J1's hunt ends, with a sponsor on it and 5 players or more, read its report. Share another clip from the result, and look again.
 
 **Expected:** "Clips shared:" and how many were sent; one more after the second. With under 5 players there is no number at all.
+
+## K. A sponsor's invoice
+
+Start with a sponsor on a hunt for GH₵5,000, its money not arrived (G2, step 1).
+
+### K1. Raise it, and void it · 6 min · sysadmin
+**Steps:**
+1. In **System → Hunts → Sponsors** look at the sponsored hunt. Tap **Who to bill** on the sponsor and give `Hill Road Mall Ltd`, an address and the TIN `C0012345678`.
+2. Tap **Raise its invoice**, give `PO 12`, and raise it. Open its number.
+3. Tap **Void the invoice** with a reason, open the same number again, and raise another.
+
+**Expected:** 1: "To raise its invoice, say who to bill, above." until you do; then **Raise its invoice** is there. 2: a PDF, `Invoice SPN-2027-0001` or the next number, to Hill Road Mall Ltd with its TIN and PO 12, "Sponsorship of a treasure hunt on" the day, 5,000.00, and "Due by bank transfer". The hunt's title isn't on it. **Take it off** is gone. 3: the first says VOID and why; the second has the next number.
+
+### K2. Its money, by month · 4 min · sysadmin
+**Steps:**
+1. Tap **The money arrived** and give today and a reference. Open the second invoice again.
+2. Look at **Sponsors' money by month**, tap **Copy for a sheet** and paste it into one.
+3. Look at **System → Rules**, R4, the next morning.
+
+**Expected:** 1: "Paid" and the day; **Void the invoice** is gone. 2: this month has GH₵5,000.00 invoiced once and arrived; the paste is five columns. 3: both of R4's figures are up by the amount, less its taxes.

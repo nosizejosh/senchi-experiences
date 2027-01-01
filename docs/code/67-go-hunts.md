@@ -131,3 +131,19 @@ Checks: `tests/unit/trails/hunt-seats.test.ts`; `scripts/hunt-holders-check.mjs`
 - A sponsor's report is made once, but `withClips()` puts today's count in as it is read, only where its other numbers are given.
 
 Checks: `trail-privacy.test.ts`, `sponsor.test.ts`; `hunt-holders-check.mjs`, `hunt-ticket-check.mjs` and, filming with a stand-in camera, `hunt-flow-check.mjs`.
+
+## A sponsor's invoice and its money (#1338, D526)
+
+- `sponsor_invoice` (`server/database/schema/sponsor.ts`), `sponsorInvoice.ts` (pure: the series, who it is made out to, the PDF's lines through `brandInvoiceLines()`, the months) and `sponsorInvoices.ts` (raise, void, the document).
+- **There is no "paid" on an invoice:** `hunt_sponsor.received_on` says it, written by `sponsorPaid()`. A partial unique index lets one stand for each hunt.
+- **Lock order:** the sponsored hunt's row, then the series' advisory lock.
+- `sponsorsPaid()` in `layers/rules/server/measures/money.ts` gives R4 the money without its taxes; `measures-check.mjs` holds it to a sum done by hand.
+- `writeTo()` offers `hunt_news` first, with `ticketNews().line`. Off, unapproved or refused, the text goes.
+
+| Route | Who |
+| --- | --- |
+| `PUT /api/admin/hunts/sponsors/:id/billing` | a sys-admin with two-step sign-in |
+| `POST /api/admin/hunts/sponsored/:id/invoices`, `POST …/invoices/void` | the same |
+| `GET /api/admin/hunts/sponsored/:id/invoices/:number` | a sys-admin; each download is an event (`looks.ts`) |
+
+Checks: `tests/unit/trails/sponsor-invoice.test.ts`; `hunt-ticket-check.mjs`, `measures-check.mjs`.
