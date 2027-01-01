@@ -13,7 +13,7 @@ import type { RuleLevel } from '../../shared/utils/rulebook'
 import { businessRule } from '../../shared/utils/rulebook'
 
 /** The fixed list: nothing else can be named by a playbook, a desk or a request */
-export const ACTION_KEYS = ['pause_instant_booking', 'block_credit', 'raise_flag', 'chase_partner', 'chase_driver', 'call_duty_partner', 'call_duty_driver', 'call_duty_incident', 'pause_ad_set', 'send_come_back'] as const
+export const ACTION_KEYS = ['pause_instant_booking', 'block_credit', 'raise_flag', 'chase_partner', 'chase_driver', 'call_duty_partner', 'call_duty_driver', 'call_duty_incident', 'tell_host_car', 'pause_ad_set', 'send_come_back'] as const
 export type ActionKey = typeof ACTION_KEYS[number]
 
 /**
@@ -133,6 +133,15 @@ export const PLAYBOOKS: Playbook[] = [
       { measure: 'driver_details_by', part: 'early:*', about: 'stop', over: 'fixed', fixed: 0, at: 'eveCallAt', says: 'The guest still hasn\'t the driver for {name}, an early start.' },
       { measure: 'driver_details_by', part: 'late:*', about: 'stop', over: 'fixed', fixed: 0, says: 'The guest still hasn\'t the driver for {name}, an early start this morning.' }
     ]
+  },
+  // Which car is coming (#1123, D533): its owner is reminded the evening before, then its host hears
+  {
+    id: 'cars-chase', name: 'Tomorrow\'s ride has no car chosen: remind its owner', rule: 'R27', breach: 'level', action: 'chase_driver',
+    when: [{ measure: 'ride_cars_by', part: 'stop:*', over: 'fixed', fixed: 0, at: 'eveAt', says: 'No car is chosen for {name}.' }]
+  },
+  {
+    id: 'cars-host', name: 'Still no car: tell the ride\'s host', rule: 'R27', breach: 'level', action: 'tell_host_car',
+    when: [{ measure: 'ride_cars_by', part: 'stop:*', over: 'fixed', fixed: 0, at: 'eveCallAt', says: 'Still no car is chosen for {name}.' }]
   },
   // Something went wrong and nobody has taken it (#1113, D476). A look is asked for at that very minute, as it is reported
   {

@@ -272,8 +272,8 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
     const rows = await rowsOf<{ code: string, slug: string, by: string, on: string }>(sql`
       select b.code, h.slug, o.name as by, l.on_date::text as on from booking_line l join booking b on b.id = l.booking_id join product p on p.id = l.product_id join organization h on h.id = b.organization_id join organization o on o.id = coalesce(l.supplier_organization_id, l.organization_id)
       where p.kind = 'transfer' and l.on_date between ${a.day}::date and ${on}::date and l.status in ('held', 'quoted', 'accepted') and b.status in ('confirmed', 'balance_due', 'paid') and b.forgotten_at is null
-        and not exists (select 1 from trip_driver d where d.booking_line_id = l.id and d.told_version = d.version and d.told_for = l.on_date) order by l.on_date, b.code`)
-    return { dates: { from: a.day, to: on }, sections: [section('Pick-ups whose guest hasn\'t the driver', rows.map(r => ({ label: r.code, note: `${r.by} · ${r.on}`, pesewas: null, to: bookingAt(r.slug, r.code) })))], more: [{ label: 'Trip days', to: '/admin/82brands/trip-days' }] }
+        and not exists (select 1 from trip_driver d where d.booking_line_id = l.id) order by l.on_date, b.code`)
+    return { dates: { from: a.day, to: on }, sections: [section('Pick-ups with no driver named', rows.map(r => ({ label: r.code, note: `${r.by} · ${r.on}`, pesewas: null, to: bookingAt(r.slug, r.code) })))], more: [{ label: 'Trip days', to: '/admin/82brands/trip-days' }] }
   },
   // What went wrong today, and each nobody has answered (#1113)
   incident_first_response: async (a) => {

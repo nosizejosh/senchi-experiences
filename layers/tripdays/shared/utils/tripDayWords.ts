@@ -50,6 +50,14 @@ export function staffRingMessage(s: ChaseWords & { hostSlug: string, base: strin
   }
 }
 
+/** The host, the evening before, when a partner hasn't said which car is coming (#1123) */
+export function hostNoCarMessage(s: ChaseWords & { hostSlug: string, base: string, partner: string, phone: string | null }): { subject: string, text: string } {
+  return {
+    subject: `No car yet: ${s.label}, ${when(s)} (${s.code})`,
+    text: [`${s.partner} hasn't chosen the car for ${s.label}, ${when(s)}, ${unitsText(s.units, s.unitLabel)}. We have reminded them.`, `Please ring them${s.phone ? ` on ${s.phone}` : ''}, or send a car of your own.`, ...(s.surprise ? [SURPRISE_PARTNER_NOTE] : []), '', `${s.base}/admin/${s.hostSlug}/partner/drivers`].join('\n')
+  }
+}
+
 export interface DriverWords { name: string, phone: string, car: string }
 /** The guest's driver: by message on the morning, or the evening before an early start */
 export function driverMessage(s: { code: string, link: string, onDate: string, pickup: string, driver: DriverWords, brand: BrandNames }): Message {

@@ -17,6 +17,8 @@ import { stopPlaces, type StopGate } from '../../../gates/server/utils/gates'
 import { BookingError } from './submitBooking'
 import { isSurprisePlan } from './bookingView'
 import { driversOf } from '../../../tripdays/server/utils/driverRead'
+import { standingCars } from '../../../tripdays/server/utils/rideCarRead'
+import { guestCar, plateOpen, type GuestCar } from '../../../tripdays/shared/utils/rideCar'
 
 /**
  * The trip on the day (#132, D204 to D207). Every status is a tap, kept in
@@ -35,14 +37,16 @@ export interface LiveStopOut extends LiveStop {
   gate: StopGate | null
   /** A transfer partner's business number, on the live day only, for Call */
   phone: string | null
-  /** Who drives this pick-up, when the switch is on and someone has said (#1289); the guest's own views only */
+  /** The cars chosen for this ride (#1123): the plate and the driver's number only in D205's window; the guest's own views only */
+  cars?: GuestCar[]
+  /** Who drives this pick-up, when the switch is on and someone has said (#1289), in D205's window alone (D533); the guest's own views only */
   driver?: { name: string, phone: string, car: string } | null
 }
 
 interface LineRow { id: string, productId: string | null, slug: string, label: string, day: number, startTime: string, onDate: string, status: string, supplierId: string | null, arrival: { at: string } | null }
 
 /** A booking's stops with their times (each line's held departure, else the trip card's layout), each tied to its line, with who runs it */
-export async function liveStops(b: { id: string, onDate: string, nights: number | null, organizationId?: string }, o: { withPhones?: boolean, /** Pick-ups dated up to this day carry their driver (#1289) */ driversUpTo?: string } = {}): Promise<LiveStopOut[]> {
+export async function liveStops(b: { id: string, onDate: string, nights: number | null, organizationId?: string }, o: { withPhones?: boolean, /** The guest's own view at this moment: pick-ups carry their cars, and their driver (#1289, #1123) */ driversAt?: Date } = {}): Promise<LiveStopOut[]> {
   const db = getAdminDB()
   const lines: LineRow[] = (await db.select({
     id: bookingLine.id, productId: bookingLine.productId, slug: bookingLine.productSlug, label: bookingLine.label, day: bookingLine.day,
@@ -65,9 +69,9 @@ export async function liveStops(b: { id: string, onDate: string, nights: number 
   const phones = o.withPhones && transferSuppliers.length
     ? new Map((await db.select({ org: partnerProfile.organizationId, phone: partnerProfile.whatsappContact }).from(partnerProfile).where(inArray(partnerProfile.organizationId, transferSuppliers))).map(r => [r.org, r.phone]))
     : new Map<string, string | null>()
-  const pickups = o.driversUpTo && (await rulesNow(LIVE_DAY_RULES)).drivers === 'on'
-    ? kept.filter(l => byId.get(l.productId ?? '')?.kind === 'transfer').map(l => l.id)
-    : []
+  const rides = o.driversAt ? kept.filter(l => byId.get(l.productId ?? '')?.kind === 'transfer').map(l => l.id) : []
+  const pickups = rides.length && (await rulesNow(LIVE_DAY_RULES)).drivers === 'on' ? rides : []
+  const cars = (await standingCars(rides, o.driversAt)).filter(c => c.state === 'chosen')
   const drivers = new Map((await driversOf(pickups)).map(d => [d.bookingLineId, { name: d.name, phone: d.phone, car: d.car }]))
 
   // An airport pick-up's arrivals open the day as in the plan (#540); each arrival keeps its own line
@@ -81,11 +85,13 @@ export async function liveStops(b: { id: string, onDate: string, nights: number 
     const line = lineForStop(kept, s)
     if (!line) continue
     const p = byId.get(line.productId ?? '')
+    // The departure the booking holds is the partner's own time; the layout's is the plan when none is held (#566)
+    const time = /^\d\d:\d\d/.test(line.startTime) ? line.startTime.slice(0, 5) : s.time
+    const mine = s.transfer ? cars.filter(c => c.bookingLineId === line.id).map(c => guestCar(c, { date: s.date, time }, o.driversAt!)) : []
     out.push({
       lineId: line.id,
       date: s.date,
-      // The departure the booking holds is the partner's own time; the layout's is the plan when none is held (#566)
-      time: /^\d\d:\d\d/.test(line.startTime) ? line.startTime.slice(0, 5) : s.time,
+      time,
       label: s.label,
       who: names.get(line.supplierId ?? '') ?? 'Your host',
       transfer: s.transfer,
@@ -97,7 +103,8 @@ export async function liveStops(b: { id: string, onDate: string, nights: number 
       lat: p?.lat ?? null,
       lng: p?.lng ?? null,
       phone: s.transfer ? (phones.get(line.supplierId ?? '') ?? null) : null,
-      driver: s.transfer && o.driversUpTo && s.date <= o.driversUpTo ? drivers.get(line.id) ?? null : null
+      ...(mine.length ? { cars: mine } : {}),
+      driver: s.transfer && o.driversAt && plateOpen({ date: s.date, time }, o.driversAt) ? drivers.get(line.id) ?? null : null
     })
   }
   return out
@@ -201,7 +208,7 @@ async function liveTimings() {
 /** What the trip hub needs on the day: the stops, every tap, the share; `live` false outside the day */
 export async function guestLive(b: Booked, now = new Date()) {
   if (!TRIP_STATUSES.has(b.status)) return { live: false as const }
-  const stops = await liveStops(b, { withPhones: true, driversUpTo: today(now) })
+  const stops = await liveStops(b, { withPhones: true, driversAt: now })
   const live = isLiveDay(stops.map(s => s.date), today(now))
   if (!live) return { live: false as const }
   const surprise = b.groupPlanId ? await isSurprisePlan(b.groupPlanId) : false

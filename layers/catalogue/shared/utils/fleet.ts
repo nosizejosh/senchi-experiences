@@ -126,8 +126,7 @@ export function carPriceProblem(p: VehiclePrice, areas: CountryAreas | undefined
   return null
 }
 
-/** A price with its keys in one order and none that are empty, so two that say the same are the same */
-/** The same for two prices that are the same, however they were stored */
+/** The same for two prices that are the same, however they were stored: its keys in one order, and none that are empty */
 export const priceKey = (p: VehiclePrice | null) => p ? JSON.stringify(KEYS[p.mode].map(k => (p as unknown as Record<string, unknown>)[k] ?? null)) : ''
 export const samePrice = (a: VehiclePrice | null, b: VehiclePrice | null) => priceKey(a) === priceKey(b)
 

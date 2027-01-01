@@ -73,8 +73,8 @@ export async function toTell<T extends { subject: string }>(kind: string, all: T
   return all.filter(x => !told.has(x.subject) || told.get(x.subject)!.some(r => now.getTime() - r.at.getTime() > TRY_AGAIN_MS && (r.status === 'sending' || (r.status === 'failed' && (r.channel === 'whatsapp' ? r.retry && !r.cover : true))))).slice(0, PER_RUN)
 }
 
-async function meetOf(b: Booking): Promise<GuestNotice['meet']> {
-  const stops = await liveStops({ id: b.id, onDate: b.onDate, nights: b.nights, organizationId: b.organizationId }, { withPhones: true, driversUpTo: b.onDate })
+async function meetOf(b: Booking, now: Date): Promise<GuestNotice['meet']> {
+  const stops = await liveStops({ id: b.id, onDate: b.onDate, nights: b.nights, organizationId: b.organizationId }, { withPhones: true, driversAt: now })
   const first = stops.find(s => s.date === b.onDate)
   const meet = meetPoint(stops.filter(s => s.date === b.onDate).map(s => ({ product: '', time: s.time, label: s.label, date: s.date, day: 0, place: s.place, transfer: s.transfer, at: s.at, gate: s.gate })))
   const { base } = receiptSettings()
@@ -157,7 +157,7 @@ async function events({ now }: Clock): Promise<Array<string | null>> {
     // A reversed bank transfer puts a paid booking back to confirmed (D254): it was booked already
     const confirmed = had('booking.confirmed')
     if (['confirmed', 'balance_due', 'paid'].includes(b.status) && confirmed && confirmed.from !== 'paid') {
-      out.push(await tellGuest(b, 'booking_confirmed', b.id, async () => ({ meet: await meetOf(b) }), now))
+      out.push(await tellGuest(b, 'booking_confirmed', b.id, async () => ({ meet: await meetOf(b, now) }), now))
     }
     if (['awaiting_partner', 'confirmed', 'balance_due', 'paid'].includes(b.status) && (had('booking.awaiting_partner') || confirmed)) {
       const lines = (await db.execute(sql`select ${PARTNER_FIELDS} from ${PARTNER_FROM} where b.id = ${b.id}::uuid and not l.asked and l.status in ('held', 'quoted', 'accepted')`)).rows as unknown as PartnerRow[]
@@ -188,7 +188,7 @@ async function tripReminders({ now, today, rules }: Clock): Promise<Array<string
     const stage = reminderDue({ today, on: b.onDate, bookedOn: b.createdAt.toISOString().slice(0, 10), first: rules.tripFirstDays, second: rules.tripSecondDays })
     if (stage) due.push({ subject: `${b.id}:${b.onDate}:${stage}`, b })
   }
-  for (const { subject, b } of await toTell('trip_reminder', due, now)) out.push(await tellGuest(b, 'trip_reminder', subject, async () => ({ meet: await meetOf(b) }), now))
+  for (const { subject, b } of await toTell('trip_reminder', due, now)) out.push(await tellGuest(b, 'trip_reminder', subject, async () => ({ meet: await meetOf(b, now) }), now))
   return out
 }
 
@@ -247,7 +247,7 @@ async function mornings({ now, today, minute, until, rules }: Clock): Promise<Ar
   const out: Array<string | null> = []
   const trips = await getAdminDB().select().from(booking).where(sql`${STANDING} and on_date = ${today}::date`).limit(LOOK_AT)
   for (const { subject, b } of await toTell('trip_today', trips.map(b => ({ subject: `${b.id}:${today}`, b })), now)) {
-    const meet = await meetOf(b)
+    const meet = await meetOf(b, now)
     if (!morningDue({ minute, starts: meet?.time ?? null, from: rules.tripTodayFrom, lead: rules.tripTodayLead, until })) continue
     // Which pick-up's driver it named, by its id alone (D402)
     const own = meet?.own

@@ -1,5 +1,5 @@
 import { and, eq, gte, inArray, notInArray } from 'drizzle-orm'
-import { booking, bookingLine, organization, rideTerms } from '~~/server/database/schema'
+import { booking, bookingLine, organization, product, rideTerms } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { ghanaToday } from '../../../booking/shared/utils/cancel'
@@ -8,7 +8,7 @@ import { carGoes, priceKey, typeOf, type VehiclePrice } from '../../shared/utils
 import { guestPricePesewas } from '../../shared/utils/pricing'
 import { fuelEstimate, leastOfCars, ridePrice, type BookedTrip, type NoRide, type RideAnswer } from '../../shared/utils/ridePrice'
 import { RIDE_RULES } from '../../shared/utils/ridePriceRules'
-import { VEHICLES, vehicleOf } from '../../shared/utils/vehicles'
+import { rideKey, VEHICLE_KINDS, VEHICLES, vehicleOf } from '../../shared/utils/vehicles'
 import { fleetCars } from './fleetSale'
 import { fleetSettings } from './fleetStore'
 import { placesNow } from './placeService'
@@ -128,4 +128,32 @@ export async function bookedAhead(productId: string): Promise<boolean> {
   const [row] = await getAdminDB().select({ id: bookingLine.id }).from(bookingLine).innerJoin(booking, eq(booking.id, bookingLine.bookingId))
     .where(and(eq(bookingLine.productId, productId), gte(bookingLine.onDate, ghanaToday()), notInArray(bookingLine.status, ['cancelled', 'declined']), notInArray(booking.status, ['cancelled', 'refunded', 'expired']))).limit(1)
   return !!row
+}
+
+/**
+ * What a ride already booked would cost in one other car, for its owner and
+ * for the guest (#1123, D534). A trip is worked out again from that car's own
+ * price by the road the booking keeps; a ride with one price, from the product
+ * the same host sells for a car like it. Null when neither says.
+ */
+export async function priceInCar(p: { product: Pick<typeof product.$inferSelect, 'id' | 'organizationId' | 'supplierOrganizationId' | 'ride' | 'markupPercent' | 'priceBasis'>, trip: BookedTrip | null, car: { type: string, seats: number, price: VehiclePrice | null } }): Promise<{ netPesewas: number | null, guestPesewas: number } | null> {
+  const db = getAdminDB()
+  const [row] = await db.select({ org: organization, terms: rideTerms.terms }).from(organization).leftJoin(rideTerms, eq(rideTerms.organizationId, organization.id)).where(eq(organization.id, p.product.supplierOrganizationId)).limit(1)
+  if (!row) return null
+  const settings = await fleetSettings(row.org)
+  if (p.trip) {
+    if (!p.car.price || !row.terms) return null
+    const [rules, pay] = await Promise.all([rulesNow(RIDE_RULES), rulesNow(PAYSTACK_RULES)])
+    // A company's point isn't kept: its town is, and the road was measured then. A place without a point is never near a fixed price's end
+    const end = (x: BookedTrip['from']) => ({ lat: x.lat ?? Number.NaN, lng: x.lng ?? Number.NaN, region: x.region, town: x.town })
+    const a = ridePrice({ type: p.car.type, seats: p.car.seats, price: p.car.price }, { from: end(p.trip.from), to: end(p.trip.to), roads: p.trip.roads, waitHours: p.trip.waitHours }, row.terms, { rules, needs: settings.needs, areas: settings.areas, middle: p.car.price.mode === 'day' ? areaMiddle(p.car.price.area) : null })
+    if (!a.ok) return null
+    return { netPesewas: a.sum.pesewas, guestPesewas: guestPricePesewas({ rateBasis: 'net_rate', netRatePesewas: a.sum.pesewas, publicPricePesewas: null, markupPercent: p.product.markupPercent }, feeRate(pay))! }
+  }
+  if (!p.product.ride) return null
+  const kind = typeOf(settings.types, p.car.type).kind
+  const others = await db.select({ ride: product.ride, vehicle: product.vehicle, seats: product.maxGuests, net: product.netRatePesewas, guest: product.guestPricePesewas }).from(product)
+    .where(and(eq(product.organizationId, p.product.organizationId), eq(product.supplierOrganizationId, p.product.supplierOrganizationId), eq(product.status, 'published'), eq(product.priceBasis, 'car'), eq(product.tripPriced, false)))
+  const like = others.find(o => o.ride && rideKey(o.ride) === rideKey(p.product.ride!) && VEHICLE_KINDS.find(k => k === o.vehicle) === kind && o.seats === p.car.seats && o.guest != null)
+  return like ? { netPesewas: like.net, guestPesewas: like.guest! } : null
 }
