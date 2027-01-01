@@ -43,6 +43,7 @@ const count = computed(() => props.view.teams.find(t => t.id === mine.value)?.fi
       <template v-else>You have {{ count }} of {{ view.total }}. Tap a spot for its hint; find its card and your flag goes up.</template>
     </div>
     <p v-if="over && view.prize" class="prize mt-3"><b>The prize:</b> {{ view.prize }}</p>
+    <HuntThanks v-if="over && view.sponsor" class="mt-3" :sponsor="view.sponsor" />
 
     <div v-if="view.crossing || view.keepAway" class="prize mt-3">
       <p v-if="view.crossing"><b>Cross the road only where {{ view.crossing }} stands.</b></p>
