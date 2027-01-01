@@ -5,6 +5,7 @@ const words = (max: number) => z.string().max(max)
 const ask = z.object({
   trail: z.string().uuid(),
   plan: words(400),
+  ticket: z.string().uuid().nullish().transform(v => v ?? null),
   uses: z.array(words(12)).max(40),
   title: words(60),
   date: words(10),

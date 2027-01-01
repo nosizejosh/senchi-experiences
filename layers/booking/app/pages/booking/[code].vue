@@ -432,6 +432,8 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
           </div>
         </template>
       </DsTicket>
+      <!-- Tickets to a public hunt (#1336): nothing on any other booking -->
+      <HuntTicketCard :code="v.code" :token="token" />
       <!-- A tour organiser's trip (#992) -->
       <p v-if="v.organisedBy" class="mt-3 text-sm">Organised by <NuxtLink v-if="v.organisedBy.slug" :to="`/o/${v.organisedBy.slug}`" class="font-bold underline underline-offset-2">{{ v.organisedBy.name }}</NuxtLink><b v-else>{{ v.organisedBy.name }}</b></p>
       <!-- Booked from a surprise plan (#134, D180) -->

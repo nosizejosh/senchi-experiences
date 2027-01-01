@@ -15,9 +15,9 @@ export type SponsorKind = keyof typeof SPONSOR_KINDS
  */
 export const SPONSOR_PLACES = [
   { key: 'cards', label: 'The cards the teams look for', help: 'Under each word, on the printed cards.', ready: true },
-  { key: 'page', label: 'The hunt\'s own page', help: 'Under its name, before anyone buys.', ready: false },
-  { key: 'lobby', label: 'The lobby', help: 'Under the hunt\'s name, before the start.', ready: false },
-  { key: 'result', label: 'The result', help: 'Under who won, at the end.', ready: false }
+  { key: 'page', label: 'The hunt\'s own page', help: 'Under its name, before anyone buys. Only for a hunt by the ticket.', ready: true },
+  { key: 'lobby', label: 'The lobby', help: 'Under the hunt\'s name, before the start.', ready: true },
+  { key: 'result', label: 'The result', help: 'Under who won, at the end.', ready: true }
 ] as const
 export type SponsorPlace = typeof SPONSOR_PLACES[number]['key']
 const READY = new Set<string>(SPONSOR_PLACES.filter(p => p.ready).map(p => p.key))
@@ -76,6 +76,12 @@ export interface SponsorMark { name: string, line: string | null, logo: string |
 /** The sponsor on one place, or nothing: the switch is on, the sponsor is on, and that place was chosen */
 export const sponsorOn = (place: SponsorPlace, s: { enabled: boolean, places: SponsorPlace[], name: string, line: string | null, logoUrl: string | null } | null, open: boolean): SponsorMark | null =>
   s && open && s.enabled && s.places.includes(place) ? { name: s.name, line: s.line, logo: s.logoUrl } : null
+
+/**
+ * The same on a page a guest opens. Its logo only from our own address: a
+ * link would give the sponsor's server each player's IP address (D518).
+ */
+export const guestMark = (m: SponsorMark | null): SponsorMark | null => m && { name: m.name, line: m.line, logo: m.logo?.startsWith('/media/') ? m.logo : null }
 
 /* ----- The report ----- */
 

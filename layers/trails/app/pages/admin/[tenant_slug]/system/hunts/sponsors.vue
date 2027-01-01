@@ -106,7 +106,7 @@ async function copyReport(x: Sponsored) {
           <UFormField label="What it is"><USelect v-model="s.kind" :items="kinds" class="w-full" /></UFormField>
           <UFormField label="Name, as players read it"><UInput v-model="s.name" maxlength="60" class="w-full" /></UFormField>
           <UFormField label="One line under it" hint="Optional" help="No web address, email or phone number."><UInput v-model="s.line" maxlength="80" placeholder="Made in Ghana since 1989" class="w-full" /></UFormField>
-          <UFormField label="Logo" hint="Optional" help="A link starting https://. Without one, the name shows alone."><UInput v-model="s.logoUrl" maxlength="600" placeholder="https://" class="w-full" /></UFormField>
+          <UFormField label="Logo" hint="Optional" help="One from Files (/media/…) shows everywhere chosen. A link to another site shows on the printed cards alone, so that site never learns who plays."><UInput v-model="s.logoUrl" maxlength="600" placeholder="https://" class="w-full" /></UFormField>
           <p v-if="editing" class="text-sm text-muted">New words or a new logo switch it off until somebody has read them again.</p>
           <div class="flex gap-2">
             <UButton type="submit" :label="editing ? 'Save' : 'Add'" :loading="busy === 'save'" :disabled="s.name.trim().length < 2" />
@@ -160,12 +160,12 @@ async function copyReport(x: Sponsored) {
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0 space-y-1">
             <p class="font-medium text-highlighted">{{ x.title }}, {{ day(x.onDate) }}</p>
-            <p class="text-sm text-muted">{{ x.sponsor }} · {{ x.byTicket ? 'its name shows nowhere yet: it goes on once ticket holders can play' : `on ${placeNames(x.places)}` }}</p>
+            <p class="text-sm text-muted">{{ x.sponsor }} · on {{ placeNames(x.places) }}</p>
             <p class="text-sm">{{ x.fundsPesewas ? `${staffCedis(x.fundsPesewas)} agreed, ${x.receivedOn ? `arrived ${day(x.receivedOn)}` : 'not arrived yet'}` : 'No money agreed' }}</p>
             <ul v-if="x.report" class="text-sm">
               <li v-for="l in reportWords(day(x.onDate), x.report).slice(1)" :key="l">{{ l }}</li>
             </ul>
-            <p v-else class="text-sm text-muted">{{ x.byTicket ? 'Its counts come once ticket holders can play it.' : 'Its counts come a few minutes after the hunt ends.' }}</p>
+            <p v-else class="text-sm text-muted">Its counts come a few minutes after the hunt ends.</p>
           </div>
           <div class="flex flex-wrap gap-2">
             <UButton v-if="x.report" label="Copy the report" icon="i-lucide-copy" color="neutral" variant="outline" size="sm" @click="copyReport(x)" />

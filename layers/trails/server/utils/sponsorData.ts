@@ -81,8 +81,9 @@ export async function putSponsorOn(ask: PutOnAsk, userId: string): Promise<{ id:
     if (!s.enabled) throw refuse(409, 'Read the sponsor\'s words and switch it on first.')
     let of: { title: string, onDate: string }
     if (ask.hunt) {
-      const [h] = await tx.select({ title: hunt.title, startsAt: hunt.startsAt, endsAt: hunt.endsAt, stoppedAt: hunt.stoppedAt, product: product.name }).from(hunt).leftJoin(product, eq(product.id, hunt.productId)).where(eq(hunt.id, ask.hunt)).limit(1)
+      const [h] = await tx.select({ ticketId: hunt.ticketId, title: hunt.title, startsAt: hunt.startsAt, endsAt: hunt.endsAt, stoppedAt: hunt.stoppedAt, product: product.name }).from(hunt).leftJoin(product, eq(product.id, hunt.productId)).where(eq(hunt.id, ask.hunt)).limit(1)
       if (!h || h.stoppedAt || h.endsAt <= new Date()) throw refuse(409, 'That hunt is over or was called off.')
+      if (h.ticketId) throw refuse(422, 'This one is sold by the ticket: choose it from the hunts on sale.')
       if (h.product && namesSponsor(h.product, s.name)) throw refuse(422, NAMED)
       of = { title: h.title, onDate: h.startsAt.toISOString().slice(0, 10) }
     }
@@ -121,10 +122,11 @@ export async function sponsorPaid(id: string, paid: { on: string, reference: str
   await trace({ action: 'sponsor.paid', userId, subject: { type: 'hunt_sponsor', id }, facts: { amountPesewas: paid.amountPesewas, receivedOn: paid.on } })
 }
 
-/** What one place on one hunt shows, or nothing */
-export async function sponsorOf(which: { hunt: string }, place: SponsorPlace): Promise<SponsorMark | null> {
+/** What one place on one hunt shows, or nothing. A public hunt's sponsor is put on its ticket, and goes with it to the hunt that is played (#1336) */
+export async function sponsorOf(which: { hunt: string } | { ticket: string }, place: SponsorPlace): Promise<SponsorMark | null> {
+  const mine = 'ticket' in which ? eq(huntSponsor.ticketId, which.ticket) : or(eq(huntSponsor.huntId, which.hunt), sql`${huntSponsor.ticketId} = (select h.ticket_id from hunt h where h.id = ${which.hunt}::uuid)`)
   const [s] = await getAdminDB().select({ enabled: sponsor.enabled, places: huntSponsor.places, name: sponsor.name, line: sponsor.line, logoUrl: sponsor.logoUrl })
-    .from(huntSponsor).innerJoin(sponsor, eq(sponsor.id, huntSponsor.sponsorId)).where(eq(huntSponsor.huntId, which.hunt)).limit(1)
+    .from(huntSponsor).innerJoin(sponsor, eq(sponsor.id, huntSponsor.sponsorId)).where(mine).limit(1)
   return s ? sponsorOn(place, s, (await rulesNow(SPONSOR_RULES)).open === 'on') : null
 }
 
@@ -140,8 +142,12 @@ export async function makeReports(): Promise<number> {
       coalesce((select json_agg(json_build_object(
         'players', (select count(*)::int from hunt_player p where p.team_id = t.id and p.ready_at is not null),
         'finds', (select count(*)::int from hunt_find f where f.team_id = t.id))) from hunt_team t where t.hunt_id = h.id), '[]'::json) as teams
-    from hunt_sponsor s join hunt h on h.id = s.hunt_id
-    where s.report is null and (h.stopped_at is not null or h.ends_at <= now()) limit 50`)).rows as Array<{ id: string, off: boolean, treasures: number, teams: Array<{ players: number, finds: number }> }>
+    from hunt_sponsor s join hunt h on h.id = s.hunt_id or h.ticket_id = s.ticket_id
+    where s.report is null and (h.stopped_at is not null or h.ends_at <= now())
+    union all
+    -- Sold by the ticket, and refunded before anybody opened it or never opened at all: there is nothing to count
+    select s.id, true, 0, '[]'::json from hunt_sponsor s join hunt_ticket t on t.id = s.ticket_id
+    where s.report is null and (t.status = 'refunded' or (t.status = 'going' and (t.on_date + t.ends::time) at time zone 'UTC' <= now())) and not exists (select 1 from hunt h where h.ticket_id = t.id) limit 50`)).rows as Array<{ id: string, off: boolean, treasures: number, teams: Array<{ players: number, finds: number }> }>
   if (!rows.length) return 0
   const rules = await rulesNow(SPONSOR_RULES)
   for (const r of rows) {
@@ -162,7 +168,7 @@ export async function sponsorPage() {
     rulesNow(SPONSOR_RULES),
     db.select({ id: sponsor.id, kind: sponsor.kind, name: sponsor.name, line: sponsor.line, logoUrl: sponsor.logoUrl, enabled: sponsor.enabled }).from(sponsor).orderBy(asc(sponsor.name)),
     db.select({ s: huntSponsor, name: sponsor.name }).from(huntSponsor).innerJoin(sponsor, eq(sponsor.id, huntSponsor.sponsorId)).orderBy(desc(huntSponsor.onDate), desc(huntSponsor.id)).limit(100),
-    db.select({ id: hunt.id, title: hunt.title, startsAt: hunt.startsAt }).from(hunt).where(and(isNull(hunt.stoppedAt), gt(hunt.endsAt, new Date()), sql`not exists (select 1 from hunt_sponsor s where s.hunt_id = ${hunt.id})`)).orderBy(asc(hunt.startsAt)),
+    db.select({ id: hunt.id, title: hunt.title, startsAt: hunt.startsAt }).from(hunt).where(and(isNull(hunt.stoppedAt), isNull(hunt.ticketId), gt(hunt.endsAt, new Date()), sql`not exists (select 1 from hunt_sponsor s where s.hunt_id = ${hunt.id})`)).orderBy(asc(hunt.startsAt)),
     db.select({ id: huntTicket.id, title: product.name, onDate: huntTicket.onDate }).from(huntTicket).innerJoin(product, eq(product.id, huntTicket.productId)).where(and(inArray(huntTicket.status, ['on_sale', 'going']), sql`${huntTicket.onDate} >= current_date`, sql`not exists (select 1 from hunt_sponsor s where s.ticket_id = ${huntTicket.id})`)).orderBy(asc(huntTicket.onDate))
   ])
   return {
