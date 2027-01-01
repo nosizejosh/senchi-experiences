@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { numbered, TEMPLATE_NAMES, template, templateDefinition, templateForMeta, templatePreview, WHATSAPP_TEMPLATES } from '../../../layers/messaging/shared/utils/templates'
 import { bookingSuffix, guestNotice, meetWords, receiptWhatsApp, weatherWhatsApp, type GuestNotice } from '../../../layers/messaging/shared/utils/guestMessages'
 import { askReason, askTemplate, changedWords, changeTemplate, confirmNo, moveTemplate, partnerNotice, readTap, readWeatherTap, tapPayload } from '../../../layers/messaging/shared/utils/partnerMessages'
+import { RETENTION_RULES } from '../../../layers/booking/shared/utils/retentionRules'
 import { CHAT_KEEP_DAYS, canReply, readIdPairs, readNotices, stopWord, wantsPerson } from '../../../layers/messaging/shared/utils/webhookNotice'
 import { inDaylight, morningDue, reminderDue } from '../../../layers/messaging/shared/utils/noticeTimes'
 import { siteBrand } from '../../../layers/themes/shared/utils/siteBrand'
@@ -298,6 +299,10 @@ describe('Meta\'s notices', () => {
     const notice = readFileSync('app/pages/privacy.vue', 'utf8')
     expect(CHAT_KEEP_DAYS).toBeGreaterThan(0)
     expect(notice).toContain(`for ${CHAT_KEEP_DAYS} days after your last message; then we delete it`)
+    // The AI helper's record of it has its own setting, 60 days at most, and ends with the chat (#1398, D546)
+    expect(notice).toContain('for {{ kept.whatsappHelper }} after your last message to it, and never longer than the chat itself')
+    expect(notice).toContain('Math.min(periods.value.conciergeDays, CHAT_KEEP_DAYS)')
+    expect(RETENTION_RULES.fields.find(f => f.key === 'conciergeDays')!.help).toContain(`${CHAT_KEEP_DAYS} days at most`)
   })
   it('joins a number to Meta\'s id wherever a notice carries both (#1350)', () => {
     const delivered = wrap({ contacts: [{ wa_id: '233240000099', user_id: 'GH.111111' }], statuses: [{ id: 'w', status: 'delivered' }] })

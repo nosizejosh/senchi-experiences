@@ -6,6 +6,7 @@ import { sendComeBacks } from '../utils/comeBackSend'
 import { tellOpenings } from '../utils/openings'
 import { deleteOldIdPairs } from '../utils/whatsappIds'
 import { deleteOldChats, tellHostsAgain } from '../utils/whatsappChats'
+import { CHAT_KEEP_DAYS } from '../../shared/utils/webhookNotice'
 import { processEvent, requeueEvents, WHATSAPP_CHAT_QUEUE, WHATSAPP_EVENT_QUEUE, WHATSAPP_SWEEP_QUEUE } from '../utils/whatsappEvents'
 
 const RETENTION_QUEUE = 'whatsapp.retention'
@@ -28,7 +29,7 @@ export default defineNitroPlugin((nitroApp) => {
         const pairs = await deleteOldIdPairs()
         if (pairs) console.log(`[whatsapp] ${pairs} numbers no longer joined to Meta's ids, past the months a guest's details are kept`)
         const r = await deleteOldChats()
-        if (r.chats || r.events) console.log(`[whatsapp] ${r.chats} chats and ${r.events} notices past 30 days deleted`)
+        if (r.chats || r.conversations || r.events) console.log(`[whatsapp] ${r.chats} chats, ${r.conversations} of the AI helper's WhatsApp conversations and ${r.events} notices past ${CHAT_KEEP_DAYS} days deleted`)
       })
       await boss.schedule(RETENTION_QUEUE, '47 4 * * *', {}, { tz: 'Africa/Accra', missed: 'once' })
       // With or without WhatsApp: people who asked to hear when an occasion opens (#715)

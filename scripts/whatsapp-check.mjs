@@ -191,7 +191,7 @@ const admin = person(H)
 let ip = 0
 const codes = new Set()
 const eventKeys = []
-const made = { orgs: [], products: [], users: [], groups: [] }
+const made = { orgs: [], products: [], users: [], groups: [], talks: [] }
 const waitFor = async (what, ms = 90_000) => {
   const until = Date.now() + ms
   for (;;) {
@@ -1007,12 +1007,29 @@ try {
   await db.query(`UPDATE whatsapp_chat SET last_guest_at = now() - interval '29 days' WHERE contact = $1`, [ABROAD])
   await db.query(`UPDATE whatsapp_event SET received_at = now() - interval '31 days' WHERE event_key = $1`, [oldId])
   await db.query(`UPDATE whatsapp_event SET received_at = now() - interval '29 days' WHERE event_key = $1`, [freshId])
+  // The AI helper's own record of them (#1398): it goes with its chat or 30 days after its own last word, whatever System → Guests and data says of the planner's
+  const helperOf = async n => (await waitFor(async () => (await chatsOf(n))[0]?.helper, 25_000))
+  const [withOld, withFresh] = [await helperOf(GUEST_CHAT), await helperOf(ABROAD)]
+  const lastWord = (id, when) => db.query(`UPDATE concierge_conversation SET last_at = now() + $2::interval WHERE id = $1`, [id, when])
+  const another = async (like, when, theme = 'whatsapp') => (await db.query(`INSERT INTO concierge_conversation (id, token_hash, device_hash, theme, turns, model, last_at) SELECT gen_random_uuid(), token_hash, device_hash, $3, 1, model, now() + $2::interval FROM concierge_conversation WHERE id = $1 RETURNING id`, [like, when, theme])).rows[0].id
+  // Answered a little after they wrote, so by its own day it isn't quite 30 yet
+  await lastWord(withOld, '-29 days -23 hours')
+  await lastWord(withFresh, '-29 days')
+  const earlier = await another(withFresh, '-31 days')
+  // One whose chat is gone already, as when a run stopped half way
+  const noChat = await another(withFresh, '-2 days')
+  await db.query(`UPDATE concierge_conversation SET device_hash = repeat('0', 64) WHERE id = $1`, [noChat])
+  const planners = await another(withFresh, '-31 days', 'lake-day-out')
+  made.talks.push(planners)
   const job = await boss.send('whatsapp.retention', {})
   await wakeWorker(db, 'whatsapp.retention')
   const ran = await waitFor(async () => (await db.query(`SELECT state, output FROM pgboss.job WHERE id = $1 AND state IN ('completed', 'failed', 'retry')`, [job])).rows[0], 60_000)
   check(ran?.state === 'completed', `the clear-out runs through (${ran?.state}${ran?.state === 'completed' ? '' : `: ${ran?.output?.message}`})`)
   check(await chatOf(GUEST_CHAT) === 0 && await noticeOf(oldId) === 0, 'a chat 31 days quiet is deleted, and its notice')
   check(await chatOf(ABROAD) === 1 && await noticeOf(freshId) === 1, 'one 29 days quiet is kept, and its notice')
+  check(await helperKeeps(withOld) === 0, 'the AI helper\'s record of the deleted chat goes with it')
+  check(await helperKeeps(earlier) === 0 && await helperKeeps(withFresh) === 1, 'of the kept chat, what it has from 31 days ago goes and what is 29 days old stays')
+  check(await helperKeeps(noChat) === 0 && await helperKeeps(planners) === 1, 'one with no chat left goes, and one in the planner, which has its own days, stays')
 
   console.log('== nothing about anyone in the log, the audit rows or the notices')
   const out = readFileSync(LOG, 'utf8').slice(logFrom)
@@ -1045,7 +1062,7 @@ finally {
   await db.query(`DELETE FROM theme WHERE slug = $1`, [OCCASION])
   // This server had booking open; the next one works out for itself what is
   await db.query(`UPDATE theme SET opened_at = NULL`)
-  await db.query(`DELETE FROM concierge_conversation WHERE theme = 'whatsapp'`)
+  await db.query(`DELETE FROM concierge_conversation WHERE theme = 'whatsapp' OR id = ANY($1)`, [made.talks])
   await db.query(`DELETE FROM whatsapp_chat WHERE contact = ANY($1)`, [people])
   await db.query(`DELETE FROM whatsapp_event`)
   await clearEvents(db, `booking_code LIKE 'AAWA-%'`)

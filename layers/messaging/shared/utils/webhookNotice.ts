@@ -101,7 +101,7 @@ export function stopWord(text: string | null | undefined): 'stop' | 'start' | nu
   return w === 'stop' || w === 'unsubscribe' ? 'stop' : w === 'start' ? 'start' : null
 }
 
-/** A chat and Meta's notices go this long after the last message, as the privacy notice says (D302). A fixed promise, not the AI helper's setting */
+/** A chat and Meta's notices go this long after the last message, as the privacy notice says (D302). A fixed promise, and the longest the AI helper's record of a chat is kept, whatever its setting (#1398, D546) */
 export const CHAT_KEEP_DAYS = 30
 
 /** The site's own lines in a chat (D302): never the model's */
