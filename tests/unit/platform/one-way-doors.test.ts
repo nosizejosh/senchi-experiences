@@ -802,13 +802,29 @@ describe('spotters\' tips (#1110, D507, D508)', () => {
   it('every send is one of these, to the number the tip came from', () => {
     const SENDS = /\b(sendToPhone|sendTemplate|sendSms|sendWhatsApp|notifyGuest|oneEmail|alertTeam|tellTeam|emails\.send|emailAboutOrg|sendCard)\(/
     const lines = files.flatMap(f => code(f).split('\n').filter(l => SENDS.test(l) && !/^import /.test(l)).map(l => `${f.file.split('/').pop()}: ${SENDS.exec(l)![1]}`))
-    expect(lines.sort()).toEqual(['tipInbound.ts: sendWhatsApp', 'tipRewards.ts: sendCard', 'tips.ts: sendToPhone'])
+    expect(lines.sort()).toEqual(['tipInbound.ts: sendWhatsApp', 'tipLate.ts: sendToPhone', 'tipRewards.ts: sendCard', 'tips.ts: sendToPhone'])
     expect(read('server/utils/tipInbound.ts')).toContain('sendWhatsApp(chat.contact, r, ')
     expect(read('server/utils/tipRewards.ts')).toMatch(/const sendTo = w\.contact\?\.startsWith\('\+'\) \? w\.contact : null/)
     const tell = read('server/utils/tips.ts').split('export async function tellSpotter(')[1]!.split('\n}\n')[0]!
     expect(tell).toMatch(/sendToPhone\(\{ [^\n]*kind: 'tip_news', [^\n]*? \}, t\.contact, /)
     expect(tell.indexOf('if (await hasStopped(t.contact)) return')).toBeGreaterThan(0)
     expect(tell.indexOf('sendToPhone(')).toBeGreaterThan(tell.indexOf('hasStopped('))
+  })
+
+  it('a late answer is said only once it is switched on, to the number the tips came from, never after a STOP, and once (#1375, D539)', () => {
+    expect(read('shared/utils/tipRules.ts')).toMatch(/defaults: \{[^}]*late: 'off'/)
+    const late = read('server/utils/tipLate.ts').split('export async function tellLate(')[1]!
+    expect(late).toMatch(/^[^\n]*\n {2}const rules = await rulesNow\(TIP_RULES\)\n {2}if \(rules\.tips !== 'on' \|\| rules\.late !== 'on'\) return 0/)
+    expect(late).toMatch(/if \(!contact \|\| !late\.length \|\| await hasStopped\(contact\)\) continue[\s\S]*sendToPhone\(\{ [^\n]*kind: 'tip_late', subject: `\$\{all\[0\]!\.id\}:late` \}, contact, /)
+    expect(late).toContain('const contact = all[0]?.contact')
+    // The text that covers one Meta couldn't deliver asks again: still waiting, and no STOP since
+    const ledger = readFileSync(join(root, 'server/utils/messageLog.ts'), 'utf8')
+    expect(ledger).toMatch(/row\.kind === 'tip_late'[\s\S]{0,400}t\.verdict is null/)
+    // Nothing at all while Meta hasn't said yes to its words, and the days are the ones they were told
+    expect(late.indexOf('sendToPhone(')).toBeGreaterThan(late.indexOf('(await templateStatuses())?.tip_late !== \'APPROVED\') return 0'))
+    expect(late).toContain('(await templateStatuses())?.tip_late !== \'APPROVED\') return 0')
+    expect(late).toContain('ruleLimitsOn(\'R24\', day)')
+    expect(ledger).toMatch(/\['occasion_open', 'tip_news', 'tip_late'\]\.includes\(row\.kind\) && await hasStopped\(phone\)/)
   })
 
   it('no route takes an amount but what a payout showed, nor a number or words to send', () => {
@@ -845,7 +861,7 @@ describe('spotters\' tips (#1110, D507, D508)', () => {
     const paths = (door: string) => (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === door)!.paths
     const labelled = (door: string, f: string) => paths(door).some(r => r.test(`layers/field/${f}`))
     for (const f of ['server/utils/tipRewards.ts', 'server/utils/tipPayouts.ts', 'server/utils/tips.ts', 'shared/utils/tipRules.ts', 'server/api/admin/tips/[id]/answer.post.ts', 'server/api/admin/tips/payouts/[id]/paid.post.ts', 'server/api/admin/tips/spotters/[id].put.ts']) expect(labelled('Money moving', f), f).toBe(true)
-    for (const f of ['tips', 'tipInbound']) expect(labelled('Messages to real people', `server/utils/${f}.ts`), f).toBe(true)
+    for (const f of ['tips', 'tipInbound', 'tipLate']) expect(labelled('Messages to real people', `server/utils/${f}.ts`), f).toBe(true)
   })
 })
 

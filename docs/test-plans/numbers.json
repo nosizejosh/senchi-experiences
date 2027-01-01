@@ -221,7 +221,7 @@
   },
   "tips": {
     "name": "Senchi test plan: tips",
-    "numbers": ["0", "A1", "A2", "A3", "A4", "A5", "B1", "B2", "B3", "B4", "B5", "B6", "C1", "C2", "D1", "D2", "D3", "B7", "D4"],
+    "numbers": ["0", "A1", "A2", "A3", "A4", "A5", "B1", "B2", "B3", "B4", "B5", "B6", "C1", "C2", "D1", "D2", "D3", "B7", "D4", "C3"],
     "retired": []
   },
   "trails": {
