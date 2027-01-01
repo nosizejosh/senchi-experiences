@@ -41,7 +41,7 @@ A hunt moves once. The ticket keeps its price. If the new day doesn't suit someo
 
 **Call it off** refunds everyone in full, before it starts. Your reason is in the message they get, so don't name anyone.
 
-While a hunt is on sale, its product's days, times and way of being sold can't change in Catalogue. To stop selling, close the day there; whoever has a ticket keeps it. A big group's quote takes no places, so look at how many have tickets before you price one.
+While a hunt is on sale, its product's days, times and way of being sold can't change in Catalogue. To stop selling, close the day there; whoever has a ticket keeps it. A big group's quote takes its places once it is paid. Look at how many have tickets before you price one: if it no longer fits by then, its money goes back in full and the booking ends.
 
 **For a person to do:** a booking with other stops in it, one on a company's credit, or one the site couldn't move or refund, is listed there and in **System → Payments**, card 8. Do it on the booking and tell the guest yourself.
 

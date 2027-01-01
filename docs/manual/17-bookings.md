@@ -95,6 +95,8 @@ A request whose day has passed can't be priced: the page says so. Change the dat
 
 ### Adding or taking off a stop
 
+**Places:** a quote holds none until it is paid. Then its people are on their departures and its rooms are booked, even if that makes more than the day's places: your price was your yes. A public hunt is different: a quote that no longer fits is refunded in full. A stop with several start times that day takes none, so keep places for the group yourself by lowering that day's in Catalogue.
+
 Before you save, you can change which stops the quote has:
 
 1. Tap **Add a stop**, pick one of your published stops and, on a trip of more than a day, its day. It joins the list marked **New**, with its catalogue price shown as a guide. Enter its price: a new stop needs no reason.

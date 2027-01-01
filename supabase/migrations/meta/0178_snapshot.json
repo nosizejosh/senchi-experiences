@@ -1,6 +1,6 @@
 {
-  "id": "e9d3cfe8-7932-4d18-8f31-15e53d565d25",
-  "prevId": "c1ab8ea8-679a-4a81-b548-ecf25044f31e",
+  "id": "9dd8f663-b21d-4ba6-83d0-ea4a462a3dd2",
+  "prevId": "3da6a563-ccf2-4b5c-a743-851d04228b80",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -4230,6 +4230,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "paper_copy": {
+          "name": "paper_copy",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "rates_are_estimates": {
           "name": "rates_are_estimates",
           "type": "boolean",
@@ -4329,7 +4335,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "partnership_paper_copy_check": {
+          "name": "partnership_paper_copy_check",
+          "value": "\"partnership\".\"paper_copy\" in ('needed', 'not_needed')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.session": {
@@ -20799,24 +20810,6 @@
           "notNull": true,
           "default": false
         },
-        "billing_name": {
-          "name": "billing_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "billing_address": {
-          "name": "billing_address",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "billing_tin": {
-          "name": "billing_tin",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_by": {
           "name": "created_by",
           "type": "uuid",
@@ -20898,197 +20891,6 @@
         "sponsor_logo_check": {
           "name": "sponsor_logo_check",
           "value": "\"sponsor\".\"logo_url\" is null or (char_length(\"sponsor\".\"logo_url\") <= 600 and (\"sponsor\".\"logo_url\" like 'https://%' or \"sponsor\".\"logo_url\" like '/media/%'))"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.sponsor_invoice": {
-      "name": "sponsor_invoice",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "hunt_sponsor_id": {
-          "name": "hunt_sponsor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "year": {
-          "name": "year",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "seq": {
-          "name": "seq",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "number": {
-          "name": "number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "content": {
-          "name": "content",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "total_pesewas": {
-          "name": "total_pesewas",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "issued_at": {
-          "name": "issued_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "issued_by": {
-          "name": "issued_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "voided_at": {
-          "name": "voided_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "voided_by": {
-          "name": "voided_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "void_reason": {
-          "name": "void_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "sponsor_invoice_one_stands": {
-          "name": "sponsor_invoice_one_stands",
-          "columns": [
-            {
-              "expression": "hunt_sponsor_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"sponsor_invoice\".\"voided_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "sponsor_invoice_organization_id_organization_id_fk": {
-          "name": "sponsor_invoice_organization_id_organization_id_fk",
-          "tableFrom": "sponsor_invoice",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "sponsor_invoice_hunt_sponsor_id_hunt_sponsor_id_fk": {
-          "name": "sponsor_invoice_hunt_sponsor_id_hunt_sponsor_id_fk",
-          "tableFrom": "sponsor_invoice",
-          "tableTo": "hunt_sponsor",
-          "columnsFrom": [
-            "hunt_sponsor_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "sponsor_invoice_issued_by_user_id_fk": {
-          "name": "sponsor_invoice_issued_by_user_id_fk",
-          "tableFrom": "sponsor_invoice",
-          "tableTo": "user",
-          "columnsFrom": [
-            "issued_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "sponsor_invoice_voided_by_user_id_fk": {
-          "name": "sponsor_invoice_voided_by_user_id_fk",
-          "tableFrom": "sponsor_invoice",
-          "tableTo": "user",
-          "columnsFrom": [
-            "voided_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "sponsor_invoice_number_unique": {
-          "name": "sponsor_invoice_number_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "number"
-          ]
-        },
-        "sponsor_invoice_year_seq_unique": {
-          "name": "sponsor_invoice_year_seq_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "year",
-            "seq"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "sponsor_invoice_number_check": {
-          "name": "sponsor_invoice_number_check",
-          "value": "\"sponsor_invoice\".\"number\" ~ '^SPN-[0-9]{4}-[0-9]{4,}$' and \"sponsor_invoice\".\"seq\" >= 1"
-        },
-        "sponsor_invoice_total_check": {
-          "name": "sponsor_invoice_total_check",
-          "value": "\"sponsor_invoice\".\"total_pesewas\" > 0"
-        },
-        "sponsor_invoice_void_check": {
-          "name": "sponsor_invoice_void_check",
-          "value": "(\"sponsor_invoice\".\"voided_at\" is null) = (\"sponsor_invoice\".\"void_reason\" is null) and (\"sponsor_invoice\".\"void_reason\" is null or char_length(\"sponsor_invoice\".\"void_reason\") between 3 and 300)"
         }
       },
       "isRLSEnabled": false
