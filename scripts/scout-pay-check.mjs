@@ -103,6 +103,8 @@ const take = (id, over = {}, who = admin) => who('POST', `${API}/lines/${id}/tak
 const undo = (id, over = {}, who = admin) => who('POST', `${API}/lines/${id}/undo`, { reason: 'The wrong scout\'s fee', confirm: true, ...over })
 /** The newest line that took a fee back */
 const backLine = async scout => (await one(`SELECT l.id, l.amount_pesewas AS amount FROM scout_pay_line l WHERE l.kind = 'claw_back' AND l.affiliate_id = (SELECT id FROM affiliate WHERE scout_id = $1) ORDER BY l.created_at DESC LIMIT 1`, [scout.id]))
+/** Whether the page offers Undo on it */
+const canUndo = async id => (await admin('GET', API)).json.people.flatMap(x => x.lines).find(l => l.id === id)?.undo
 let taxWas
 
 /** A partner with something on sale, tied to a pack that passed */
@@ -328,7 +330,14 @@ try {
     await rung(await sent(ama, 'fourth'))
     await build()
     check((await owed(ama)).amountPesewas === 8_000, `it comes off the next: two fees less one (${(await owed(ama)).amountPesewas})`)
-    r = await undo((await backLine(ama)).id)
+    const fromList = (await backLine(ama)).id
+    // Cleared, and nothing says which business it was
+    const theirs = (await one('SELECT prospect_id AS id FROM scout_pay_line WHERE id = $1', [fromList])).id
+    await q('UPDATE scout_pay_line SET prospect_id = NULL WHERE id = $1', [fromList])
+    check((r = await undo(fromList)).status === 409 && /cleared/.test(r.text) && !(await canUndo(fromList)), `for a business since cleared, it can't be undone, nor is it offered (${r.status})`)
+    await q('UPDATE scout_pay_line SET prospect_id = $2 WHERE id = $1', [fromList, theirs])
+    check(await canUndo(fromList), 'on a payout still to pay, the page offers it')
+    r = await undo(fromList)
     p = await owed(ama)
     check(r.status === 200 && p.amountPesewas === 16_000 && p.withheldPesewas === 1_200, `undone there, the payout and its tax are worked out again (${p.amountPesewas}, ${p.withheldPesewas} withheld)`)
     await take(paidLine.id, { why: 'never_agreed' })
@@ -380,7 +389,7 @@ try {
     check(!!(await one('SELECT fee_earned_at AS at FROM field_verify WHERE id = $1', [await round(truePack)])).at, 'the second, who brought them properly, earns theirs')
     const falseBack = await backLine(ama)
     r = await undo(falseBack.id)
-    check(r.status === 409 && /earned again/.test(r.text) && (await backLine(ama)).id === falseBack.id, `so the first one's stays taken back: one business, one fee (${r.status})`)
+    check(r.status === 409 && /Another fee stands/.test(r.text) && (await backLine(ama)).id === falseBack.id && !(await canUndo(falseBack.id)), `so the first one's stays taken back: one business, one fee, and the page doesn't offer it (${r.status})`)
 
     console.log('== a scout whose account goes')
     const leaver = Object.assign(await someone('leaver', '82brands', 'scout'), { name: 'leaver' })

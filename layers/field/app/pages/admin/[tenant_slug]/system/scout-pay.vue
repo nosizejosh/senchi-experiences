@@ -132,7 +132,7 @@ async function saveAccount() {
     <UModal :open="!!undoing" title="Undo this?" :description="undoing ? `${undoing.person.name}: ${undoing.line.words}, ${staffCedis(-undoing.line.amountPesewas)}` : ''" @update:open="v => { if (!v) undoing = null }">
       <template #body>
         <div class="space-y-4">
-          <p class="text-sm">The fee stands again, and the scout is owed it. You can still take it back within its days.</p>
+          <p class="text-sm">The fee stands again. If it wasn't paid yet, the scout is owed it. You can still take it back within its days.</p>
           <UFormField label="Why" name="reason" help="Kept in the activity log, for sys-admins only."><UInput v-model="reason" autocomplete="off" maxlength="300" class="w-full" /></UFormField>
         </div>
       </template>

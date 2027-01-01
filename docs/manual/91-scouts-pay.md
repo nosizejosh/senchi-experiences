@@ -50,7 +50,7 @@ When a partner's details prove false, or they say they never agreed:
 
 It comes off what the scout is owed now, or off their next payout. If they have earned less than that since, nothing is paid until they have earned it back. A payout you already sent stays as it was. A fee can be taken back for 60 days by default. The base and a bonus can't be.
 
-**Taken back by mistake?** Tap **Undo** on the line under nothing, say why and tap **Undo it**. The fee stands again and is on what the scout is owed. You need two-step sign-in. It works until the payout it came off is sent or paid: after that, pay the scout back by hand. It also stays as it is when somebody else has earned the fee for that business since.
+**Taken back by mistake?** Tap **Undo** on the line under nothing, say why and tap **Undo it**. The fee stands again. If it wasn't paid yet, it is on what the scout is owed. You need two-step sign-in. It works until the payout it came off is sent or paid: after that, pay the scout back by hand. **Undo** isn't there when another fee stands for the same business, or when the business has been cleared. If the other fee is the wrong one, take that back first.
 
 ## When something looks wrong
 

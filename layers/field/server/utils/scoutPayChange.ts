@@ -6,7 +6,7 @@ import { trace } from '../../../activity/server/utils/trace'
 import { rewithholdAffiliate } from '../../../booking/server/utils/payoutList'
 import { clawBackUntil, type ClawBackWhy } from '../../shared/utils/scoutPay'
 import { SCOUT_PAY_RULES } from '../../shared/utils/scoutPayRules'
-import { earnedSince, lockFees, lockPayoutList, putScoutPayOn } from './scoutPay'
+import { lockFees, lockPayoutList, putScoutPayOn, whyNotStand } from './scoutPay'
 
 /**
  * What a sys-admin with two-step sign-in changes about a scout's pay (#1107,
@@ -68,7 +68,8 @@ export async function undoTakeBack(by: string, lineId: string, reason: string) {
     if (on && !['owed', 'failed'].includes(on.status)) throw refuse(409, `It came off ${on.code}, which was sent or paid already. Pay the scout back by hand.`)
     // No pack passes its call meanwhile, or one business would earn two fees
     await lockFees(tx, back.organizationId)
-    if (await earnedSince(tx, back.organizationId, back)) throw refuse(409, 'The fee for this business was earned again since, so this one stays taken back.')
+    const no = await whyNotStand(tx, back.organizationId, back)
+    if (no) throw refuse(409, no)
     await tx.delete(scoutPayLine).where(eq(scoutPayLine.id, back.id))
     if (on) {
       await putScoutPayOn(tx, on.id, [])

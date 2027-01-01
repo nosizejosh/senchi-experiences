@@ -50,7 +50,7 @@ What tells a scout's payout from an affiliate's is a line of theirs, not `scout_
 | --- | --- |
 | `GET /api/admin/scout-pay` | each scout, what is owed, and their lines |
 | `POST /api/admin/scout-pay/lines/:id/take-back` | `{ why, expectPesewas, note, confirm }`, two-step sign-in. The amount is only compared |
-| `POST /api/admin/scout-pay/lines/:id/undo` | `{ reason, confirm }`, two-step sign-in, by the id of the line that took the fee. 409 once its payout is being sent or paid, or when the business has earned a fee since |
+| `POST /api/admin/scout-pay/lines/:id/undo` | `{ reason, confirm }`, two-step sign-in, by the id of the line that took the fee. 409 once its payout is being sent or paid, or when `whyNotStand()` says no: another fee stands for the business, or it was cleared. The page asks it too, and offers no Undo then |
 | `PUT /api/admin/scout-pay/people/:id` | `{ recipient }`: Paystack's code, two-step sign-in |
 | `/api/host/82brands/payouts/…` | the list itself |
 
