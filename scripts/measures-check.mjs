@@ -224,9 +224,10 @@ try {
   await enter('spend', '2019-04-29', 'tiktok', 500)
   await enter('spend', '2019-04-20', 'whatsapp', 100)
   await enter('spend', '2019-04-21', 'whatsapp', 0)
-  // Two calls the AI gateway refused (#1093): a tool that isn't the desk's counts for R34, a desk that is off doesn't. An event is never deleted (D402), so the ones from an earlier run are counted first
-  const refusedBefore = Number((await one(`SELECT count(*) AS n FROM activity_event WHERE action = 'ai.refused' AND at < '2019-05-01' AND facts->>'reason' = 'not_its_tool'`)).n)
-  for (const reason of ['not_its_tool', 'switched_off']) await q(`INSERT INTO activity_event (id, at, level, kind, actor_kind, action, subject_type, subject_id, facts) VALUES (gen_random_uuid(), '2019-04-28T10:00:00Z', 'platform', 'system', 'system', 'ai.refused', 'ai_desk', 'sales', $1)`, [{ desk: 'sales', reason }])
+  // Calls the AI gateway refused (#1093): a tool that isn't the desk's, a photo to a desk that may look at none, and one in the question count for R34 (#1330); a desk that is off, its photo settings and a bad file don't. An event is never deleted (D402), so the ones from an earlier run are counted first
+  const PAST_ITS_LIST = ['not_its_tool', 'no_photos', 'photo_in_question']
+  const refusedBefore = Number((await one(`SELECT count(*) AS n FROM activity_event WHERE action = 'ai.refused' AND at < '2019-05-01' AND facts->>'reason' = ANY($1)`, [PAST_ITS_LIST])).n)
+  for (const reason of [...PAST_ITS_LIST, 'switched_off', 'photos_off', 'photo_limits', 'not_a_photo']) await q(`INSERT INTO activity_event (id, at, level, kind, actor_kind, action, subject_type, subject_id, facts) VALUES (gen_random_uuid(), '2019-04-28T10:00:00Z', 'platform', 'system', 'system', 'ai.refused', 'ai_desk', 'sales', $1)`, [{ desk: 'sales', reason }])
 
   r = await work('2019-04-01', '2019-05-15')
   const ran45 = await one(`SELECT outcome, facts, actor_user_id FROM activity_event WHERE action = 'rules.measured' ORDER BY at DESC LIMIT 1`)
@@ -312,7 +313,7 @@ try {
   await enter('cost', '2019-03-01', 'legal', 0)
   await work('2019-04-30', '2019-05-15')
   const [tried, triedBefore] = [await read('agent_actions', '2019-04-30'), await read('agent_actions', '2019-04-27')]
-  check(tried[''] === refusedBefore + 1 && tried['desk:sales'] === refusedBefore + 1 && tried['desk:finance'] === 0 && triedBefore[''] === 0, `calls an AI desk's own list refused, not one refused because it was off (${tried['']} of ${refusedBefore + 1}, and ${triedBefore['']} before)`)
+  check(tried[''] === refusedBefore + PAST_ITS_LIST.length && tried['desk:sales'] === refusedBefore + PAST_ITS_LIST.length && tried['desk:finance'] === 0 && triedBefore[''] === 0, `calls an AI desk's own list refused, a photo it may not see among them, not one refused because it or its photos were off, or for a bad file (${tried['']} of ${refusedBefore + PAST_ITS_LIST.length}, and ${triedBefore['']} before)`)
 
   console.log('== no value says why, never 0')
   await workNow()

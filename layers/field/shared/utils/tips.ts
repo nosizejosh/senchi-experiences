@@ -94,6 +94,16 @@ const DAY = 86_400_000
 /** Whole days from one day to another: in on Monday and answered on Tuesday is 1 */
 export const tipDays = (from: string, to: string) => Math.max(0, Math.round((Date.parse(`${to.slice(0, 10)}T00:00:00Z`) - Date.parse(`${from.slice(0, 10)}T00:00:00Z`)) / DAY))
 
+/** Days after a tip comes late in which its spotter is told so: later, or when it is switched on with old ones waiting, nothing goes (#1375) */
+export const LATE_NEWS_DAYS = 3
+/** Is a tip that came on `day` late by R24's limit, and only just? */
+export function isLateNews(day: string, today: string, limit: number): boolean {
+  const over = tipDays(day, today) - limit
+  return over > 0 && over <= LATE_NEWS_DAYS
+}
+/** The places a late message is about, as one line: the first by its name, the others counted */
+export const latePlaces = (names: string[]) => names.length > 1 ? `${names[0]} and ${names.length - 1} more you told us of that day` : names[0]!
+
 /** Where a tip stands, as its spotter reads it: never who judged it, a note or a rate */
 export function tipStands(t: { verdict: TipVerdict | null, stage: AtlasStage | null }): string {
   if (!t.verdict) return 'we\'re checking it'

@@ -4,7 +4,7 @@
  * days here are worked out by hand from the words, not by the code.
  */
 import { describe, expect, it } from 'vitest'
-import { isPaperDay, PACK_PAPERS, paperDay, paperLooks, paperTooFar, readPaperLines, type PaperRead } from '../../../layers/field/shared/utils/packReadingPapers'
+import { isPaperDay, PACK_PAPERS, paperCheck, paperDay, paperLooks, paperTooFar, readPaperLines, type PaperRead } from '../../../layers/field/shared/utils/packReadingPapers'
 
 const four = (o: Partial<Record<'d' | 'r' | 'w' | 'l', string>> = {}) => `Document: ${o.d ?? 'gta_licence'}\nRuns out: ${o.r ?? '2027-03-14'}\nAs written: ${o.w ?? '14 March 2027'}\nLook: ${o.l ?? 'none'}`
 const GOOD: PaperRead = { paper: 'gta_licence', expiresOn: '2027-03-14', written: '14 March 2027', look: [] }
@@ -47,6 +47,35 @@ describe('its four lines', () => {
   it('what isn\'t a paper has no kind, whatever it was called', () => {
     expect(readPaperLines(four({ l: 'not_a_paper' }))!.paper).toBeNull()
     expect(readPaperLines(four({ d: 'unclear' }))!.paper).toBeNull()
+  })
+})
+
+describe('a confirmed paper as the partner\'s check (#1346)', () => {
+  const facts = { testedOn: '2027-01-10', sawPapers: true, onFile: [], today: '2027-01-15' }
+  const paper = { paper: 'insurance' as const, expiresOn: '2027-06-30', hostMayKeep: true }
+  it('is offered once somebody saw it in the test, while it is in date', () => {
+    expect(paperCheck(paper, facts)).toEqual({ state: 'offered' })
+    expect(paperCheck({ ...paper, expiresOn: facts.today }, facts)).toEqual({ state: 'offered' })
+  })
+  it('isn\'t with no day, once it ran out, or when the test doesn\'t say that anybody saw it, and says why', () => {
+    for (const [p, f, why] of [[{ ...paper, expiresOn: null }, facts, /shows none/], [{ ...paper, expiresOn: '2027-01-14' }, facts, /ran out/], [paper, { ...facts, sawPapers: false }, /somebody saw it/], [paper, { ...facts, testedOn: null }, /somebody saw it/]] as const) expect(paperCheck(p, f)).toEqual({ state: 'not', why: expect.stringMatching(why) })
+  })
+  it('is one already by its kind and last day together, whoever recorded it', () => {
+    const had = (kind: string, expiresOn: string) => ({ ...facts, onFile: [{ kind, expiresOn, checkedOn: '2027-01-02' }] })
+    expect(paperCheck(paper, had('insurance', '2027-06-30'))).toEqual({ state: 'recorded', on: '2027-01-02' })
+    // Last year's, or another kind with the same day, isn't this one
+    expect(paperCheck(paper, had('insurance', '2026-06-30'))).toEqual({ state: 'offered' })
+    expect(paperCheck(paper, had('gta_licence', '2027-06-30'))).toEqual({ state: 'offered' })
+  })
+  it('the test\'s answer is about the licence and the insurance, so no other paper counts as seen by it', () => {
+    for (const k of ['gta_licence', 'boat_registration', 'insurance'] as const) expect(paperCheck({ ...paper, paper: k }, facts), k).toEqual({ state: 'offered' })
+    for (const k of ['vehicle_roadworthy', 'food_hygiene'] as const) expect(paperCheck({ ...paper, paper: k }, facts), k).toEqual({ state: 'not', why: expect.stringMatching(/licence and their insurance alone/) })
+  })
+  it('the host gets no copy of one taken before the privacy notice said so', () => {
+    expect(paperCheck({ ...paper, hostMayKeep: false }, facts)).toEqual({ state: 'not', why: expect.stringMatching(/before our privacy notice said/) })
+  })
+  it('another paper is no kind of check', () => {
+    expect(paperCheck({ ...paper, paper: 'other' }, facts)).toBeNull()
   })
 })
 
