@@ -639,8 +639,17 @@ try {
     await minuteJob()
     await waitFor(() => told('partner.in_stay_told'), x => x.n, { ceilingMs: 90_000 })
     check((await told('partner.in_stay_told')).n === 1 && (await one(`SELECT supplier_organization_id = (SELECT supplier_organization_id FROM stay_order_item WHERE id = $2) AS theirs FROM activity_event WHERE action = 'partner.in_stay_told' AND booking_code = $1`, [stay.code, boat])).theirs, 'its partner is told, and reads it in its own activity')
+    // An agreement that keeps nothing, so the guest may move it
+    await db.query(`UPDATE stay_order_item SET partner_terms = '[{"minDaysBefore":0,"partnerKeepsPercent":0}]' WHERE id = $1`, [boat])
+    // Moved by the guest: told once, with the new day (#1155)
+    r = await change('move', boat, { date: plus(2), time: '' })
+    await minuteJob()
+    const change1 = await one(`SELECT tell_partner, tell_host, changed_at FROM stay_order_item WHERE id = $1`, [boat])
+    const log1 = (await db.query(`SELECT kind, subject, channel FROM message_log WHERE line_id = (SELECT booking_line_id FROM stay_order_item WHERE id = $1) AND kind IN ('in_stay_moved', 'in_stay_off')`, [boat])).rows
+    check(r.status === 200 && (await told('partner.in_stay_moved')).n === 1 && change1.tell_partner === null && change1.tell_host === null && log1.every(x => x.kind === 'in_stay_moved' && x.subject === `${boat}:${change1.changed_at.getTime()}`) && log1.length >= 1, `its partner is told the new day once, by a message named for that change (got ${r.status} ${JSON.stringify(log1)})`)
     r = await staff.member('POST', `${HD}/items/${boat}/cant`, { reason: 'other', confirm: true })
-    check(r.status === 200 && (await told('partner.in_stay_off')).n === 1, `and told not to come when the host calls it off (got ${r.status})`)
+    await minuteJob()
+    check(r.status === 200 && (await told('partner.in_stay_off')).n === 1, `and told not to come, once, when the host calls it off (got ${r.status})`)
     // Paystack takes a refund but its answer is lost: never sent twice
     paystack.state.refundLost = true
     const asked = paystack.state.refunds.length

@@ -15,7 +15,7 @@ import { groupShares } from '../../shared/utils/groupShares'
 import { IN_STAY_RULES } from '../../shared/utils/inStayRules'
 import { raiseAttention } from './attention'
 import { refreshBookingTaxes } from './bookingTaxes'
-import { offeredSlots, tellHostChange, tellPartnerMoved, tellPartnerRefused, type Stay } from './inStayOrders'
+import { leaveToTell, offeredSlots, tellHostChanges, tellPartnerChanges, type Stay } from './inStayOrders'
 import { newUnitCode } from './inStayPass'
 import { RefundUnclear } from '../../../payments/server/utils/paystack'
 import { prepareRefund, sendRefund } from './refundPayment'
@@ -132,7 +132,7 @@ export async function applyTaps(organizationId: string, taps: TapIn[], userId: s
   return out
 }
 
-interface TakenOff { code: string, amount: number, label: string, line: string, onCredit: boolean, /** On a company's credit, and all it now owes is in */ paid: boolean }
+interface TakenOff { code: string, amount: number, label: string, onCredit: boolean, /** On a company's credit, and all it now owes is in */ paid: boolean }
 /**
  * Takes one thing off a booking, under the booking's lock and its own (D312,
  * #724): its line is declined, its place goes back, and the booking's total
@@ -148,6 +148,8 @@ async function takeOff(tx: Tx, b: typeof booking.$inferSelect, i: typeof stayOrd
   const onCredit = o!.onCredit
   await tx.update(stayOrderItem).set({ status: 'cant', statusAt: now, cantReason: by.reason, guestCancelledAt: by.guest ? now : null }).where(eq(stayOrderItem.id, i.id))
   await tx.update(bookingLine).set({ status: 'declined', declineReason: by.guest ? null : 'partner' }).where(eq(bookingLine.id, i.bookingLineId!))
+  // The host said no itself, so only a guest's own change is news to its phones
+  await leaveToTell(tx, i.id, { partner: 'off', host: by.guest ? 'cancelled' : null, was: i }, now)
   await releaseItem(tx, i.id)
   const total = b.totalPesewas! - i.amountPesewas
   // The company may have paid by bank already: with less to pay, that can now be all of it, or more
@@ -155,7 +157,12 @@ async function takeOff(tx: Tx, b: typeof booking.$inferSelect, i: typeof stayOrd
   const paid = onCredit && b.status !== 'paid' && got >= total
   await tx.update(booking).set({ totalPesewas: total, ...(onCredit ? {} : { inStayPesewas: b.inStayPesewas - i.amountPesewas }), ...(paid ? { status: 'paid' as const } : {}) }).where(eq(booking.id, b.id))
   await refreshBookingTaxes(tx, b.id)
-  return { code: b.code, amount: i.amountPesewas, label: i.label, line: i.bookingLineId!, onCredit, paid }
+  return { code: b.code, amount: i.amountPesewas, label: i.label, onCredit, paid }
+}
+
+/** The partner and the host's phones hear of a change at once. What fails, or is never begun, is the minute's job's (#1155) */
+export async function tellNow(itemId: string, now: Date) {
+  for (const tell of [tellHostChanges, tellPartnerChanges]) await tell(now, itemId).catch(err => console.error('[in-stay] Could not tell of a change:', String((err as Error).message).slice(0, 160)))
 }
 
 /** An item's booked places go back to their slots */
@@ -195,7 +202,7 @@ export async function cantDo(organizationId: string, itemId: string, reason: Can
     return off
   })
   await trace({ action: 'booking.in_stay_refused', userId: by.userId, subject: { type: 'booking', id: done.code }, facts: { item: itemId, product: done.label, reason, amountPesewas: done.amount } })
-  await tellPartnerRefused(done.line, now).catch(err => console.error('[in-stay] Could not tell the partner:', String((err as Error).message).slice(0, 160)))
+  await tellNow(itemId, now)
   if (done.onCredit) {
     await afterCredit(done, by.userId)
     return { code: done.code, amountPesewas: done.amount, refund: 'none' as const }
@@ -309,8 +316,7 @@ export async function guestCancel(stay: Stay, unitId: string, itemId: string, no
   if (off.again) return { refund: off.refund, amountPesewas: off.amount }
   const organizationId = stay.b.organizationId
   await trace({ action: 'booking.in_stay_cancelled', subject: { type: 'booking', id: off.code }, facts: { item: itemId, product: off.label, amountPesewas: off.amount, ...(off.onCredit ? { onCredit: true } : {}) } })
-  await tellHostChange(itemId, 'cancelled', now).catch(err => console.error('[in-stay] Could not tell the host:', String((err as Error).message).slice(0, 160)))
-  await tellPartnerRefused(off.line, now, true).catch(err => console.error('[in-stay] Could not tell the partner:', String((err as Error).message).slice(0, 160)))
+  await tellNow(itemId, now)
   if (off.onCredit) {
     await afterCredit(off)
     return { refund: 'none', amountPesewas: off.amount }
@@ -359,14 +365,14 @@ export async function guestMove(stay: Stay, unit: { id: string, organizationId: 
     }
     await tx.update(stayOrderItem).set({ onDate: to.date, startTime: to.time, status: 'new', statusAt: null, movedAt: now }).where(eq(stayOrderItem.id, i.id))
     await tx.update(bookingLine).set({ onDate: to.date, startTime: to.time, day: Math.round((Date.parse(to.date) - Date.parse(b.onDate)) / 86_400_000) }).where(eq(bookingLine.id, i.bookingLineId!))
+    await leaveToTell(tx, i.id, { partner: 'moved', host: 'moved', was: i }, now)
     // Not seen again at its new time: told as late afresh
     await tx.update(stayOrder).set({ lateToldAt: null }).where(eq(stayOrder.id, i.orderId))
-    return { code: b.code, label: i.label, line: i.bookingLineId!, from: `${i.onDate} ${i.startTime}`.trim() }
+    return { code: b.code, label: i.label, from: `${i.onDate} ${i.startTime}`.trim() }
   })
   if (!done) return { moved: true }
   await trace({ action: 'booking.in_stay_moved', subject: { type: 'booking', id: done.code }, facts: { item: itemId, product: done.label, from: done.from, to: `${to.date} ${to.time}`.trim() } })
-  await tellHostChange(itemId, 'moved', now).catch(err => console.error('[in-stay] Could not tell the host:', String((err as Error).message).slice(0, 160)))
-  await tellPartnerMoved(done.line, now, now).catch(err => console.error('[in-stay] Could not tell the partner:', String((err as Error).message).slice(0, 160)))
+  await tellNow(itemId, now)
   return { moved: true }
 }
 

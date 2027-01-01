@@ -68,7 +68,7 @@ The phone keeps today, tomorrow and orders still to do: flats, first names, orde
 
 ## When you can't do it
 
-Tap **I can't do this**, say why and confirm. The guest is told at once, and gets that item's price back in full. If a partner was coming, they're told not to. It can't be undone.
+Tap **I can't do this**, say why and confirm. The guest is told at once, and gets that item's price back in full. If a partner was coming, they're told not to, by email and text at once. If that can't be sent, it is tried again, and 82Brands is asked to call them in time (#1155). It can't be undone.
 
 If you're an owner or admin with two-step sign-in, the money goes back at once. Otherwise Home and the host app show **Send it back** in red until an owner or admin taps it.
 
