@@ -47,6 +47,7 @@ the page's own sheet ───────────── rows ────�
 
 - In a row, a cell that isn't there (`undefined`) says nothing and changes nothing; one that is empty (`''`) was emptied by its owner on the page, and is asked for.
 - `sameAs` is which car a row is: unset, its plate says; an id, that car; `null`, a new one for sure.
+- `FleetUpload` keeps what the owner put right (`fixes`), which car a row is (`sames`) and the rows done with by the row's key, so going back to the columns loses none of it. `FleetGrid` stays mounted under an open file for the same reason.
 - `saved` is what this same file has saved already, so its other rows neither ask about those cars nor change them.
 - The page's checks are for the owner. `saveSheet()` runs every rule again and answers row by row; places are counted and 82Brands told once, at the end.
 - A new column: `SHEET_FIELDS`, a line in `HEADINGS` (the particular before the general), `OUR_COLUMNS`, and a row in the tests.
