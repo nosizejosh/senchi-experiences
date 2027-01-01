@@ -23,6 +23,7 @@ import { atlasCategories, notToSell, photoRights, sameBusiness, tieProduct } fro
 import { packView, prospectRest, type FieldTx } from './prospects'
 import { heardBy, toldThem } from './tips'
 import { platformOrg } from './scoutAccess'
+import { lockFees } from './scoutPay'
 import { papersOf } from './verifyRead'
 
 /**
@@ -182,7 +183,7 @@ async function back(tx: FieldTx, r: Row, by: string, from: FailedAt, failed: str
 /** The scout's fee for this partner, once whatever happens to the pack later (#1107 pays it), and once when two scouts found the same one: whoever's passed first. One taken back (D504) isn't in the way of another scout who brings the business properly, but never earns its own pack a second fee */
 async function earnFee(tx: FieldTx, orgId: string, r: Row, by: string) {
   if (!r.scoutId) return
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`field_fee:${orgId}`}))`)
+  await lockFees(tx, orgId)
   if ((await tx.select({ id: fieldVerify.id }).from(fieldVerify).where(and(inArray(fieldVerify.prospectId, await sameBusiness(tx, orgId, r.prospectId)), isNotNull(fieldVerify.feeEarnedAt),
     or(eq(fieldVerify.prospectId, r.prospectId), sql`not exists (select 1 from scout_pay_line f join scout_pay_line b on b.takes_back_id = f.id where f.verify_id = ${fieldVerify.id})`))).limit(1)).length) return
   await tx.update(fieldVerify).set({ feeEarnedAt: new Date() }).where(eq(fieldVerify.id, r.id))

@@ -13,7 +13,7 @@ interface Statement { hostId: string, host: string, month: string, affiliateId?:
 /** Affiliate earnings marked paid outside the payout list (#648) */
 interface ByHand { paidAt: string | null, reference: string | null, bookings: number, amountPesewas: number, withheldPesewas: number, host: string }
 /** Present only when this organisation is also an affiliate (#610, D228) */
-interface AffiliateSide { owedPesewas: number, waitingPesewas: number, payouts: Payout[], paidByHand: ByHand[], statements: Required<Statement>[] }
+interface AffiliateSide { owedPesewas: number, waitingPesewas: number, payouts: Array<Payout & { /** Rewards for tips on it (#1374) */ tips: number }>, paidByHand: ByHand[], statements: Required<Statement>[] }
 /** Paid when a guest paid, on no payout yet (#67) */
 interface AtCheckout { id: string, bookingCode: string, label: string, onDate: string, leftPesewas: number, state: 'ahead' | 'kept' | 'unearned' }
 interface Money { owedPesewas: number, atCheckout: AtCheckout[], payouts: Payout[], statements: Statement[], affiliate: AffiliateSide | null }
@@ -28,10 +28,12 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const monthName = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`
 const file = (s: Statement, format: 'pdf' | 'csv') => `/api/partner/${slug.value}/statement?host=${s.hostId}${s.affiliateId ? `&affiliate=${s.affiliateId}` : ''}&month=${s.month}&format=${format}`
 const affOpen = computed(() => (data.value?.affiliate?.payouts ?? []).filter(p => p.status !== 'paid'))
+/** What an affiliate payout is for: bookings, rewards for tips, or both */
+const counts = (p: { stops: number, tips: number }) => [p.stops || !p.tips ? `${p.stops} ${p.stops === 1 ? 'booking' : 'bookings'}` : '', p.tips ? `${p.tips} ${p.tips === 1 ? 'tip' : 'tips'}` : ''].filter(Boolean).join(', ')
 /** Paid payouts and payments by hand in one list, newest first (#648) */
 const affPaid = computed(() => [
-  ...(data.value?.affiliate?.payouts ?? []).filter(p => p.status === 'paid').map(p => ({ ...p, key: p.id, bookings: p.stops, what: p.code, by: ` · by ${how(p)}` })),
-  ...(data.value?.affiliate?.paidByHand ?? []).map((p, i) => ({ ...p, key: `hand-${i}`, whtRateBp: null, what: 'Paid by hand, not on a payout', by: '' }))
+  ...(data.value?.affiliate?.payouts ?? []).filter(p => p.status === 'paid').map(p => ({ ...p, key: p.id, counts: counts(p), what: p.code, by: ` · by ${how(p)}` })),
+  ...(data.value?.affiliate?.paidByHand ?? []).map((p, i) => ({ ...p, key: `hand-${i}`, counts: counts({ stops: p.bookings, tips: 0 }), whtRateBp: null, what: 'Paid by hand, not on a payout', by: '' }))
 ].sort((x, y) => (y.paidAt ?? '').localeCompare(x.paidAt ?? '')))
 const affHosts = computed(() => new Set([...(data.value?.affiliate?.payouts ?? []), ...(data.value?.affiliate?.paidByHand ?? [])].map(p => p.host)).size)
 const how = (p: Payout) => p.method === 'paystack' ? 'mobile money (Paystack)' : p.method ? 'mobile money' : 'Paystack when the guests paid'
@@ -108,7 +110,7 @@ const hasReference = (p: Payout) => !!p.reference && !!p.method
                 Owed to you as an affiliate
               </h2>
               <span class="text-3xl font-extrabold">{{ formatCedis(data.affiliate.owedPesewas) }}</span>
-              <span v-for="p in affOpen" :key="p.id" class="text-sm text-muted">{{ p.code }} · {{ p.stops }} {{ p.stops === 1 ? 'booking' : 'bookings' }} · {{ PAYOUT_STATUS[p.status]?.label ?? p.status }}<template v-if="affHosts > 1"> · {{ p.host }}</template></span>
+              <span v-for="p in affOpen" :key="p.id" class="text-sm text-muted">{{ p.code }} · {{ counts(p) }} · {{ PAYOUT_STATUS[p.status]?.label ?? p.status }}<template v-if="affHosts > 1"> · {{ p.host }}</template></span>
               <span v-if="data.affiliate.waitingPesewas" class="text-sm text-muted">{{ formatCedis(data.affiliate.waitingPesewas) }} more earned, not on a payout yet: it joins one after its month ends, once what you're owed reaches the smallest monthly payout.</span>
               <span v-if="!affOpen.length && !data.affiliate.waitingPesewas" class="text-sm text-muted">Nothing waiting. A booking made through your link earns its share once the trip is done.</span>
             </section>
@@ -121,7 +123,7 @@ const hasReference = (p: Payout) => !!p.reference && !!p.method
                 No affiliate payouts paid yet.
               </p>
               <div v-for="p in affPaid" :key="p.key" class="flex justify-between gap-3 py-3 border-t border-default text-sm">
-                <span><b>{{ p.paidAt ? ghanaDate(p.paidAt) : '' }}</b> · {{ formatCedis(p.amountPesewas - p.withheldPesewas) }}<template v-if="p.withheldPesewas"><br><span class="text-muted">Due {{ formatCedis(p.amountPesewas) }}, withholding tax {{ p.whtRateBp ? `${percentOf(p.whtRateBp)} ` : '' }}−{{ formatCedis(p.withheldPesewas) }} (for GRA)</span></template><br><span class="text-muted">{{ p.what }} · {{ p.bookings }} {{ p.bookings === 1 ? 'booking' : 'bookings' }}{{ p.by }}{{ p.reference ? `, ref ${p.reference}` : '' }}<template v-if="affHosts > 1"> · {{ p.host }}</template></span></span>
+                <span><b>{{ p.paidAt ? ghanaDate(p.paidAt) : '' }}</b> · {{ formatCedis(p.amountPesewas - p.withheldPesewas) }}<template v-if="p.withheldPesewas"><br><span class="text-muted">Due {{ formatCedis(p.amountPesewas) }}, withholding tax {{ p.whtRateBp ? `${percentOf(p.whtRateBp)} ` : '' }}−{{ formatCedis(p.withheldPesewas) }} (for GRA)</span></template><br><span class="text-muted">{{ p.what }} · {{ p.counts }}{{ p.by }}{{ p.reference ? `, ref ${p.reference}` : '' }}<template v-if="affHosts > 1"> · {{ p.host }}</template></span></span>
                 <UBadge color="success" variant="subtle" class="shrink-0 self-start" label="Paid" />
               </div>
             </section>

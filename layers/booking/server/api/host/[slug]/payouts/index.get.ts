@@ -36,10 +36,11 @@ export default defineEventHandler(async (event) => {
       from partnership pa join organization o on o.id = pa.partner_organization_id
       left join partner_profile pp on pp.organization_id = o.id
       where pa.host_organization_id = ${access.org.id}::uuid order by o.name`),
-    // Affiliates with earnings on this host's bookings, for their statements (#533, D228)
+    // Affiliates with earnings on this host's bookings, or paid for tips from its list (#1374), for their statements (#533, D228)
     getAdminDB().execute(sql`
       select a.id, a.name, (a.payout_recipient_ref is not null) as "canTransfer"
       from affiliate a where exists (select 1 from affiliate_earning e join booking b on b.id = e.booking_id where e.affiliate_id = a.id and b.organization_id = ${access.org.id}::uuid)
+        or exists (select 1 from tip_reward r join payout p on p.id = r.payout_id where p.affiliate_id = a.id and p.organization_id = ${access.org.id}::uuid)
       order by a.name`),
     openShares({ hostId: access.org.id })
   ])
