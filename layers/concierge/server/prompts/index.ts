@@ -1,5 +1,5 @@
-import { guestsPlannerV2 } from './guests-planner.v2.ts'
-import { guestsWhatsAppV2 } from './guests-whatsapp.v2.ts'
+import { guestsPlannerV3 } from './guests-planner.v3.ts'
+import { guestsWhatsAppV3 } from './guests-whatsapp.v3.ts'
 import { helpAskV2 } from './help-ask.v2.ts'
 import { salesDeskV1 } from './sales-desk.v1.ts'
 import { salesReadV2 } from './sales-read.v2.ts'
@@ -21,8 +21,8 @@ import { financeDeskV1 } from './finance-desk.v1.ts'
  * add a file with the next number and name it here; the old file stays.
  */
 export const DESK_PROMPTS = {
-  'guests.planner': guestsPlannerV2,
-  'guests.whatsapp': guestsWhatsAppV2,
+  'guests.planner': guestsPlannerV3,
+  'guests.whatsapp': guestsWhatsAppV3,
   'help.ask': helpAskV2,
   'sales.desk': salesDeskV1,
   'sales.read': salesReadV2,

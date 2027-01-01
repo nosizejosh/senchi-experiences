@@ -22,7 +22,7 @@ const body = z.object({
  * POST /api/concierge/chat — public by design (#61, D248 to D252): one guest
  * message from the planner's talk bar. Off (the switch or the key) answers
  * `{ ended: 'off' }` and the planner replies as it always has. The words are
- * sent to the model without phone numbers, emails or codes (D239); every
+ * sent to the model without phone numbers, emails, codes or names (D239, #1201); every
  * amount in the answer comes from the quote engine through the tools (D249);
  * nothing is held or paid here. 10 messages a minute per address (fixed);
  * new conversations a day per address and per browser, messages a

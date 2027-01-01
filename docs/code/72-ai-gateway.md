@@ -22,7 +22,7 @@ if (r.refused) return waitingForAPerson(r.task)
 return r.reply
 ```
 
-- **Scrub first.** Whatever a person typed goes through `scrubContact()` before `history` (D239). The gateway can't tell a name from a word.
+- **Scrub first.** Whatever a person typed goes through `scrubContact()` before `history` (D239). What a guest types to the concierge goes through `scrubGuest()` (`server/lib/guestWords.ts`), which takes out names as well (#1201, D523). Never use it on a page, a listing or a colleague's note, which keep theirs. The gateway itself can't tell a name from a word.
 - **A refusal is an answer** (`refused`, a code from `AI_REFUSALS`, and the task left). A provider that fails throws `TurnError`, after it is counted, traced and left as a task.
 - **`limits`** only for the guests' desk and Help. A staff desk's come from System → AI desks.
 

@@ -86,7 +86,7 @@ const WORDS: Record<WordsState, string | null> = { none: null, waiting: 'A perso
       <p class="mt-0.5 text-sm">Tell people looking on Google about {{ data.google.host }} too. You write it there yourself, in your own name: I send Google nothing.</p>
       <a :href="data.google.url" target="_blank" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer" class="hw-link">Review {{ data.google.host }} on Google<span class="sr-only"> (opens a new tab)</span></a>
     </div>
-    <p class="mt-3 text-[0.8125rem] text-theme-muted">Open until {{ until }}. Everyone sees a stop's average, on its page and in our lists, once {{ data.minRatings }} bookings have rated it.</p>
+    <p class="mt-3 text-[0.8125rem] text-theme-muted">Open until {{ until }}. Everyone sees a stop's average, on its page and in our lists, once {{ data.minRatings }} bookings have rated it. It moves a few ratings at a time, so yours is hard to pick out.</p>
   </section>
 </template>
 

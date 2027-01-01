@@ -20,6 +20,8 @@ export const tripRating = pgTable('trip_rating', {
   bookingId: uuid('booking_id').notNull(),
   productId: uuid('product_id').notNull(),
   stars: smallint('stars').notNull(),
+  /** The stars it counts for in what guests see (#1202, D523): null until it is in, and its old ones after a change, until several move together */
+  shownStars: smallint('shown_stars'),
   /** The guest's own words, phone numbers and emails taken out. Cleared when the guest is forgotten (D125); never logged */
   words: text('words'),
   /** none | waiting (to be read) | shown | private */
@@ -42,6 +44,7 @@ export const tripRating = pgTable('trip_rating', {
   index('trip_rating_product_idx').on(t.productId, t.createdAt),
   index('trip_rating_waiting_idx').on(t.organizationId).where(sql`${t.wordsState} = 'waiting'`),
   check('trip_rating_stars_check', sql`${t.stars} between 1 and 5`),
+  check('trip_rating_shown_stars_check', sql`${t.shownStars} between 1 and 5`),
   check('trip_rating_words_check', sql`(${t.wordsState} = 'none') = (${t.words} is null) and coalesce(char_length(${t.words}), 0) <= 400 and ${t.wordsState} in ('none', 'waiting', 'shown', 'private')`),
   check('trip_rating_private_check', sql`(${t.wordsState} = 'private') = (${t.privateReason} is not null) and (${t.privateReason} is null or ${t.privateReason} in ('names_someone', 'abusive', 'not_about_it'))`),
   check('trip_rating_left_out_check', sql`(${t.leftOutAt} is null) = (${t.leftOutReason} is null)`)
