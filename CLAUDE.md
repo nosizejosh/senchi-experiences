@@ -44,6 +44,7 @@ The older files in `docs/code/`, `docs/implementation/` and `docs/migration/` co
 - CI checks the code; the running site is checked by the full smoke test, once per chain (D423). Locally, build and run only the checks for what you changed (the smoke step or script that covers it); run Lighthouse and axe only when guest UI changes; don't rebuild the whole CI database and suite for every pull request.
 - Keep pull request descriptions, replies and docs short and to the point. Add a test-plan section only when Josh has something to try.
 - **Retro at the end of each batch (D87):** `.claude/skills/retro`. Each correction Josh made becomes a check, or the chat says why it can't.
+- **The Site chat chains a batch (D424, #1395):** `.claude/skills/merge-chain` and `scripts/chain/`: one merge order, migrations renumbered to it, the tip verified here (the whole suite, lint, type slips, migrations on an empty database, the build, every check the batch touched on that build), the note on every pull request. A new Site chat starts from that skill; it needs no hand-over beyond the open pull requests.
 - Model: Sonnet is enough for routine chores (lint, merges, small fixes); use Opus for design, hard bugs and new features. Josh switches models; Claude can't, but says when a task would suit the other one.
 
 ## Critical rules — read first
