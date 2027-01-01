@@ -213,14 +213,15 @@ jobs:
         run: npm run db:migrate
 
       - name: Load the catalogue seeds
-        run: node scripts/seed-catalogue.mjs
+        # NODE_ENV=test: with the test lodges, pick-ups and walk the checks use, whatever the day (#1014, D543)
+        run: NODE_ENV=test node scripts/seed-catalogue.mjs
 
       - name: Load the catalogue seeds again (the second run must create nothing)
         if: matrix.group == 'admin'
         run: |
-          out="$(node scripts/seed-catalogue.mjs)"; echo "$out"
+          out="$(NODE_ENV=test node scripts/seed-catalogue.mjs)"; echo "$out"
           echo "$out" | grep -q "created 0 host, 0 partners, 0 partnerships, 0 products; stock photos on 0, more photos on 0"  # stock photos fill once, never over set ones (#193); more photos only once (#228)
-          if [ -f seeds/stock-photos.json ] && [ "$(date -u +%F)" \< "$(node -p 'require("./seeds/stock-photos.json").stockUntil')" ]; then
+          if [ -f seeds/stock-photos.json ]; then
             n=$(psql -tAc "select count(*) from product where jsonb_array_length(photos) > 0"); echo "products with stock photos: $n"; [ "$n" -ge 10 ]
             n=$(psql -tAc "select count(*) from product where slug like 'test-%' and kind = 'stay_night' and status = 'published'"); echo "published test stays: $n"; [ "$n" = "$(node -p 'require("./seeds/test-stays.json").lodges.length')" ]  # #203, one per lodge in the file (#215 added the fourth)
           fi
@@ -367,7 +368,7 @@ jobs:
           check -b /tmp/cj -X POST -H 'content-type: application/json' -H "origin: $H" -d "{\"confirm\":true,\"version\":$ver,\"draftUpdatedAt\":\"$at\"}" $H/api/admin/themes/lake-day-out/publish; [ "$code" = 200 ]; jq -e '.version == 1 and (.changes | index("Tagline")) != null' /tmp/body
           check $H/api/themes/lake-day-out; [ "$code" = 200 ]; grep -q 'home in Accra by dark' /tmp/body   # the cache was cleared
           n=$(psql -tAc "select count(*) from activity_event where action = 'theme.publish'"); [ "$n" = 1 ]
-          out="$(node scripts/seed-catalogue.mjs)"; echo "$out" | grep -q '(1 kept as published in System → Themes)'
+          out="$(NODE_ENV=test node scripts/seed-catalogue.mjs)"; echo "$out" | grep -q '(1 kept as published in System → Themes)'
           check -b /tmp/cj $H/api/admin/themes/lake-day-out; jq -e '.live.content.tagline == "A day on the Volta, home in Accra by dark." and .version == 1' /tmp/body; cp /tmp/body /tmp/live.json
           jq '{record: (.live | .defaultBundle = .defaultBundle[1:])}' /tmp/body > /tmp/draft.json   # a changed bundle on a bookable theme must be all published
           check -b /tmp/cj -X PUT -H 'content-type: application/json' -H "origin: $H" --data @/tmp/draft.json $H/api/admin/themes/lake-day-out/draft; [ "$code" = 200 ]; at=$(jq -r '.draftUpdatedAt' /tmp/body)
@@ -670,7 +671,7 @@ jobs:
           node -e "const q=JSON.parse(require('fs').readFileSync('/tmp/body','utf8'));const l=q.lines.find(x=>x.product==='transfer-accra-return');const d=new Date(Date.parse('$sat')+864e5).toISOString().slice(0,10);if(!l||l.day!==1||l.date!==d)process.exit(1)"
           check -X POST -H 'content-type: application/json' -d "{\"theme\":\"stay-by-the-volta\",\"date\":\"$sat\",\"guests\":2,\"nights\":2,\"stops\":[{\"product\":\"lodge-night-breakfast\",\"day\":-1}]}" $H/api/plan/quote; [ "$code" = 400 ]
           echo "== a stay is free only when every night is: the weekends-only test chalet, Saturday for 1 night and for 2 (#205)"
-          if [ -f seeds/test-stays.json ] && [ "$(date -u +%F)" \< "$(node -p 'require("./seeds/test-stays.json").stockUntil')" ]; then
+          if [ -f seeds/test-stays.json ]; then
             echo "== a stay's page says the fewest nights from the days that need more (#249)"
             check $H/stays/test-weekend-cabin; [ "$code" = 200 ]; grep -q 'at least 2 nights when you arrive then' /tmp/body
             check "$H/api/stays?date=$sat&nights=1&guests=2"; [ "$code" = 200 ]

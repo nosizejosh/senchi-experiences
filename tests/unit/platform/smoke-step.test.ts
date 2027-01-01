@@ -21,7 +21,7 @@ describe('one smoke step on this machine (#798)', () => {
 
   it('finds a step by some of its name, and asks for more when two have it', () => {
     expect(findStep(steps, 'taxes as settings').run).toContain('scripts/tax-check.mjs')
-    expect(findStep(steps, 'Load the catalogue seeds').run).toBe('node scripts/seed-catalogue.mjs')
+    expect(findStep(steps, 'Load the catalogue seeds').run).toBe('NODE_ENV=test node scripts/seed-catalogue.mjs')
     expect(() => findStep(steps, 'catalogue seeds')).toThrow(/is in 2 steps/)
     expect(() => findStep(steps, 'no such step')).toThrow(/No smoke step/)
   })
