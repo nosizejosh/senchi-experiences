@@ -62,7 +62,7 @@ try {
     await p.getByRole('button', { name: /^Get 3 tickets/ }).click()
     await p.getByRole('dialog').waitFor()
     // Slid all the way up: half way, its words are still fading in
-    await p.waitForTimeout(600)
+    await p.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running'))
     await step(p, 'the Book sheet', '2-book')
   }
 
@@ -118,6 +118,25 @@ try {
   await fresh.getByText('You\'re with the friends on your booking.').waitFor()
   await third.reload({ waitUntil: 'networkidle' })
   expect(await h(third, 'All 3 tickets are in').isVisible(), 'their place goes to the new phone, and the old one is out')
+
+  // Its hunt moved: giving a ticket up takes two taps
+  const mine = waiting.split('/booking/')[1].split('?')[0]
+  await q(`WITH t AS (UPDATE hunt_ticket t SET moved_from = t.on_date - 7 FROM booking_line l JOIN booking b ON b.id = l.booking_id WHERE b.code = $1 AND l.product_id = t.product_id AND l.on_date = t.on_date RETURNING t.id, t.moved_from, b.id AS booking)
+    INSERT INTO hunt_ticket_booking (id, ticket_id, booking_id, to_do, from_date, paid, state, done_at, told_at) SELECT gen_random_uuid(), id, booking, 'move', moved_from, true, 'done', now(), now() FROM t`, [mine])
+  const asked = async () => (await q('SELECT x.asked_back_at AS at FROM hunt_ticket_booking x JOIN booking b ON b.id = x.booking_id WHERE b.code = $1', [mine]))[0].at
+  await open(p, waiting)
+  await p.getByRole('heading', { name: /^It moved to / }).waitFor()
+  await p.getByRole('button', { name: 'Get my money back' }).click()
+  await p.getByRole('group', { name: /^Give up your tickets?\?/ }).waitFor()
+  expect(await asked() === null, 'one tap asks again, and nothing is given up')
+  await step(p, 'giving a ticket up', '13-give-up')
+  await p.getByRole('button', { name: /^Keep (it|them)$/ }).click()
+  expect(await p.getByRole('button', { name: 'Get my money back' }).isVisible() && await asked() === null, 'kept')
+  await p.getByRole('button', { name: 'Get my money back' }).click()
+  await p.getByRole('button', { name: 'Yes, send it back' }).click()
+  await p.getByText('You asked for your money back.').waitFor()
+  expect(await asked() !== null, 'yes: a person is asked')
+  await step(p, 'a ticket given up', '14-asked')
 
   const lap = await phone({ width: 1280, height: 900 })
   await open(lap, salePage)

@@ -162,7 +162,7 @@ export async function ticketList(): Promise<TicketForAdmin[]> {
   const todo = await db.select({ ticketId: huntTicketBooking.ticketId, state: huntTicketBooking.state, code: booking.code }).from(huntTicketBooking).innerJoin(booking, eq(booking.id, huntTicketBooking.bookingId))
     .where(and(inArray(huntTicketBooking.ticketId, rows.map(r => r.t.id)), inArray(huntTicketBooking.state, ['due', 'raised']))).orderBy(asc(booking.code))
   const asked = await db.select({ ticketId: huntTicketBooking.ticketId, code: booking.code }).from(huntTicketBooking).innerJoin(booking, eq(booking.id, huntTicketBooking.bookingId))
-    .where(and(inArray(huntTicketBooking.ticketId, rows.map(r => r.t.id)), isNotNull(huntTicketBooking.askedBackAt), inArray(booking.status, [...CANCELLABLE]))).orderBy(asc(booking.code))
+    .where(and(inArray(huntTicketBooking.ticketId, rows.map(r => r.t.id)), isNotNull(huntTicketBooking.askedBackAt), inArray(booking.status, [...CANCELLABLE] as Array<typeof booking.$inferSelect['status']>))).orderBy(asc(booking.code))
   return await Promise.all(rows.map(async ({ t, product: name, productStatus, host, hunt: opened }) => {
     const { sold, held } = await ticketCounts(db, t)
     const mine = todo.filter(x => x.ticketId === t.id)

@@ -183,13 +183,13 @@ async function settleOne(t: TicketRow, row: TodoRow): Promise<void> {
 }
 
 type Told = Pick<typeof booking.$inferSelect, 'id' | 'code' | 'onDate' | 'contactEmail' | 'contactPhone'>
-/** Every message to a ticket holder goes here: to the booking's own contact and nobody else, once a channel for each `subject` */
+/** Every message to a ticket holder goes here: to the booking's own contact and nobody else, once a channel for each `subject`. One that reached nobody, by a refusal or for want of a setting, throws to be tried again */
 async function writeTo(b: Told, subject: string, idempotencyKey: string, news: Omit<TicketNews, 'code' | 'brand' | 'link'>): Promise<void> {
   const r = receiptSettings()
   const n = ticketNews({ ...news, code: b.code, brand: r.brand, link: `${r.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate, await linkKeep()))}` })
   const target = { bookingId: b.id, code: b.code, audience: 'guest' as const, kind: 'hunt_ticket' as const, subject }
   const smsMissing = r.missing.filter(x => x !== 'NUXT_APP_NOTIFY_EMAIL')
-  await notifyGuest({
+  const { outcomes, summary } = await notifyGuest({
     kind: target.kind, subject,
     booking: { id: b.id, code: b.code, contactEmail: b.contactEmail, contactPhone: b.contactPhone }, payer: { isOrganiser: true, email: null, phone: null }, ledger: logLedger(target),
     content: {
@@ -199,6 +199,7 @@ async function writeTo(b: Told, subject: string, idempotencyKey: string, news: O
       email: () => r.missing.length ? { missing: r.missing } : { subject: n.subject, text: n.text, from: `${r.brand.name} <${r.from}>`, idempotencyKey }
     }
   })
+  if (!Object.values(outcomes).some(reached)) throw new MessageRetry(`${summary}; nobody reached`, outcomes)
 }
 
 /** Tells one ticket holder what became of a booking that was gone through */
