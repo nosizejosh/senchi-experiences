@@ -89,8 +89,8 @@ export const guestMark = (m: SponsorMark | null): SponsorMark | null => m && { n
 export const REPORT_FLOOR = 3
 /**
  * Counts and nothing else. `players`, `finishers`: null when too few played
- * to say (`few`). `clips`: null because the site doesn't count clips yet
- * (#890, slice 4); it is never written as 0.
+ * to say (`few`). `clips`: null when the hunt is from before they were counted
+ * (#1337); it is never written as 0.
  */
 export interface SponsorReport { held: boolean, few: boolean, players: number | null, /** Null, with players known: so few finished, or so few didn't, that it would say who */ finishers: number | null, clips: number | null }
 
@@ -106,6 +106,9 @@ export function sponsorReport(h: { calledOff: boolean, treasures: number, teams:
   return { held: true, few: false, players, finishers: tells ? null : finishers, clips: h.clips }
 }
 
+/** The report with its clips as they stand now: people share them after the hunt too, so that count alone keeps going. Nothing where nothing is given */
+export const withClips = (r: SponsorReport | null, clips: number | null): SponsorReport | null => r && r.held && !r.few ? { ...r, clips } : r
+
 /**
  * The report as it is sent on: counts, in words, under the day alone. A hunt's
  * own title is somebody's words ("Ama's 40th") and stays with us.
@@ -114,5 +117,5 @@ export function reportWords(day: string, r: SponsorReport): string[] {
   const head = `The hunt you sponsored, ${day}`
   if (!r.held) return [head, 'It was called off, so there is nothing to count.']
   if (r.few) return [head, 'Too few people played to give numbers without saying who they were.']
-  return [head, `Players: ${r.players}`, `Finished it: ${r.finishers ?? 'not given, since the number would say who'}`, r.clips == null ? 'Clips shared: not counted yet' : `Clips shared: ${r.clips}`]
+  return [head, `Players: ${r.players}`, `Finished it: ${r.finishers ?? 'not given, since the number would say who'}`, r.clips == null ? 'Clips shared: not counted' : `Clips shared: ${r.clips}`]
 }

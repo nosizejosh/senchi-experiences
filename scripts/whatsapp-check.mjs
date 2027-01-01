@@ -472,6 +472,26 @@ try {
       await sleep(4000)
       check(await suppliersTold() === 1 && news().length === 4, `the suppliers of a change that ended are told once, though the guest already was (${await suppliersTold()})`)
       check(texts(GUEST_CHAT).length === 0, `and no text beside them (${texts(GUEST_CHAT).length})`)
+
+      // The stop is a public hunt that goes ahead (#1338): told once by WhatsApp, and by text only while that is still true
+      const [hunt] = (await db.query(`INSERT INTO hunt_ticket (id, organization_id, product_id, on_date, starts, ends, least, most, decide_at, if_short, rules, status, sold_then, decided_at)
+        SELECT gen_random_uuid(), l.organization_id, l.product_id, l.on_date, '12:30', '14:00', 2, 10, now() - interval '1 minute', 'refund', '{"openHours":1}', 'going', 2, now() FROM booking_line l WHERE l.id = $1 RETURNING id`, [line.id])).rows
+      await db.query(`UPDATE booking SET created_at = created_at - interval '1 hour' WHERE code = $1`, [w.code])
+      const huntNews = () => sent(GUEST_CHAT, 'hunt_news')
+      await boss.send('hunts.tickets', {})
+      await waitFor(() => huntNews().length === 1, 30_000)
+      check(huntNews().length === 1 && values(huntNews()[0])[0] === w.code && values(huntNews()[0])[1].includes(' is on: ') && texts(GUEST_CHAT).length === 0, `it's on, by WhatsApp and not by text (${huntNews().length})`)
+      const covered = async () => (await db.query(`SELECT cover FROM message_log WHERE kind = 'hunt_ticket' AND subject LIKE 'on:' || $1 || ':%' AND channel = 'whatsapp'`, [hunt.id])).rows[0]?.cover
+      const undelivered = () => db.query(`UPDATE message_log SET sent_at = now() - interval '31 minutes' WHERE kind = 'hunt_ticket' AND channel = 'whatsapp'`)
+      await db.query(`UPDATE hunt_ticket SET status = 'refunded' WHERE id = $1`, [hunt.id])
+      await undelivered()
+      // Two of the minute's runs: nothing can be seen of a text that isn't sent
+      await sleep(12_000)
+      check(!await covered() && texts(GUEST_CHAT).length === 0, 'not delivered, and called off since: no text says it is on')
+      await db.query(`UPDATE hunt_ticket SET status = 'going' WHERE id = $1`, [hunt.id])
+      await waitFor(async () => (await covered()) === 'sent', 30_000)
+      check(texts(GUEST_CHAT).length === 1 && texts(GUEST_CHAT)[0].message.includes('is on'), `still true: one text half an hour later (${texts(GUEST_CHAT).length})`)
+      await db.query(`DELETE FROM hunt_ticket WHERE id = $1`, [hunt.id])
     }
     finally {
       met.close()

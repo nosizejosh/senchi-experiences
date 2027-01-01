@@ -103,11 +103,11 @@ describe('the server\'s log', () => {
   afterAll(() => vi.unstubAllGlobals())
 
   /** The access log's own line for one request */
-  async function line(url: string) {
+  async function line(url: string, method = 'GET', statusCode = 200) {
     const out: string[] = []
     const spy = vi.spyOn(console, 'log').mockImplementation((l: string) => { out.push(l) })
     let finish = () => {}
-    await handler({ node: { req: { url, method: 'GET' }, res: { statusCode: 200, on: (_: string, f: () => void) => { finish = f } } } })
+    await handler({ node: { req: { url, method }, res: { statusCode, on: (_: string, f: () => void) => { finish = f } } } })
     finish()
     spy.mockRestore()
     return out[0]!
@@ -119,6 +119,12 @@ describe('the server\'s log', () => {
       expect(l, p).not.toContain(KEY)
       expect(l, p).toContain(`${p}… 200`)
     }
+  })
+
+  it('a clip shared in a hunt leaves no line: it would say when (#1337); a refusal does', async () => {
+    expect(await line(`/api/hunts/${KEY}/clip`, 'POST', 204)).toBeUndefined()
+    expect(await line(`/api/hunts/${KEY}/clip`, 'POST', 429)).toContain('/clip 429')
+    expect(await line(`/api/hunts/${KEY}/act`, 'POST', 200)).toContain(' 200 ')
   })
 
   it('the offline page drops a family view kept before, and lists it no more', async () => {

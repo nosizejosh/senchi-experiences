@@ -423,11 +423,12 @@ try {
   await client.query(`INSERT INTO starter_run (id) VALUES ($1)`, [id()])
 
   // A hunt by the ticket and its sponsor (#1114): a host's own product, and still not the host's to read
-  const [ticketId, sponsorId] = [id(), id()]
+  const [ticketId, sponsorId, sponsoredId] = [id(), id(), id()]
   await client.query(`INSERT INTO hunt_ticket (id, organization_id, product_id, on_date, starts, ends, least, most, decide_at, if_short, rules) VALUES ($1, $2, $3, current_date + 30, '10:00', '12:00', 8, 24, now() + interval '27 days', 'refund', '{}')`, [ticketId, A, prodAOwn])
   await client.query(`INSERT INTO hunt_ticket_booking (id, ticket_id, booking_id, to_do, from_date, paid) SELECT $1, $2, b.id, 'refund', current_date + 30, true FROM booking b WHERE b.organization_id = $3 LIMIT 1`, [id(), ticketId, A])
   await client.query(`INSERT INTO sponsor (id, organization_id, kind, name) VALUES ($1, $2, 'mall', 'RLS check')`, [sponsorId, A])
-  await client.query(`INSERT INTO hunt_sponsor (id, organization_id, sponsor_id, ticket_id, title, on_date, places, funds_pesewas) VALUES ($1, $2, $3, $4, 'RLS check', current_date + 30, '["cards"]', 0)`, [id(), A, sponsorId, ticketId])
+  await client.query(`INSERT INTO hunt_sponsor (id, organization_id, sponsor_id, ticket_id, title, on_date, places, funds_pesewas) VALUES ($1, $2, $3, $4, 'RLS check', current_date + 30, '["cards"]', 0)`, [sponsoredId, A, sponsorId, ticketId])
+  await client.query(`INSERT INTO sponsor_invoice (id, organization_id, hunt_sponsor_id, year, seq, number, content, total_pesewas) VALUES ($1, $2, $3, 1999, 1, 'SPN-1999-0001', '{}', 100)`, [id(), A, sponsoredId])
 
   const themeId = id()
   await client.query(`INSERT INTO theme (id, slug, name) VALUES ($1, $2, 'RLS check')`, [themeId, `rls-${themeId}`])
@@ -491,6 +492,7 @@ try {
     ['hunt_ticket_booking', 0, 0, 0, 0],
     ['sponsor', 0, 0, 0, 0],
     ['hunt_sponsor', 0, 0, 0, 0],
+    ['sponsor_invoice', 0, 0, 0, 0],
     ['partner_listing', 1, 0, 2, 0],
     ['product_photo', 1, 0, 2, 0],
     ['product', 2, 1, 1, 0],
