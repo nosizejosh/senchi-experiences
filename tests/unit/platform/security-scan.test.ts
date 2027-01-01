@@ -25,10 +25,14 @@ describe('every action is pinned by its commit (#1115)', () => {
   // A tag can be moved to other code; a commit can't. Dependabot moves the commit and the version beside it
   for (const f of files) {
     it(f, () => {
-      const loose = read(f).split('\n').filter(l => /^\s*(- )?uses:/.test(l) && !/uses: [\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(l))
+      const loose = read(f).split('\n').filter(l => /^\s*(- )?uses:/.test(l) && !/uses: \.\/\.github\/actions\//.test(l) && !/uses: [\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(l))
       expect(loose).toEqual([])
     })
   }
+  it('our own actions use no other (they come with the checkout, so they need no pin)', () => {
+    const own = join(root, '.github/actions')
+    for (const a of readdirSync(own)) expect(readFileSync(join(own, a, 'action.yml'), 'utf8'), a).not.toMatch(/^\s*(- )?uses:/m)
+  })
   it('and every scanner by an exact version and sha256', () => {
     for (const [name, t] of Object.entries(TOOLS) as Array<[string, { version: string, from: string, files: Record<string, string[]> }]>) {
       expect(t.version, name).toMatch(/^\d+\.\d+\.\d+$/)

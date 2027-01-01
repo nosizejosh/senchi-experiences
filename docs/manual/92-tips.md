@@ -53,11 +53,11 @@ Until the business knows how we heard of it, the words to say come up wherever t
 | We answer that it is new | GH₵20 |
 | Guests can book it | GH₵50 |
 | Its first booking is done, and paid | GH₵100 |
-| A partner brought another, and it passed our call | GH₵80, in place of the first two |
+| A partner brought another, and it passed our call | the scout's fee, GH₵80 by default, in place of the first two |
 
 A place we had heard of before the tip, or that turns out to be their own, earns no more. If the first booking is refunded before its reward has gone, there is no reward.
 
-It goes by itself within the hour, as a card they can spend on a trip. The amounts are in the settings at the foot of the page. What was earned already keeps its amount.
+It goes by itself within the hour, as a card they can spend on a trip. The amounts are in the settings at the foot of the page, but for the scout's fee: change that in [System → Scouts' pay](91-scouts-pay.md). What was earned already keeps its amount.
 
 **One can wait**, and the page says why:
 

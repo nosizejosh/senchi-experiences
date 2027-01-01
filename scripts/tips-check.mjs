@@ -17,7 +17,8 @@
  *   of the day; never for a product older than the tip, one we knew, one that
  *   isn't there or their own; held over R25's share; waiting past the month's
  *   most and past one person's; an answer stands once something was given;
- * - a partner earns the scout's fee instead, when the other one passes our call;
+ * - a partner earns the scout's fee instead, from scouts' pay's own setting, when
+ *   the other one passes our call;
  * - cash refused while it is off; on, on 82Brands' payout list, with tax, paid
  *   by a sys-admin at the amount shown, and refused again once it is off; on the
  *   payee's statement for the month (#1374);
@@ -159,7 +160,7 @@ async function onSale(name, at = null) {
 }
 const inAtlas = async id => (await admin('GET', `/api/admin/atlas/${id}`)).json
 let browser
-const before = await q(`SELECT key, value FROM platform_setting WHERE key IN ('rules.tips', 'rules.r24', 'rules.r25')`)
+const before = await q(`SELECT key, value FROM platform_setting WHERE key IN ('rules.tips', 'rules.r24', 'rules.r25', 'rules.scout-pay')`)
 
 try {
   await waitFor(() => fetch(`${H}/api/health`).catch(() => null), r => r?.ok, { ceilingMs: 90_000 })
@@ -438,9 +439,16 @@ try {
   const hello = (await admin('GET', `/api/admin/verify/${pack}`)).json.script[0].say
   check(hello.includes('We heard of you from somebody who knows'), 'the call to them begins with how we heard of them')
   check((await admin('POST', `/api/admin/atlas/${brought.atlas_entry_id}/contact`)).json.heard?.say.includes('We heard of you') && (await admin('POST', `/api/admin/scouts/prospects/${prospect}/contact`)).json.heard?.tipId === brought.id, 'and so does their number, wherever it is opened')
+  const tipSettings = (await admin('GET', '/api/admin/rules/tips')).json.settings
+  check(!('partnerPesewas' in tipSettings), 'tips have no fee of their own to set')
+  // Scouts' pay stays off: the fee is its setting all the same, and is read on the day it is earned
+  await setRules('scout pay', '/api/admin/rules/scout-pay', { partnerPesewas: 9000 })
   r = await admin('POST', `/api/admin/verify/${pack}/call`, { answered: true, points: { rates: true, days: true, agreed: true } })
   await look()
-  check(r.status === 200 && await brief(brought.id) === 'partner 8000 card' && (await tipOf(`Brought beads ${s}`)).told_on, `passing our call earns the scout's fee, GH₵80, and they have been told (${r.status}, ${await brief(brought.id)})`)
+  check(r.status === 200 && await brief(brought.id) === 'partner 9000 card' && (await tipOf(`Brought beads ${s}`)).told_on, `passing our call earns the scout's fee as System → Scouts' pay has it, GH₵90 that day, and they have been told (${r.status}, ${await brief(brought.id)})`)
+  await setRules('scout pay', '/api/admin/rules/scout-pay', { partnerPesewas: 8000 })
+  await look()
+  check(await brief(brought.id) === 'partner 9000 card', `and keeps its amount when the fee changes (${await brief(brought.id)})`)
   check(!(await admin('GET', `/api/admin/verify/${pack}`)).json.script[0].say.includes('We heard of you') && (await admin('POST', `/api/admin/atlas/${brought.atlas_entry_id}/contact`)).json.heard === null, 'and nobody tells them twice')
 
   console.log('== cash')
@@ -660,7 +668,7 @@ finally {
   await undo('stops', `DELETE FROM whatsapp_stop WHERE stopped_at >= $1`, [started])
   await undo('messages', `DELETE FROM message_log WHERE kind = 'tip_news' AND created_at >= $1`, [started])
   await undo('measures', `DELETE FROM rule_measure WHERE measure IN ('tip_verdict_days', 'tip_bad_share')`)
-  await undo('settings', `DELETE FROM platform_setting WHERE key IN ('rules.tips', 'rules.r25')`)
+  await undo('settings', `DELETE FROM platform_setting WHERE key IN ('rules.tips', 'rules.r25', 'rules.scout-pay')`)
   for (const x of before) await undo('settings', 'INSERT INTO platform_setting (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = excluded.value', [x.key, JSON.stringify(x.value)])
   await undo('settings history', 'DELETE FROM setting_change WHERE reason = $1', [`Tips check ${s}`])
   await db.end()
