@@ -86,6 +86,7 @@ export default defineEventHandler(async (event) => {
   // sentence isn't in this release: the version names it
   const agreed = {
     consentAt: consentTime(input.agreedAt),
+    receivedAt: new Date(),
     consentOffers: offers,
     consentWording: offers && version.startsWith(PRIVACY_VERSION) ? `${sentence}\n${OFFERS_CONSENT}` : sentence,
     consentVersion: version
