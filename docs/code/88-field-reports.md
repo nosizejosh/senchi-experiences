@@ -59,7 +59,7 @@ A call's words have the scout's first name and a time. What was typed, and where
 `sortWeek()` runs in the queue `field.reports-week`, Mondays at 04:43 for Monday to Sunday, or when a sys-admin asks, for the seven days to then.
 
 - **`KINDS_SORTED`** is what a model may read: `partner` and `site`. Add a kind only with a decision (D540).
-- **`reportLines()`** is all the desk gets: one line a report, so a note can't pass for another report. Its test set asks with the same function.
+- **`reportLines()`** is all the desk gets: one line a report, so a note can't pass for another report, with the names we know taken out (`withoutNames()`, `layers/shared/shared/utils/knownNames.ts`). Its test set asks with the same function.
 - **`readGroups()`** holds the answer to the reports: a number it wasn't given goes, one used twice stays in its first group, and one it put nowhere is in `left`. `headingOf()` is what a heading may say.
 - **Kept:** `platform_setting`, `field-reports.week@<organisation id>`: `SortKept`, ids and headings. The page reads each report as it is now, so one cleared since shows nothing. `dropOldSorting()` deletes it after 28 days, in the nightly tidy.
 - **Never put a word a scout typed in it,** or it would outlive the report's own.

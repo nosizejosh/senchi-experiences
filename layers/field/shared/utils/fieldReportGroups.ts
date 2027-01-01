@@ -5,6 +5,7 @@
  * docs/code/88-field-reports.md
  */
 import { scrubContact } from '../../../concierge/shared/utils/concierge'
+import { withoutNames } from '../../../shared/shared/utils/knownNames'
 import { namesSomeone } from '../../../pipeline/shared/utils/salesDesk'
 import type { ReportKind } from './fieldReports'
 
@@ -21,20 +22,10 @@ export const SORT_LIMITS = { reports: 60, letters: 500, heading: 90, least: 2 } 
 /** Days a week has, and days the last sorting stays if no newer one takes its place: under the shortest time a report's own words are kept */
 export const SORT_DAYS = { week: 7, kept: 28 } as const
 
-/** Ghanaian day names: somebody's, whoever they are, when nobody we know has one */
-const DAY_NAMES = ['Kwadwo', 'Kojo', 'Kwabena', 'Kobina', 'Kwaku', 'Kweku', 'Yaw', 'Yao', 'Kofi', 'Kwame', 'Kwamena', 'Kwasi', 'Kwesi', 'Adwoa', 'Adjoa', 'Abena', 'Akua', 'Yaa', 'Efua', 'Afua', 'Ama', 'Akosua', 'Esi']
-const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-/** Names we know, out of what a scout typed: whole, and each part of three letters or more */
-export function withoutNames(text: string, names: string[]): string {
-  const parts = [...new Set(names.flatMap(n => [n.trim(), ...n.trim().split(/\s+/)]).filter(p => p.length >= 3))].sort((a, b) => b.length - a.length)
-  if (!parts.length) return text
-  return text.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${parts.map(escaped).join('|')})(?![\\p{L}\\p{N}])`, 'giu'), '[name removed]').replace(/\[name removed\](?:\s+\[name removed\])+/g, '[name removed]')
-}
-
 const ABOUT = { partner: 'about a partner', site: 'about our site or app' } as const
 /** What the desk reads: one report to a line, so a note can't pass for another report. No scout, place, time or photo */
 export const reportLines = (reports: Array<{ kind: typeof KINDS_SORTED[number], note: string }>, names: string[]): string =>
-  reports.map((r, i) => `Report ${i + 1}, ${ABOUT[r.kind]}: ${withoutNames(scrubContact(r.note).text, [...DAY_NAMES, ...names]).replace(/\s+/g, ' ').trim().slice(0, SORT_LIMITS.letters)}`).join('\n')
+  reports.map((r, i) => `Report ${i + 1}, ${ABOUT[r.kind]}: ${withoutNames(scrubContact(r.note).text, names).replace(/\s+/g, ' ').trim().slice(0, SORT_LIMITS.letters)}`).join('\n')
 export const sortQuestion = (n: number) => `Sort these ${n} reports by what they are about.`
 
 const flat = (s: string) => s.normalize('NFKC').replace(/[’‘]/g, '\'').replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim()

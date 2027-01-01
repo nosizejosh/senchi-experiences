@@ -1,6 +1,6 @@
 /** The week's field reports, sorted (#1328, D540): what a model is given, and what is kept of its answer */
 import { describe, expect, it } from 'vitest'
-import { headingOf, isSorted, readGroups, reportLines, SORT_DAYS, SORT_LIMITS, withoutNames } from '../../../layers/field/shared/utils/fieldReportGroups'
+import { headingOf, isSorted, readGroups, reportLines, SORT_DAYS, SORT_LIMITS } from '../../../layers/field/shared/utils/fieldReportGroups'
 import { FIELD_REPORT_RULES } from '../../../layers/field/shared/utils/fieldReportRules'
 
 describe('what the desk is given', () => {
@@ -17,14 +17,6 @@ describe('what the desk is given', () => {
   it('a long note is cut, after its contacts are out', () => {
     expect(reportLines([{ kind: 'site', note: 'a '.repeat(2000) }], []).length).toBeLessThanOrEqual(SORT_LIMITS.letters + 40)
   })
-  it.each([
-    ['Kofi was here, KOFI again', ['Kofi Ansah'], '[name removed] was here, [name removed] again'],
-    ['Kofi\'s boat', ['Kofi'], '[name removed]\'s boat'],
-    ['the amazing view', ['Ama'], 'the amazing view'],
-    ['Jo went', ['Jo B'], 'Jo went'],
-    ['a (b) c', ['(b) x'], 'a [name removed] c'],
-    ['nobody known', [], 'nobody known']
-  ])('names: %s', (text, names, want) => expect(withoutNames(text, names)).toBe(want))
 })
 
 describe('what is kept of its answer', () => {

@@ -13,7 +13,7 @@ const SHARED = ['tests/ai/cases.ts', 'tests/ai/run.ts', 'tests/ai/engine.ts', 't
 /** What else a desk's cases are made of, or held to: its own work beside the gateway's */
 const MORE: Partial<Record<AiDeskId, string[]>> = {
   // Leads for the atlas (#1111), and the week's field reports (#1328): what the desk is asked, and what is kept of its answer
-  supply: ['layers/field/shared/utils/atlasDiscovery.ts', 'layers/field/shared/utils/fieldReportGroups.ts'],
+  supply: ['layers/field/shared/utils/atlasDiscovery.ts', 'layers/field/shared/utils/fieldReportGroups.ts', 'layers/shared/shared/utils/knownNames.ts'],
   sales: ['tests/ai/sets/salesWork.ts', 'layers/pipeline/server/lib/salesDeskWork.ts', 'layers/pipeline/shared/utils/salesDesk.ts'],
   growth: ['tests/ai/sets/growthWork.ts', 'layers/memories/server/lib/contentQueueWork.ts', 'layers/memories/shared/utils/contentQueue.ts', 'layers/memories/shared/utils/contentQueueRules.ts', 'layers/pipeline/shared/utils/salesDesk.ts']
 }
