@@ -376,9 +376,11 @@ try {
     check((await price(15_000)).status === 200, 'put back')
     // Its partner moved to commission: the old net rate is still on it, and isn't what we'd pay
     await q(`UPDATE partnership SET rate_basis = 'commission', commission_percent = 20 WHERE id = $1`, [deal.deal])
+    check((await price(15_000, { publicPricePesewas: 10_000 })).status === 200, 'a public price below what they signed')
     r = await publish(product)
-    check(r.status === 422 && /isn't what the partner signed/.test(r.why), `nor while its partner is on commission, which nobody signed (${r.status}: ${r.why})`)
+    check(r.status === 422 && /isn't what the partner signed/.test(r.why) && (await one('SELECT status FROM product WHERE id = $1', [product])).status === 'draft', `nor while its partner is on commission, which nobody signed (${r.status}: ${r.why})`)
     await q(`UPDATE partnership SET rate_basis = 'net_rate', commission_percent = null WHERE id = $1`, [deal.deal])
+    check((await price(15_000, { publicPricePesewas: null })).status === 200, 'and back to a net rate')
     r = await publish(product)
     check(r.status === 200, `now it goes on sale (${r.status} ${r.status === 200 ? '' : r.why})`)
     r = await price(14_000)
