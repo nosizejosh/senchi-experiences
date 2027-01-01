@@ -5,7 +5,7 @@
  * guest files use the guest toast, not Nuxt UI's.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const root = resolve(__dirname, '../../..')
@@ -91,5 +91,34 @@ describe('guest pages without Nuxt UI', () => {
     const util = read('layers/catalogue/app/utils/datePicker.ts')
     expect(util).toMatch(/import\(['"]\.\.\/calendar\/laptopCalendar['"]\)/)
     expect(util).toMatch(/hover: hover\) and \(pointer: fine/)
+  })
+  it('no guest page reaches the settings\' words by an import, however far (#1166, #1445: one line of the partner portal\'s brought the receipt and the tax settings to every stay)', () => {
+    const settings = (f: string) => /\/catalogue\/shared\/utils\/tax\.ts$|Check\.ts$/.test(f)
+    /** What a file fetches as it loads: not its types, and not what it imports when asked */
+    const imports = (f: string) => [...read(f).matchAll(/^\s*(?:import|export)\s(?!type\b)[^;'"]*?from\s+['"](\.[^'"]+|~~\/[^'"]+)['"]/gm)]
+      .filter(m => !/^\s*import\s*\{(?:\s*type\s[^,}]+,?)+\s*\}/.test(m[0]))
+      .map(m => m[1]!.startsWith('~~/') ? m[1]!.slice(3) : join(dirname(f), m[1]!))
+      .flatMap(p => [p, `${p}.ts`, `${p}/index.ts`].filter(x => existsSync(join(root, x)) && statSync(join(root, x)).isFile()).slice(0, 1))
+    const road = (from: string): string[] | null => {
+      const came = new Map([[from, '']])
+      for (const f of came.keys()) {
+        if (settings(f)) {
+          const way = [f]
+          while (came.get(way[0]!)) way.unshift(came.get(way[0]!)!)
+          return way
+        }
+        if (/\.(?:ts|vue)$/.test(f)) for (const i of imports(f)) if (!came.has(i)) came.set(i, f)
+      }
+      return null
+    }
+    // It finds one where there is one: the back office's own page of them
+    expect(road('layers/catalogue/app/pages/admin/[tenant_slug]/system/taxes.vue')).not.toBeNull()
+    const vue = readdirSync(join(root, 'layers')).filter(l => existsSync(join(root, 'layers', l, 'app'))).flatMap(l => files(join('layers', l, 'app'))).filter(f => f.endsWith('.vue'))
+    const byName = new Map(vue.filter(f => f.includes('/components/')).map(f => [componentName(f), f]))
+    const drawn = new Set(vue.filter(f => f.includes('/pages/') && /layout: 'guest'/.test(read(f))))
+    // What a page draws as it loads; a `Lazy…` piece is fetched when it is drawn
+    for (const f of drawn) for (const m of read(f).matchAll(/<([A-Z][A-Za-z0-9]+)/g)) if (!m[1]!.startsWith('Lazy') && byName.has(m[1]!)) drawn.add(byName.get(m[1]!)!)
+    expect([...drawn]).toContain('layers/trails/app/components/HuntOnSale.vue')
+    expect([...drawn].flatMap(f => road(f)?.join(' → ') ?? [])).toEqual([])
   })
 })

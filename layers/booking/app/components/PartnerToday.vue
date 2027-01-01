@@ -9,7 +9,8 @@
  * kept. docs/manual/23-partners.md, "On the day".
  */
 import { ETA_CHOICES, statusLabel, type EventKind, type PartnerKind } from '../../shared/utils/liveDay'
-import { SURPRISE_PARTNER_NOTE, shortDay, unitsText } from '../../shared/utils/partnerPortal'
+import { SURPRISE_PARTNER_NOTE, unitsText } from '../../shared/utils/partnerPortal'
+import { shortDay } from '../../shared/utils/shortDay'
 import { fetchProblem } from '../../shared/utils/staff'
 
 export interface TodayStop {

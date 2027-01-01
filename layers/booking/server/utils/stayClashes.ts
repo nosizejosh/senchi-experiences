@@ -9,7 +9,7 @@ import { reminderRecipients } from '../../../catalogue/server/utils/checkReminde
 import { ghanaToday } from '../../shared/utils/cancel'
 import { CHANNEL_RULES, channelAlertMessage, HORIZON_DAYS, type ClashParty, type FeedAlert } from '../../shared/utils/channels'
 import { findClashes, type StayRow } from '../../shared/utils/stayClash'
-import { shortDay } from '../../shared/utils/partnerPortal'
+import { shortDay } from '../../shared/utils/shortDay'
 import { readChannelNights } from './channelNights'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 
