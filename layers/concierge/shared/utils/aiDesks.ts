@@ -77,7 +77,7 @@ export const AI_DESKS: Record<AiDeskId, AiDesk> = {
   'guests': {
     name: 'Guests',
     does: 'The concierge: answers guests in the planner and on WhatsApp, plans and prices with them, and passes them to a person.',
-    never: 'takes payment, holds places, or sees phone numbers, emails or booking codes.',
+    never: 'takes payment, holds places, or sees phone numbers, emails, booking codes or the names we can tell are names.',
     person: 'Whoever is on duty',
     tools: { ...READS, not_understood: 0, plan_link: 1, change_plan: 2, ask_a_person: 2 },
     runs: 'itself',
@@ -122,7 +122,7 @@ export const AI_DESKS: Record<AiDeskId, AiDesk> = {
   },
   'growth': {
     name: 'Growth',
-    does: 'Drafts the words for photos guests allowed and for new partners\' launch kits, and posts and answer pages from what is on sale.',
+    does: 'Drafts the words for photos guests allowed and for new partners\' launch kits, answers to what guests write with a rating, and posts and answer pages from what is on sale.',
     never: 'posts, sends, spends, sees a guest\'s photo, or invents a review.',
     person: 'The owner, then a growth lead',
     tools: { ...READS, open_task: 1 },

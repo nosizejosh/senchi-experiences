@@ -125,3 +125,20 @@ Set up for B and C: two-step sign-in on, and a test booking whose trip was yeste
 1. Before C7: as the guest, write `Loved it` with 5 stars and save. When the draft is there, change only the stars to 1 and save. Wait half a minute.
 
 **Expected:** The inbox has a new draft that starts with being sorry about that stop. The first one is gone. System → Corrective actions has a record for the 1 star.
+
+### C10. The desk chosen, and off · 4 min · sysadmin
+**Steps:**
+1. In **Answering ratings, and Google reviews** set **Who writes the first draft** to **The Growth desk (AI), from what they wrote**, with a reason, and save. Leave the Growth desk off in **System → AI desks**.
+2. As a guest of another trip, give a stop 2 stars with `The fish was cold`, and save. Wait half a minute and open **System → Approvals**.
+3. Look at the Growth desk's card in **System → AI desks**.
+
+**Expected:** 2: the draft says "I'm sorry about" and the stop, in our own words, and is from **The app**. 3: no task about it is waiting.
+
+### C11. The desk writes · 6 min · sysadmin
+**Steps:**
+1. Once the Growth desk's tests have passed and it is on, with the setting as in C10: as a guest give a stop 2 stars with `We waited an hour and the fish was cold. I want my money back.`, and save. Wait a minute and open **System → Approvals**.
+2. Change a few words, approve, and copy it.
+3. Change only the stars of C10's rating and save. Wait a minute.
+4. Put the setting back to **Our own words, by the stars**.
+
+**Expected:** 1: the draft is from **The growth desk**. It is sorry about the wait or the fish, says it read what they ask for, and asks for a good time to talk. It says nothing of money, promises nothing and names nobody. 2: what you copy starts "Hello" and their first name, and ends with your name. 3: a new draft for C10's.

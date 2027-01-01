@@ -4,6 +4,8 @@ import { saveRules } from '../../../utils/ruleSettings'
 import { ruleGroupOf } from '../../../utils/ruleGroups'
 import { hostPayProblem } from '../../../../layers/booking/server/utils/hostStops'
 import { deskSwitchProblem } from '../../../../layers/concierge/server/lib/deskProof'
+import { moveAllShown } from '../../../../layers/booking/server/utils/ratings'
+import { RATING_RULES } from '../../../../layers/booking/shared/utils/ratings'
 import { syncFleetProducts } from '../../../../layers/catalogue/server/utils/fleetSale'
 import { clearPublicCaches } from '../../../../layers/catalogue/server/utils/publicCache'
 
@@ -24,6 +26,8 @@ export default defineEventHandler(async (event) => {
   const refused = hostPayProblem(g, b.data.settings) ?? deskSwitchProblem(g.key, b.data.settings)
   if (refused) throw createError({ statusCode: 409, statusMessage: refused })
   const saved = await saveRules(g, b.data.settings, { userId: user.id, reason: b.data.reason, basedOn: b.data.basedOn })
+  // Fewer ratings needed: products that have them show theirs now, not at the next one (#1202)
+  if (g.key === RATING_RULES.key) await moveAllShown()
   // Which papers a car needs decides at once which cars can go (#1118)
   if (g.key === 'fleet') await syncFleetProducts({ userId: user.id, reason: 'papers rule changed' })
   // The public pages and the API read some rules (how far ahead closed dates are listed, #657): their copies go at once

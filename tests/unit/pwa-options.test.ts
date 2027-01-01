@@ -53,14 +53,15 @@ describe('pwa-options (#33, D50)', () => {
     const queued = (path: string, sameOrigin = true) => sync.urlPattern({ request: { method: 'POST' }, url: new URL(`https://senchi.test${path}`), sameOrigin })
     expect(queued('/api/interest')).toBe(true)
     expect(queued('/api/saves')).toBe(true)
+    expect(queued('/api/guide/tell')).toBe(true)
     expect(queued('/api/interest', false)).toBe(false)
   })
   it('never queues a booking, a payment, a quote, reminders or anything signed in: the guest sees those go through or tries again', () => {
-    expect(BACKGROUND_SYNC_PATHS).toEqual(['/api/interest', '/api/saves'])
+    expect(BACKGROUND_SYNC_PATHS).toEqual(['/api/interest', '/api/guide/tell', '/api/saves'])
     for (const p of BACKGROUND_SYNC_PATHS) expect(rules.find(r => (r as { options: { backgroundSync?: unknown } }).options.backgroundSync)!.urlPattern as Match)
       .toSatisfy((m: Match) => m({ request: { method: 'POST' }, url: new URL(`https://senchi.test${p}`), sameOrigin: true }))
     const sync = rules.find(r => (r as { options: { backgroundSync?: unknown } }).options.backgroundSync)!.urlPattern as Match
-    for (const p of ['/api/bookings', '/api/bookings/SNCH-7KQ2MD/pay', '/api/bookings/SNCH-7KQ2MD/push', '/api/plan/quote', '/api/payments/initialize', '/api/auth/sign-in/email', '/api/interest/x', '/api/savesx']) {
+    for (const p of ['/api/bookings', '/api/bookings/SNCH-7KQ2MD/pay', '/api/bookings/SNCH-7KQ2MD/push', '/api/plan/quote', '/api/payments/initialize', '/api/auth/sign-in/email', '/api/interest/x', '/api/guide', '/api/guide/tell/x', '/api/savesx']) {
       expect(sync({ request: { method: 'POST' }, url: new URL(`https://senchi.test${p}`), sameOrigin: true }), p).toBe(false)
     }
   })

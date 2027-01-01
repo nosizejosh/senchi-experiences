@@ -23,6 +23,8 @@
    back office) and the treasure trail (#128). Every layer with a guest page is
    named here, or its classes are never written (#722; guest-styles.test.ts). */
 @source "../../../layers/around/app/";
+@source "../../../layers/field/app/pages/guide";
+@source "../../../layers/field/app/components/Guide*.vue";
 @source "../../../layers/gates/app/";
 @source not "../../../layers/gates/app/pages/admin";
 @source not "../../../layers/gates/app/components/HostGate.vue";

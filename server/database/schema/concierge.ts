@@ -6,8 +6,9 @@
  *
  * - `concierge_conversation`: one chat in the planner. Kept 30 days (by default) from its
  *   last message, then deleted by the daily job (D239). The guest's words are
- *   stored as sent to the model, so with phone numbers, emails and booking
- *   codes already removed (`scrubContact()`); never a name, contact or IP.
+ *   stored as sent to the model (`scrubGuest()`), so with phone numbers,
+ *   emails, booking codes and the names we can tell already removed (#1201);
+ *   never an IP.
  *   The phone or browser is a hash of a random id the browser keeps, used
  *   only to count 5 conversations a day (D237).
  * - `concierge_spend`: what the model cost in a month, as numbers only. The

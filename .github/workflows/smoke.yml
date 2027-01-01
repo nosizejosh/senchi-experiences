@@ -520,7 +520,7 @@ jobs:
           echo "== the quote carries the terms the guest agrees to, and any stop's own (#311, #273, D75)"
           jq -e '(.policy.refundTiers | length) == 3 and (.policy.cancellation | startswith("Cancel 14")) and (.ownTerms | type) == "array"' /tmp/body
           echo "== public API v1: published records only, no net rates, open to any site, 120 a minute (#118, D55)"
-          check $H/api/v1/openapi.json; [ "$code" = 200 ]; jq -e '.openapi == "3.1.0" and (.paths | length) == 12 and (.servers[0].url | endswith("/api/v1"))' /tmp/body
+          check $H/api/v1/openapi.json; [ "$code" = 200 ]; jq -e '.openapi == "3.1.0" and (.paths | length) == 13 and (.servers[0].url | endswith("/api/v1"))' /tmp/body
           check -D /tmp/hdr $H/api/v1/themes; [ "$code" = 200 ]; jq -e '[.themes[].slug] | index("lake-day-out") != null' /tmp/body; grep -qi '^access-control-allow-origin: \*' /tmp/hdr
           check $H/api/v1/themes/lake-day-out; [ "$code" = 200 ]; jq -e '.planUrl != null and (.stops | map(select(.product == "dodi-island-cruise"))[0].published == false)' /tmp/body; nogrep -q 'Dodi World' /tmp/body
           check $H/api/v1/themes/no-such-theme; [ "$code" = 404 ]
@@ -1841,7 +1841,8 @@ jobs:
           # every other page, then fails: the booking page must never drop out unseen
           BOOKING=$(cat .booking-page 2>/dev/null) || echo "::error::no .booking-page: the booking page check failed, so its page wasn't checked"
           # An album's page shows photos only with its cookie (#133, D241): the memories check left one and its key
-          export AXE_EXTRA="$(cat .group-page 2>/dev/null) $(cat .live-page 2>/dev/null) $BOOKING $(cat .memories-page 2>/dev/null) $(cat .in-stay-page 2>/dev/null) $(cat .rating-pages 2>/dev/null)"
+          GUIDE=$(node scripts/guide-page-fixture.mjs); sleep 11  # a made-up guide (#1128)
+          export AXE_EXTRA="$GUIDE $(cat .group-page 2>/dev/null) $(cat .live-page 2>/dev/null) $BOOKING $(cat .memories-page 2>/dev/null) $(cat .in-stay-page 2>/dev/null) $(cat .rating-pages 2>/dev/null)"
           export ALBUM_KEY="$(cat .memories-key 2>/dev/null)"
           node scripts/axe-check.mjs http://localhost:3000
           [ -n "$BOOKING" ]
@@ -2052,10 +2053,12 @@ jobs:
           WALK=$(echo "$EXP" | jq -r '[.[] | select(.trail)][0].slug // empty')  # its treasure trail and Look around (#128, #137)
           [ -n "$WALK" ] && node scripts/photo-page-fixture.mjs "$WALK"  # with photos of our own (#744): Unsplash is blocked here, so no other page's photos are measured
           [ -n "$WALK" ] && GATE=$(node scripts/gate-page-fixture.mjs "$WALK")  # the link to its gate (#1307), what a guest opens at the roadside
-          for p in ${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK} ${GATE:-}; do curl -s -o /dev/null http://localhost:3000$p; done
-          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK} ${GATE:-}"
+          GUIDE=$(node scripts/guide-page-fixture.mjs)  # the guide with something in it (#1128): the way in, a place nobody can book yet, one they can, an area only just started
+          GUIDE="${GUIDE% /guide/in/ada}"; sleep 11  # settings are read again every ten seconds; the new area isn't for search engines, so axe alone looks at it
+          for p in ${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK} ${GATE:-} $GUIDE; do curl -s -o /dev/null http://localhost:3000$p; done
+          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK} ${GATE:-} $GUIDE"
           npx lhci autorun --config=./lighthouserc.cjs
-          [ -n "$STAY" ] && [ -n "$THING" ] && [ -n "$WALK" ] && [ -n "$GATE" ] || { echo "::error::no stay, experience, treasure trail or gate on sale: its page wasn't measured"; exit 1; }
+          [ -n "$STAY" ] && [ -n "$THING" ] && [ -n "$WALK" ] && [ -n "$GATE" ] && [ -n "$GUIDE" ] || { echo "::error::no stay, experience, treasure trail or gate on sale, or no guide: its page wasn't measured"; exit 1; }
 
       - name: Lighthouse gate on a phone profile, the pages of a trip (#115, D52)
         if: ${{ !cancelled() && matrix.group == 'lighthouse-trips' }}
@@ -2164,6 +2167,11 @@ jobs:
         if: matrix.group == 'people'
         # The same: it starts its own server, with WhatsApp on and stand-ins for Meta and Arkesel
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/tips-check.mjs
+
+      - name: The guide, what an unbookable place never says, Tell me when and who it tells (#1128, D514, D515, D516)
+        if: matrix.group == 'people'
+        # The same: it starts its own server, with WhatsApp on and bookings open
+        run: SERVER_LOG=server.log NODE_ENV=test node scripts/guide-check.mjs
 
       - name: Problems reported from the field, and scouts who don't come back (#1108, D495, D496)
         if: matrix.group == 'people'

@@ -40,6 +40,10 @@ A card in each flat opens a menu; a paid order becomes lines on the stay's booki
 
 Minute jobs (in `partnerTimeouts.ts`): put a finished stay's orders on its company's invoice, let go unpaid orders, tell the host's phones, tell partners of their items, email owners about unseen ones. **Told once, and not lost (#1007, D462):** a partner's notice (`in_stay_partner`) and the owners' email (`in_stay_late`, about the order and since when it has waited) have a row in `message_log` first (`sendOnce.ts`), are tried again, and raise an item for a person when nobody has them (`callSoon()`); `partner_notified_at` and `late_told_at` say nothing is left to try. The push is sent, then marked (`notified_at`), by one server at a time (an advisory lock); its tag makes a repeat take the first one's place. `HEARD` says whether a partner may have heard of an order before it is told of a change.
 
+**A change is left to be said before it is said (#1155).** `leaveToTell()` writes on the item, in the change's own transaction, what its partner (`tell_partner`: moved, stay_moved, off) and the host's phones (`tell_host`: moved, cancelled, stay_moved) still have to hear, when it changed (`changed_at`) and the time the partner has it for (`told_for`). `tellNow()` says it at once, while the guest or host waits; the minute's jobs `tellHostChanges()` and `tellPartnerChanges()` say whatever is left, and clear it. A partner's message is `in_stay_moved` or `in_stay_off` in `message_log`, its subject the item and the change's time, so each change is one message however often it is tried, and a newer change takes the place of one nobody heard, with the time they still have it for; a person asked to call about that one is let off (its item is resolved). With nowhere to send it, a person is asked to call. Refused for an hour, or for half the time there was when that is less: `raiseUntold()`. **Anything new that moves an order or takes it off calls `leaveToTell()` in the same transaction.**
+
+**A paused partner (#1232, D450, D523):** its things ask the partner first, which an order from a flat can't, so `menuRows()` leaves them off the menu and a new order for one is a 409; `inStaySetup()` says why. What was ordered stands. A guest can't pick a new time for it meanwhile, but can still cancel; staff moving the whole stay (`withStay`) still move it.
+
 ## Items and taps
 
 `waiting` (not paid) → `new` → `seen` → `on_way` → `done`, or `cant`. A tap carries the phone's own id and time. `applyTaps()` takes them in time order under a lock on each: a known id answers as it did the first time, `tapItem()` never moves an item back, `clampTap()` keeps the time between paid and now.
@@ -64,6 +68,8 @@ Minute jobs (in `partnerTimeouts.ts`): put a finished stay's orders on its compa
 
 - `tests/unit/booking/in-stay.test.ts`: the rules, taps in any order, what the guest reads.
 - `scripts/in-stay-check.mjs`: the card, passes, prices, holds, paying, late and double payments, taps, refunds, roles, nothing about the guest in logs. `KEEP_IN_STAY=1` leaves a stay for the next one and the page gates.
+- `scripts/weather-whatsapp-check.mjs`: an order's notices, and its changes', when the server is killed or the email service refuses.
+- `scripts/playbooks-check.mjs`: a paused partner's thing ordered from a flat.
 - `scripts/move-check.mjs`: a stay with orders moved to other dates.
 - `scripts/in-stay-flow-check.mjs`: a real browser, guest and host, offline and sync, axe in every state. It runs after the first with `KEEP_IN_STAY=1`.
 - `scripts/rls-cross-tenant.mjs`, `scripts/api-cross-tenant.mjs`, `scripts/guest-data-check.mjs`.

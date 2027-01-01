@@ -247,7 +247,7 @@ useHead(() => ({ titleTemplate: null, link: [{ rel: 'canonical', href: `${site.o
         </button>
       </div>
 
-      <TellMe class="mt-7" />
+      <TellMe class="mt-7" :together="together" />
     </section>
 
     <section id="occasions" ref="tabsSection" class="mx-auto mt-9 max-w-5xl scroll-mt-16" aria-labelledby="occasions-heading">

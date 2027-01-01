@@ -8,6 +8,17 @@ import { brandLead, brandSignOff } from '../../../themes/shared/utils/siteBrand'
 /** The words someone ticked name texts: a yes to WhatsApp isn't a yes to those (D339) */
 export const agreedToTexts = (wording: string | null) => /\b(texts?|sms)\b/i.test((wording ?? '').split('\n')[0]!)
 
+/** The same for a place on the guide (#1128, D516), and with the template Meta has approved for an occasion: its words fit both. It opens what they book */
+export function guideOpeningMessage(a: { place: string, product: string, base: string, brand: BrandNames }): { template: WhatsAppTemplate, sms: string, subject: string, text: string } {
+  const path = `experiences/${a.product}`
+  return {
+    template: template('occasion_open', [a.place], { link: path }),
+    sms: `${brandLead(a.brand)}: you asked us to tell you. ${a.place} is open to book: ${a.base}/${path}`,
+    subject: `${a.place} is open to book`,
+    text: [`You asked us to tell you when ${a.place} can be booked. It can now: pick your day and see the price at once.`, '', `${a.base}/${path}`, '', 'This is the only message we\'ll send you about it.', brandSignOff(a.brand)].join('\n')
+  }
+}
+
 export function openingMessage(a: { occasion: string, slug: string, base: string, brand: BrandNames }): { template: WhatsAppTemplate, sms: string, subject: string, text: string } {
   const link = `${a.base}/${occasionAddress(a.slug)}`
   return {

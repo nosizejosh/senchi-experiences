@@ -27,6 +27,8 @@ const props = defineProps<{
   thinking: boolean
   /** Leave this occasion out of the answer (on its own page) */
   exclude?: string
+  /** Planning with friends (#1131): the planner opens Plan it together once the day has its stops, however often they tell me again (#1226) */
+  together?: boolean
 }>()
 const emit = defineEmits<{ close: [], words: [text: string] }>()
 
@@ -89,8 +91,8 @@ const reply = computed(() => {
 })
 
 /* Where each tile goes; the planner takes up to 120 characters of the words. The day I understood goes with them, so it isn't asked again. A place never goes in an address: the planner reads it from the phone */
-const carry = computed(() => { const words = heard.value.rest.slice(0, 120).trim(); return `${words ? `&said=${encodeURIComponent(words)}` : ''}${heard.value.range ? `&on=${heard.value.range.date}` : ''}` })
-const occasionLink = (t: ThemeTile) => t.status === 'bookable' ? `${planPath(t.slug)}?chat=1${carry.value}` : occasionPath(t.slug)
+const carry = computed(() => { const words = heard.value.rest.slice(0, 120).trim(); return `${words ? `&said=${encodeURIComponent(words)}` : ''}${heard.value.range ? `&on=${heard.value.range.date}` : ''}${props.together ? '&together=1' : ''}` })
+const occasionLink = (t: ThemeTile) => t.status === 'bookable' ? `${planPath(t.slug)}?chat=1${carry.value}` : `${occasionPath(t.slug)}${props.together ? '?together=1' : ''}`
 const ownLinkTo = (mood: Mood) => `/plan?mood=${mood}${carry.value}`
 const ownMood = computed<Mood>(() => suggestions.value[0] ? moodOf(suggestions.value[0].slug) : 'escaping')
 const config = useRuntimeConfig().public

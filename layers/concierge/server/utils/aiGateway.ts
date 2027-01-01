@@ -76,6 +76,8 @@ export interface DeskAsk extends DeskWork {
   limits?: DeskLimits
   /** What the work is about, by our own id or code: the task names it when the desk can't do it */
   about?: { type: string, id: string }
+  /** The feature has its own way on when the desk can't do it (a reply's own words, #1361), as the planner has: nothing is left for a person. It is counted and traced as ever */
+  otherwise?: true
 }
 /** `task`: what was left for a person, when the desk couldn't do it; null when nothing was, or it couldn't be kept */
 export type DeskAnswer = (TurnResult & { refused?: undefined, task: string | null }) | { refused: AiRefusal, task: string | null }
@@ -87,7 +89,8 @@ export async function askDesk(ask: DeskAsk): Promise<DeskAnswer> {
   const { desk } = ask
   const own = AI_DESKS[desk].runs === 'desk'
   const env = conciergeEnv()
-  const left = async (why: AiRefusal) => own ? await leaveTask({ desk, why, title: DESK_PROMPTS[ask.prompt].job, about: ask.about }) : null
+  const leaves = own && !ask.otherwise
+  const left = async (why: AiRefusal) => leaves ? await leaveTask({ desk, why, title: DESK_PROMPTS[ask.prompt].job, about: ask.about }) : null
   const problem: DeskProblem | null = deskProblem(ask) ?? await deskState(desk).then(s => (s.why ? { why: s.why } : null))
   if (problem) {
     await traceDesk('ai.refused', ask, { model: env.model, reason: problem.why, tool: problem.tool })
@@ -120,7 +123,7 @@ export async function askDesk(ask: DeskAsk): Promise<DeskAnswer> {
   const answered = !!r?.reply
   if (rules) await count(desk, rules, used.usage, used.calls, !answered)
   await traceDesk(answered ? 'ai.answered' : 'ai.failed', ask, { model: env.model, calls: used.calls, ...(answered ? {} : { reason: noAnswerReason(r, limits.modelCalls) }) })
-  const task = own && !answered ? await leaveTask({ desk, why: 'failed', title: DESK_PROMPTS[ask.prompt].job, about: ask.about }) : null
+  const task = leaves && !answered ? await leaveTask({ desk, why: 'failed', title: DESK_PROMPTS[ask.prompt].job, about: ask.about }) : null
   if (!r) throw Object.assign(broke as Error, { task })
   return { ...r, task }
 }

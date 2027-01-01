@@ -3,7 +3,8 @@
  * (#1098, D492). Pure and unit-tested (tests/unit/booking/review-reply.test.ts);
  * the server side is `server/utils/reviewReply*.ts`. docs/code/87-review-replies.md
  *
- * - A draft is our own words, chosen by the stars: no model is asked.
+ * - A draft is our own words, chosen by the stars, or the Growth desk's when a
+ *   setting says so (#1361, D541, `reviewReplyDesk.ts`).
  * - A person says yes, copies it and sends it. The app sends nothing, posts
  *   nothing anywhere, and never touches a rating.
  */
@@ -14,6 +15,8 @@ export interface ReviewReplyRules {
   replies: 'on' | 'off'
   google: 'on' | 'off'
   googleFrom: number
+  /** Who writes the first draft: our own words by the stars, or the Growth desk from what they wrote */
+  writer: 'ours' | 'desk'
 }
 export const REVIEW_REPLY_RULES: RuleGroup<ReviewReplyRules> = {
   key: 'review-replies',
@@ -26,9 +29,10 @@ export const REVIEW_REPLY_RULES: RuleGroup<ReviewReplyRules> = {
   fields: [
     { key: 'replies', kind: 'choice', label: 'Draft a reply to what guests write', help: 'It waits in System → Approvals. Nothing is sent by the app.', options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }] },
     { key: 'google', kind: 'choice', label: 'Offer a Google review after a rating', help: 'Only for a host that has given its Google link, in its Settings → Booking rules.', options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }] },
-    { key: 'googleFrom', kind: 'number', label: 'Offer it when every stop they rated has at least (stars)', help: 'At 1, everyone who rates is offered it, which is what Google asks of a business.', unit: 'count', min: 1, max: 5 }
+    { key: 'googleFrom', kind: 'number', label: 'Offer it when every stop they rated has at least (stars)', help: 'At 1, everyone who rates is offered it, which is what Google asks of a business.', unit: 'count', min: 1, max: 5 },
+    { key: 'writer', kind: 'choice', label: 'Who writes the first draft', help: 'The Growth desk (AI) answers what they said. It needs to be on, in System → AI desks; when it can\'t, our own words are used. A person approves and sends either.', options: [{ value: 'ours', label: 'Our own words, by the stars' }, { value: 'desk', label: 'The Growth desk (AI), from what they wrote' }] }
   ],
-  defaults: { replies: 'off', google: 'off', googleFrom: 4 }
+  defaults: { replies: 'off', google: 'off', googleFrom: 4, writer: 'ours' }
 }
 
 /* ---------- Google's review page ---------- */
