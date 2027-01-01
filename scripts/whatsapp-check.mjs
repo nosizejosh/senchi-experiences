@@ -42,7 +42,7 @@ import { closeSync, openSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
-import { checker, fakePaystack, handled, inDays, notify, person, sleep, wakeWorker, withTwoStep } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, person, sleep, wakeWorker, wakeWorker, withTwoStep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { sameDayFor } from './lib/new-day.mjs'
 import { TEMPLATE_NAMES } from '../layers/messaging/shared/utils/templates.ts'
@@ -932,6 +932,26 @@ try {
   check(r.status === 200 && r.json.on && !missing.length && shown.length === TEMPLATE_NAMES.length && r.json.templates.every(t => t.status === 'NOT_SENT') && !r.text.includes(TOKEN) && !r.text.includes(SECRET), `on, the ${TEMPLATE_NAMES.length} templates in templates.ts not sent yet, no secret (got ${r.status}, ${shown.length}${missing.length ? `, without ${missing.join(' ')}` : ''})`)
   r = await admin('POST', '/api/admin/whatsapp/templates', { confirm: true })
   check(r.status === 403 && !Object.keys(listed).length, `sending them to Meta needs two-step sign-in (got ${r.status})`)
+
+  console.log('== the daily clear-out: chats and notices go 30 days after the last message (#1392)')
+  // Two chats by the webhook: one aged with its notice past the 30 days the privacy notice says, the other to just inside them
+  const [oldId, freshId] = [`wamid.in.${randomUUID()}`, `wamid.in.${randomUUID()}`]
+  await hook(message(GUEST_CHAT, { type: 'text', text: { body: 'What can I do on Saturday?' } }, oldId))
+  await hook(message(ABROAD, { type: 'text', text: { body: 'Hello' } }, freshId))
+  await waitFor(async () => (await db.query(`SELECT 1 FROM whatsapp_event WHERE state <> 'processed'`)).rows.length === 0, 30_000)
+  const chatOf = async n => (await db.query(`SELECT count(*)::int AS n FROM whatsapp_chat WHERE contact = $1`, [n])).rows[0].n
+  const noticeOf = async id => (await db.query(`SELECT count(*)::int AS n FROM whatsapp_event WHERE event_key = $1`, [id])).rows[0].n
+  check(await chatOf(GUEST_CHAT) === 1 && await chatOf(ABROAD) === 1 && await noticeOf(oldId) === 1 && await noticeOf(freshId) === 1, 'two chats and their notices are kept')
+  await db.query(`UPDATE whatsapp_chat SET last_guest_at = now() - interval '31 days' WHERE contact = $1`, [GUEST_CHAT])
+  await db.query(`UPDATE whatsapp_chat SET last_guest_at = now() - interval '29 days' WHERE contact = $1`, [ABROAD])
+  await db.query(`UPDATE whatsapp_event SET received_at = now() - interval '31 days' WHERE event_key = $1`, [oldId])
+  await db.query(`UPDATE whatsapp_event SET received_at = now() - interval '29 days' WHERE event_key = $1`, [freshId])
+  const job = await boss.send('whatsapp.retention', {})
+  await wakeWorker(db, 'whatsapp.retention')
+  const ran = await waitFor(async () => (await db.query(`SELECT state, output FROM pgboss.job WHERE id = $1 AND state IN ('completed', 'failed', 'retry')`, [job])).rows[0], 60_000)
+  check(ran?.state === 'completed', `the clear-out runs through (${ran?.state}${ran?.state === 'completed' ? '' : `: ${ran?.output?.message}`})`)
+  check(await chatOf(GUEST_CHAT) === 0 && await noticeOf(oldId) === 0, 'a chat 31 days quiet is deleted, and its notice')
+  check(await chatOf(ABROAD) === 1 && await noticeOf(freshId) === 1, 'one 29 days quiet is kept, and its notice')
 
   console.log('== nothing about anyone in the log, the audit rows or the notices')
   const out = readFileSync(LOG, 'utf8').slice(logFrom)

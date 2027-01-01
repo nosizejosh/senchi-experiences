@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { numbered, TEMPLATE_NAMES, template, templateDefinition, templateForMeta, templatePreview, WHATSAPP_TEMPLATES } from '../../../layers/messaging/shared/utils/templates'
 import { bookingSuffix, guestNotice, meetWords, receiptWhatsApp, weatherWhatsApp, type GuestNotice } from '../../../layers/messaging/shared/utils/guestMessages'
 import { askReason, askTemplate, changedWords, changeTemplate, confirmNo, moveTemplate, partnerNotice, readTap, readWeatherTap, tapPayload } from '../../../layers/messaging/shared/utils/partnerMessages'
-import { canReply, readIdPairs, readNotices, stopWord, wantsPerson } from '../../../layers/messaging/shared/utils/webhookNotice'
+import { CHAT_KEEP_DAYS, canReply, readIdPairs, readNotices, stopWord, wantsPerson } from '../../../layers/messaging/shared/utils/webhookNotice'
 import { inDaylight, morningDue, reminderDue } from '../../../layers/messaging/shared/utils/noticeTimes'
 import { siteBrand } from '../../../layers/themes/shared/utils/siteBrand'
 import { gsmText } from '../../../server/utils/sms'
@@ -287,6 +287,11 @@ describe('Meta\'s notices', () => {
     expect((out[2] as { cardPhone: string }).cardPhone.replace(/\D/g, '')).toBe('233240000616')
     expect((out[3] as { pin?: unknown }).pin ?? null).toBeNull()
     expect(JSON.stringify(out)).not.toMatch(/Esi|House 12/)
+  })
+  it('keeps a chat as long as the privacy notice says (#1392)', () => {
+    const notice = readFileSync('app/pages/privacy.vue', 'utf8')
+    expect(CHAT_KEEP_DAYS).toBeGreaterThan(0)
+    expect(notice).toContain(`for ${CHAT_KEEP_DAYS} days after your last message; then we delete it`)
   })
   it('joins a number to Meta\'s id wherever a notice carries both (#1350)', () => {
     const delivered = wrap({ contacts: [{ wa_id: '233240000099', user_id: 'GH.111111' }], statuses: [{ id: 'w', status: 'delivered' }] })
