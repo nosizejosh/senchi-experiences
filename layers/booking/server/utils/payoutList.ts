@@ -21,7 +21,7 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { ruleValueWords } from '../../../shared/shared/utils/ruleSettings'
 import { PAYSTACK_RULES } from '../../shared/utils/termsFeesRules'
 import { brandLead, siteBrand } from '../../../themes/shared/utils/siteBrand'
-import { addTipRewards, tipLines } from '../../../field/server/utils/tipPayouts'
+import { addTipRewards, tipLines, tipStatementRows } from '../../../field/server/utils/tipPayouts'
 
 /**
  * The payout list (#46, D124). Each Monday the job adds to each partner's
@@ -853,7 +853,9 @@ async function statementPayouts(codes: string[]) {
  * An affiliate's statement for a month (#533, D171, D228): each of its
  * earnings on this host's bookings whose trip falls in the month, what it
  * earned, the payout it is on (or none yet) and when it was paid. Booking
- * codes only, never a guest. Another host's affiliate, or one with nothing
+ * codes only, never a guest. What a payout of this organisation paid them for
+ * tips is there too (#1374), by the day it was given, so a month adds up to
+ * what was paid. Another host's affiliate, or one with nothing
  * here, is not found. With no host (null), over every host: a tour
  * organiser's own (#992, D429), from 82Brands, who pays them.
  */
@@ -861,7 +863,8 @@ export async function affiliateStatement(orgId: string | null, affiliateId: stri
   const db = getAdminDB()
   if (o.scouts && orgId && await db.$count(scoutPayLine, and(eq(scoutPayLine.affiliateId, affiliateId), eq(scoutPayLine.organizationId, orgId))) > 0) return await scoutStatement(orgId, affiliateId, range)
   const [names] = (await db.execute(sql`select (select name from organization where id = ${orgId}::uuid) as host, (select name from affiliate where id = ${affiliateId}::uuid) as affiliate, (select organiser_id is not null from affiliate where id = ${affiliateId}::uuid) as organiser,
-    exists (select 1 from affiliate_earning e join booking b on b.id = e.booking_id where e.affiliate_id = ${affiliateId}::uuid and (${orgId}::uuid is null or b.organization_id = ${orgId}::uuid)) as here`)).rows as { host: string | null, affiliate: string | null, organiser: boolean | null, here: boolean }[]
+    exists (select 1 from affiliate_earning e join booking b on b.id = e.booking_id where e.affiliate_id = ${affiliateId}::uuid and (${orgId}::uuid is null or b.organization_id = ${orgId}::uuid))
+      or exists (select 1 from tip_reward r join payout p on p.id = r.payout_id where p.affiliate_id = ${affiliateId}::uuid and (${orgId}::uuid is null or p.organization_id = ${orgId}::uuid)) as here`)).rows as { host: string | null, affiliate: string | null, organiser: boolean | null, here: boolean }[]
   if (!names?.affiliate || !names.here) throw new PayoutError(404, 'No affiliate earnings at this host')
   const rows = (await db.execute(sql`
     select e.on_date::text as on_date, e.booking_code, e.amount_pesewas, e.status as earning_status, e.paid_at as earning_paid_at, e.reference as earning_reference,
@@ -869,7 +872,7 @@ export async function affiliateStatement(orgId: string | null, affiliateId: stri
     from affiliate_earning e join booking b on b.id = e.booking_id left join payout p on p.id = e.payout_id
     where e.affiliate_id = ${affiliateId}::uuid and (${orgId}::uuid is null or b.organization_id = ${orgId}::uuid) and e.on_date between ${range.from}::date and ${range.to}::date
     order by e.on_date, e.booking_code`)).rows as Array<Record<string, unknown>>
-  const lines = rows.map((r) => {
+  const shares = rows.map((r) => {
     const onPayout = r.payout != null
     // Paid on its payout, or (before #533) marked paid by hand in System
     const paid = onPayout ? r.status === 'paid' : r.earning_status === 'paid'
@@ -890,6 +893,11 @@ export async function affiliateStatement(orgId: string | null, affiliateId: stri
       reference: paid ? ((onPayout ? r.reference : r.earning_reference) as string | null) : null
     }
   })
+  const tips = (await tipStatementRows(orgId, affiliateId, range)).map((r) => {
+    const paid = r.status === 'paid'
+    return { onDate: r.onDate, bookingCode: '', label: r.label, kind: 'tip', units: 1, unitNetPesewas: r.amountPesewas, keepsPercent: 100, amountPesewas: r.amountPesewas, payout: r.payout, status: r.status, paidOn: paid && r.paidAt ? accraDate(r.paidAt) : null, method: paid ? r.method : null, reference: paid ? r.reference : null }
+  })
+  const lines = [...shares, ...tips].sort((a, b) => a.onDate.localeCompare(b.onDate))
   const owed = lines.reduce((n, r) => n + r.amountPesewas, 0)
   const paid = lines.filter(r => r.paidOn).reduce((n, r) => n + r.amountPesewas, 0)
   return {

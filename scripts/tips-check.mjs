@@ -19,7 +19,8 @@
  *   most and past one person's; an answer stands once something was given;
  * - a partner earns the scout's fee instead, when the other one passes our call;
  * - cash refused while it is off; on, on 82Brands' payout list, with tax, paid
- *   by a sys-admin at the amount shown, and refused again once it is off;
+ *   by a sys-admin at the amount shown, and refused again once it is off; on the
+ *   payee's statement for the month (#1374);
  * - the news, once each, and none after a STOP; MY TIPS and FOUND BY;
  * - R24 and R25's measures; forgetting a number; the night's clear-out;
  * - both pages with axe at two sizes; no number, name or word in the log.
@@ -487,6 +488,22 @@ try {
   check(String(wrong) === '409,409,403', `not at another amount, not while cash is off, not without two-step sign-in (${wrong})`)
   r = await pay({ reference: 'MOMO12345', expectPesewas: list2.toPayPesewas })
   check(r.status === 200 && (await one('SELECT status, reference FROM payout WHERE id = $1', [list2.id])).status === 'paid' && (await pay({ reference: 'MOMO99999', expectPesewas: list2.toPayPesewas })).status === 409, `paid by hand, once (${r.status})`)
+  // Their statement for the month has the reward: what was paid and what it says are one sum (#1374)
+  const LIST = '/api/host/82brands/payouts'
+  const month = new Date().toISOString().slice(0, 7)
+  const statement = (format, who = admin, aff2 = aff, m = month) => who('GET', `${LIST}/statement?affiliate=${aff2}&month=${m}&format=${format}`)
+  r = await statement('csv')
+  const row = r.text.split('\r\n').find(l => l.includes(`Cash three ${s}`)) ?? ''
+  check(r.status === 200 && row.includes(`Tip: Cash three ${s}. New to us,Tip reward,1,20.00,100,20.00,${list2.code},paid,`) && row.endsWith(',mobile money,MOMO12345') && r.text.includes('total paid,,,,,,,20.00') && !r.text.includes(`Cash two ${s}`), `the payee's statement has the reward, its payout and the reference, and adds up to what was paid (${r.status} ${row})`)
+  check((await statement('pdf')).text.startsWith('%PDF') && (await admin('GET', LIST)).json.affiliates?.some(a => a.id === aff), 'as a PDF too, and they are on the list to choose from')
+  check((await statement('csv', admin, aff, '2026-01')).text.split('\r\n')[1].startsWith('total owed') && (await statement('csv', admin, randomUUID())).status === 404, 'another month has none of it, and somebody never paid has no statement')
+  check([403, 404].includes((await statement('csv', staff)).status) && (await admin('GET', `/api/host/senchi/payouts/statement?affiliate=${aff}&month=${month}&format=csv`)).status === 404, 'nobody else on 82Brands\' team reads it, and it is no host\'s')
+  // The same payee as a partner that is an affiliate too: their own page lists the month and opens the same file
+  await q('UPDATE affiliate SET partner_organization_id = $2 WHERE id = $1', [aff, partnerOrg])
+  await q(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES (gen_random_uuid(), $1, $2, 'owner', now())`, [partnerOrg, staffId])
+  const own = (await staff('GET', `/api/partner/tips-partner-${s}/money`)).json?.affiliate
+  const theirFile = await staff('GET', `/api/partner/tips-partner-${s}/statement?host=${platform.id}&affiliate=${aff}&month=${month}&format=csv`)
+  check(own?.statements.some(x => x.affiliateId === aff && x.month === month) && own.payouts.find(p => p.code === list2.code)?.tips === 1 && theirFile.status === 200 && theirFile.text.includes(`Cash three ${s}`), `a partner paid for a tip finds the same statement on their own page (${theirFile.status})`)
   await setTips({ cash: 'off' })
 
   console.log('== STOP, and how long we take')
