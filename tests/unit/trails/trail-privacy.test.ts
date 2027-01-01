@@ -40,7 +40,7 @@ describe('nothing leaves the phone', () => {
   })
   it('no guest file here posts anything; the clip goes only through the album\'s own queue, on a tap', () => {
     // A hunt (#934) does send: a team, a yes, a word. What, is the next test's
-    for (const f of guest.filter(f => !f.endsWith('useHunt.ts'))) expect(code(read(f)), f).not.toMatch(/\$fetch|\bfetch\(|sendBeacon|XMLHttpRequest|WebSocket|method: '(POST|PUT)'/)
+    for (const f of guest.filter(f => !/useHunt(Ticket)?\.ts$/.test(f))) expect(code(read(f)), f).not.toMatch(/\$fetch|\bfetch\(|sendBeacon|XMLHttpRequest|WebSocket|method: '(POST|PUT)'/)
     const clip = code(read('layers/trails/app/components/TrailClip.vue'))
     expect(clip).toMatch(/@click="addToAlbum\(\)"/)
     // Its definition, the button, and a button for each trip: never called by itself
@@ -48,12 +48,19 @@ describe('nothing leaves the phone', () => {
   })
   it('a hunt sends what its player typed or tapped, to its own route, and never where the phone is (#934, D386)', () => {
     const s = code(read('layers/trails/app/composables/useHunt.ts'))
-    expect(s.match(/\$fetch[^(]*\(`([^`]+)`/g)?.map(m => m.split('`')[1])).toEqual(['/api/hunts/${code}', '/api/hunts/${code}/act'])
+    expect(s.match(/\$fetch[^(]*\(`([^`]+)`/g)?.map(m => m.split('`')[1])).toEqual(['/api/hunts/${code}', '/api/hunts/${code}/act', '/api/hunts/${code}/join'])
     expect(s).not.toMatch(/geolocation|coords|\blat\b|\blng\b|trailSensors/)
     const route = code(read('layers/trails/server/api/hunts/[code]/act.post.ts'))
     expect(route.match(/z\.literal\('(\w+)'\)/g)).toHaveLength(5)
     expect(route.match(/\.strict\(\)/g)).toHaveLength(5)
     expect(route).not.toMatch(/\blat\b|\blng\b|coords/)
+  })
+  it('a ticket holder sends a first name and a yes, and nothing that finds them (#1336, D524)', () => {
+    const join = code(read('layers/trails/server/api/hunts/[code]/join.post.ts'))
+    expect(join).toContain('z.object({ name: z.string().max(80), adult: z.string().max(40), as: z.string().uuid().optional() }).strict()')
+    const ticket = code(read('layers/trails/app/composables/useHuntTicket.ts'))
+    expect(ticket.match(/body: [^)]+/g)).toEqual(['body: { token } ', 'body: request '].map(b => expect.stringContaining(b.trim())))
+    for (const s of [join, ticket]) expect(s).not.toMatch(/phone|email|geolocation|coords|\blat\b|\blng\b/)
   })
   it('the guest route takes a slug and nothing else', () => {
     const r = code(read('layers/trails/server/api/trails/[slug].get.ts'))

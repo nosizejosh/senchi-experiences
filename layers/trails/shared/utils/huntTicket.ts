@@ -6,7 +6,7 @@
  */
 import { shortDay } from '../../../booking/shared/utils/partnerPortal'
 import { brandLead, brandSignOff, type BrandNames } from '../../../themes/shared/utils/siteBrand'
-import { HUNT_CHECKS, huntBlockers, TEAMS_MAX, TEAMS_MIN } from './hunt'
+import { HUNT_CHECKS, huntBlockers, huntCount, TEAMS_MAX, TEAMS_MIN } from './hunt'
 import type { HuntRules } from './huntRules'
 import type { HuntTicketRules } from './huntTicketRules'
 import { EMPTY_TRAIL, type TrailDoc } from './trail'
@@ -23,6 +23,8 @@ export interface TicketAsk {
   moveTo: string
   /** Whoever runs it has said yes to both days */
   agreed: boolean
+  /** Said on its page before anyone buys; empty for none */
+  prize: string
 }
 /** What the server read about the product, for `ticketBlockers()` */
 export interface TicketProduct {
@@ -126,6 +128,9 @@ export function ticketVerdict(t: { least: number, decideAt: Date, startsAt: Date
   return 'short'
 }
 
+/** The headline until it is reached: a reason to bring a friend */
+export const needWords = (sold: number, least: number): string => sold >= least ? 'It\'s on' : `${huntCount(least - sold)} more and it's on`
+
 /** What is promised before anyone pays, in the page's voice */
 export function promiseWords(t: { least: number, decideAt: Date, ifShort: IfShort, moveTo: string | null }): string {
   const when = momentWords(t.decideAt)
@@ -135,7 +140,7 @@ export function promiseWords(t: { least: number, decideAt: Date, ifShort: IfShor
 }
 
 export interface TicketNews {
-  what: 'moved' | 'refunded' | 'unpaid'
+  what: 'on' | 'moved' | 'refunded' | 'unpaid'
   title: string
   code: string
   link: string
@@ -154,7 +159,9 @@ const ended = (s: string) => /[.!?]$/.test(s) ? s : `${s}.`
 export function ticketNews(n: TicketNews): { sms: string, subject: string, text: string } {
   const day = shortDay(n.date)
   const why = n.calledOff ? ended(n.calledOff) : 'Too few people had tickets by the cutoff.'
-  const said = n.what === 'moved'
+  const said = n.what === 'on'
+    ? { subject: `${n.title} is on (${n.code})`, first: `${n.title} is on: ${day} at ${n.from}.`, next: 'Your booking\'s page has the way into the lobby. Send it to everyone you got a ticket for: each plays on their own phone.' }
+    : n.what === 'moved'
     ? { subject: `${n.title} moves to ${shortDay(n.moveTo!)} (${n.code})`, first: `${n.title} moves from ${day} to ${shortDay(n.moveTo!)}, same time, ${n.from}. ${why}`, next: `Your ticket has moved with it. If that day doesn't suit you, ask from your booking's page before ${momentWords(n.until!)} and all your money goes back.` }
     : { subject: `${n.title} on ${day} is off (${n.code})`, first: `${n.title} on ${day} is off. ${why}`, next: n.what === 'refunded' ? 'All your money goes back to where it came from. You don\'t need to do anything.' : 'You hadn\'t paid yet, so nothing was taken. If a payment was going through, it comes back in full.' }
   return {

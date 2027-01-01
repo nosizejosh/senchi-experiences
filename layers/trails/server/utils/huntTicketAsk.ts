@@ -11,7 +11,8 @@ const ask = z.object({
   most: z.number().int().min(0).max(200),
   ifShort: z.enum(['move', 'refund']),
   moveTo: words(10),
-  agreed: z.boolean()
+  agreed: z.boolean(),
+  prize: words(120).default('')
 }).strict()
 
 /** The form for putting a hunt on sale, as sent. No amount is in it: the price is its product's */
