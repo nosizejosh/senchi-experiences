@@ -1,5 +1,7 @@
 ## 2026-12-29 — D423: The full smoke test runs where it is asked for, on releases and at night
 
+**Replaced by D522 (1 January 2027).**
+
 - **Decision (#1134; Josh said yes on 27 December; he decides the change to the gate in its pull request, #347):** the full smoke test (`smoke.yml`) runs only:
   - on a ready pull request with the label **`smoke`**: the last of a chain, which holds all the others. A push to it runs it again, and a newer push cancels the older run;
   - on every `release/*` and `hotfix/*` pull request that changes more than docs, with no label;
