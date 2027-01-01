@@ -16,6 +16,7 @@
  *   then left alone, not looked at again every minute (#817);
  * - STOP, START, and a number that isn't on the allowlist (held); a STOP from
  *   somebody who hides their number, kept for the number we wrote to (#1350);
+ *   their chat under Meta's id, in their copy and gone when they're forgotten (#1393);
  * - the reminders, the balance, the partner's day-before and How was it?, whose
  *   button opens the stars; never after a funeral (#885) or with nothing to rate;
  * - a guest's chat: the concierge without contact details, the engine's
@@ -875,6 +876,28 @@ try {
   await waitFor(() => alerts().some(m => values(m)[1].includes(b2.code)))
   check(alerts().filter(m => values(m)[1].includes(b2.code) && values(m)[0].startsWith('A partner said no')).length === 1 && button(alerts()[0], 0)?.text.startsWith('82brands/system/'), `a partner's no and its refund: one alert, with the page to open (${alerts().map(m => values(m)[1]).join(' · ').slice(0, 120)})`)
   check(new Set(alerts().map(m => values(m).join())).size === alerts().length && !JSON.stringify(alerts()).includes(`Wa Guest ${suffix}`) && texts(TEAM).length === 0, 'each once, no guest in any, and no text beside them')
+
+  console.log('== forgetting somebody who hides their number, and their copy (#1393)')
+  const chatsOf = async (...who) => (await db.query(`SELECT contact, conversation_id AS helper, messages::text AS words FROM whatsapp_chat WHERE contact = ANY($1)`, [who])).rows
+  const answeredTo = id => waitFor(async () => (await chatsOf(id))[0]?.helper, 25_000)
+  await goneSays('Written with my number showing')
+  await answeredTo(GONE)
+  await unseen(ID_GONE, 'Written with my number hidden')
+  // Somebody else who hides theirs: nothing of theirs is given out or forgotten
+  await unseen(ID_ONE, 'Written by somebody else')
+  const [withId, others] = [await answeredTo(ID_GONE), await answeredTo(ID_ONE)]
+  const helperKeeps = async id => (await db.query(`SELECT count(*)::int AS n FROM concierge_conversation WHERE id = $1`, [id])).rows[0].n
+  check((await chatsOf(GONE, ID_GONE)).length === 2 && await helperKeeps(withId) === 1 && await helperKeeps(others) === 1, 'they have two chats, one under Meta\'s id alone, and the AI helper keeps its own record')
+  const copy = await withTwoStep(db, admins, () => admin('POST', '/api/admin/guests/export', { q: GONE }))
+  const inCopy = copy.json?.whatsAppChat?.messages?.filter(m => m.from === 'guest').map(m => m.text) ?? []
+  check(copy.status === 200 && inCopy.includes('Written with my number hidden'), `their copy has the chat under Meta's id (${copy.status}, ${inCopy.length} of their messages)`)
+  check(inCopy.at(-2) === 'Written with my number showing' && inCopy.at(-1) === 'Written with my number hidden' && !copy.text.includes('somebody else') && !copy.text.includes(ID_GONE.slice(3)), 'both chats in the order they were written, nobody else\'s, and not the id')
+  const forgotHidden = await withTwoStep(db, admins, () => admin('POST', '/api/admin/guests/forget', { q: GONE, expect: { bookings: 0, signups: 0 } }))
+  const left = (await chatsOf(GONE, ID_GONE)).length
+  check(forgotHidden.status === 200 && left === 0 && await helperKeeps(withId) === 0, `forgotten: nothing is left under the number or the id, nor in the AI helper's record (${forgotHidden.status}, ${left} chats, ${await helperKeeps(withId)} records)`)
+  check((await chatsOf(ID_ONE)).length === 1 && await helperKeeps(others) === 1, 'somebody else\'s chat stays')
+  const nothingHeld = await withTwoStep(db, admins, () => admin('POST', '/api/admin/guests/forget', { q: GONE, expect: { bookings: 0, signups: 0 } }))
+  check(nothingHeld.status === 404, `asked again, there is nothing to forget (got ${nothingHeld.status})`)
 
   console.log('== a guest writes: the concierge, then a person')
   await says(GUEST_CHAT, `hi, this is Xanthe Darkwah. how much for 3 of us? call me on 024 555 0177, booking SNCH-AB12CD`)
