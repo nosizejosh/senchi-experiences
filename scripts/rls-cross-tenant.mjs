@@ -408,6 +408,11 @@ try {
   await client.query(`INSERT INTO tip (id, organization_id, spotter_id, message_key, name) VALUES ($1, $2, $3, $4, 'RLS check')`, [tip, A, spotter, `rls-${tip}`])
   await client.query(`INSERT INTO tip_reward (id, organization_id, tip_id, spotter_id, what, amount_pesewas) VALUES ($1, $2, $3, $4, 'new', 2000)`, [id(), A, tip, spotter])
 
+  // The guide (#1128, D516): who asked to be told is for the server alone
+  const guide = id()
+  await client.query(`INSERT INTO guide_page (id, organization_id, entry_id, title, lead, story) VALUES ($1, $2, $3, 'RLS check', 'x', 'x')`, [guide, A, atlas.rows[0].id])
+  await client.query(`INSERT INTO guide_wait (id, organization_id, page_id, phone, consent_at, consent_wording, consent_version) VALUES ($1, $2, $3, '+233200000000', now(), 'x', 'x')`, [id(), A, guide])
+
   // Open data to begin from (#1306, D482): no organisation's, and nobody's to read
   await client.query(`INSERT INTO starter_place (id, use, what, name, lat, lng) VALUES ('gh_pl_rlscheck0001', 'see', 'Sight', 'RLS check', 6.2, 0.1)`)
   await client.query(`INSERT INTO starter_run (id) VALUES ($1)`, [id()])
@@ -470,6 +475,8 @@ try {
     ['tip', 0, 0, 0, 0],
     ['tip_reward', 0, 0, 0, 0],
     ['tip_spotter', 0, 0, 0, 0],
+    ['guide_page', 0, 0, 0, 0],
+    ['guide_wait', 0, 0, 0, 0],
     ['atlas_lead_page', 0, 0, 0, 0],
     ['atlas_lead', 0, 0, 0, 0],
     ['atlas_ask', 0, 0, 0, 0],
