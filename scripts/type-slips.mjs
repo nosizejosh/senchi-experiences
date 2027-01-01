@@ -54,6 +54,13 @@ export function slips(output) {
 /** The layers `.nuxt/tsconfig.json` doesn't name: vue-tsc would pass them without reading a line */
 export const unread = (layers, tsconfig) => layers.filter(l => !new RegExp(`layers/${l}(/|")`).test(tsconfig))
 
+/** What to print when vue-tsc gives up: why, not the warnings it starts with (#1390) */
+export function gaveUp({ error, signal, status, out }) {
+  if (error) return `vue-tsc didn't run as expected: ${error.message}`
+  const why = out.includes('heap out of memory') ? 'it ran out of memory. Raise --max-old-space-size in scripts/type-slips.mjs' : out.trim().slice(-2000) || 'it said nothing'
+  return `vue-tsc didn't run as expected (${signal ?? `exit ${status}`}): ${why}`
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const npx = (...args) => spawnSync('npx', ['--no-install', ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32' })
   const prepared = npx('nuxt', 'prepare')
@@ -66,12 +73,13 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     console.error(`FAIL layers/${missing.join(', layers/')}: not in .nuxt/tsconfig.json, so not checked. Is it in nuxt.config.ts's extends?`)
     process.exit(1)
   }
-  // Node's own limit is about 2 GB on a small machine, where vue-tsc ran out of memory and reported nothing (retro on #826)
-  const r = spawnSync('npx', ['--no-install', 'vue-tsc', '--noEmit', '-p', '.nuxt/tsconfig.json'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32', env: { ...process.env, NODE_OPTIONS: `--max-old-space-size=4096 ${process.env.NODE_OPTIONS ?? ''}`.trim() } })
+  // Node's own limit is about 2 GB on a small machine, where vue-tsc ran out of memory and reported nothing (retro on #826).
+  // It passed 4 GB at release 0.9.0 (#1390): 6 GB, on a runner with 8
+  const r = spawnSync('npx', ['--no-install', 'vue-tsc', '--noEmit', '-p', '.nuxt/tsconfig.json'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32', env: { ...process.env, NODE_OPTIONS: `--max-old-space-size=6144 ${process.env.NODE_OPTIONS ?? ''}`.trim() } })
   const out = `${r.stdout ?? ''}${r.stderr ?? ''}`
   // Nothing at all means it didn't run: with the long-standing complaints there is always output
   if (r.error || !/error TS\d+/.test(out)) {
-    console.error(`vue-tsc didn't run as expected: ${r.error?.message ?? out.slice(0, 500)}`)
+    console.error(gaveUp({ error: r.error, signal: r.signal, status: r.status, out }))
     process.exit(2)
   }
   const found = slips(out)
