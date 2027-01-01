@@ -19,6 +19,7 @@ At the top, each car stands in its bay. Cars of the same type, seats and price a
 | Waiting for 82Brands | Nothing: we say yes to each new car once |
 | Roadworthy certificate ran out 3 May 2027 | Add the new one |
 | Needs its price | Open the car and fill it in |
+| Not hired without a driver yet | Nothing yet: the insurer must say guests may drive. Or price it with a driver |
 | Off the road | Turn **On the road** back on when it is ready |
 
 ## Add a car
@@ -30,7 +31,7 @@ At the top, each car stands in its bay. Cars of the same type, seats and price a
 
 ## How a car is priced
 
-Each car has one way. Choose another and the first one's numbers go.
+Each car has one way. Save another and the first one goes.
 
 - **By the day.** Choose the area, then a price for a day inside it and a day outside it. Leave one empty if the car doesn't go there. Say if it comes with a driver: **Always**, **Optional** (and what a driver adds a day) or **Never**. The guest pays for fuel.
 - **By distance.** A price for each kilometre, and the least for a trip. We measure the trip on the map. Always with a driver, and fuel is in the price.
@@ -38,18 +39,18 @@ Each car has one way. Choose another and the first one's numbers go.
 
 ## Change a car
 
-Open it from the list. Colour, bags, photos and **On the road** change at once. If you are a partner, a new type, number of seats or price goes to 82Brands for a yes, and guests see the old one until then. If we can't take it, the car's page says why.
+Open it from the list. Colour, bags, photos and **On the road** change at once. If you are a partner, a new type, number of seats or price goes to 82Brands for a yes, and the old one stands until then. If we can't take it, the car's page says why.
 
-**A new plate for the same car?** Change it on the car's page. **No longer have it?** **I no longer have this car** takes it off your list; its past trips are kept.
+**A new plate for the same car?** Change it on the car's page. 82Brands then reads its papers again, and it can't go until we have, so add its new ones with it. **No longer have it?** **I no longer have this car** takes it off your list; its past trips are kept.
 
 ## For hosts: your own cars <!-- for: host -->
 
 Your own cars need no yes from 82Brands, and their papers count as soon as you add them. Once a car is on your list, changing its type, seats or price asks for two-step sign-in and a reason.
 
-**Sell a ride from the list.** In Catalogue, on a transfer priced by the car, tick **As many as … has on its list of cars**. Its places are then that owner's cars of the same vehicle, for exactly **Max guests** people, that can go that day. A car off the road or with a paper out of date takes a place away by itself. With none left the ride comes off sale, and you put it back on when a car can go.
+**Sell a ride from the list.** In Catalogue, on a transfer priced by the car, tick **As many as … has on its list of cars**. Its places, on every day it runs, are then that owner's cars of the same vehicle, for exactly **Max guests** people, that can go today. A car off the road or with a paper out of date takes a place away by itself. With none left the ride comes off sale, and you put it back on when a car can go. You can still close a day, but not give it a number of its own.
 
 ## For 82Brands: saying yes <!-- for: sys-admin -->
 
 **System → Cars for hire** has each owner that waits, the longest first. Read each new car and its price, then **Say yes**. Open each paper, check the plate on it and type the last day you read, then **It's good**, or **Send it back** with what is wrong; its owner reads that. A change to a type, seats or price needs a few words either way. All of it asks for two-step sign-in.
 
-Below are the limits and which papers a car needs, the **types of vehicle** owners pick from, and the **areas** of each country. A type or an area a car still uses can't be taken off.
+Below are the limits, which papers a car needs, whether guests may hire a car without a driver, the **types of vehicle** owners pick from, and the **areas** of each country. A type or an area a car still uses can't be taken off.

@@ -66,6 +66,8 @@ const to = (c: FleetCarData) => `/admin/${slug.value}/cars/${c.id}`
                 <span class="min-w-0 flex-1">
                   <b class="block text-highlighted">{{ c.plate }}</b>
                   <span class="block text-sm text-muted">{{ fleetCarName(c) }}, {{ c.seats }} seats</span>
+                  <span class="block text-sm text-muted">{{ carPriceWords(c.price) }}</span>
+                  <span v-if="c.asked" class="block text-sm text-warning">A change is waiting for 82Brands</span>
                   <span class="block text-sm font-semibold" :class="{ 'text-success': now(c).color === 'success', 'text-warning': now(c).color === 'warning', 'text-error': now(c).color === 'error', 'text-muted': now(c).color === 'neutral' }">{{ now(c).words }}</span>
                 </span>
                 <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-muted" />

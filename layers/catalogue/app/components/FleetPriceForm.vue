@@ -49,7 +49,10 @@ const paid = computed(() => carPriceProblem(price.value, { ...props.areas, citie
       <UFormField v-if="draft.mode === 'meter'" label="The meter starts at">
         <UInput v-model="draft.start" inputmode="decimal" autocomplete="off" size="lg" class="w-full" :ui="{ base: 'ps-13' }"><template #leading><span class="text-sm text-muted">GH₵</span></template></UInput>
       </UFormField>
-      <UFormField :label="draft.mode === 'meter' ? 'Then, a kilometre' : 'A kilometre'">
+      <UFormField v-if="draft.mode === 'meter'" label="Then, a kilometre">
+        <UInput v-model="draft.meterKm" inputmode="decimal" autocomplete="off" size="lg" class="w-full" :ui="{ base: 'ps-13' }"><template #leading><span class="text-sm text-muted">GH₵</span></template></UInput>
+      </UFormField>
+      <UFormField v-if="draft.mode === 'km'" label="A kilometre">
         <UInput v-model="draft.km" inputmode="decimal" autocomplete="off" size="lg" class="w-full" :ui="{ base: 'ps-13' }"><template #leading><span class="text-sm text-muted">GH₵</span></template></UInput>
       </UFormField>
       <UFormField v-if="draft.mode === 'km'" label="Least for a trip">

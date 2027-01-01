@@ -27,8 +27,9 @@ fleetCarsFor(product): same shape + seats = Max guests ◀──────┘
              0 ─▶ the product comes off sale (D167); nothing booked is touched
 ```
 
-- Quotes, holds and bookings don't know about cars: they read places, as for everything else. So whatever changes whether a car can go calls `syncFleetProducts()`; the routes for a product's days do too, so a number typed there doesn't last.
+- Quotes, holds and bookings don't know about cars: they read places, as for everything else. So whatever changes whether a car can go calls `syncFleetProducts()`; whatever writes a product's days does too, so a number typed there doesn't last, and a day is open or closed.
 - Two products that follow the same cars (a pick-up and a drop-off) each have all of them, as two products always have. One car for one trip is #1122.
+- A new plate on a partner's car clears the yes on its papers, and 82Brands' answer names the plate the paper was read against (409 when it has changed).
 - `asked` holds a change that waits. `cleared_at` is 82Brands' yes, or for a host the moment it was added.
 - The price history is `setting_change` under `vehicle.price@<id>`, as a product's is (D326).
 
@@ -38,7 +39,7 @@ fleetCarsFor(product): same shape + seats = Max guests ◀──────┘
 | --- | --- | --- |
 | Member | reads | nothing |
 | Owner, admin | everything; a host's price, type or seats with two-step sign-in and a reason | nothing |
-| Sys-admin | as an owner | reads what waits, answers with two-step sign-in |
+| Sys-admin who isn't a member | reads | reads what waits, answers with two-step sign-in |
 | A host whose partner it is, a scout, a guest | nothing | nothing |
 
 Routes: `/api/org/vehicles…?slug=` and `/api/admin/vehicles…`, `/api/admin/fleet/types|areas`. A paper's file is opened by 82Brands through its own route, which writes `file.opened`. RLS: members read their organisation's rows; only the server writes. A paper's file must be in its owner's own store, and the database refuses another's.

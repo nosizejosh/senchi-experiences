@@ -168,19 +168,22 @@ export const CAR_PAPERS = {
 } as const
 export type CarPaperKind = keyof typeof CAR_PAPERS
 export const CAR_PAPER_KEYS = Object.keys(CAR_PAPERS) as CarPaperKind[]
-/** The papers a car needs now (System → Cars for hire) */
-export const carPapersNeeded = (r: FleetRules): CarPaperKind[] => CAR_PAPER_KEYS.filter(k => r[CAR_PAPERS[k].needs] === 'yes')
+/** What a car needs before it can go, as System → Cars for hire has it now: its papers, and a driver until the insurer says guests may drive */
+export interface CarNeeds { papers: readonly CarPaperKind[], selfDrive: boolean }
+export const carNeeds = (r: FleetRules): CarNeeds => ({ papers: CAR_PAPER_KEYS.filter(k => r[CAR_PAPERS[k].needs] === 'yes'), selfDrive: r.selfDrive === 'yes' })
 
 export interface FleetPaper { kind: string, expiresOn: string, checked: boolean }
 export interface FleetCar { id: string, type: string, seats: number, price: VehiclePrice | null, offRoad: boolean, retired: boolean, cleared: boolean, papers: FleetPaper[] }
-export type WhyNot = 'retired' | 'off_road' | 'no_price' | 'not_cleared' | 'paper_missing' | 'paper_unchecked' | 'paper_out'
+export type WhyNot = 'retired' | 'off_road' | 'no_price' | 'not_cleared' | 'self_drive' | 'paper_missing' | 'paper_unchecked' | 'paper_out'
 export type Goes = { ok: true } | { ok: false, why: WhyNot, kind?: CarPaperKind, on?: string }
 
 /** Can this car be sent on a day: on the road, looked at, priced, and every paper it needs checked and in date, its last day included */
-export function carGoes(c: FleetCar, needed: readonly CarPaperKind[], onDay: string): Goes {
+export function carGoes(c: FleetCar, needs: CarNeeds, onDay: string): Goes {
   if (c.retired) return { ok: false, why: 'retired' }
   if (c.offRoad) return { ok: false, why: 'off_road' }
-  for (const kind of needed) {
+  // First: no paper puts it on sale while this stands
+  if (c.price?.mode === 'day' && c.price.driver === 'never' && !needs.selfDrive) return { ok: false, why: 'self_drive' }
+  for (const kind of needs.papers) {
     const mine = c.papers.filter(p => p.kind === kind)
     if (mine.some(p => p.checked && p.expiresOn >= onDay)) continue
     if (mine.some(p => !p.checked && p.expiresOn >= onDay)) return { ok: false, why: 'paper_unchecked', kind }
@@ -191,6 +194,9 @@ export function carGoes(c: FleetCar, needed: readonly CarPaperKind[], onDay: str
   return c.cleared ? { ok: true } : { ok: false, why: 'not_cleared' }
 }
 
+/** Why a ride that follows its owner's list can't be on sale */
+export const NO_CARS = 'No car on the owner\'s list can go: one must be on the road, priced, with its papers checked and in date'
+
 export function whyNotWords(g: Goes, day: (iso: string) => string): string {
   if (g.ok) return 'It can go'
   const paper = g.kind ? CAR_PAPERS[g.kind].label : 'A paper'
@@ -199,6 +205,7 @@ export function whyNotWords(g: Goes, day: (iso: string) => string): string {
     off_road: 'Off the road',
     no_price: 'Needs its price',
     not_cleared: 'Waiting for 82Brands',
+    self_drive: 'Not hired without a driver yet',
     paper_missing: `Needs its ${g.kind ? CAR_PAPERS[g.kind].words : 'papers'}`,
     paper_unchecked: `${paper}: being checked`,
     paper_out: `${paper.replace(', DVLA', '')} ran out${g.on ? ` ${day(g.on)}` : ''}`
@@ -209,13 +216,13 @@ export function whyNotWords(g: Goes, day: (iso: string) => string): string {
 
 export interface FleetChoice { type: string, seats: number, price: VehiclePrice | null, cars: string[], free: number, goes: boolean[] }
 /** Cars a guest would see as the same thing are one choice, with as many free as can go */
-export function fleetChoices(cars: FleetCar[], needed: readonly CarPaperKind[], onDay: string): FleetChoice[] {
+export function fleetChoices(cars: FleetCar[], needs: CarNeeds, onDay: string): FleetChoice[] {
   const out = new Map<string, FleetChoice>()
   for (const c of cars) {
     if (c.retired) continue
     const key = `${c.type} ${c.seats} ${priceKey(c.price)}`
     const row = out.get(key) ?? { type: c.type, seats: c.seats, price: c.price, cars: [], free: 0, goes: [] }
-    const { ok } = carGoes(c, needed, onDay)
+    const { ok } = carGoes(c, needs, onDay)
     row.cars.push(c.id)
     row.goes.push(ok)
     if (ok) row.free += 1
@@ -269,7 +276,7 @@ export function vehicleProblems(v: VehicleInput, o: { types: VehicleType[], area
 
 // ---- The price form: what is typed, in cedis, before it is a price
 
-export interface PriceDraft { mode: PriceMode, area: string, inside: string, outside: string, driver: DriverChoice, driverAdds: string, km: string, least: string, start: string }
+export interface PriceDraft { mode: PriceMode, area: string, inside: string, outside: string, driver: DriverChoice, driverAdds: string, km: string, least: string, start: string, meterKm: string }
 /** "2,200" and "GH₵ 9.50" in pesewas; null when nothing was typed, NaN when it isn't an amount */
 export function typedPesewas(typed: string): number | null {
   const t = typed.replace(/GH₵|GHS|,|\s/gi, '')
@@ -277,14 +284,14 @@ export function typedPesewas(typed: string): number | null {
 }
 const typed = (pesewas: number | null | undefined) => pesewas == null ? '' : String(pesewas / 100)
 export function draftOf(p: VehiclePrice | null, area: string): PriceDraft {
-  const d: PriceDraft = { mode: p?.mode ?? 'day', area, inside: '', outside: '', driver: 'always', driverAdds: '', km: '', least: '', start: '' }
+  const d: PriceDraft = { mode: p?.mode ?? 'day', area, inside: '', outside: '', driver: 'always', driverAdds: '', km: '', least: '', start: '', meterKm: '' }
   if (p?.mode === 'day') return { ...d, area: p.area, inside: typed(p.insidePesewas), outside: typed(p.outsidePesewas), driver: p.driver, driverAdds: typed(p.driverPesewas) }
   if (p?.mode === 'km') return { ...d, km: typed(p.kmPesewas), least: typed(p.leastPesewas) }
-  return p ? { ...d, start: typed(p.startPesewas), km: typed(p.kmPesewas) } : d
+  return p ? { ...d, start: typed(p.startPesewas), meterKm: typed(p.kmPesewas) } : d
 }
 /** The price a draft says: only the chosen way's boxes count, whatever was typed in another's before */
 export function priceOf(d: PriceDraft): VehiclePrice {
   if (d.mode === 'km') return { mode: 'km', kmPesewas: typedPesewas(d.km) ?? 0, leastPesewas: typedPesewas(d.least) ?? 0 }
-  if (d.mode === 'meter') return { mode: 'meter', startPesewas: typedPesewas(d.start) ?? 0, kmPesewas: typedPesewas(d.km) ?? 0 }
+  if (d.mode === 'meter') return { mode: 'meter', startPesewas: typedPesewas(d.start) ?? 0, kmPesewas: typedPesewas(d.meterKm) ?? 0 }
   return { mode: 'day', area: d.area, insidePesewas: typedPesewas(d.inside), outsidePesewas: typedPesewas(d.outside), driver: d.driver, driverPesewas: d.driver === 'optional' ? typedPesewas(d.driverAdds) : null }
 }

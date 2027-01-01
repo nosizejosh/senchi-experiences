@@ -18,6 +18,8 @@ export interface FleetRules {
   /** yes | no: must be on file, checked and in date before a car can go */
   needsInsurance: string
   needsRoadworthy: string
+  /** yes | no: a car whose price says no driver may be hired. No until the insurer says guests may drive (D528) */
+  selfDrive: string
   /** guest | owner: who pays for fuel on a day's hire (Josh, 1 Jan 2027: the guest). By distance and on a meter it is in the price */
   dayFuel: string
 }
@@ -38,7 +40,8 @@ export const FLEET_RULES: RuleGroup<FleetRules> = {
     { key: 'mostPhotos', kind: 'number', label: 'Photos of one car', unit: 'count', min: 1, max: 12 },
     { key: 'needsInsurance', kind: 'choice', label: 'A car needs insurance in date to go', options: YES_NO },
     { key: 'needsRoadworthy', kind: 'choice', label: 'A car needs its DVLA roadworthy certificate in date to go', options: YES_NO },
+    { key: 'selfDrive', kind: 'choice', label: 'Guests may hire a car without a driver', help: 'Keep it at No until the insurer has said in writing that guests may drive.', options: YES_NO },
     { key: 'dayFuel', kind: 'choice', label: 'Fuel on a day\'s hire', help: 'Said beside every price by the day, to the owner and the guest. By distance and on a meter, fuel is in the price.', options: [{ value: 'guest', label: 'The guest pays for it' }, { value: 'owner', label: 'It is in the price' }] }
   ],
-  defaults: { mostCars: 200, mostSeats: 80, oldestYears: 30, mostPhotos: 6, needsInsurance: 'yes', needsRoadworthy: 'yes', dayFuel: 'guest' }
+  defaults: { mostCars: 200, mostSeats: 80, oldestYears: 30, mostPhotos: 6, needsInsurance: 'yes', needsRoadworthy: 'yes', selfDrive: 'no', dayFuel: 'guest' }
 }

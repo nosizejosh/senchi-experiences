@@ -31,7 +31,7 @@ async function answer(key: string, cars: FleetCarData[], body: { yes: boolean, n
 const words = ref<Record<string, string>>({})
 const days = ref<Record<string, string>>({})
 const back = ref('')
-async function answerPaper(id: string, body: { ok: true, expiresOn: string } | { ok: false, note: string }) {
+async function answerPaper(id: string, body: ({ ok: true, expiresOn: string } | { ok: false, note: string }) & { plate: string }) {
   busy.value = id
   try {
     await $fetch(`/api/admin/vehicles/papers/${id}`, { method: 'POST', body })
@@ -87,7 +87,7 @@ async function answerPaper(id: string, body: { ok: true, expiresOn: string } | {
 
           <section v-if="o.cars.some(c => c.asked)" class="flex flex-col gap-3">
             <h3 class="font-medium text-highlighted">
-              Changes to what guests pay or choose
+              Changes to a car's type, seats or price
             </h3>
             <div v-for="c in o.cars.filter(x => x.asked)" :key="c.id" class="flex flex-col gap-3 rounded-lg border border-default p-4 text-sm">
               <p><b class="text-highlighted">{{ c.plate }}</b>, {{ fleetCarName(c) }}</p>
@@ -100,7 +100,7 @@ async function answerPaper(id: string, body: { ok: true, expiresOn: string } | {
                 <UInput v-model="words[c.id]" :maxlength="300" class="w-full max-w-xl" />
               </UFormField>
               <div class="flex flex-wrap gap-2">
-                <UButton label="Take the change" :disabled="(words[c.id] ?? '').trim().length < 3" :loading="busy === c.id" @click="answer(c.id, [c], { yes: true, reason: words[c.id] }, 'Guests see it from now on')" />
+                <UButton label="Take the change" :disabled="(words[c.id] ?? '').trim().length < 3" :loading="busy === c.id" @click="answer(c.id, [c], { yes: true, reason: words[c.id] }, 'The car has changed, and its owner hears by email')" />
                 <UButton label="Don't take it" color="neutral" variant="outline" :disabled="(words[c.id] ?? '').trim().length < 3 || busy === c.id" @click="answer(c.id, [c], { yes: false, note: words[c.id] }, 'Its owner reads why')" />
               </div>
             </div>
@@ -113,7 +113,7 @@ async function answerPaper(id: string, body: { ok: true, expiresOn: string } | {
             <div v-for="{ car, paper } in papers(o)" :key="paper.id" class="flex flex-col gap-3 rounded-lg border border-default p-4 text-sm">
               <p><b class="text-highlighted">{{ car.plate }}</b>, {{ fleetCarName(car) }}: {{ CAR_PAPERS[paper.kind].label }}</p>
               <UButton :to="`/api/admin/vehicles/papers/${paper.id}/file`" external target="_blank" icon="i-lucide-file-text" label="Open it" color="neutral" variant="outline" class="self-start" :aria-label="`Open the ${CAR_PAPERS[paper.kind].label} of ${car.plate}`" />
-              <form v-if="back === paper.id" class="flex flex-col gap-3" @submit.prevent="answerPaper(paper.id, { ok: false, note: words[paper.id] ?? '' })">
+              <form v-if="back === paper.id" class="flex flex-col gap-3" @submit.prevent="answerPaper(paper.id, { ok: false, note: words[paper.id] ?? '', plate: car.plate })">
                 <UFormField label="What is wrong with it?" help="Its owner reads this.">
                   <UInput v-model="words[paper.id]" :maxlength="300" class="w-full max-w-xl" />
                 </UFormField>
@@ -122,7 +122,7 @@ async function answerPaper(id: string, body: { ok: true, expiresOn: string } | {
                   <UButton label="Not yet" color="neutral" variant="ghost" @click="back = ''" />
                 </div>
               </form>
-              <form v-else class="flex flex-wrap items-end gap-3" @submit.prevent="answerPaper(paper.id, { ok: true, expiresOn: days[paper.id] ?? paper.expiresOn })">
+              <form v-else class="flex flex-wrap items-end gap-3" @submit.prevent="answerPaper(paper.id, { ok: true, expiresOn: days[paper.id] ?? paper.expiresOn, plate: car.plate })">
                 <UFormField label="Its last day, as you read it">
                   <UInput :model-value="days[paper.id] ?? paper.expiresOn" type="date" @update:model-value="v => { days[paper.id] = String(v) }" />
                 </UFormField>

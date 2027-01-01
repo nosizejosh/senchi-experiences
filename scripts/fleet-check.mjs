@@ -6,6 +6,8 @@
  *   a plate once on a list, and one way of pricing (two at once is refused);
  * - it can't go until 82Brands has said yes and read its papers; the yes
  *   needs two-step sign-in and the version read;
+ * - a new plate sends a partner's papers back to be read; one hired only
+ *   without a driver waits for the insurer;
  * - a ride sold "as many as on its list" has as many places as cars that can
  *   go: fewer when one is off the road or a paper ran out, off sale at none;
  * - a new price waits for 82Brands while guests keep the old one;
@@ -119,27 +121,38 @@ try {
   r = await say([{ ...w.cars[0], seenAt: '2020-01-01T00:00:00.000Z' }]); check(r.status === 409, `yes to a version nobody read → 409 (got ${r.status})`)
   r = await say(w.cars); check(r.status === 200 && r.json.answered === 2, `yes to both at once (got ${r.status} ${r.text.slice(0, 120)})`)
   check((await carOf(a)).goes.why === 'paper_unchecked', `and it waits for its papers to be read (got ${(await carOf(a)).goes.why})`)
-  for (const p of w.cars.flatMap(c => c.papers)) { r = await admin('POST', `/api/admin/vehicles/papers/${p.id}`, { ok: true, expiresOn: p.expiresOn }); if (r.status !== 200) check(false, `paper checked (got ${r.status} ${r.text.slice(0, 120)})`) }
+  for (const p of w.cars.flatMap(c => c.papers)) { r = await admin('POST', `/api/admin/vehicles/papers/${p.id}`, { ok: true, expiresOn: p.expiresOn, plate: w.cars.find(c => c.papers.includes(p)).plate }); if (r.status !== 200) check(false, `paper checked (got ${r.status} ${r.text.slice(0, 120)})`) }
   check((await carOf(a)).goes.ok && (await carOf(b)).goes.ok, 'with a yes and good papers, both can go')
   const c3 = (await add(car(PLATES[2]))).json.id
   r = await paper(c3, 'insurance')
   const back = (await carOf(c3)).papers[0]
-  r = await admin('POST', `/api/admin/vehicles/papers/${back.id}`, { ok: false, note: 'The photo is cut off' })
+  r = await admin('POST', `/api/admin/vehicles/papers/${back.id}`, { ok: false, note: 'The photo is cut off', plate: PLATES[2] })
   check(r.status === 200 && (await carOf(c3)).papers[0].note === 'The photo is cut off', `a paper sent back says why to its owner (got ${r.status})`)
 
   console.log('== a ride sold from the list')
   made.ride = (await one(`INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis, net_rate_pesewas, max_guests, booking_mode, status, rate_in_writing, terms_on_file, tested_on, rate_is_estimate, vehicle)
     VALUES (gen_random_uuid(), $1, $2, $3, $4, 'transfer', 'Fleet check ride', 'car', 60000, 4, 'on_request', 'draft', true, true, current_date, false, 'car') RETURNING id`, [host, made.org, deal, RIDE])).id
   await db.query(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{}', 9, current_date)`, [host, made.ride])
+  // A day given places of its own before the ride follows the list
+  await db.query(`INSERT INTO schedule_exception (id, organization_id, product_id, on_date, closed, capacity) VALUES (gen_random_uuid(), $1, $2, $3, false, 7)`, [host, made.ride, inDays(40)])
   const P = `/api/host/senchi/products/${made.ride}`
   const places = async () => (await one('SELECT capacity_per_slot AS n FROM schedule_rule WHERE product_id = $1', [made.ride])).n
   const status = async () => (await one('SELECT status FROM product WHERE id = $1', [made.ride])).status
   r = await savePrice(admin, P, { fromFleet: true, status: 'published' })
   check(r.status === 200 && await places() === 2 && await status() === 'published', `it goes on sale with a place for each car that can go: 2, not the 9 typed (got ${r.status} ${await places()} ${await status()} ${r.status === 200 ? '' : JSON.stringify(r.json?.data)})`)
+  check((await one('SELECT count(*)::int AS n FROM schedule_exception WHERE product_id = $1', [made.ride])).n === 0, 'a day that had 7 places of its own follows the list too')
+  r = await admin('POST', `${P}/exceptions`, { onDate: inDays(41), closed: false, capacity: 7, note: null }); check(r.status === 400, `and can't be given its own again → 400 (got ${r.status})`)
   const change = async (id, body, who = owner, q = at) => who('PATCH', `${V}/${id}${q}`, { ...body, seenAt: (await who('GET', `${V}/${id}${q}`)).json?.car?.seenAt ?? new Date().toISOString() })
   r = await change(b, { offRoad: true }); check(r.status === 200 && await places() === 1, `one off the road: 1 place (got ${r.status} ${await places()})`)
   r = await change(b, { offRoad: false }); check(await places() === 2, `back on it: 2 (got ${await places()})`)
   r = await owner('PATCH', `${V}/${b}${at}`, { offRoad: true, seenAt: '2020-01-01T00:00:00.000Z' }); check(r.status === 409, `a change from an old page → 409 (got ${r.status})`)
+  r = await change(b, { car: car(PLATES[1], { price: { ...day, driver: 'never' } }) })
+  const alone = (await waiting()).cars.find(c => c.id === b)
+  r = await say([alone], { reason: 'Hired without a driver' })
+  check((await carOf(b)).goes.why === 'self_drive' && await places() === 1, `a car hired only without a driver waits for the insurer, and takes its place away (got ${(await carOf(b)).goes.why} ${await places()})`)
+  await change(b, { car: car(PLATES[1]) })
+  await say([(await waiting()).cars.find(c => c.id === b)], { reason: 'With a driver again' })
+  check(await places() === 2, `with a driver again: 2 (got ${await places()})`)
   boss = new PgBoss({ connectionString: url, schema: 'pgboss', supervise: false, schedule: false })
   boss.on('error', () => {})
   await boss.start()
@@ -169,6 +182,25 @@ try {
   check(!(await waiting())?.cars.some(c => c.id === a), 'and it waits for nothing')
   r = await change(a, { car: car(PLATES[0], { price: dearer, colour: 'Grey' }) }); check(r.status === 200 && r.json.waits === false, `a new colour needs no yes (got ${r.status} ${r.json?.waits})`)
   check((await carOf(a)).askedNote === null, 'the note about the old ask is gone')
+
+  r = await change(a, { car: car(PLATES[0], { price: dearer, colour: 'Grey', seats: 7, childSeats: 5 }) }); check(r.status === 200 && r.json.waits, `more seats with more children's seats is asked for, not an error (got ${r.status} ${r.text.slice(0, 100)})`)
+  r = await change(a, { car: car(PLATES[0], { price: dearer, colour: 'Grey', seats: 2, childSeats: 5 }) }); check(r.status === 422 && r.json.data.problems[0].field === 'childSeats', `more children's seats than seats is named (got ${r.status})`)
+  r = await change(a, { car: car(PLATES[0], { price: dearer, colour: 'Grey' }) }); check((await carOf(a)).asked === null, 'asked back to what it was: nothing waits')
+
+  console.log('== a new plate')
+  const NEW = `GR ${digits}-AD`
+  r = await change(a, { car: car(NEW, { price: dearer, colour: 'Grey' }) })
+  now = await carOf(a)
+  check(r.status === 200 && now.plate === NEW && now.goes.why === 'paper_unchecked', `its papers go back to be read, and it can't go until then (got ${r.status} ${now.goes.why})`)
+  const again = (await waiting()).cars.find(c => c.id === a)
+  r = await admin('POST', `/api/admin/vehicles/papers/${again.papers[0].id}`, { ok: true, expiresOn: again.papers[0].expiresOn, plate: PLATES[0] }); check(r.status === 409, `a paper read against the old plate → 409 (got ${r.status})`)
+  for (const p of again.papers) await admin('POST', `/api/admin/vehicles/papers/${p.id}`, { ok: true, expiresOn: p.expiresOn, plate: NEW })
+  check((await carOf(a)).goes.ok, 'read again, it can go')
+  await change(a, { car: car(PLATES[0], { price: dearer, colour: 'Grey' }) })
+  await db.query('UPDATE organization SET is_host = true WHERE id = $1', [made.org])
+  check((await waiting())?.cars.some(c => c.id === a), 'its owner becomes a host meanwhile: what it was waiting for still waits for 82Brands')
+  await db.query('UPDATE organization SET is_host = false WHERE id = $1', [made.org])
+  for (const p of again.papers) await admin('POST', `/api/admin/vehicles/papers/${p.id}`, { ok: true, expiresOn: p.expiresOn, plate: PLATES[0] })
 
   console.log('== a host\'s own car')
   const SN = '?slug=senchi'
@@ -276,7 +308,10 @@ try {
   await say(waits)
   r = await savePrice(admin, P, { status: 'published' })
   check(r.status === 200, `the ride is on sale again (got ${r.status} ${r.status === 200 ? '' : r.text.slice(0, 160)})`)
-  for (const path of ['/', `/experiences/${RIDE}`, '/api/v1/products', `/api/v1/products/${RIDE}`, `/api/v1/partners`, '/llms.txt']) check(!(await anon('GET', path)).text.includes(digits + '-20'), `no plate on ${path.replace(RIDE, ':ride')}`)
+  for (const [path, seen] of [[`/experiences/${RIDE}`, 'Fleet check ride'], [`/api/v1/experiences/${RIDE}`, 'Fleet check ride'], ['/api/v1/experiences', RIDE], [`/api/experiences/${RIDE}`, 'Fleet check ride']]) {
+    const page = await waitFor(() => anon('GET', path), x => x.status === 200 && x.text.includes(seen), { ceilingMs: 15_000 })
+    check(page.status === 200 && page.text.includes(seen) && !page.text.includes(`${digits}-`), `${path.replace(RIDE, ':ride')} has the ride and no plate (got ${page.status})`)
+  }
   const events = await one(`SELECT count(*)::int AS n, count(*) FILTER (WHERE e::text LIKE $1)::int AS plates FROM activity_event e WHERE organization_id = $2 OR subject_id = ANY($3)`, [`%${digits}-20%`, made.org, made.cars])
   check(events.n > 10 && events.plates === 0, `what happened is written down, with no plate in it (${events.n} events, ${events.plates} with a plate)`)
   if (SERVER_LOG) { const log = readFileSync(SERVER_LOG, 'utf8'); check(!log.includes(`${digits}-20`), 'no plate in the server\'s log') }

@@ -25,7 +25,7 @@ CREATE TABLE "vehicle" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "vehicle_id_org_unique" UNIQUE("id","organization_id"),
-	CONSTRAINT "vehicle_seats_check" CHECK ("vehicle"."seats" between 1 and 500 and "vehicle"."big_bags" between 0 and 500 and "vehicle"."child_seats" between 0 and "vehicle"."seats"),
+	CONSTRAINT "vehicle_seats_check" CHECK ("vehicle"."seats" between 1 and 500 and "vehicle"."big_bags" between 0 and 500 and "vehicle"."child_seats" between 0 and 500),
 	CONSTRAINT "vehicle_words_check" CHECK (char_length("vehicle"."type") between 2 and 31 and char_length("vehicle"."make") between 1 and 40 and char_length("vehicle"."model") between 1 and 60 and char_length("vehicle"."colour") between 1 and 30 and "vehicle"."year" between 1900 and 2200),
 	CONSTRAINT "vehicle_plate_check" CHECK (char_length("vehicle"."plate") between 4 and 20 and "vehicle"."plate_key" ~ '^[A-Z0-9]{4,12}$'),
 	CONSTRAINT "vehicle_price_check" CHECK ("vehicle"."price" is null or coalesce(("vehicle"."price" ->> 'mode' = 'day' and not "vehicle"."price" ?| array['kmPesewas', 'leastPesewas', 'startPesewas']) or ("vehicle"."price" ->> 'mode' = 'km' and not "vehicle"."price" ?| array['area', 'insidePesewas', 'outsidePesewas', 'driver', 'driverPesewas', 'startPesewas']) or ("vehicle"."price" ->> 'mode' = 'meter' and not "vehicle"."price" ?| array['area', 'insidePesewas', 'outsidePesewas', 'driver', 'driverPesewas', 'leastPesewas']), false)),

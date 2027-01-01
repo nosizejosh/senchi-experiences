@@ -53,7 +53,7 @@ export const vehicle = pgTable('vehicle', {
   unique('vehicle_id_org_unique').on(t.id, t.organizationId),
   uniqueIndex('vehicle_plate_idx').on(t.organizationId, t.plateKey).where(sql`${t.retiredAt} is null`),
   index('vehicle_waiting_idx').on(t.askedAt).where(sql`${t.askedAt} is not null`),
-  check('vehicle_seats_check', sql`${t.seats} between 1 and 500 and ${t.bigBags} between 0 and 500 and ${t.childSeats} between 0 and ${t.seats}`),
+  check('vehicle_seats_check', sql`${t.seats} between 1 and 500 and ${t.bigBags} between 0 and 500 and ${t.childSeats} between 0 and 500`),
   check('vehicle_words_check', sql`char_length(${t.type}) between 2 and 31 and char_length(${t.make}) between 1 and 40 and char_length(${t.model}) between 1 and 60 and char_length(${t.colour}) between 1 and 30 and ${t.year} between 1900 and 2200`),
   check('vehicle_plate_check', sql`char_length(${t.plate}) between 4 and 20 and ${t.plateKey} ~ '^[A-Z0-9]{4,12}$'`),
   // One way, and nothing of another's (D528): the database refuses a mixed one whatever wrote it

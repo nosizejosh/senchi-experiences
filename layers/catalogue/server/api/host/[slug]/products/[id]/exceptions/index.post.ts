@@ -21,8 +21,9 @@ export default defineEventHandler(async (event) => {
   const x = parsed.data
   if (!x.closed && x.capacity == null) throw createError({ statusCode: 400, statusMessage: 'Give the capacity for that day, or mark it closed' })
   const db = getAdminDB()
-  const [p] = await db.select({ id: product.id }).from(product).where(and(eq(product.id, id), eq(product.organizationId, org.id))).limit(1)
+  const [p] = await db.select({ id: product.id, fromFleet: product.fromFleet }).from(product).where(and(eq(product.id, id), eq(product.organizationId, org.id))).limit(1)
   if (!p) throw createError({ statusCode: 404, statusMessage: 'Product not found' })
+  if (!x.closed && p.fromFleet) throw createError({ statusCode: 400, statusMessage: 'Its places follow the list of cars, so a day is open with those or closed.' })
   if (!x.closed) await keepHuntDay(db, p.id, x.onDate, 'places')
   // The host's now, whoever closed it before (#745)
   const values = { closed: x.closed, capacity: x.closed ? null : x.capacity, note: x.note, closedByOrganizationId: null }
@@ -33,8 +34,6 @@ export default defineEventHandler(async (event) => {
   await trace({ action: 'schedule.exception.set', userId: user.id, subject: { type: 'product', id: p.id } })
   // Guests see the change on their next page load (#177)
   await clearPublicCaches()
-  // Never more places on a day than its owner has cars that can go (#1118)
-  await syncFleetProducts({ productId: p.id, userId: user.id, reason: 'no car can go' })
   // The product's slots follow its schedule within a minute (#34)
   await queueSlotSync(p.id)
   return { id: row!.id }

@@ -33673,7 +33673,7 @@
       "checkConstraints": {
         "vehicle_seats_check": {
           "name": "vehicle_seats_check",
-          "value": "\"vehicle\".\"seats\" between 1 and 500 and \"vehicle\".\"big_bags\" between 0 and 500 and \"vehicle\".\"child_seats\" between 0 and \"vehicle\".\"seats\""
+          "value": "\"vehicle\".\"seats\" between 1 and 500 and \"vehicle\".\"big_bags\" between 0 and 500 and \"vehicle\".\"child_seats\" between 0 and 500"
         },
         "vehicle_words_check": {
           "name": "vehicle_words_check",

@@ -43,7 +43,7 @@ async function stillUsed(db: Pick<ReturnType<typeof getAdminDB>, 'selectDistinct
     const gone = (before as VehicleType[]).filter(t => !(after as VehicleType[]).some(n => n.key === t.key))
     if (!gone.length) return []
     const keys = gone.map(t => t.key)
-    const used = await db.selectDistinct({ type: vehicle.type, asked: sql<string | null>`${vehicle.asked}->>'type'` }).from(vehicle).where(sql`${inArray(vehicle.type, keys)} or ${vehicle.asked}->>'type' = any(${sql.param(keys)}::text[])`)
+    const used = await db.selectDistinct({ type: vehicle.type, asked: sql<string | null>`${vehicle.asked}->>'type'` }).from(vehicle).where(sql`${vehicle.retiredAt} is null and (${inArray(vehicle.type, keys)} or ${vehicle.asked}->>'type' = any(${sql.param(keys)}::text[]))`)
     return gone.filter(t => used.some(u => u.type === t.key || u.asked === t.key)).map(t => t.name)
   }
   const all = (a: unknown) => new Set(Object.values(a as FleetAreas).flatMap(areaNames))

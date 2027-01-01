@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import { and, asc, count, desc, eq, isNull, ne, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import { file, organization, settingChange, user as userTable, vehicle, vehiclePaper } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -14,7 +14,7 @@ import { requireTwoStep } from '../../../booking/server/utils/twoStep'
 import { ghanaToday } from '../../../booking/shared/utils/cancel'
 import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
 import { destroyGuestPhoto, drawGuestPhoto, storeGuestPhoto } from '../../../files/server/utils/guestPhoto'
-import { CAR_PAPERS, carGoes, carPapersNeeded, cleanPlate, clearedWords, FLEET_HOME, fleetChoices, needsYes, plateKey, tidyPrice, vehicleProblems, type CarPaperKind, type FleetCar, type Sold, type VehicleInput } from '../../shared/utils/fleet'
+import { CAR_PAPERS, carGoes, carNeeds, cleanPlate, clearedWords, FLEET_HOME, fleetChoices, needsYes, plateKey, tidyPrice, vehicleProblems, type CarNeeds, type CarPaperKind, type FleetCar, type Sold, type VehicleInput } from '../../shared/utils/fleet'
 import { FLEET_RULES } from '../../shared/utils/fleetRules'
 import { LISTING_PHOTO_LEAST_WIDTH, LISTING_PHOTO_WORDS } from '../../shared/utils/listingPhoto'
 import { OWN_PHOTO_WIDTHS } from '../../shared/utils/photos'
@@ -53,7 +53,7 @@ const ownYes = (org: Pick<Org, 'isHost'>) => org.isHost
 export async function fleetSettings(org: Pick<Org, 'placeCountry'>) {
   const [rules, types, areas] = await Promise.all([rulesNow(FLEET_RULES), fleetList('types'), fleetList('areas')])
   const country = areas.value[org.placeCountry ?? FLEET_HOME] ?? areas.value[FLEET_HOME]
-  return { rules, types: types.value, areas: country, needed: carPapersNeeded(rules) }
+  return { rules, types: types.value, areas: country, needs: carNeeds(rules) }
 }
 
 const asCar = (v: VehicleRow, papers: PaperRow[]): FleetCar => ({
@@ -62,11 +62,11 @@ const asCar = (v: VehicleRow, papers: PaperRow[]): FleetCar => ({
 })
 const paperView = (p: PaperRow) => ({ id: p.id, kind: p.kind as CarPaperKind, expiresOn: p.expiresOn, fileId: p.fileId, state: p.refusedAt ? 'refused' as const : p.checkedAt ? 'checked' as const : 'waiting' as const, note: p.refusedNote, sentAt: p.createdAt.toISOString(), checkedOn: p.checkedAt?.toISOString().slice(0, 10) ?? null })
 /** One car as its owner and 82Brands read it: the only place its plate is given */
-function carView(v: VehicleRow, papers: PaperRow[], needed: readonly CarPaperKind[], today: string) {
+function carView(v: VehicleRow, papers: PaperRow[], needs: CarNeeds, today: string) {
   return {
     id: v.id, type: v.type, seats: v.seats, make: v.make, model: v.model, year: v.year, colour: v.colour, plate: v.plate, airCon: v.airCon, bigBags: v.bigBags, childSeats: v.childSeats,
     photos: v.photoIds, price: v.price, offRoad: !!v.offRoadSince, cleared: !!v.clearedAt, asked: v.asked, askedNote: v.askedNote, seenAt: v.updatedAt.toISOString(),
-    papers: papers.filter(p => p.vehicleId === v.id && !p.archivedAt).map(paperView), goes: carGoes(asCar(v, papers), needed, today)
+    papers: papers.filter(p => p.vehicleId === v.id && !p.archivedAt).map(paperView), goes: carGoes(asCar(v, papers), needs, today)
   }
 }
 export type CarView = ReturnType<typeof carView>
@@ -84,8 +84,8 @@ export async function fleetView(org: Org) {
   const today = ghanaToday()
   return {
     today, warnDays: checkWarnDays, ownYes: ownYes(org), types: s.types, areas: s.areas ?? { name: '', cities: [], regions: [] }, area: org.placeRegion && [...(s.areas?.cities ?? []), ...(s.areas?.regions ?? [])].includes(org.placeRegion) ? org.placeRegion : null,
-    limits: s.rules, needed: s.needed, cars: cars.map(v => carView(v, papers, s.needed, today)),
-    choices: fleetChoices(cars.map(v => asCar(v, papers)), s.needed, today)
+    limits: s.rules, needed: s.needs.papers, cars: cars.map(v => carView(v, papers, s.needs, today)),
+    choices: fleetChoices(cars.map(v => asCar(v, papers)), s.needs, today)
   }
 }
 
@@ -141,6 +141,7 @@ export async function addVehicle(org: Org, input: VehicleInput, userId: string) 
   })
   await trace({ action: 'vehicle.added', userId, subject: { type: 'vehicle', id } })
   await syncFleetProducts({ ownerId: org.id, userId, reason: 'cars changed' })
+  if (!ownYes(org) && car.price) await tellUs(org)
   return { id }
 }
 
@@ -160,15 +161,21 @@ export async function changeVehicle(org: Org, id: string, c: VehicleChange, user
     if (v.updatedAt.toISOString() !== new Date(c.seenAt).toISOString()) throw fail(409, 'This car changed since you opened it. Reload the page, then make your change again.')
     const set: Partial<typeof vehicle.$inferInsert> = {}
     let waits = false
+    let papersBack = false
     if (c.car) {
       // A rule made stricter since says nothing about what isn't being changed
       const was = { ...v, ...(v.asked ?? {}) }
       const problems = vehicleProblems(c.car, { types: s.types, areas: s.areas, limits: s.rules, thisYear: thisYear() })
-        .filter(p => p.field === 'price' ? needsYes(soldAs(was), c.car!).includes('price') : c.car![p.field] !== was[p.field])
+        .filter(p => p.field === 'price' ? needsYes(soldAs(was), c.car!).includes('price') : c.car![p.field] !== was[p.field] || (p.field === 'childSeats' && c.car!.seats !== was.seats))
       if (problems.length) throw fail(422, problems[0]!.message, { problems })
       const { type, seats, price, ...rest } = tidyCar(c.car)
       if (rest.plateKey !== v.plateKey && await plateTaken(tx, org.id, rest.plateKey, id)) throw fail(409, PLATE_TWICE, { problems: [{ field: 'plate', message: PLATE_TWICE }] })
       Object.assign(set, rest)
+      // Its papers were read against the old plate: 82Brands reads them again, and it can't go until then
+      if (rest.plateKey !== v.plateKey && !ownYes(org)) {
+        const back = await tx.update(vehiclePaper).set({ checkedAt: null, checkedBy: null }).where(and(eq(vehiclePaper.vehicleId, id), isNull(vehiclePaper.archivedAt), isNotNull(vehiclePaper.checkedAt))).returning({ id: vehiclePaper.id })
+        papersBack = back.length > 0
+      }
       const next: Sold = { type, seats, price }
       const changed = needsYes(soldAs(v), next)
       if (!v.clearedAt) Object.assign(set, next)
@@ -178,7 +185,8 @@ export async function changeVehicle(org: Org, id: string, c: VehicleChange, user
         await requireTwoStep(userId, 'change what a car is sold as', tx)
         if ((c.reason?.length ?? 0) < 3) throw fail(400, 'Say why it changes, in a few words (up to 300 characters).', { changes: changed.map(f => clearedWords(f, soldAs(v)[f], next[f], s.types)) })
         await keepSold(tx, id, soldAs(v), next, c.reason!, userId)
-        Object.assign(set, next)
+        // Whatever it asked 82Brands while it was a partner is answered by this
+        Object.assign(set, next, { asked: null, askedAt: null, askedNote: null })
       }
       // The same ask sent twice is one ask: who asked first keeps their place
       else if (!v.asked || needsYes(v.asked, next).length) {
@@ -188,11 +196,11 @@ export async function changeVehicle(org: Org, id: string, c: VehicleChange, user
     }
     if (c.offRoad !== undefined && c.offRoad !== !!v.offRoadSince) set.offRoadSince = c.offRoad ? new Date() : null
     const [now] = await tx.update(vehicle).set({ ...set, updatedAt: new Date() }).where(eq(vehicle.id, id)).returning()
-    return { before: v, now: now!, waits }
+    return { before: v, now: now!, waits, tell: waits || papersBack || (!now!.clearedAt && !v.price && !!now!.price) }
   })
   await trace({ action: out.waits ? 'vehicle.asked' : 'vehicle.changed', userId, subject: { type: 'vehicle', id }, change: fieldsChanged(out.before, out.now, ['type', 'seats', 'price', 'make', 'model', 'year', 'colour', 'plate', 'airCon', 'bigBags', 'childSeats', 'offRoadSince', 'asked']) })
   await syncFleetProducts({ ownerId: org.id, userId, reason: 'cars changed' })
-  if (out.waits) await tellUs(org)
+  if (out.tell) await tellUs(org)
   return { waits: out.waits, seenAt: out.now.updatedAt.toISOString() }
 }
 
@@ -300,8 +308,8 @@ async function tellUs(org: Org) {
 export async function fleetWaiting() {
   const db = getAdminDB()
   const rows = (await db.execute(sql`
-    select v.organization_id as org, min(coalesce(v.asked_at, p.since, v.created_at)) as since
-    from vehicle v join organization o on o.id = v.organization_id and not o.is_host
+    select v.organization_id as org, min(least(case when v.cleared_at is null and v.price is not null then v.created_at end, v.asked_at, p.since)) as since
+    from vehicle v
     left join lateral (select min(p.created_at) as since from vehicle_paper p where p.vehicle_id = v.id and p.checked_at is null and p.refused_at is null and p.archived_at is null) p on true
     where v.retired_at is null and ((v.cleared_at is null and v.price is not null) or v.asked_at is not null or p.since is not null)
     group by 1 order by 2 limit 50`)).rows as { org: string, since: string | Date }[]
@@ -311,7 +319,7 @@ export async function fleetWaiting() {
     const [[cars, papers], s] = await Promise.all([rowsOf(r.org), fleetSettings(org!)])
     return {
       id: org!.id, name: org!.name, slug: org!.slug, since: new Date(r.since).toISOString(), types: s.types, dayFuel: s.rules.dayFuel,
-      cars: cars.map(v => carView(v, papers, s.needed, today)).filter(c => (!c.cleared && c.price) || c.asked || c.papers.some(p => p.state === 'waiting'))
+      cars: cars.map(v => carView(v, papers, s.needs, today)).filter(c => (!c.cleared && c.price) || c.asked || c.papers.some(p => p.state === 'waiting'))
     }
   }))
 }
@@ -357,13 +365,20 @@ export async function answerVehicles(a: { cars: { id: string, seenAt: string }[]
 }
 
 /** A paper looked at: it counts from now, with the last day read from it, or goes back with why */
-export async function answerCarPaper(paperId: string, a: { ok: true, expiresOn: string } | { ok: false, note: string }, userId: string) {
+export async function answerCarPaper(paperId: string, a: ({ ok: true, expiresOn: string } | { ok: false, note: string }) & { plate: string }, userId: string) {
   const problem = a.ok ? paperDayProblem(a.expiresOn, ghanaToday()) : a.note.trim() ? null : 'Say what is wrong with it, in words its owner will read'
   if (problem) throw fail(400, problem)
   const now = new Date()
-  const [p] = await getAdminDB().update(vehiclePaper)
-    .set(a.ok ? { checkedAt: now, checkedBy: userId, expiresOn: a.expiresOn } : { refusedAt: now, refusedNote: a.note.trim().slice(0, 300), checkedBy: userId })
-    .where(and(eq(vehiclePaper.id, paperId), isNull(vehiclePaper.checkedAt), isNull(vehiclePaper.refusedAt), isNull(vehiclePaper.archivedAt))).returning()
+  const p = await getAdminDB().transaction(async (tx) => {
+    const [of] = await tx.select({ vehicleId: vehiclePaper.vehicleId }).from(vehiclePaper).where(eq(vehiclePaper.id, paperId)).limit(1)
+    // The car first, as a change to it does: a plate can't change under the yes
+    const [v] = of ? await tx.select({ key: vehicle.plateKey }).from(vehicle).where(eq(vehicle.id, of.vehicleId)).for('update').limit(1) : []
+    if (v && v.key !== plateKey(a.plate)) throw fail(409, 'This car has a new plate since you opened the page. Reload it and read the paper again.')
+    const [done] = await tx.update(vehiclePaper)
+      .set(a.ok ? { checkedAt: now, checkedBy: userId, expiresOn: a.expiresOn } : { refusedAt: now, refusedNote: a.note.trim().slice(0, 300), checkedBy: userId })
+      .where(and(eq(vehiclePaper.id, paperId), isNull(vehiclePaper.checkedAt), isNull(vehiclePaper.refusedAt), isNull(vehiclePaper.archivedAt))).returning()
+    return done
+  })
   if (!p) throw fail(409, 'That paper isn\'t waiting any more. Reload the page.')
   await trace({ action: a.ok ? 'vehicle.paper_checked' : 'vehicle.paper_refused', userId, subject: { type: 'vehicle', id: p.vehicleId }, facts: { kind: p.kind, expiresOn: p.expiresOn }, words: { reason: a.ok ? null : a.note } })
   await syncFleetProducts({ ownerId: p.organizationId, userId, reason: 'cars changed' })

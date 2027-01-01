@@ -8,5 +8,8 @@ export default defineEventHandler(async (event) => {
   const user = await requireMoneyAdmin(event)
   const list = fleetListOf(event)
   const b = await readFleetBody(event, body, 'Send the list, a reason and the version you read')
-  return await saveFleetList(list, b.value, { userId: user.id, reason: b.reason, basedOn: b.basedOn })
+  const out = await saveFleetList(list, b.value, { userId: user.id, reason: b.reason, basedOn: b.basedOn })
+  // A type drawn as another shape is sold as it, so which rides count its cars changes
+  if (list === 'types') await syncFleetProducts({ userId: user.id, reason: 'cars changed' })
+  return out
 })

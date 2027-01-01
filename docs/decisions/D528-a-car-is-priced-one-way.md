@@ -8,6 +8,6 @@
   - **Areas** are a list for each country (the setting `fleet.areas`): its cities and its regions, starting with Ghana's sixteen regions and six cities. An area a car is priced by can't be taken off.
   - The server and the database both refuse a price with two ways in it.
 - **Why:** owners quote in all three ways, and a day in Accra and a day out of it are two prices. Showing every box at once was tried in the design and turned down.
-- **Left for later:** quotes from these prices are #1121, which spoke of a price for each *kind* of vehicle; it is now for each car. A car without a driver can be listed, and isn't sold until the insurer has said that guests may drive.
+- **Left for later:** quotes from these prices are #1121, which spoke of a price for each *kind* of vehicle; it is now for each car. A car hired only without a driver can be listed, and doesn't go until the insurer has said that guests may drive: a setting (`selfDrive`), no to start.
 - **Replaces:** nothing.
 - **Migration:** none of its own (D527's).

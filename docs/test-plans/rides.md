@@ -23,7 +23,7 @@ Cars for hire: an owner's list, prices and papers, 82Brands' yes, and a ride sol
 ### A2. Each way of pricing has its own form · 3 min · backoffice
 **Steps:**
 1. On that car, choose **By distance**. Type `12` and `250`.
-2. Choose **On a meter**. Type `20` and `10`.
+2. Choose **On a meter**. Type `20`, then `10`.
 3. Choose **By the day** again, and don't save.
 
 **Expected:** 1: only **A kilometre** and **Least for a trip**; a 60 km trip pays GH₵720 and a 10 km trip GH₵250; "Fuel is in the price." 2: only **The meter starts at** and **Then, a kilometre**; a 60 km trip pays GH₵620. 3: the area and its two prices are back.
@@ -53,7 +53,7 @@ Cars for hire: an owner's list, prices and papers, 82Brands' yes, and a ride sol
 ### B2. A paper that has run out · 1 min · backoffice
 **Steps:** Add another insurance with yesterday's date.
 
-**Expected:** The calendar doesn't offer it; typed by hand it is refused: "That day has passed. Add the new one."
+**Expected:** Not sent: "That day has passed. Add the new one."
 
 ### B3. Say yes · 4 min · sysadmin
 **Steps:** System → **Cars for hire**. Under the owner, read the new cars and tap **Say yes to all 2**. Open each paper, then **It's good**.
@@ -68,16 +68,26 @@ Cars for hire: an owner's list, prices and papers, 82Brands' yes, and a ride sol
 ### B5. A new price waits · 4 min · sysadmin
 **Steps:**
 1. As the owner change `GT 5512-20` to GH₵1,800 a day in Accra and save.
-2. As 82Brands, under **Changes to what guests pay or choose**, type `Diesel went up` and **Take the change**.
+2. As 82Brands, under **Changes to a car's type, seats or price**, type `Diesel went up` and **Take the change**.
 
 **Expected:** 1: "Sent to 82Brands for a yes"; **Your cars** still says GH₵1,500 and "A change is waiting for 82Brands". 2: GH₵1,800 on the owner's page, with who and why under **How it has changed**.
+
+### B6. A new plate · 4 min · sysadmin
+**Steps:** As the owner change the plate of `GT 5512-20` to `GR 3350-AD`. Read what the page says, and save. As 82Brands open System → **Cars for hire** and tap **It's good** on each of its papers.
+
+**Expected:** Before saving, "With a new number plate, 82Brands reads this car's papers again." After it, the car says "Insurance: being checked" and can't go. Once both papers are read it says "On the road".
+
+### B7. Only without a driver · 3 min · sysadmin
+**Steps:** As the owner set a car's driver to **Never** and save. As 82Brands take the change.
+
+**Expected:** The car says "Not hired without a driver yet" and is dotted in the yard.
 
 ## C. A ride sold from the list
 
 ### C1. As many places as cars · 5 min · backoffice
-**Steps:** As the host, on a transfer priced by the car from that partner: Vehicle **Minibus**, Max guests 14, tick **As many as … has on its list of cars**, **Save and publish**.
+**Steps:** As the host, on a transfer priced by the car from that partner: Vehicle **Minibus**, Max guests 14, tick **As many as … has on its list of cars**, **Save and publish**. Open the ride again.
 
-**Expected:** The tick says how many can go today. It publishes, and its days show that many places.
+**Expected:** It publishes. The tick then says how many can go today, and its days show that many places. Under **Closed dates and changes** a day can be closed, and has no box for places.
 
 ### C2. Off the road, off sale · 4 min · backoffice
 **Steps:** As the owner turn off **On the road** for every car that can go. As the host open the ride. Then turn one on again.

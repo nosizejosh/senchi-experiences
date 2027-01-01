@@ -33,9 +33,13 @@ function fill() {
   // What was asked for, while it waits: saving the form again never takes it back by accident
   price.value = draftOf(from?.asked?.price ?? from?.price ?? null, data.value?.area ?? '')
   if (car.value?.asked) Object.assign(form, { type: car.value.asked.type, seats: car.value.asked.seats })
+  filled = typedNow()
 }
+/** As it was last filled in: a photo or a paper added below reads the car again, and must not take what is being typed with it */
+let filled = ''
+const typedNow = () => JSON.stringify([form, price.value])
 fill()
-watch(data, fill)
+watch(data, () => { if (filled === typedNow()) fill() })
 watch(like, fill)
 const input = (withPrice: boolean): VehicleInput => ({ ...form, year: Number(form.year) || 0, seats: Number(form.seats), bigBags: Number(form.bigBags), childSeats: Number(form.childSeats), price: withPrice ? priceOf(price.value) : car.value?.price ?? null })
 
@@ -85,18 +89,24 @@ async function add(another: boolean) {
 const reason = ref('')
 /** A host's own car that guests are sold: a new type, seats or price asks why, and for two-step sign-in */
 const sold = computed(() => car.value?.cleared ? needsYes(car.value, { type: form.type, seats: Number(form.seats), price: priceOf(price.value) }) : [])
+/** A partner's papers were read against the plate: a new one sends them back to be read */
+const newPlate = computed(() => !!car.value && !data.value?.ownYes && plateKey(form.plate) !== plateKey(car.value.plate) && car.value.papers.some(p => p.state === 'checked'))
 async function save() {
   problems.value = found(true)
   if (problems.value.length) return
   await change('save', { car: input(true), ...(reason.value.trim() ? { reason: reason.value.trim() } : {}) }, 'Saved')
 }
 async function change(what: string, body: Record<string, unknown>, done: string) {
+  const mine = what === 'save'
   busy.value = what
   failed.value = ''
   try {
     const { waits } = await $fetch<{ waits: boolean }>(`/api/org/vehicles/${id.value}`, { method: 'PATCH', query: { slug: slug.value }, body: { ...body, seenAt: car.value!.seenAt } })
-    toast.add({ title: waits ? 'Sent to 82Brands for a yes' : done, description: waits ? 'Guests see what they saw before until then.' : undefined, color: 'success' })
-    reason.value = ''
+    toast.add({ title: waits ? 'Sent to 82Brands for a yes' : done, description: waits ? 'The car stays as it was until then.' : undefined, color: 'success' })
+    if (mine) {
+      reason.value = ''
+      filled = typedNow()
+    }
     await refresh()
   }
   catch (e) { say(e) }
@@ -120,6 +130,7 @@ const papers = computed(() => CAR_PAPER_KEYS.filter(k => data.value?.needed.incl
   const mine = car.value?.papers.filter(p => p.kind === kind) ?? []
   return { kind, label: CAR_PAPERS[kind].label, good: mine.filter(p => p.state === 'checked').sort((a, b) => b.expiresOn.localeCompare(a.expiresOn))[0], waiting: mine.find(p => p.state === 'waiting'), refused: mine.filter(p => p.state === 'refused').sort((a, b) => b.sentAt.localeCompare(a.sentAt))[0] }
 }))
+const paperFailed = ref('')
 const paper = reactive({ kind: '' as CarPaperKind | '', file: null as File | null, expiresOn: '' })
 /** The phone's own picker, as for photos: the page carries no file field */
 function pick(accept: string, got: (f: File) => void) {
@@ -136,11 +147,14 @@ function pick(accept: string, got: (f: File) => void) {
   document.body.append(el)
   el.click()
 }
-const choosePaper = (kind: CarPaperKind) => pick('application/pdf,image/jpeg,image/png,image/webp', f => Object.assign(paper, { kind, file: f, expiresOn: '' }))
+const choosePaper = (kind: CarPaperKind) => pick('application/pdf,image/jpeg,image/png,image/webp', f => {
+  paperFailed.value = ''
+  Object.assign(paper, { kind, file: f, expiresOn: '' })
+})
 async function sendPaper() {
   if (!paper.file || !paper.expiresOn) return
   busy.value = 'paper'
-  failed.value = ''
+  paperFailed.value = ''
   try {
     const body = new FormData()
     body.append('file', paper.file)
@@ -150,14 +164,15 @@ async function sendPaper() {
     toast.add({ title: data.value?.ownYes ? 'Saved' : 'Sent to 82Brands to check', color: 'success' })
     await refresh()
   }
-  catch (e) { failed.value = fetchProblem(e).message }
+  catch (e) { paperFailed.value = fetchProblem(e).message }
   finally { busy.value = '' }
 }
 
 // ---- Its photos
+const photoFailed = ref('')
 const addPhoto = () => pick(LISTING_PHOTO_ACCEPT, async (f) => {
-  failed.value = f.size > LISTING_PHOTO_MAX_BYTES ? LISTING_PHOTO_WORDS.size : ''
-  if (failed.value) return
+  photoFailed.value = f.size > LISTING_PHOTO_MAX_BYTES ? LISTING_PHOTO_WORDS.size : ''
+  if (photoFailed.value) return
   busy.value = 'photo'
   try {
     const body = new FormData()
@@ -165,16 +180,17 @@ const addPhoto = () => pick(LISTING_PHOTO_ACCEPT, async (f) => {
     await $fetch(`/api/org/vehicles/${id.value}/photos`, { method: 'POST', query: { slug: slug.value }, body })
     await refresh()
   }
-  catch (e) { failed.value = fetchProblem(e).message }
+  catch (e) { photoFailed.value = fetchProblem(e).message }
   finally { busy.value = '' }
 })
 async function dropPhoto(photo: string) {
   busy.value = photo
+  photoFailed.value = ''
   try {
     await $fetch(`/api/org/vehicles/${id.value}/photos/${photo}`, { method: 'DELETE', query: { slug: slug.value } })
     await refresh()
   }
-  catch (e) { failed.value = fetchProblem(e).message }
+  catch (e) { photoFailed.value = fetchProblem(e).message }
   finally { busy.value = '' }
 }
 const now = computed(() => car.value && data.value ? fleetCarNow(car.value, data.value) : null)
@@ -202,7 +218,7 @@ const typeItems = computed(() => data.value?.types.map(t => ({ value: t.key, lab
               {{ fleetCarName(car) }}
             </h1>
             <UBadge :color="now.color" variant="subtle" size="lg" :label="now.words" />
-            <UAlert v-if="car.asked" color="warning" variant="subtle" title="Waiting for 82Brands" :description="`Guests see what they saw before until then. ${needsYes(car, car.asked).map(f => clearedWords(f, car![f], car!.asked![f], data!.types)).join('. ')}.`" />
+            <UAlert v-if="car.asked" color="warning" variant="subtle" title="Waiting for 82Brands" :description="`The car stays as it was until then. ${needsYes(car, car.asked).map(f => clearedWords(f, car![f], car!.asked![f], data!.types)).join('. ')}.`" />
             <UAlert v-if="car.askedNote" color="error" variant="subtle" title="82Brands couldn't take your last change" :description="car.askedNote" />
           </section>
 
@@ -229,13 +245,16 @@ const typeItems = computed(() => data.value?.types.map(t => ({ value: t.key, lab
                 </p>
               </div>
               <template v-if="editable">
-                <form v-if="paper.kind === p.kind" class="flex flex-col gap-3" @submit.prevent="sendPaper">
+                <form v-if="paper.kind === p.kind" class="flex flex-col gap-3" novalidate @submit.prevent="sendPaper">
                   <p class="text-sm break-all">
                     {{ paper.file?.name }}
                   </p>
                   <UFormField label="The last day it is good for">
                     <UInput v-model="paper.expiresOn" type="date" :min="data.today" size="lg" class="w-full" required />
                   </UFormField>
+                  <p v-if="paperFailed" class="text-sm text-error" role="alert">
+                    {{ paperFailed }}
+                  </p>
                   <div class="flex flex-wrap gap-2">
                     <UButton type="submit" :label="data.ownYes ? 'Save' : 'Send it'" :loading="busy === 'paper'" size="lg" />
                     <UButton label="Choose another" color="neutral" variant="outline" size="lg" @click="choosePaper(p.kind)" />
@@ -263,6 +282,9 @@ const typeItems = computed(() => data.value?.types.map(t => ({ value: t.key, lab
                   <UButton v-if="editable" icon="i-lucide-x" color="neutral" size="sm" class="absolute top-1 right-1" :aria-label="`Take photo ${i + 1} off`" :loading="busy === p" @click="dropPhoto(p)" />
                 </li>
               </ul>
+              <p v-if="photoFailed" class="text-sm text-error" role="alert">
+                {{ photoFailed }}
+              </p>
               <UButton v-if="editable && car.photos.length < data.limits.mostPhotos" icon="i-lucide-image-plus" label="Add a photo" color="neutral" variant="outline" size="lg" block :loading="busy === 'photo'" @click="addPhoto" />
             </div>
           </section>
@@ -332,7 +354,10 @@ const typeItems = computed(() => data.value?.types.map(t => ({ value: t.key, lab
                 <UInput v-model="reason" :maxlength="300" autocomplete="off" size="lg" class="w-full" />
               </UFormField>
               <p v-else-if="sold.length" class="text-sm text-warning">
-                82Brands says yes to a new type, seats or price first. Guests see the old one until then.
+                82Brands says yes to a new type, seats or price first. The old one stands until then.
+              </p>
+              <p v-if="newPlate" class="text-sm text-warning">
+                With a new number plate, 82Brands reads this car's papers again. It can't go until then, so add its new ones if they changed.
               </p>
               <UButton type="submit" :label="sold.length && !data.ownYes ? 'Save, and ask 82Brands' : 'Save'" size="lg" block :loading="busy === 'save'" />
             </template>

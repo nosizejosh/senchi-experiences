@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AREAS_START, areasProblem, carGoes, cleanPlate, clearedWords, DEFAULT_VEHICLE_TYPES, draftOf, fleetChoices, fuelWords, needsYes, paidFor, plateKey, priceOf, carPriceProblem, carPriceWords, typedPesewas, typesProblem, vehicleProblems, type FleetCar, type VehiclePrice } from '../../../layers/catalogue/shared/utils/fleet'
+import { AREAS_START, areasProblem, carGoes, cleanPlate, clearedWords, DEFAULT_VEHICLE_TYPES, draftOf, fleetChoices, fuelWords, needsYes, paidFor, plateKey, priceOf, carPriceProblem, carPriceWords, typedPesewas, typesProblem, vehicleProblems, type FleetCar, type VehiclePrice, type CarNeeds } from '../../../layers/catalogue/shared/utils/fleet'
 import { FLEET_RULES } from '../../../layers/catalogue/shared/utils/fleetRules'
 
 const limits = FLEET_RULES.defaults
@@ -10,7 +10,7 @@ const meter: VehiclePrice = { mode: 'meter', startPesewas: 2_000, kmPesewas: 1_4
 const papers = (until: string) => [{ kind: 'insurance', expiresOn: until, checked: true }, { kind: 'roadworthy', expiresOn: until, checked: true }]
 const car = (o: Partial<FleetCar> = {}): FleetCar => ({ id: crypto.randomUUID(), type: 'minibus', seats: 14, price: { ...day, driver: 'always', driverPesewas: null }, offRoad: false, retired: false, cleared: true, papers: papers('2027-06-30'), ...o })
 const today = '2027-01-01'
-const need = ['insurance', 'roadworthy'] as const
+const need: CarNeeds = { papers: ['insurance', 'roadworthy'], selfDrive: false }
 
 describe('a number plate (#1118, D527)', () => {
   it('is the same plate however it was typed, old format or new', () => {
@@ -100,6 +100,12 @@ describe('what guests can choose (#1118, D419)', () => {
     const p = car().price as Extract<VehiclePrice, { mode: 'day' }>
     expect(fleetChoices([car(), car({ price: { outsidePesewas: p.outsidePesewas, driver: p.driver, mode: 'day', insidePesewas: p.insidePesewas, area: p.area, driverPesewas: null } })], need, today)).toHaveLength(1)
   })
+  it('one hired only without a driver waits for the insurer, whatever its papers say (D528)', () => {
+    const alone = car({ price: { ...day, driver: 'never', driverPesewas: null } as VehiclePrice })
+    expect(carGoes(alone, need, today)).toMatchObject({ ok: false, why: 'self_drive' })
+    expect(carGoes(alone, { ...need, selfDrive: true }, today)).toEqual({ ok: true })
+    expect(carGoes(car({ price: { ...day, driver: 'optional', driverPesewas: 20_000 } as VehiclePrice }), need, today)).toEqual({ ok: true })
+  })
   it('leaves out one the owner no longer has', () => expect(fleetChoices([car({ retired: true })], need, today)).toEqual([]))
 })
 
@@ -153,6 +159,10 @@ describe('the price form (D528)', () => {
   it('choosing another way leaves the first one\'s numbers out', () => {
     const d = { ...draftOf(day, 'Accra'), mode: 'km' as const, km: '9', least: '150' }
     expect(priceOf(d)).toEqual(km)
+  })
+  it('a kilometre by distance and one on a meter are two boxes', () => {
+    expect(draftOf(km, 'Accra')).toMatchObject({ km: '9', meterKm: '' })
+    expect(draftOf(meter, 'Accra').km).toBe('')
   })
   it('a driver who isn\'t optional adds nothing, whatever was typed before', () => {
     expect(priceOf({ ...draftOf(day, 'Accra'), driver: 'always' })).toMatchObject({ driverPesewas: null })

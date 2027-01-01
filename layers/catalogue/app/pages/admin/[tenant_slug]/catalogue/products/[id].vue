@@ -213,8 +213,11 @@ const fleetWords = computed(() => {
   const now = f.vehicle === (data.value?.product.vehicle ?? 'car') && f.maxGuests === data.value?.product.maxGuests
   return `Places at each time are its ${VEHICLES[f.vehicle].many} for exactly ${f.maxGuests ?? 'Max guests'} that can go${now ? `: ${n} today` : ', counted when you save'}. With none, this comes off sale.`
 })
+/** None to sell: known for the vehicle and seats last saved, and the server counts again */
+const noCars = computed(() => f.fromFleet && f.kind === 'transfer' && f.priceBasis === 'car' && !data.value?.fleetCars && f.vehicle === (data.value?.product.vehicle ?? 'car') && f.maxGuests === data.value?.product.maxGuests)
 // Live from the form; the server checks again when publishing
 const blockers = computed(() => [
+  ...(noCars.value ? [NO_CARS] : []),
   ...publishBlockers({
     rateInWriting: f.rateInWriting,
     termsOnFile: f.termsOnFile,
@@ -402,7 +405,7 @@ async function addException() {
   try {
     await $fetch(`/api/host/${slug.value}/products/${id.value}/exceptions`, {
       method: 'POST',
-      body: { onDate: exception.onDate, closed: exception.closed, capacity: exception.closed ? null : exception.capacity, note: exception.note || null }
+      body: { onDate: exception.onDate, closed: exception.closed || !!data.value?.product.fromFleet, capacity: exception.closed || data.value?.product.fromFleet ? null : exception.capacity, note: exception.note || null }
     })
     await refresh()
   } catch (caught) {
@@ -829,7 +832,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               </div>
               <div class="grid gap-3 grid-cols-2" :class="f.kind === 'stay_night' ? 'sm:grid-cols-5' : 'sm:grid-cols-4'">
                 <UFormField label="Start times" hint="e.g. 10:00, 14:00"><UInput v-model="rule.times" class="w-full" /></UFormField>
-                <UFormField label="Places"><UInputNumber v-model="rule.capacity" :min="1" class="w-full" /></UFormField>
+                <UFormField label="Places" :hint="data.product.fromFleet ? 'Follows the list of cars' : undefined"><UInputNumber v-model="rule.capacity" :min="1" :disabled="data.product.fromFleet" class="w-full" /></UFormField>
                 <UFormField v-if="f.kind === 'stay_night'" label="Min nights" hint="Arriving these days; optional"><UInputNumber v-model="rule.minNights" :min="1" :max="30" class="w-full" /></UFormField>
                 <UFormField label="From"><UInput v-model="rule.validFrom" type="date" class="w-full" /></UFormField>
                 <UFormField label="Until" hint="Optional"><UInput v-model="rule.validTo" type="date" class="w-full" /></UFormField>
@@ -857,8 +860,8 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
             </ul>
             <div v-if="canEdit" class="grid gap-3 grid-cols-2 sm:grid-cols-4 items-end rounded-md border border-default p-3">
               <UFormField label="Date"><UInput v-model="exception.onDate" type="date" class="w-full" /></UFormField>
-              <UFormField label="Closed"><USwitch v-model="exception.closed" /></UFormField>
-              <UFormField v-if="!exception.closed" label="Places"><UInputNumber v-model="exception.capacity" :min="0" class="w-full" /></UFormField>
+              <UFormField v-if="!data.product.fromFleet" label="Closed"><USwitch v-model="exception.closed" /></UFormField>
+              <UFormField v-if="!exception.closed && !data.product.fromFleet" label="Places"><UInputNumber v-model="exception.capacity" :min="0" class="w-full" /></UFormField>
               <UFormField label="Note"><UInput v-model="exception.note" class="w-full" placeholder="Public holiday" /></UFormField>
               <UButton size="sm" icon="i-lucide-plus" label="Save date" class="col-span-2 sm:col-span-1 w-fit" @click="addException" />
             </div>
