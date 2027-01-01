@@ -431,6 +431,22 @@ describe('guests\' photos (#133, D208, D210, D211)', () => {
     for (const f of routes) expect(f.text, f.file).toMatch(f.file.endsWith('content-queue/index.get.ts') ? /const me = await requireSysAdmin\(event\)/ : /await requireFileAdmin\(event, \{ twoStep: true \}\)/)
   })
 
+  it('a partner takes its own approved launch kit and nobody else\'s, and never a guest\'s photo (#1364)', () => {
+    const routes = files.filter(f => f.file.startsWith('layers/memories/server/api/partner/') && !f.file.includes('/photo-sets'))
+    expect(routes.map(f => f.file).sort()).toEqual(['layers/memories/server/api/partner/[slug]/launch-kit/index.get.ts', 'layers/memories/server/api/partner/[slug]/launch-kit/picture.get.ts'])
+    // The organisation is the one in the address, held to its own owners and admins, and nothing else a request says is read
+    for (const f of routes) {
+      expect(f.text, f.file).toMatch(/const \{ org(?:, user)? \} = await requirePartnerAccess\(event, \{ answer: true \}\)/)
+      expect(f.text, f.file).toMatch(/partnerKit(?:Picture)?\(org\.id/)
+      expect(f.text, f.file).not.toMatch(/getQuery|readBody|getRouterParam/)
+    }
+    const kit = files.find(f => f.file === 'layers/memories/server/utils/contentQueuePartner.ts')!.text
+    expect(kit.match(/\.from\(contentItem\)/g)).toHaveLength(1)
+    expect(kit).toContain("eq(contentItem.kind, 'kit'), eq(contentItem.partnerOrganizationId, partnerId), eq(contentItem.status, 'ready')")
+    for (const [first, then] of [["rules.switch !== 'on'", '.from(contentItem)'], ['.from(contentItem)', 'await sourceOf(d, rules)'], ['await kitOf(partnerId)', 'kitBytes(']] as const) expect([first, kit.indexOf(first) >= 0 && kit.indexOf(first) < kit.lastIndexOf(then)]).toEqual([first, true])
+    expect(kit).not.toMatch(/contentQueuePhotos|photoBytes|\.(?:update|insert|delete)\(/)
+  })
+
   it('only whoever added a photo allows it, to the words they read; a take-back and anyone\'s Not in our story stop it (#1101, D512)', () => {
     const act = readFileSync(join(root, 'layers/memories/server/api/memories/[code]/act.post.ts'), 'utf8')
     // The permission is set in one place in the whole server
@@ -484,7 +500,7 @@ describe('guests\' photos (#133, D208, D210, D211)', () => {
   })
 
   it('the photographer\'s routes (#587): the partner\'s own people first, only its own items, taken back only through destroyMemory()', () => {
-    const routes = files.filter(f => f.file.startsWith('layers/memories/server/api/partner/'))
+    const routes = files.filter(f => f.file.startsWith('layers/memories/server/api/partner/[slug]/photo-sets'))
     expect(routes.length).toBe(5)
     for (const f of routes) {
       const body = f.text.slice(f.text.indexOf('defineEventHandler'))
