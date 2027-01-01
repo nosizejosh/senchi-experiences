@@ -1,0 +1,55 @@
+---
+title: "Your cars: what you hire out, prices and papers"
+order: 97
+audience: [partner, host]
+---
+
+# 97 Your cars
+
+If you hire out cars, minibuses or buses, **Your cars** in the menu is your list (#1118). Owners and admins change it; everyone else in your team can read it. Guests never see a number plate until the day of their trip.
+
+## What guests can choose
+
+At the top, each car stands in its bay. Cars of the same type, seats and price are one choice, so three alike show guests one line with three free. A solid car can go; a dotted one can't today, and the list below says why.
+
+| It says | Do this |
+| --- | --- |
+| Needs its insurance, or its roadworthy certificate | Open the car and add it |
+| Insurance: being checked | Nothing: 82Brands is reading it |
+| Waiting for 82Brands | Nothing: we say yes to each new car once |
+| Roadworthy certificate ran out 3 May 2027 | Add the new one |
+| Needs its price | Open the car and fill it in |
+| Off the road | Turn **On the road** back on when it is ready |
+
+## Add a car
+
+1. Tap **Add a car**. Say what it is, how many guests it seats (not the driver), its make, model, year and colour, and its number plate.
+2. Tap **Next: its price** and choose how you price this car. You only fill in the form you chose.
+3. **What you'd be paid** shows a few trips at that price. Tap **Save this car**, or **Save, and add a car like it** for the next one.
+4. Add its insurance and its DVLA roadworthy certificate: take a photo of each, then type the last day it is good for.
+
+## How a car is priced
+
+Each car has one way. Choose another and the first one's numbers go.
+
+- **By the day.** Choose the area, then a price for a day inside it and a day outside it. Leave one empty if the car doesn't go there. Say if it comes with a driver: **Always**, **Optional** (and what a driver adds a day) or **Never**. The guest pays for fuel.
+- **By distance.** A price for each kilometre, and the least for a trip. We measure the trip on the map. Always with a driver, and fuel is in the price.
+- **On a meter.** What your meter starts at, then a kilometre. We work the trip out from the map and the guest pays before it, so what the meter shows on the day changes nothing. Always with a driver, and fuel is in the price.
+
+## Change a car
+
+Open it from the list. Colour, bags, photos and **On the road** change at once. If you are a partner, a new type, number of seats or price goes to 82Brands for a yes, and guests see the old one until then. If we can't take it, the car's page says why.
+
+**A new plate for the same car?** Change it on the car's page. **No longer have it?** **I no longer have this car** takes it off your list; its past trips are kept.
+
+## For hosts: your own cars <!-- for: host -->
+
+Your own cars need no yes from 82Brands, and their papers count as soon as you add them. Once a car is on your list, changing its type, seats or price asks for two-step sign-in and a reason.
+
+**Sell a ride from the list.** In Catalogue, on a transfer priced by the car, tick **As many as … has on its list of cars**. Its places are then that owner's cars of the same vehicle, for exactly **Max guests** people, that can go that day. A car off the road or with a paper out of date takes a place away by itself. With none left the ride comes off sale, and you put it back on when a car can go.
+
+## For 82Brands: saying yes <!-- for: sys-admin -->
+
+**System → Cars for hire** has each owner that waits, the longest first. Read each new car and its price, then **Say yes**. Open each paper, check the plate on it and type the last day you read, then **It's good**, or **Send it back** with what is wrong; its owner reads that. A change to a type, seats or price needs a few words either way. All of it asks for two-step sign-in.
+
+Below are the limits and which papers a car needs, the **types of vehicle** owners pick from, and the **areas** of each country. A type or an area a car still uses can't be taken off.
