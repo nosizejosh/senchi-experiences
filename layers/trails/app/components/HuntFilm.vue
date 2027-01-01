@@ -28,6 +28,8 @@ let recording: Recording | null = null
 let arming = false
 /** Goes up when the camera is turned off: what was started before it and ends after it is thrown away */
 let turn = 0
+/** They said no, or there is none: asked again only by a tap */
+let refused = false
 
 function off() {
   turn++
@@ -40,7 +42,8 @@ function off() {
   on.value = false
 }
 async function start() {
-  if (stream || clip.value) return
+  if (stream || clip.value || document.hidden) return
+  refused = false
   const mine = ++turn
   note.value = ''
   try {
@@ -55,6 +58,7 @@ async function start() {
   catch {
     if (mine !== turn) return
     off()
+    refused = true
     note.value = 'I can\'t use your camera. Allow it for this site in your phone\'s settings, then try again.'
   }
 }
@@ -64,7 +68,8 @@ async function record() {
   arming = true
   note.value = ''
   const mine = turn
-  const code = await import('../lib/trailRecorder').catch(() => null)
+  // Its sheet too: with no signal by then, a finished clip would have nowhere to go
+  const code = await Promise.all([import('../lib/trailRecorder'), import('./TrailClip.vue')]).then(([r]) => r, () => null)
   if (mine !== turn) return
   arming = false
   if (!code) {
@@ -105,8 +110,15 @@ function onCancel(e: Event) {
   again()
 }
 useEventListener(document, 'visibilitychange', () => {
-  if (document.visibilityState === 'hidden') off()
-  else start()
+  if (document.visibilityState !== 'hidden') {
+    if (!refused) start()
+  }
+  // A call or a locked screen while it films: what there is so far is kept
+  else if (recording) {
+    recording.stop()
+    closeCamera(stream)
+  }
+  else off()
 })
 let opener: HTMLElement | null = null
 onMounted(() => {

@@ -127,6 +127,8 @@ try {
   filming.on('request', y => { if (y.method() !== 'GET') sent.push(`${y.method()} ${new URL(y.url()).pathname} ${y.postData() ?? ''}`.trim()) })
   await filming.addInitScript(() => {
     window.__shared = []
+    const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+    navigator.mediaDevices.getUserMedia = async (c) => { window.lastStream = await ask(c); return window.lastStream }
     window.__refuse = true
     navigator.canShare = () => true
     navigator.share = async (d) => {
@@ -152,6 +154,8 @@ try {
   await step(filming, 'filming', 'c2-camera')
   await filming.getByRole('button', { name: 'Stop recording' }).click()
   await h1(filming, 'Your clip').waitFor()
+  const dark = () => filming.evaluate(() => window.lastStream.getTracks().every(t => t.readyState === 'ended') && !window.lastStream.getAudioTracks().length)
+  expect(await dark(), 'with a clip made, the camera is off')
   expect(await filming.getByText('I never get the clip, or who shared it.').isVisible() && await filming.getByRole('button', { name: 'Add to our album' }).count() === 0, 'its sheet says what is counted')
   await step(filming, 'the clip', 'c3-clip')
   await filming.getByRole('button', { name: 'Share it' }).click()
@@ -168,7 +172,10 @@ try {
   expect(await clips() === 1 && sent.join() === `POST /api/hunts/${code}/clip`, `one clip, shared twice, counts once, and only that leaves the phone (${await clips()}; ${sent.join(', ')})`)
   await filming.getByRole('button', { name: 'Throw it away and go back' }).click()
   await rec.waitFor()
+  await filming.waitForFunction(() => !document.querySelector('.rec')?.disabled)
+  expect(!await dark(), 'thrown away, it is on again')
   await filming.getByRole('button', { name: 'Close the camera' }).click()
+  expect(await dark(), 'and off once it closes')
   expect(await h1(filming, 'Film where you found it').isVisible() && await filming.evaluate(() => document.activeElement?.textContent?.includes('Film a clip')), 'closed: back at the hunt, where they were')
 
   const lap = await phone(tokens[0], { width: 1280, height: 860 })

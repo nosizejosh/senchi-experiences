@@ -126,7 +126,7 @@ Checks: `tests/unit/trails/hunt-seats.test.ts`; `scripts/hunt-holders-check.mjs`
 ## A clip, and its count (#1337, D526)
 
 - `HuntFilm.vue` is the camera in a hunt: `trailSensors.ts` opens it, `trailRecorder.ts` records with no pins and the hunt's own frame, `TrailClip.vue` (`hunt`) shares or saves. Loaded on the first tap; the camera is off when it closes, when the page is hidden, and once there is a clip.
-- `TrailClip` says `shared` once for a clip, when the phone says the share went. The page then calls `POST /api/hunts/:code/clip`: no body, 204, `hunt.clips_shared` plus one (`countClip()`). No event, no log line of ours, no new `version`: the other phones would otherwise see that somebody just shared.
+- `TrailClip` says `shared` once for a clip, when the phone says the share went. The page then calls `POST /api/hunts/:code/clip`: no body, 204, `hunt.clips_shared` plus one (`countClip()`). No event, no line in the access log (`leftOutOfLog()`), no new `version`, and `updated_at` is kept: each would say when somebody shared.
 - `clips_shared` starts at 0 when a hunt is opened. Null is a hunt from before this: "not counted", never 0.
 - A sponsor's report is made once, but `withClips()` puts today's count in as it is read, only where its other numbers are given.
 
