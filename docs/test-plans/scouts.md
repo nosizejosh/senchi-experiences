@@ -427,3 +427,20 @@ Needs a scout with a business whose pack is whole (B), two phones, and two-step 
 2. Change one letter near the end of an agreement's link and open it.
 
 **Expected:** 1: it isn't in the menu, and `/admin/82brands/system/agreements` isn't found. 2: the page isn't found.
+
+### G7. The day of a paper agreement · 4 min · sysadmin
+**Steps:**
+1. In **Catalogue** open a partner. Under **Signed on** put tomorrow, and save.
+2. Put today and save.
+3. Turn two-step sign-in off in **Settings → Security**, change the day and save. Change **Keep guest details** and put the day back as it was, and save. Turn two-step sign-in on again.
+
+**Expected:** 1: "Signed on: a day still to come can't be when it was signed", and nothing is saved. 2: "Saved". 3: "Two-step sign-in required" for the day; the other change saves.
+
+### G8. The price that was signed · 6 min · sysadmin
+**Steps:**
+1. Take G5's product off sale. Change its net rate by GH₵10, with a reason, and try to publish it.
+2. Put the rate back and publish it.
+3. While it is on sale change the net rate by GH₵10 again.
+4. Change its description and save.
+
+**Expected:** 1: "Not ready to publish": "What we pay isn't what the partner signed, which is" and the signed price. The list in Catalogue says the same. 2: it goes on sale. 3: refused, with the same words. 4: saved.
