@@ -118,6 +118,7 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - A yes and a no from two places: whose clock dates each? Try a phone hours slow, a retry whose answer is the same as the first, and a slow first try that lands after the second. (#1331: each let an older yes stand.)
   - Forget somebody by one contact, where their latest no is on that record and an older yes is on another: does the yes come back? (#1331)
   - A box only the guest may answer: try it signed in from a host's team, not only as a system administrator. (#1331)
+  - A promise that something isn't kept or noted (the privacy notice, a decision, the page's own words: "nothing says when", "nobody sees who"): look for the when and the who everywhere else the same act writes, not only in the column it is about. The row's `updated_at`, which `$onUpdate` moves on any write; the access log's line (`server/middleware/0.common.ts`; `leftOutOfLog()` leaves one out); the event log; the message log; and the rate limiter's keys. (#1337: no event was written for a shared clip, but its row's `updated_at` and the access log both kept the time.)
 
 Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
 
