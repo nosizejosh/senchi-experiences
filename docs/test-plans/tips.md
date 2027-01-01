@@ -105,9 +105,9 @@ Tests for places people tell us of by WhatsApp: what we ask, what we answer, wha
 
 **Expected:** it is first, and says **Late**. Set R24 back to 7.
 
-### C3. Told that it is late · 5 min, over three days · sysadmin
+### C3. Told that it is late · 5 min · sysadmin
 **Steps:**
-1. On staging only, in the daytime. In **System → Rules**, R24, set 1 day. Then from your own phone send `TIP Test Slow Stew` and `TIP Test Slow Soup`, a kind for each, and DONE until it says "within 1 day".
+1. On staging only, in the daytime, over three days. In **System → Rules**, R24, set 1 day. Then from your own phone send `TIP Test Slow Stew` and `TIP Test Slow Soup`, a kind for each, and DONE until it says "within 1 day".
 2. Two days later look at your phone. **Say when our answer is late**, in Tips' settings, is off.
 3. Switch it on, and wait for the next hour's 41st minute. Do it once before Meta has approved **tip_late** (System → Reminders) and once after.
 4. Wait another hour. Then answer both **Not there, or made up**, and set R24 back to 7 and the switch back to **Off**.
