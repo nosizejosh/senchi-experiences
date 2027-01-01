@@ -17,6 +17,8 @@ export interface PriceFacts {
   peakRatePesewas: number | null
   weekendNights: number[]
   peakDates: { from: string, to: string, name: string }[]
+  /** By the trip, from its owner's cars (#1121, D531); a price kept from before there were any says nothing */
+  tripPriced?: boolean
   guestPricePesewas: number | null
   weekendGuestPricePesewas: number | null
   peakGuestPricePesewas: number | null
@@ -38,6 +40,7 @@ const FIELDS: { key: keyof PriceSnapshot, label: string, words: (p: PriceSnapsho
   { key: 'weekendNights', label: 'Weekend nights', words: p => p.weekendRatePesewas == null ? 'none' : [...p.weekendNights].sort().map(d => NIGHTS[d]).join(', ') },
   { key: 'peakRatePesewas', label: 'Peak rate', words: p => money(p.peakRatePesewas) },
   { key: 'peakDates', label: 'Peak dates', words: p => p.peakRatePesewas == null || !p.peakDates.length ? 'none' : p.peakDates.map(d => `${d.name} ${d.from} to ${d.to}`).join('; ') },
+  { key: 'tripPriced', label: 'Priced by the trip', words: p => p.tripPriced ? 'yes' : 'no' },
   // What guests pay, last: worked out from the rest, Paystack's fee and the agreement
   { key: 'guestPricePesewas', label: 'Guest price', words: p => money(p.guestPricePesewas) },
   { key: 'weekendGuestPricePesewas', label: 'Weekend guest price', words: p => money(p.weekendGuestPricePesewas) },

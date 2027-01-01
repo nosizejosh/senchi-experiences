@@ -557,8 +557,8 @@ function ridesOfLines(lines: LineRow[]): Map<string, Array<Ride | null>> {
   return by
 }
 
-/** Its rides priced by the trip (#1121, D531): the same places and the road they were measured by, so a move is priced and never measured again */
-export const tripsOfLines = (lines: Pick<LineRow, 'productSlug' | 'trip'>[]) => new Map(lines.flatMap(l => l.trip ? [[l.productSlug, l.trip] as const] : []))
+/** Its rides priced by the trip (#1121, D531): a move keeps the trip, and what it cost the guest and owes its owner */
+export const tripsOfLines = (lines: Pick<LineRow, 'productSlug' | 'trip' | 'unitPricePesewas' | 'unitNetPesewas'>[]) => new Map(lines.flatMap(l => l.trip ? [[l.productSlug, { trip: l.trip, guestPesewas: l.unitPricePesewas, netPesewas: l.unitNetPesewas }] as const] : []))
 
 /** A stop as the planner sends it to be priced */
 export interface MovedStop { product: string, day: number, guests?: number, arrivals?: Array<{ flight: string, at: string, day: number, people: number, childSeats: number, bags: number, out?: true }> }

@@ -20,7 +20,8 @@ describe('what counts as a price change', () => {
     ['what it is per', { priceBasis: 'group' }],
     ['a rate taken off', { netRatePesewas: null }],
     ['a weekend rate added', { weekendRatePesewas: 40_000 }],
-    ['a public price', { publicPricePesewas: 50_000 }]
+    ['a public price', { publicPricePesewas: 50_000 }],
+    ['priced by the trip (#1121)', { tripPriced: true }]
   ])('%s counts', (_label, change) => {
     expect(pricesToExplain(p, { ...p, ...change })).not.toEqual([])
     expect(priceInputsChanged(p, { ...p, ...change })).toBe(true)

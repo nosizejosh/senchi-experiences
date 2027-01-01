@@ -5,7 +5,7 @@ import { isPoint, PLACE_TERMS, type MapPoint } from '../../shared/utils/places'
 import { ROAD_RULES } from '../../shared/utils/plannerRules'
 import type { BookedPlace, RidePlace, RideRoads } from '../../shared/utils/ridePrice'
 import { builtinPlaces } from '../places/builtin'
-import { placeService } from './placeService'
+import { placeService, type ForGuest } from './placeService'
 
 /**
  * Places and roads for a ride's price (#1121, D531), through the one door for
@@ -26,8 +26,8 @@ export const ownTowns = async (): Promise<RidePlace[]> => (await Promise.all([..
 export const areaMiddle = (area: string): MapPoint | null => TOWNS.find(t => t.name.toLowerCase() === area.toLowerCase()) ?? null
 
 /** A place somebody chose, and what of it a booking may keep. Null when it can't be found now */
-export async function tripPlace(id: string): Promise<{ place: MapPoint & { region: string | null, town: string | null }, keep: BookedPlace } | null> {
-  const { by, answer: p } = await (await placeService()).locate(id)
+export async function tripPlace(id: string, guest?: ForGuest): Promise<{ place: MapPoint & { region: string | null, town: string | null }, keep: BookedPlace } | null> {
+  const { by, answer: p } = await (await placeService(guest)).locate(id)
   if (!p || !isPoint(p.lat, p.lng)) return null
   const near = nearestTown(p, Number((await rulesNow(ROAD_RULES)).nameWithinKm))?.town ?? null
   const terms = PLACE_TERMS[by]
@@ -40,8 +40,8 @@ export async function tripPlace(id: string): Promise<{ place: MapPoint & { regio
 
 export interface MeasuredRoads { roads: RideRoads, minutes: RideRoads, by: 'builtin' | 'osm' }
 /** From the base to the pick-up, the trip, and from where it ends back to the base: each way is as long as the other */
-export async function rideRoads(base: MapPoint, from: MapPoint, to: MapPoint): Promise<MeasuredRoads> {
-  const service = await placeService()
+export async function rideRoads(base: MapPoint, from: MapPoint, to: MapPoint, guest?: ForGuest): Promise<MeasuredRoads> {
+  const service = await placeService(guest)
   const ask = service.now.provider === 'osm' ? service.roads : async (a: MapPoint, b: MapPoint[]) => ({ by: 'builtin' as const, answer: (await builtinPlaces(await rulesNow(ROAD_RULES)).roads(a, b)).map(r => r!) })
   const [ends, trip] = await Promise.all([ask(base, [from, to]), ask(from, [to])])
   const [out, home] = [ends.answer[0]!, ends.answer[1]!]

@@ -234,11 +234,14 @@ export default defineEventHandler(async (event) => {
   const checkProblems = p.partnershipId ? checkBlockers(next, kept, ghanaToday()) : ownProductProblems(next)
   next.licenceOnFile = next.needsLicence && !checkProblems.length
 
+  // A trip somebody booked was sold one way, and a move prices it that way again (#1121, D531)
+  if (next.tripPriced !== p.tripPriced && await bookedAhead(p.id)) throw createError({ statusCode: 409, statusMessage: 'Somebody has booked this for a day to come, so how it is priced can\'t change. Make a new product for the other way.' })
+
   if (next.status === 'published') {
     // One already on sale keeps a blocker it had, never gains one (#618, D281); a partner's checks are always looked at again
     const facts = { licenceOnFile: true, partnershipStatus: deal?.status ?? null }
     const noCars = next.fromFleet && !(await fleetCarsFor(db, next))
-    const blockers = [...saveBlockers({ ...p, ...facts }, { ...next, ...facts }), ...checkProblems, ...(noCars ? [NO_CARS] : []), ...(next.tripPriced && p.status !== 'published' && (await rulesNow(RIDE_RULES)).sellTrips !== 'yes' ? [TRIPS_OFF] : []), ...(goingOnSale ? (await agreementBlocks([next])).values() : await newRateBlocks(p, next))]
+    const blockers = [...saveBlockers({ ...p, ...facts }, { ...next, ...facts }), ...checkProblems, ...(noCars ? [NO_CARS] : []), ...(next.tripPriced && !(p.status === 'published' && p.tripPriced) && (await rulesNow(RIDE_RULES)).sellTrips !== 'yes' ? [TRIPS_OFF] : []), ...(goingOnSale ? (await agreementBlocks([next])).values() : await newRateBlocks(p, next))]
     if (blockers.length) throw createError({ statusCode: 422, statusMessage: 'Not ready to publish', data: { blockers } })
   }
 

@@ -139,6 +139,16 @@ export function ridePrice(car: RideCar, trip: RideTrip, terms: RideTerms, o: { r
     : { pesewas: byKm, how: p.mode, legs: shown, least: byKm > sum, byKmPesewas: null } }
 }
 
+/** The least any trip in one of these cars can come to for its owner: for "from", never for a booking */
+export function leastOfCars(cars: RideCar[], routes: RideRoute[], selfDrive: boolean): number | null {
+  const least = cars.flatMap(({ type, seats, price: p }) => {
+    if (p.mode !== 'day') return [p.mode === 'km' ? p.leastPesewas : p.startPesewas, ...routes.flatMap(r => r.prices).filter(x => x.type === type && x.seats === seats).map(x => x.pesewas)]
+    if (p.driver === 'never' && !selfDrive) return []
+    return [p.insidePesewas, p.outsidePesewas].filter((x): x is number => x != null).map(x => x + (p.driver === 'optional' ? p.driverPesewas ?? 0 : 0))
+  })
+  return least.length ? Math.min(...least) : null
+}
+
 /**
  * Our own estimate of the fuel a guest pays for on a day's hire, there and
  * back, to the cedi; null where fuel is in the price. Said beside a price,

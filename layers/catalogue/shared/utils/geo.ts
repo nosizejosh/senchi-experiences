@@ -373,7 +373,7 @@ export function credentialsLd(checks: LdCheck[] | null | undefined): Ld[] {
 
 export function experienceLd(
   site: GeoSite,
-  e: Pick<GeoExperience, 'slug' | 'name' | 'description' | 'partnerName' | 'partnerSlug' | 'guestPricePesewas' | 'durationMinutes'> & Partial<Pick<GeoExperience, 'ownProduct' | 'kind' | 'priceBasis' | 'maxGuests' | 'rates' | 'meetingPoint' | 'lat' | 'lng'>> & { trust?: { checks?: LdCheck[] } | null, /** From guests who went, once enough have rated it (#742) */ rating?: { average: number, count: number } | null },
+  e: Pick<GeoExperience, 'slug' | 'name' | 'description' | 'partnerName' | 'partnerSlug' | 'guestPricePesewas' | 'durationMinutes'> & Partial<Pick<GeoExperience, 'ownProduct' | 'kind' | 'priceBasis' | 'priceFrom' | 'maxGuests' | 'rates' | 'meetingPoint' | 'lat' | 'lng'>> & { trust?: { checks?: LdCheck[] } | null, /** From guests who went, once enough have rated it (#742) */ rating?: { average: number, count: number } | null },
   faqs: { q: string, a: string }[] = []
 ): Ld[] {
   const page = experienceUrl(site, e.slug)
@@ -406,14 +406,16 @@ export function experienceLd(
     const price = (e.guestPricePesewas / 100).toFixed(2)
     const unit = e.priceBasis ? UNIT[e.priceBasis] : undefined
     // A stay with weekend or peak nights (#209): the lowest and highest a night, as its page lists them
+    // A ride priced by the trip has a lowest and no highest (#1121)
+    const lowestOnly = !!e.priceFrom && e.priceBasis !== 'night'
     const high = Math.max(e.guestPricePesewas, ...rateRows(e.guestPricePesewas, e.rates, new Date().toISOString().slice(0, 10)).map(r => r.pricePesewas))
     node.offers = {
-      '@type': high > e.guestPricePesewas ? 'AggregateOffer' : 'Offer',
+      '@type': high > e.guestPricePesewas || lowestOnly ? 'AggregateOffer' : 'Offer',
       'url': page,
       'priceCurrency': 'GHS',
-      ...(high > e.guestPricePesewas ? { lowPrice: price, highPrice: (high / 100).toFixed(2) } : { price }),
+      ...(high > e.guestPricePesewas ? { lowPrice: price, highPrice: (high / 100).toFixed(2) } : lowestOnly ? { lowPrice: price } : { price }),
       // What the price is for: a person, a group, a car or a night
-      ...(unit && high === e.guestPricePesewas ? { priceSpecification: { '@type': 'UnitPriceSpecification', price, 'priceCurrency': 'GHS', 'unitText': unit } } : {}),
+      ...(unit && high === e.guestPricePesewas && !lowestOnly ? { priceSpecification: { '@type': 'UnitPriceSpecification', price, 'priceCurrency': 'GHS', 'unitText': unit } } : {}),
       'availability': site.bookingOpen ? 'https://schema.org/InStock' : 'https://schema.org/PreOrder',
       'seller': { '@id': `${url(site, '/')}#agency` }
     }

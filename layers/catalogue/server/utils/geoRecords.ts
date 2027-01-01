@@ -42,6 +42,7 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
       description: product.description,
       priceBasis: product.priceBasis,
       guestPricePesewas: product.guestPricePesewas,
+      tripPriced: product.tripPriced,
       included: product.included,
       excluded: product.excluded,
       photos: product.photos,
@@ -103,7 +104,7 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
   const { rules: ratingRules, totals } = await starTotals(listed.map(p => p.id))
   const ratedBy = new Map<string | null, Array<RatingBrief | null>>()
   const rides = new Map<string, string>()
-  for (const { id, partnerCancellation, airportPickup, bagsPerCar, childSeats, pickupWaitMinutes, weekendNights, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, peakMinNights, airportDropoff, dropoffLeadMinutes, supplierIsPartner, stayFit, hostId, ride, ...p } of listed) {
+  for (const { id, partnerCancellation, airportPickup, bagsPerCar, childSeats, pickupWaitMinutes, weekendNights, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, peakMinNights, airportDropoff, dropoffLeadMinutes, supplierIsPartner, stayFit, hostId, ride, tripPriced, ...p } of listed) {
     const updatedAt = p.updatedAt.toISOString()
     // An airport pick-up (#540, D262): its big bags a car and children's seats, for the planner's arrival card
     const pickup = airportPickup && p.kind === 'transfer' && p.priceBasis === 'car' ? { bagsPerCar: bagsPerCar ?? pickupRules.bagsPerCar, childSeats, waitMinutes: pickupWaitMinutes ?? pickupRules.waitMinutes } : null
@@ -115,7 +116,7 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
     const rideOf = ride ? `${hostId} ${!!pickup} ${!!dropoff} ${rideKey(ride)}` : null
     if (rideOf && !rides.has(rideOf)) rides.set(rideOf, `ride-${rides.size + 1}`)
     const rating = ratingBrief(totals.get(id), ratingRules)
-    experiences.push({ ...p, ride: rideOf ? rides.get(rideOf)! : null, ...stayRules(p.kind, stayFit), priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }), rates, pickup, dropoff, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt, ownTerms: ownTerms(partnerCancellation), schedule: schedules.get(id) ?? { rules: [], closedDates: [] }, rating })
+    experiences.push({ ...p, ride: rideOf ? rides.get(rideOf)! : null, ...stayRules(p.kind, stayFit), priceFrom: priceVaries({ tripPriced, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }), rates, pickup, dropoff, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt, ownTerms: ownTerms(partnerCancellation), schedule: schedules.get(id) ?? { rules: [], closedDates: [] }, rating })
     ratedBy.set(p.partnerSlug, [...ratedBy.get(p.partnerSlug) ?? [], rating])
     const had = partners.get(p.partnerSlug)
     const noPage = p.ownProduct && !supplierIsPartner

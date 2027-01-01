@@ -127,11 +127,12 @@ export function carPriceProblem(p: VehiclePrice, areas: CountryAreas | undefined
 }
 
 /** A price with its keys in one order and none that are empty, so two that say the same are the same */
-const priceKey = (p: VehiclePrice | null) => p ? JSON.stringify(KEYS[p.mode].map(k => (p as unknown as Record<string, unknown>)[k] ?? null)) : ''
+/** The same for two prices that are the same, however they were stored */
+export const priceKey = (p: VehiclePrice | null) => p ? JSON.stringify(KEYS[p.mode].map(k => (p as unknown as Record<string, unknown>)[k] ?? null)) : ''
 export const samePrice = (a: VehiclePrice | null, b: VehiclePrice | null) => priceKey(a) === priceKey(b)
 
-/** Only its own way's numbers, in order: what is stored */
-export const tidyPrice = (p: VehiclePrice): VehiclePrice => Object.fromEntries(KEYS[p.mode].map(k => [k, (p as unknown as Record<string, unknown>)[k] ?? null])) as unknown as VehiclePrice
+/** Only its own way's numbers, in order: what is stored. No waiting is left out, as in a price from before there was any (#1121) */
+export const tidyPrice = (p: VehiclePrice): VehiclePrice => Object.fromEntries(KEYS[p.mode].map(k => [k, (p as unknown as Record<string, unknown>)[k] ?? null] as const).filter(([k, v]) => k !== 'waitPesewas' || v !== null)) as unknown as VehiclePrice
 
 /** What the owner would be paid for a few trips, to check what was typed. Never a price anyone is charged: that is #1121's, on the server */
 export function paidFor(p: VehiclePrice): { words: string, pesewas: number }[] {

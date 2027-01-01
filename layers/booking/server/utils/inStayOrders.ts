@@ -129,7 +129,7 @@ async function mustFitCredit(tx: Tx, b: BookingRow, amountPesewas: number, maxPe
 async function menuRows(db: Db | Tx, organizationId: string, slugs?: string[]) {
   return db.select({ p: product, supplier: organization.name, rateBasis: partnership.rateBasis, agreementCommission: partnership.commissionPercent, agreementScale: partnership.cancellationScale })
     .from(product).innerJoin(organization, eq(organization.id, product.supplierOrganizationId)).leftJoin(partnership, eq(partnership.id, product.partnershipId))
-    .where(and(eq(product.organizationId, organizationId), eq(product.status, 'published'), inArray(product.inStay, ['also', 'only']), eq(product.bookingMode, 'instant'), eq(product.airportPickup, false), sql`${product.guestPricePesewas} > 0`, slugs ? inArray(product.slug, slugs) : undefined))
+    .where(and(eq(product.organizationId, organizationId), eq(product.status, 'published'), inArray(product.inStay, ['also', 'only']), eq(product.bookingMode, 'instant'), eq(product.airportPickup, false), eq(product.tripPriced, false), sql`${product.guestPricePesewas} > 0`, slugs ? inArray(product.slug, slugs) : undefined))
     .orderBy(asc(product.name))
 }
 type MenuRow = Awaited<ReturnType<typeof menuRows>>[number]

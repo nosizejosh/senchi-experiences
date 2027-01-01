@@ -7,7 +7,7 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
 import { attentionRecipients } from '../../../booking/server/utils/attention'
 import { requireTwoStep } from '../../../booking/server/utils/twoStep'
-import { typeOf } from '../../shared/utils/fleet'
+import { priceKey, typeOf } from '../../shared/utils/fleet'
 import { RIDE_RULES } from '../../shared/utils/ridePriceRules'
 import { rideTermsChanges, rideTermsProblem, routeCars, sameRideTerms, type EmptyShare, type RideRoute, type RideTerms } from '../../shared/utils/ridePrice'
 import { fleetCars } from './fleetSale'
@@ -41,7 +41,7 @@ export async function termsView(org: Org) {
   const [row, s, rules, cars, towns] = await Promise.all([termsRow(org.id), fleetSettings(org), rulesNow(RIDE_RULES), fleetCars(getAdminDB(), [org.id]), ownTowns()])
   const typeName = (key: string) => typeOf(s.types, key).name
   const priced = new Map<string, { type: string, seats: number, price: NonNullable<typeof cars[number]['price']> }>()
-  for (const c of cars) if (c.price) priced.set(JSON.stringify([c.type, c.seats, c.price]), { type: c.type, seats: c.seats, price: c.price })
+  for (const c of cars) if (c.price) priced.set(`${c.type} ${c.seats} ${priceKey(c.price)}`, { type: c.type, seats: c.seats, price: c.price })
   return {
     ownYes: org.isHost, types: s.types, areas: s.areas ?? { name: '', cities: [], regions: [] }, needs: s.needs, dayFuel: s.rules.dayFuel, rules, towns,
     terms: row?.terms ?? null, asked: row?.asked ?? null, askedNote: row?.askedNote ?? null, seenAt: row?.updatedAt.toISOString() ?? null,

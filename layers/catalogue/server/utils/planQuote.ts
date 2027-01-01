@@ -11,7 +11,7 @@ import { taxBreakdown, taxesFor } from '../../shared/utils/tax'
 import { floorPrice } from '../../../booking/shared/utils/corporate'
 import { feeRate, PAYSTACK_RULES } from '../../../booking/shared/utils/termsFeesRules'
 import type { BookedTrip } from '../../shared/utils/ridePrice'
-import { priceRides, type PricedRide } from './ridePriceQuote'
+import { priceRides, type KeptRide, type PricedRide } from './ridePriceQuote'
 import type { CancellationTier, RefundTier } from '~~/server/database/schema'
 import { readDepartures, readStaySpace, type SpaceIgnore } from '../../../booking/server/utils/staySpace'
 import { takeNights, takenByNight } from '../../../booking/shared/utils/staySpace'
@@ -55,7 +55,7 @@ const arrivalBody = z.object({
   share: z.literal(true).optional()
 })
 
-const PLACE_ID = /^(?:builtin|osm|mapbox|google):[\w-]{1,600}$/
+const PLACE_ID = /^(?:builtin|osm|mapbox|google):[\w-]{1,622}$/
 
 export const planRequest = z.object({
   theme: z.string().regex(/^[a-z0-9-]{2,60}$/),
@@ -116,6 +116,8 @@ export interface PlannedProduct {
   /** Drops off at the airport (#644, D298): booked on the guest site only with its departures */
   airportDropoff: boolean
   /** The ride it is one vehicle for (#1083, D419) */
+  /** Priced by the trip (#1121, D531) */
+  tripPriced: boolean
   ride: string | null
 }
 
@@ -176,7 +178,7 @@ export async function groupSizeOf(slugs: string[]): Promise<number> {
 }
 
 /** `rides`: and the flights that share its cars, which may each carry their `ride` (#737), and `bagsPerCar` where the product doesn't say. `bookedCars`: a booking being moved keeps the cars it was booked with (D267): by product, each departure's day and time. `exists`: the day belongs to a booking already made, so the first day people can book from doesn't stop it (#916); a booking or a group's plan named in `ignore` says the same. `agreed`: the company a booking is for, priced from the card in force on its trip's first day (#1013, D414); from the booking on the server only, never a request */
-export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts: { bookedCars?: Map<string, Array<{ day: number, at: string }>>, rides?: Map<string, Array<Ride | null>>, bagsPerCar?: number, exists?: boolean, agreed?: AgreedTrip | null, /** The rides a booking was made with, by product (#1121): priced again by the road they keep */ trips?: Map<string, BookedTrip> } = {}): Promise<PlannedDay> {
+export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts: { bookedCars?: Map<string, Array<{ day: number, at: string }>>, rides?: Map<string, Array<Ride | null>>, bagsPerCar?: number, exists?: boolean, agreed?: AgreedTrip | null, /** The rides a booking was made with, by product (#1121): a move keeps their trip and price */ trips?: Map<string, KeptRide>, /** Whose page asks, for a map company's daily limit (R39): only ever a count, never kept */ address?: string } = {}): Promise<PlannedDay> {
   // Ghana is UTC all year: today in Accra is today in UTC
   const today = new Date().toISOString().slice(0, 10)
   // System → Bookings (#657): how far ahead
@@ -288,15 +290,16 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
   const rides = await priceRides(asked.flatMap((x) => {
     const p = bySlug.get(x.product)
     return p?.tripPriced ? [{ slug: p.slug, supplierOrganizationId: p.supplierOrganizationId, vehicle: p.vehicle, seats: p.maxGuests!, markupPercent: p.markupPercent, guests: Math.min(x.guests ?? input.guests, input.guests), date: addDaysIso(input.date, Math.min(x.day, lastDay)), ask: x.trip ?? null, kept: opts.trips?.get(p.slug) ?? null }] : []
-  }))
+  }), opts.address)
   const taxSettings = (await getTaxSettings()).settings
   const fee = rides.size ? feeRate(await rulesNow(PAYSTACK_RULES)) : 0
-  /** A company's agreed price for a car counts while it covers this trip's owner, fee and taxes (D223's floor); a longer trip costs its own price */
+  /** A company's agreed price for a car counts while it covers what this trip's owner is paid, our fee and the taxes (D223's floor), the host's own cars too; a longer trip costs its own price, and no trip costs a company more than anyone else */
   const ridePriceOf = (p: { id: string, organizationId: string, slug: string, kind: string }) => {
     const r = rides.get(p.slug)
     if (!r?.ok) return null
+    if (r.kept || r.netPesewas == null || r.guestPesewas == null) return r.guestPesewas
     const card = onCard(p) ? cardPrices.get(p.id)! : null
-    return card != null && card >= floorPrice({ partnerPesewas: p.organizationId === bySlug.get(p.slug)!.supplierOrganizationId ? 0 : r.netPesewas, taxes: taxesFor(p.kind, taxSettings), fee }) ? card : r.guestPesewas
+    return card != null && card < r.guestPesewas && card >= floorPrice({ partnerPesewas: r.netPesewas, taxes: taxesFor(p.kind, taxSettings), fee }) ? card : r.guestPesewas
   }
   const priceOf = (p: { id: string, organizationId: string, slug: string, kind: string, tripPriced: boolean, guestPricePesewas: number | null }) => p.tripPriced ? ridePriceOf(p) : onCard(p) ? cardPrices.get(p.id)! : p.guestPricePesewas
   // A company's agreed price is for any night (D256, D313): its card price replaces the weekend and peak prices too
@@ -466,6 +469,7 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
       airportPickup: !!p.airportPickup && p.priceBasis === 'car',
       airportDropoff: !!p.airportDropoff && p.priceBasis === 'car',
       ride: p.ride,
+      tripPriced: p.tripPriced,
       ...partnerSide(tripSide(p, rides.get(slug)), quote.lines.find(l => l.product === slug), quote.nights)
     })
   }

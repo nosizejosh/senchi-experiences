@@ -41,6 +41,7 @@ export default defineEventHandler(async (event) => {
       description: product.description,
       priceBasis: product.priceBasis,
       guestPricePesewas: product.guestPricePesewas,
+      tripPriced: product.tripPriced,
       included: product.included,
       excluded: product.excluded,
       photos: product.photos,
@@ -79,7 +80,7 @@ export default defineEventHandler(async (event) => {
     .limit(1)
 
   if (!row) throw createError({ statusCode: 404, statusMessage: 'Not found' })
-  const { status, id, showPlaces, testedOn, needsLicence, requiredChecks, hostId, supplierId, partnerCancellation, stayFit, weekendNights, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, peakMinNights, trail: trailLive, ...rest } = row
+  const { status, id, showPlaces, testedOn, needsLicence, requiredChecks, hostId, supplierId, partnerCancellation, stayFit, weekendNights, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, peakMinNights, trail: trailLive, tripPriced, ...rest } = row
 
   const gate = (await productGates([id])).get(id) ?? null
   // When it runs (#179): rules still in force, and closures and changes in the next `listDays` (90 by default, System → Bookings)
@@ -106,7 +107,7 @@ export default defineEventHandler(async (event) => {
     // The host's own product has no partner page to link (#750)
     ownProduct: hostId === supplierId,
     // Weekend and peak nights (#209): the price is then the lowest, "from", and the page lists each
-    priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }),
+    priceFrom: priceVaries({ tripPriced, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }),
     rates: stayRatesOf({ priceBasis: rest.priceBasis, weekendNights, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates: peakDates.filter(p => p.to >= today), peakMinNights }),
     photos: rest.photos ?? [],
     // Who may stay (#866, D375): what the host said, never what the suggestions weigh

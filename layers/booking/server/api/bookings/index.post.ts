@@ -66,7 +66,7 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    const r = await submitBooking(body, { via: admin ? 'admin' : 'guest', userId: admin ? session!.user.id : undefined, group })
+    const r = await submitBooking(body, { via: admin ? 'admin' : 'guest', userId: admin ? session!.user.id : undefined, group, address: clientIp(event) })
     const view = (await bookingView(r.bookingId))!
     setHeader(event, 'cache-control', 'no-store')
     setResponseStatus(event, r.created ? 201 : 200)

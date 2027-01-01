@@ -110,6 +110,7 @@ describe('what guests read', () => {
     expect(priceVaries(p, '2027-03-29')).toBe(false)
     expect(priceVaries({ ...p, weekendGuestPricePesewas: 88_000 }, '2027-03-29')).toBe(true)
     expect(priceVaries({ weekendGuestPricePesewas: null, peakGuestPricePesewas: null, peakDates: [] })).toBe(false)
+    expect(priceVaries({ tripPriced: true })).toBe(true)
   })
   it('words the nights', () => {
     expect(nightRateWords(nightGroups(70_400, rates, ['2027-03-11', '2027-03-12', '2027-03-13']), formatCedis)).toBe('1 weekday night × GH₵704 + 2 weekend nights × GH₵880')
@@ -131,6 +132,10 @@ describe('what guests read', () => {
     const future = { ...rates, peakDates: [{ from: '2099-04-10', to: '2099-04-12', name: 'Easter' }] }
     expect((experienceLd(site, { ...page, rates: future })[0] as { offers: unknown }).offers).toMatchObject({ '@type': 'AggregateOffer', 'lowPrice': '704.00', 'highPrice': '1115.00', 'priceCurrency': 'GHS' })
     expect((experienceLd(site, { ...page, rates: null })[0] as { offers: unknown }).offers).toMatchObject({ '@type': 'Offer', 'price': '704.00' })
+    // A ride priced by the trip (#1121): the least one costs, and never as the price of any
+    const ride = (experienceLd(site, { ...page, kind: 'transfer', priceBasis: 'car', rates: null })[0] as { offers: Record<string, unknown> }).offers
+    expect(ride).toMatchObject({ '@type': 'AggregateOffer', 'lowPrice': '704.00' })
+    expect([ride.price, ride.highPrice, ride.priceSpecification]).toEqual([undefined, undefined, undefined])
   })
 })
 

@@ -90,7 +90,7 @@ export interface SubmitResult {
  * same idempotency key returns the same booking; the same key with a
  * different trip is refused.
  */
-export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptTerms'>, who: { via: 'guest' | 'admin' | 'agent', userId?: string, agent?: string, group?: { planId: string, memberId: string } }): Promise<SubmitResult> {
+export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptTerms'>, who: { via: 'guest' | 'admin' | 'agent', userId?: string, agent?: string, group?: { planId: string, memberId: string }, /** Whose page books, for a map company's daily limit (R39): never kept */ address?: string }): Promise<SubmitResult> {
   const phone = body.contact.phone ? normalisePhone(body.contact.phone) : null
   if (body.contact.phone && !phone) throw new BookingError(400, 'That phone number doesn\'t look right. Try it with the country code, like +233 24 000 0000.')
 
@@ -117,11 +117,11 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
 
   // Nights just sold on Airbnb, Booking.com or another channel are seen before this one is (#65, D316)
   if (trip.stops) await freshenFeeds({ slugs: trip.stops.map(s => typeof s === 'string' ? s : s.product) })
-  let plan = await planDay(trip)
+  let plan = await planDay(trip, {}, { address: who.address })
   // An occasion's own bundle names no stops: read now, and the locked check below sees it
   if (!trip.stops) await freshenFeeds({ productIds: [...plan.products.values()].map(p => p.id) })
   // A day the host prices (the quote path) has no price for a code to come off: priced without it (#275, D100)
-  if (plan.promo?.applied && plan.hostPrices) plan = await planDay({ ...trip, code: undefined })
+  if (plan.promo?.applied && plan.hostPrices) plan = await planDay({ ...trip, code: undefined }, {}, { address: who.address })
   const { quote } = plan
   const promo = plan.promo?.applied && plan.promo.ok ? { code: plan.promo.code, discountPesewas: quote.discountPesewas, affiliateId: plan.promo.affiliateId ?? null } : null
   // An affiliate's link (#62, D171): the booking is theirs when it came by the link inside the window, with or without money off

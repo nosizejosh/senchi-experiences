@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
       id: product.id, slug: product.slug, name: product.name, kind: product.kind, status: product.status,
       bookingMode: product.bookingMode, priceBasis: product.priceBasis,
       netRatePesewas: product.netRatePesewas, weekendRatePesewas: product.weekendRatePesewas, peakRatePesewas: product.peakRatePesewas, publicPricePesewas: product.publicPricePesewas, markupPercent: product.markupPercent,
-      guestPricePesewas: product.guestPricePesewas, weekendGuestPricePesewas: product.weekendGuestPricePesewas, peakGuestPricePesewas: product.peakGuestPricePesewas, peakDates: product.peakDates, rateIsEstimate: product.rateIsEstimate,
+      guestPricePesewas: product.guestPricePesewas, weekendGuestPricePesewas: product.weekendGuestPricePesewas, peakGuestPricePesewas: product.peakGuestPricePesewas, peakDates: product.peakDates, tripPriced: product.tripPriced, rateIsEstimate: product.rateIsEstimate,
       rateInWriting: product.rateInWriting, termsOnFile: product.termsOnFile, testedOn: product.testedOn,
       needsLicence: product.needsLicence, licenceOnFile: product.licenceOnFile, requiredChecks: product.requiredChecks, supplierId: product.supplierOrganizationId,
       supplierName: organization.name, partnershipId: product.partnershipId, partnershipStatus: partnership.status,
@@ -49,7 +49,7 @@ export default defineEventHandler(async (event) => {
     canEdit,
     products: rows.map(({ supplierId, weekendRatePesewas: _w, peakRatePesewas: _p, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, ...r }) => ({
       ...r,
-      priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }),
+      priceFrom: priceVaries({ tripPriced: r.tripPriced, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }),
       saves30: savesOf.get(r.id) ?? 0,
       margin: marginPesewas({ rateBasis: r.rateBasis ?? 'net_rate', netRatePesewas: r.netRatePesewas, publicPricePesewas: r.publicPricePesewas, markupPercent: r.markupPercent, commissionPercent: r.commissionPercent }, taxesFor(r.kind, taxSettings), fee),
       blockers: [

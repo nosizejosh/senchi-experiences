@@ -95,8 +95,8 @@ const agreedFor = (b: Pick<BookingRow, 'organizationId' | 'corporateAccountId' |
  * what is priced is what is looked for, held and written on the stop (#828,
  * D359).
  */
-/** The booking's rides priced by the trip (#1121), which are priced again by the road they keep */
-const tripsOf = async (bookingId: string) => tripsOfLines(await getAdminDB().select({ productSlug: bookingLine.productSlug, trip: bookingLine.trip }).from(bookingLine).where(and(eq(bookingLine.bookingId, bookingId), isNotNull(bookingLine.trip))))
+/** The booking's rides priced by the trip (#1121), which keep their trip and price */
+const tripsOf = async (bookingId: string) => tripsOfLines(await getAdminDB().select({ productSlug: bookingLine.productSlug, trip: bookingLine.trip, unitPricePesewas: bookingLine.unitPricePesewas, unitNetPesewas: bookingLine.unitNetPesewas }).from(bookingLine).where(and(eq(bookingLine.bookingId, bookingId), isNotNull(bookingLine.trip))))
 
 async function priceStop(b: Pick<BookingRow, 'id' | 'themeSlug' | 'guests' | 'organizationId' | 'corporateAccountId' | 'onDate' | 'discountPesewas'>, slug: string, date: string, share: number | null, nights?: number) {
   try {

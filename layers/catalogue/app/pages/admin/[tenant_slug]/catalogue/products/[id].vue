@@ -194,7 +194,7 @@ const priceNext = computed((): PriceSnapshot => {
   const night = byNight.value
   return {
     netRatePesewas: toPesewas(f.netRate), publicPricePesewas: toPesewas(f.publicPrice), markupPercent: f.markupPercent ?? 0, priceBasis: f.priceBasis,
-    weekendRatePesewas: night ? toPesewas(f.weekendRate) : null, peakRatePesewas: night ? toPesewas(f.peakRate) : null, weekendNights: f.weekendNights, peakDates: f.peakDates,
+    weekendRatePesewas: night ? toPesewas(f.weekendRate) : null, peakRatePesewas: night ? toPesewas(f.peakRate) : null, weekendNights: f.weekendNights, peakDates: f.peakDates, tripPriced: f.fromFleet && f.tripPriced,
     guestPricePesewas: previewPrice.value, weekendGuestPricePesewas: night ? weekendPrice.value : null, peakGuestPricePesewas: night ? peakPrice.value : null
   }
 })

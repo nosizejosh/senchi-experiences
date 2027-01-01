@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { carPriceProblem, draftOf, paidFor, priceOf, samePrice, type VehiclePrice } from '../../../layers/catalogue/shared/utils/fleet'
-import { fuelEstimate, inArea, noRideWords, ridePrice, rideTermsChanges, rideTermsProblem, routeCars, sameRideTerms, type RidePlace, type RideRoads, type RideTerms } from '../../../layers/catalogue/shared/utils/ridePrice'
+import { carPriceProblem, draftOf, paidFor, priceOf, samePrice, tidyPrice, type VehiclePrice } from '../../../layers/catalogue/shared/utils/fleet'
+import { fuelEstimate, inArea, leastOfCars, noRideWords, ridePrice, rideTermsChanges, rideTermsProblem, routeCars, sameRideTerms, type RidePlace, type RideRoads, type RideTerms } from '../../../layers/catalogue/shared/utils/ridePrice'
 import { RIDE_RULES } from '../../../layers/catalogue/shared/utils/ridePriceRules'
 
 const rules = RIDE_RULES.defaults
@@ -52,6 +52,17 @@ describe('a trip by distance and on a meter', () => {
   })
   it('is no trip between one place and itself', () => {
     expect(go(km9, terms, { to: at(KIA) })).toEqual({ ok: false, why: 'same_place' })
+  })
+})
+
+describe('the least a trip can cost', () => {
+  const day = (driver: 'always' | 'optional' | 'never') => ({ type: 'suv', seats: 6, price: { mode: 'day', area: 'Accra', insidePesewas: 80_000, outsidePesewas: null, driver, driverPesewas: driver === 'optional' ? 15_000 : null } as unknown as VehiclePrice })
+  it('is the lowest of its cars, a cheaper fixed price counted and a driver always in a day', () => {
+    const car = { type: 'car', seats: 4, price: km9 }
+    expect(leastOfCars([car], [], false)).toBe(15_000)
+    expect(leastOfCars([car], [{ from: {} as never, to: {} as never, bothWays: true, prices: [{ type: 'car', seats: 4, pesewas: 9_000 }, { type: 'car', seats: 6, pesewas: 100 }] }], false)).toBe(9_000)
+    expect([day('always'), day('optional'), day('never')].map(c => leastOfCars([c], [], false))).toEqual([80_000, 95_000, null])
+    expect(leastOfCars([], [], false)).toBeNull()
   })
 })
 
@@ -143,6 +154,7 @@ describe('an hour of waiting on a car\'s own price (D528, D531)', () => {
     expect(samePrice({ mode: 'km', kmPesewas: 900, leastPesewas: 15_000 }, { ...km9, waitPesewas: null })).toBe(true)
     expect(samePrice({ mode: 'km', kmPesewas: 900, leastPesewas: 15_000 }, km9)).toBe(false)
     expect(samePrice(priceOf(draftOf(km9, 'Accra')), km9)).toBe(true)
+    expect(tidyPrice({ ...km9, waitPesewas: null })).toEqual({ mode: 'km', kmPesewas: 900, leastPesewas: 15_000 })
     expect(carPriceProblem({ mode: 'day', area: 'Accra', insidePesewas: 1, outsidePesewas: null, driver: 'always', driverPesewas: null, waitPesewas: 1 } as unknown as VehiclePrice, areas)).toMatch(/one way/)
   })
   it('shows what a wait and the drive back pay', () => {
