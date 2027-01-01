@@ -1,0 +1,11 @@
+## 2027-01-01 — D545: Forgetting a guest, and their copy, reach a WhatsApp chat kept under Meta's id
+
+- **Decision (#1393):** both look under the number and every id of Meta's we have joined to it (`sameContact()`, D520), not the number alone. So the chat, the AI helper's record of it, the come-back messages and the message log's hash go under each. The monthly clear-out of old guests does the same, since it uses the same function.
+- **Their copy** keeps its shape: one `whatsAppChat`. Somebody who hid their number part of the time has two chats, and they read as one, in the order the words were written. The id itself isn't in it.
+- **All of it or none:** the chat, the helper's record, the come-back messages, the message log's hash, the pair and the audit entry go in one transaction. Each used to go by itself, so one that failed half way couldn't be tried again: with the chat gone, the page found nobody to forget. Somebody forgotten while the AI helper is answering them keeps no record either.
+- **What it can't reach:** an id no notice has joined to a number. Nothing tells us whose it is, so that chat goes 30 days after its last message, as any does. After a STOP the pair stays (D520), and a chat begun later under the id is still found.
+- **A number that changes hands:** its last owner's id can still be joined to it, but Meta gives a person [a new id when they change their number](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-scoped-user-ids) (read 1 Jan 2027). So the old id's chat holds only what they wrote while the number was theirs, for 30 days at most, as a chat under the number itself already did.
+- **Why:** somebody who hides their number has the same right to be forgotten, and the page said it was done while their words stayed.
+- **Not here:** tips sent from a hidden number (#1447), a guest we hold nothing of but a chat, whom the page can't find (#1448), and the monthly clear-out of old guests, which forgets WhatsApp after its own transaction (#1449).
+- **Replaces:** in D520, that forgetting drops the pair and looks no further under the id.
+- **Migration:** none. Forgetting is rare, and STOP already looks pairs up this way.

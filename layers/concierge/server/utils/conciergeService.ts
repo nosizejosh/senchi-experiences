@@ -306,12 +306,15 @@ export type WhatsAppTurn =
 const whatsAppDevice = (contactHash: string) => sha(`concierge-whatsapp:${contactHash}`)
 
 /** Forgets these numbers' WhatsApp conversations with the concierge (D125, D302); what they cost stays counted */
-export async function forgetWhatsAppConversations(contactHashes: string[]) {
+export async function forgetWhatsAppConversations(contactHashes: string[], db: Pick<ReturnType<typeof getAdminDB>, 'delete'> = getAdminDB()) {
   if (!contactHashes.length) return
   const devices = contactHashes.map(whatsAppDevice)
-  await getAdminDB().delete(conciergeConversation).where(inArray(conciergeConversation.deviceHash, devices))
-  await forgetAsks(devices)
+  await db.delete(conciergeConversation).where(inArray(conciergeConversation.deviceHash, devices))
+  await forgetAsks(devices, db)
 }
+
+/** A conversation whose chat was forgotten while it was being answered (#1393): its words go too */
+export const dropConversation = (id: string) => getAdminDB().delete(conciergeConversation).where(eq(conciergeConversation.id, id))
 
 /** Said once in a chat before the first answer (D239): that an AI answers, who runs it and where, and how to get a person */
 export function conciergeWhatsAppIntro(): string {
