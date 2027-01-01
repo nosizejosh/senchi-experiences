@@ -3,7 +3,7 @@ import { strToU8, zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import { AREAS_START, DEFAULT_VEHICLE_TYPES, type VehiclePrice } from '../../../layers/catalogue/shared/utils/fleet'
 import { FLEET_RULES } from '../../../layers/catalogue/shared/utils/fleetRules'
-import { areaIn, carsIn, changesSold, checkRows, exampleRows, headingRow, matchColumns, OUR_COLUMNS, pasteAt, readDelimited, rowFor, savesOf, typeFor, typeWordsIn, type ListedCar, type SheetContext, type SheetRow } from '../../../layers/catalogue/shared/utils/fleetSheet'
+import { areaIn, carsIn, changesSold, checkRows, exampleRows, headingRow, matchColumns, OUR_COLUMNS, pasteAt, readDelimited, rowFor, severalOf, savesOf, typeFor, typeWordsIn, type ListedCar, type SheetContext, type SheetRow } from '../../../layers/catalogue/shared/utils/fleetSheet'
 import { readSheetFile, writeSheetFile } from '../../../layers/catalogue/app/lib/fleetFile'
 
 /** An owner's spreadsheet of cars (#1119, D529) */
@@ -155,7 +155,7 @@ describe('a second upload, by number plate', () => {
   it('the same car with a new plate is asked about, never added twice by itself', () => {
     const theirs = { ...good, year: '2019', plate: 'GR 3350-AD' }
     const r = check(theirs, { cars })
-    expect([r.what, r.maybe?.id]).toEqual(['needs', 'h1'])
+    expect([r.what, r.maybe?.map(c => c.id)]).toEqual(['needs', ['h1']])
     const same = checkRows([row(theirs, { sameAs: 'h1' })], ctx({ cars }))
     expect(same.rows[0]).toMatchObject({ what: 'change', is: { id: 'h1' }, changed: expect.arrayContaining([{ field: 'plate', before: 'GT 5512-20', after: 'GR 3350-AD' }]) })
     expect(same.left).toEqual([])
@@ -183,6 +183,79 @@ describe('rows pasted into the sheet on the page', () => {
   })
   it('one column pasted into one column touches nothing else, and nothing falls off the right', () => {
     expect(pasteAt([{ make: 'Kia' }], 0, 9, [['1', '2', '3']], types)).toEqual([{ make: 'Kia', childSeats: '1' }])
+  })
+})
+
+describe('what the fresh reviews found (#1119): never silently wrong, never stuck', () => {
+  it.each([['Weekly rate', 'leave'], ['Half day rate', 'leave'], ['Full day rate', 'inside'], ['Daily rate (USD)', 'leave'], ['Load capacity (tons)', 'leave'], ['Engine capacity', 'leave'], ['Registration date', 'leave'], ['Year of registration', 'leave'], ['Driver number', 'leave'], ['Driver\'s No.', 'leave'], ['Car seats', 'seats'], ['Price with driver', 'inside'], ['Self drive rate', 'inside'], ['Driver fee', 'driverAdds'], ['Minimum days', 'leave'], ['Minimum charge', 'least']])('%s → %s', (heading, field) => {
+    expect(matchColumns([heading])).toEqual([field])
+  })
+  it.each([['GHC 700', 70_000], ['GH¢700', 70_000], ['₵700', 70_000], ['700/day', 70_000], ['700 per day', 70_000], ['700/-', 70_000], ['700 cedis', 70_000], ['1,500.00', 150_000], ['12,500', 1_250_000]])('the price %s is read', (typed, pesewas) => {
+    expect(check({ ...good, inside: typed }).car.price).toMatchObject({ insidePesewas: pesewas })
+  })
+  it.each(['700,00', '1500,00', '1,50', '1.2k', '700-800'])('the price %s is asked about, never guessed', (typed) => {
+    expect(check({ ...good, inside: typed }).problems.inside?.message).toBe('An amount in cedis')
+  })
+  const head = matchColumns(['Type', 'Seats', 'Make', 'Model', 'Plate', 'Qty'])
+  const cars = (...rows: string[][]) => carsIn([['h'], ...rows], 0, head)
+  it('a plate with a stroke in it is one plate, asked about if it isn\'t one', () => {
+    expect(cars(['Van', '14', 'Toyota', 'Hiace', 'GT 5512/20', '']).cars.map(c => c.cells.plate)).toEqual(['GT 5512/20'])
+    expect(check({ ...good, plate: 'GT 5512/20' }).problems.plate).toBeTruthy()
+    expect(cars(['Van', '14', 'Toyota', 'Hiace', 'GT 1-20 / GT 2-20', '']).cars).toHaveLength(2)
+  })
+  it.each([['3 cars', 3], ['3.0', 3], ['x3', 3], ['Three', 3], ['3 units', 3], ['1', 1]])('How many "%s" is %i', (many, n) => {
+    expect(cars(['Van', '14', 'Toyota', 'Hiace', 'GT 1-20', many]).cars).toHaveLength(n)
+  })
+  it.each(['a few', '0', '60'])('How many "%s" is asked about', (many) => {
+    const [only, ...more] = cars(['Van', '14', 'Toyota', 'Hiace', 'GT 1-20', many]).cars
+    expect(more).toEqual([])
+    expect(checkRows([only!], ctx()).rows[0]!.problems.many?.message).toMatch(/How many/)
+  })
+  it('the number put right makes the cars', () => {
+    expect(severalOf(row({ make: 'Kia', plate: 'GT 1-20', many: 'a few' }), 3).map(r => [r.key, r.cells.plate, r.cells.many])).toEqual([['2.0', 'GT 1-20', undefined], ['2.0+1', '', undefined], ['2.0+2', '', undefined]])
+  })
+  it('a total is never cars, whatever it adds up', () => {
+    expect(cars(['', '', 'TOTAL', '', '', '5'], ['Total', '212', '', '', '', '20'], ['SALOON CARS'], ['', '212', '', '', '', '20'])).toEqual({ cars: [], passed: [2, 3, 4, 5] })
+  })
+  it('a file with no headings keeps its first car', () => {
+    const c = [['Van', '14', 'Toyota', 'Hiace', 'GT 1-20'], ['Van', '14', 'Toyota', 'Hiace', 'GT 2-20']]
+    expect(carsIn(c, headingRow(c), ['type', 'seats', 'make', 'model', 'plate']).cars.map(x => [x.n, x.cells.plate])).toEqual([[1, 'GT 1-20'], [2, 'GT 2-20']])
+  })
+  it.each([['Driver not included', 'never'], ['Not included', 'never'], ['Without', 'never'], ['Self drive', 'never'], ['With driver', 'always'], ['Included', 'always']])('the driver "%s" is %s', (typed, driver) => {
+    expect(check({ ...good, driver: typed }).car.price).toMatchObject({ driver })
+  })
+  it('with one or without is optional, and asks what one adds', () => {
+    expect(check({ ...good, driver: 'Self drive or with driver' }).problems.driverAdds).toBeTruthy()
+  })
+  it('a file that doesn\'t say is what they answered for all of it', () => {
+    expect(check(good, { driver: 'never' }).car.price).toMatchObject({ driver: 'never' })
+    expect(check({ plate: 'GT 5512-20', inside: '1600' }, { cars: [hiace], driver: 'never' }).car.price, 'a car that is there keeps its own').toMatchObject({ driver: 'always' })
+  })
+  it('a day price beside a least charge is by the day', () => {
+    expect(check({ ...good, least: '200' }).car.price).toMatchObject({ mode: 'day', insidePesewas: 150_000 })
+  })
+  it('the area they chose for the file counts for a car that is there', () => {
+    const kumasi = { ...hiace, price: { ...day, area: 'Kumasi' } as VehiclePrice }
+    expect(check({ plate: 'GT 5512-20', inside: '1500' }, { cars: [kumasi], area: 'Accra', areaSaid: true }).car.price).toMatchObject({ area: 'Accra' })
+    expect(check({ plate: 'GT 5512-20', colour: 'Red' }, { cars: [kumasi], area: 'Accra', areaSaid: true }).car.price).toMatchObject({ area: 'Kumasi' })
+  })
+  it('two alike with new plates: offered by colour first, and every one of them', () => {
+    const blue = { ...hiace, id: 'h2', plate: 'GT 2-20', colour: 'Blue' }
+    const r = check({ ...good, year: '2019', colour: 'Blue', plate: 'GR 3350-AD' }, { cars: [hiace, blue] })
+    expect(r.maybe?.map(c => c.id)).toEqual(['h2', 'h1'])
+  })
+  it('a car older than the limit can still change its colour, and our own sheet still reads back the same', () => {
+    const old = { ...hiace, year: 1990 }
+    expect(check({ plate: 'GT 5512-20', colour: 'Red' }, { cars: [old] })).toMatchObject({ what: 'change', problems: {} })
+    expect(check({ plate: 'GT 5512-20', year: '1990' }, { cars: [old] }).what).toBe('same')
+    expect(check({ plate: 'GT 5512-20', year: '1991' }, { cars: [old] }).problems.year).toBeTruthy()
+  })
+  it('a pasted word that isn\'t ours is kept to be put right, and "Dual AC" is a yes', () => {
+    expect(pasteAt([], 0, 7, [['Dual AC'], ['sometimes']], types)).toEqual([{ airCon: 'Yes' }, { airCon: 'sometimes' }])
+    expect(pasteAt([], 0, 0, [['Tricycle']], types)).toEqual([{ type: 'Tricycle' }])
+  })
+  it('a heading in quotes with a new line in it doesn\'t hide the commas', () => {
+    expect(readDelimited('"Type of\nvehicle",Seats\nVan,14')).toEqual([['Type of\nvehicle', 'Seats'], ['Van', '14']])
   })
 })
 
@@ -250,6 +323,19 @@ describe('a file is data (D529)', () => {
     const bytes = zipSync({ 'xl/workbook.xml': strToU8('<sheets/>'), 'xl/worksheets/sheet1.xml': new Uint8Array(60 * 1024 * 1024) })
     expect(bytes.length).toBeLessThan(100_000)
     await expect(readSheetFile(file('a.xlsx', bytes), limits)).rejects.toThrow(/too much in it/)
+  })
+  it('rows with nothing in them aren\'t rows: a sheet with borders down to a thousand has twenty cars', async () => {
+    const r = await readSheetFile(file('a.xlsx', xlsx(Array.from({ length: 1000 }, (_, i) => `<row r="${i + 1}"><c r="A${i + 1}" s="1"${i < 21 || i === 900 ? ' t="inlineStr"><is><t>Van</t></is></c>' : '/>'}</row>`).join(''))), limits)
+    expect([r.more, r.cells.filter(x => x.length).length]).toEqual([false, 22])
+  })
+  it('a photo over the limit is the wrong file, not one to make smaller', async () => {
+    await expect(readSheetFile({ name: 'IMG_1.jpg', size: 9e6, arrayBuffer: async () => new ArrayBuffer(0) }, limits)).rejects.toThrow(/Choose an/)
+    await expect(readSheetFile({ name: 'cars.csv', size: 9e6, arrayBuffer: async () => new ArrayBuffer(0) }, limits)).rejects.toThrow(/over 2 MB/)
+  })
+  it('a broken file answers at once, however it is broken', async () => {
+    const t = Date.now()
+    for (const part of ['<row>', '<row r="1"', '<row r="1"><c>', '<row r="1"><c r="A1" t="inlineStr"><is><t>']) await readSheetFile(file('a.xlsx', xlsx(part.repeat(200_000))), limits).catch(() => {})
+    expect(Date.now() - t).toBeLessThan(4000)
   })
   it('reads as many rows as the limit, and says there were more', async () => {
     const r = await readSheetFile(file('a.csv', strToU8(Array.from({ length: 400 }, (_, i) => `Van,${i}`).join('\n'))), limits)

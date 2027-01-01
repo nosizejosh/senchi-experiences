@@ -17,6 +17,8 @@ export class SheetFileError extends Error {}
 /** A few rows over the limit: titles and headings above the cars */
 const HEAD_ROWS = 10
 const COLUMNS_MOST = 60
+/** How far down a sheet is looked at, its empty rows included */
+const ROWS_LOOKED_AT = 20_000
 const CELL_MOST = 300
 /** What one part of the file may unpack to. An honest sheet of a thousand cars is a tenth of it */
 const PART_MOST_MB = 20
@@ -26,17 +28,27 @@ const CANT_READ = 'We couldn\'t read that file. Save it again as .xlsx or .csv, 
 const starts = (b: Uint8Array, sig: number[]) => sig.every((v, i) => b[i] === v)
 
 export async function readSheetFile(file: Pick<File, 'name' | 'size' | 'arrayBuffer'>, limits: SheetLimits): Promise<{ cells: string[][], more: boolean }> {
-  if (file.size > limits.mb * 1024 * 1024) throw new SheetFileError(`That file is over ${limits.mb} MB. Save only the sheet with your cars.`)
+  // A big photo is the wrong file, not one to make smaller
+  if (file.size > limits.mb * 1024 * 1024) throw new SheetFileError(!/\.(xlsx|csv|tsv|txt)$/i.test(file.name) ? NOT_A_SHEET : `That file is over ${limits.mb} MB. Save only the sheet with your cars.`)
   const bytes = new Uint8Array(await file.arrayBuffer())
   if (!bytes.length) throw new SheetFileError('That file has nothing in it.')
   const zip = starts(bytes, [0x50, 0x4B, 3, 4])
   // An old .xls, or an .xlsx with a password; then a picture, a PDF, anything else with bytes no text has
   if (!zip && (starts(bytes, [0xD0, 0xCF, 0x11, 0xE0]) || isBinary(bytes))) throw new SheetFileError(NOT_A_SHEET)
   const most = limits.rows + HEAD_ROWS
-  const cells = zip ? fromXlsx(bytes, most + 1) : readDelimited(asText(bytes))
-  while (cells.length && cells.at(-1)!.every(c => !c.trim())) cells.pop()
-  if (!cells.length) throw new SheetFileError('That file has nothing in it.')
-  return { cells: cells.slice(0, most).map(r => r.slice(0, COLUMNS_MOST).map(c => c.slice(0, CELL_MOST))), more: cells.length > most }
+  // Counted by rows with something in them: borders drawn down to row 1,000 aren't a thousand cars
+  let used = 0
+  let last = -1
+  let more = false
+  const cells = zip ? fromXlsx(bytes, most) : readDelimited(asText(bytes))
+  for (const [i, r] of cells.entries()) {
+    if (!r.some(c => c.trim())) continue
+    if (used === most) { more = true; break }
+    used++
+    last = i
+  }
+  if (!used) throw new SheetFileError('That file has nothing in it.')
+  return { cells: cells.slice(0, last + 1).map(r => r.slice(0, COLUMNS_MOST).map(c => c.slice(0, CELL_MOST))), more }
 }
 
 const isBinary = (b: Uint8Array) => !starts(b, [0xFF, 0xFE]) && !starts(b, [0xFE, 0xFF]) && b.subarray(0, 2000).some(v => v < 9 || (v > 13 && v < 32))
@@ -55,12 +67,25 @@ const point = (n: number) => n > 0 && n <= 0x10FFFF && !(n >= 0xD800 && n <= 0xD
 /** The five names XML has and numbers; any other stays as it was typed */
 const plainText = (s: string) => s.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|(\w+));/gi, (all, hex, dec, name) => hex ? point(Number.parseInt(hex, 16)) : dec ? point(Number(dec)) : NAMED[name] ?? all)
 const attr = (tag: string, name: string) => new RegExp(`(?:^|\\s)(?:\\w+:)?${name}\\s*=\\s*"([^"]*)"`).exec(tag)?.[1]
-/** Every `<tag …>inside</tag>` and `<tag …/>`, whatever its prefix */
+/**
+ * Every `<tag …>inside</tag>` and `<tag …/>`, whatever its prefix. Goes along
+ * the text once: a tag that is never closed ends it, so a broken file can't
+ * make it start over from each one.
+ */
 function* each(xml: string, tag: string): Generator<{ attrs: string, inside: string }> {
-  for (const m of xml.matchAll(new RegExp(`<(?:\\w+:)?${tag}(\\s[^>]*?)?(?:/>|>([\\s\\S]*?)</(?:\\w+:)?${tag}>)`, 'g'))) yield { attrs: m[1] ?? '', inside: m[2] ?? '' }
+  const open = new RegExp(`<(?:\\w{1,20}:)?${tag}(\\s[^<>]{0,2000})?>`, 'g')
+  const close = new RegExp(`</(?:\\w{1,20}:)?${tag}\\s{0,20}>`, 'g')
+  for (let m = open.exec(xml); m; m = open.exec(xml)) {
+    if (m[1]?.endsWith('/') || m[0].endsWith('/>')) { yield { attrs: m[1] ?? '', inside: '' }; continue }
+    close.lastIndex = open.lastIndex
+    const end = close.exec(xml)
+    if (!end) return
+    yield { attrs: m[1] ?? '', inside: xml.slice(open.lastIndex, end.index) }
+    open.lastIndex = close.lastIndex
+  }
 }
 /** The words of a cell: its runs joined, without the reading aids Japanese sheets add */
-const words = (xml: string) => [...each(xml.replace(/<(?:\w+:)?rPh[\s\S]*?<\/(?:\w+:)?rPh>/g, ''), 't')].map(t => plainText(t.inside)).join('')
+const words = (xml: string) => { const aids = new Set([...each(xml, 'rPh')].flatMap(r => [...each(r.inside, 't')].map(t => t.inside))); return [...each(xml, 't')].filter(t => !aids.size || !aids.has(t.inside)).map(t => plainText(t.inside)).join('') }
 /** "AB12" → 27 */
 const columnOf = (ref: string) => [...(/^[A-Z]{1,3}/.exec(ref)?.[0] ?? '')].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1
 
@@ -87,19 +112,26 @@ function fromXlsx(bytes: Uint8Array, mostRows: number): string[][] {
   if (!sheet) throw new SheetFileError(CANT_READ)
   const shared = [...each(text('xl/sharedStrings.xml'), 'si')].map(s => words(s.inside))
   const out: string[][] = []
+  let used = 0
   for (const row of each(strFromU8(sheet), 'row')) {
     const at = Number(attr(row.attrs, 'r') ?? out.length + 1) - 1
-    if (!(at >= 0) || at >= mostRows) { if (at >= mostRows) { while (out.length < mostRows) out.push([]); out[mostRows - 1] = ['…'] } break }
-    while (out.length <= at) out.push([])
+    if (!(at >= 0) || at >= ROWS_LOOKED_AT) break
+    const cells: string[] = []
     for (const c of each(row.inside, 'c')) {
-      const col = attr(c.attrs, 'r') ? columnOf(attr(c.attrs, 'r')!) : out[at]!.length
+      const col = attr(c.attrs, 'r') ? columnOf(attr(c.attrs, 'r')!) : cells.length
       if (col < 0 || col >= COLUMNS_MOST) continue
       const kind = attr(c.attrs, 't')
       const v = [...each(c.inside, 'v')][0]?.inside ?? ''
       const value = kind === 's' ? shared[Number(v)] ?? '' : kind === 'inlineStr' ? words(c.inside) : kind === 'b' ? v === '1' ? 'Yes' : 'No' : kind === 'e' ? '' : plainText(v)
-      while (out[at]!.length < col) out[at]!.push('')
-      out[at]![col] = value
+      if (!value) continue
+      while (cells.length < col) cells.push('')
+      cells[col] = value
     }
+    if (!cells.length) continue
+    while (out.length < at) out.push([])
+    out[at] = cells
+    // One more than are read, to say there were more
+    if (++used > mostRows) break
   }
   return out
 }

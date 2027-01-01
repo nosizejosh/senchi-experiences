@@ -43,8 +43,9 @@ type PriceField = typeof PRICE_FIELDS[number]
 /** Cells of a .csv or a paste. The separator is whichever the first line has most of; quotes may hold it, and new lines */
 export function readDelimited(text: string): string[][] {
   const t = text.replace(/^\uFEFF/, '')
-  const first = t.slice(0, t.search(/\r?\n|$/))
-  const sep = ['\t', ';', ','].map(s => [s, first.split(s).length] as const).sort((a, b) => b[1] - a[1])[0]![0]
+  // The first line as a sheet counts lines: one inside quotes goes on
+  const line = /^(?:"(?:[^"]|"")*"|[^"\n])*/.exec(t.slice(0, 20_000))![0].replace(/"(?:[^"]|"")*"/g, '')
+  const sep = ['\t', ';', ','].map(s => [s, line.split(s).length] as const).sort((a, b) => b[1] - a[1])[0]![0]
   const rows: string[][] = [[]]
   let cell = ''
   let quoted = false
@@ -69,16 +70,20 @@ export function readDelimited(text: string): string[][] {
 const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036F]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
 /** Tried in this order: the first that fits a heading has it, so the particular come before the general */
 const HEADINGS: [ColumnMatch, RegExp][] = [
+  // Other people's numbers, other units and other dates: never taken for ours
+  ['leave', /\b(week|weekly|month|monthly|hour|hourly|half|usd|dollars?|euros?|gbp|tons?|tonnes?|cc|engine|load|payload|expiry|expires|renewal|date)\b|\b(year|yr) of registration\b|\bregistration year\b|\b(driver|drivers|driver s|chauffeur) (no|nos|number|numbers|contact)\b/],
+  ['inside', /\b(rate|price|cost|charge|fee)\b.*\b(with|without|no) (a )?(driver|chauffeur)\b|\b(with|without|self) ?(a )?(driver?|drive|chauffeur)\b.*\b(rate|price|cost|charge|fee)\b/],
   ['leave', /\b(phone|tel|telephone|mobile|whatsapp|contact|email|licen[cs]e no|id no)\b|^(driver|owner|client|customer) ?s? name$/],
   ['makeModel', /\bmake\b.*\bmodel\b|\bmodel\b.*\bmake\b|\bbrand\b.*\bmodel\b|^(car|vehicle) (name|description|details)$|^description$/],
   ['driverAdds', /\b(driver|chauffeur)\b.*\b(add|adds|fee|cost|rate|price|charge|extra|allowance|per day|a day)\b|\b(cost|price|extra) (of|for) (a )?(driver|chauffeur)\b/],
   ['driver', /\b(driver|chauffeur|chauffeured|self drive)\b/],
+  ['leave', /\b(least|minimum|min)\b.*\b(days?|age|hours?|nights?)\b/],
   ['least', /\b(least|minimum|min)\b/],
   ['start', /\b(flag ?fall|flag|starts?|starting|base|meter|metre|metered)\b.*\b(at|fare|fee|price|rate|start|starts)\b|^(flag ?fall|base)$/],
   ['km', /\b(kms?|kilomet(re|er)s?|mileage rate|distance)\b/],
   ['outside', /\b(out ?stations?|outside|out of|upcountry|up country|long distance|other regions?|regional|out town)\b/],
   ['bigBags', /\b(bags?|luggage|suitcases?|boot)\b/],
-  ['childSeats', /\b(child|children|childrens|baby|kid|kids|car)\b.*\bseats?\b/],
+  ['childSeats', /\b(child|children|childrens|baby|kid|kids|booster|infant)\b.*\bseats?\b/],
   ['airCon', /^(a ?c|ac|air ?con|air ?condition(ed|er|ing)?)$|\bair ?con/],
   ['many', /^(qty|quantity|how many|units?|count|no of (cars|vehicles|units|buses)|number of (cars|vehicles|units|buses)|total (cars|vehicles))$/],
   ['plate', /\b(plate|plates|reg|registration|regn|number ?plate|car (no|number)|vehicle (no|number))\b/],
@@ -119,8 +124,8 @@ export const areaIn = (headings: string[], areas: CountryAreas | undefined) => a
 
 // ---- What their words mean
 
-const YES = /^(y|yes|true|1|ac|a c|ok|available|✓|✔|x)$/
-const NO = /^(n|no|false|0|none|non ac|nil|-)$/
+const YES = /^(y|yes|true|1|ok|available|✓|✔|x)$|\b(ac|a c|air ?con)\b/
+const NO = /^(n|no|false|0|none|nil|-)$|\b(no|non|without|not) ?(ac|a c|air ?con)/
 const TYPE_WORDS: [VehicleType['kind'], RegExp][] = [
   ['bus', /\b(bus|coach|coaster|rosa|yutong|county)\b/],
   ['minibus', /\b(mini ?bus|van|hiace|h ?1|h ?350|sprinter|urvan|trotro|tro tro|transit)\b/],
@@ -136,11 +141,13 @@ export function typeFor(word: string, types: VehicleType[]): string | null {
   const kind = w === 'minibus' || /\bmini ?bus/.test(w) ? 'minibus' : TYPE_WORDS.find(([, re]) => re.test(w))?.[0]
   return types.find(t => t.kind === kind)?.key ?? null
 }
-const DRIVER: [DriverChoice, RegExp][] = [
-  ['optional', /\b(optional|either|both|with or without|can be|on request)\b/],
-  ['never', /^(no|n|none|never)$|\b(self|without|no driver)\b/],
-  ['always', /^(y|yes)$|\b(with|always|chauffeur|driver|included|compulsory)\b/]
-]
+/** With one, without one, or either: a "not" is read before the word it is about */
+function driverOf(word: string): DriverChoice | undefined {
+  const w = norm(word)
+  const without = /^(no|n|none|never)$|\b(self|without|not|no driver|excluded|excluding)\b/.test(w)
+  const withOne = /^(y|yes)$|\b(with|always|chauffeur|chauffeured|included|compulsory)\b/.test(w.replace(/\bnot \w+/g, '')) || (/\bdriver\b/.test(w) && !without)
+  return /\b(optional|either|both|with or without|can be|on request)\b/.test(w) || (without && withOne) ? 'optional' : without ? 'never' : withOne ? 'always' : undefined
+}
 const MODE: [PriceMode, RegExp][] = [['meter', /\bmet(er|re|ered)\b/], ['km', /\b(km|kms|kilomet(re|er)s?|distance)\b/], ['day', /\b(day|daily|per day|hire)\b/]]
 
 // ---- Rows
@@ -158,8 +165,23 @@ const bothIn = (v: string): Pick<SheetCells, 'make' | 'model'> => {
 }
 
 const MANY_MOST = 50
-/** Several plates in one cell: "GT 1-20, GT 2-20" */
-const platesIn = (cell: string) => cell.split(/[,;/&\n]|\band\b/i).map(p => p.trim()).filter(Boolean)
+/** Several plates in one cell: "GT 1-20, GT 2-20". Only when every part is one: "GT 5512/20" is one plate written badly */
+const platesIn = (cell: string) => {
+  const parts = cell.split(/[,;/&\n]|\band\b/i).map(p => p.trim()).filter(Boolean)
+  return parts.length > 1 && parts.every(cleanPlate) ? parts : [cell.replace(/\s+/g, ' ').trim()].filter(Boolean)
+}
+const NUMBERS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
+/** "3", "3 cars", "x3", "Three": how many; null when it can't be read, or is none, or more than a row is likely to be */
+export function manyOf(cell: string): number | null {
+  const w = norm(cell.replace(/\.0+$/, '')).replace(/\b(cars?|units?|vehicles?|nos?|pcs|buses|vans)\b/g, '').replace(/^x ?| ?x$/g, '').trim()
+  const n = NUMBERS.includes(w) ? NUMBERS.indexOf(w) + 1 : /^\d{1,4}$/.test(w) ? Number(w) : 0
+  return n >= 1 && n <= MANY_MOST ? n : null
+}
+/** One row that is several cars: the first keeps its plate, and the others are asked theirs */
+export const severalOf = (row: SheetRow, n: number): SheetRow[] => Array.from({ length: n }, (_, k) => {
+  const { many: _many, ...cells } = row.cells
+  return k ? { key: `${row.key}+${k}`, n: row.n, cells: { ...cells, plate: '' }, saidMore: n } : { ...row, cells }
+})
 /** An example row of our own sheet, left in */
 const isExample = (c: SheetCells) => /^example/i.test(c.plate ?? '')
 
@@ -171,13 +193,14 @@ export function carsIn(cells: string[][], headingAt: number, match: ColumnMatch[
     const c: SheetCells = {}
     match.forEach((f, col) => { const v = (row[col] ?? '').replace(/\s+/g, ' ').trim(); if (v && f === 'makeModel') Object.assign(c, bothIn(v)); else if (v && f !== 'leave') c[f as SheetField] = v })
     if (!Object.keys(c).length || isExample(c)) return
-    if (!c.seats && !c.make && !c.model && !c.plate) { passed.push(headingAt + 2 + i); return }
+    // A heading between groups, or a total: whatever it adds up, it has no plate, and no make and model of its own
+    if (!c.plate && ((!c.make && !c.model && (!c.type || !c.seats)) || row.some(v => /^(grand |sub ?-?)?totals?\b/i.test(v.trim())))) { passed.push(headingAt + 2 + i); return }
     const { many, ...car } = c
     const plates = c.plate ? platesIn((row[match.indexOf('plate')] ?? '')) : []
-    const said = /^\d{1,3}$/.test(many ?? '') ? Math.min(Number(many), MANY_MOST) : 1
-    const n = Math.max(said, plates.length, 1)
+    const said = many ? manyOf(many) : 1
+    const n = Math.max(said ?? 1, plates.length, 1)
     const line = headingAt + 2 + i
-    for (let k = 0; k < n; k++) out.push({ key: `${line}.${k}`, n: line, cells: { ...car, plate: plates.length > 1 || n > 1 ? plates[k] ?? '' : car.plate ?? '' }, ...(n > 1 && !plates[k] ? { saidMore: n } : {}) })
+    for (let k = 0; k < n; k++) out.push({ key: `${line}.${k}`, n: line, cells: { ...car, plate: plates[k] ?? '', ...(said === null ? { many } : {}) }, ...(n > 1 && !plates[k] ? { saidMore: n } : {}) })
   })
   return { cars: out, passed }
 }
@@ -199,6 +222,11 @@ export interface SheetContext {
   typeWords: Record<string, string | null>
   /** Which area day prices are for, where a row doesn't say */
   area: string
+  /** They said so for this file, so it counts for cars already priced too */
+  areaSaid?: boolean
+  /** What they said of a file with no column for it */
+  driver?: DriverChoice
+  driverAdds?: string
   cars: ListedCar[]
   /** Plates already saved from this same file: in it, though their rows are gone */
   saved?: string[]
@@ -225,13 +253,14 @@ function rowPrice(c: SheetCells, x: SheetContext, now: VehiclePrice | null): { p
   let mode = c.mode ? MODE.find(([, re]) => re.test(norm(c.mode!)))?.[0] : undefined
   if (c.mode && !mode) return { price: now, problems: { mode: { message: 'By the day, by distance, or on a meter?' } } }
   if (!mode) {
+    // A least charge beside a day price is the day's own rule, which we have no place for: the day price stands
     if (byDay && (byKm || c.start)) return { price: now, problems: { mode: { message: 'A car has one price. By the day, or by distance?', offer: { label: 'By the day', value: 'By the day' } } } }
-    mode = c.start ? 'meter' : byKm || c.least ? 'km' : 'day'
+    mode = byDay ? 'day' : c.start ? 'meter' : 'km'
   }
-  const was = now?.mode === mode ? draftOf(now, x.area) : draftOf(null, x.area)
-  const driver = c.driver ? DRIVER.find(([, re]) => re.test(norm(c.driver!)))?.[0] : was.driver
+  const was = now?.mode === mode ? draftOf(now, x.area) : { ...draftOf(null, x.area), ...(x.driver ? { driver: x.driver, driverAdds: x.driverAdds ?? '' } : {}) }
+  const driver = c.driver ? driverOf(c.driver) : was.driver
   if (!driver) problems.driver = { message: 'Always, optional or never?' }
-  const area = c.area ? areaNames(x.areas).find(a => norm(a) === norm(c.area!)) : was.area
+  const area = c.area ? areaNames(x.areas).find(a => norm(a) === norm(c.area!)) : x.areaSaid && byDay ? x.area : was.area
   if (mode === 'day' && !area) problems.area = { message: c.area ? 'We don\'t have that area' : 'Which area?' }
   const draft: PriceDraft = { mode, area: area ?? '', inside: c.inside ?? was.inside, outside: c.outside ?? was.outside, driver: driver ?? 'always', driverAdds: c.driverAdds ?? was.driverAdds, km: c.km ?? was.km, least: c.least ?? was.least, start: c.start ?? was.start, meterKm: c.km ?? was.meterKm }
   const used: PriceField[] = mode === 'day' ? ['inside', 'outside', ...(driver === 'optional' ? ['driverAdds' as const] : [])] : mode === 'km' ? ['km', 'least'] : ['start', 'km']
@@ -258,8 +287,8 @@ export interface CheckedRow {
   is?: ListedCar
   /** What changes, old and new, in words */
   changed: { field: SheetField, before: string, after: string }[]
-  /** A car on the list that it may be with a new plate */
-  maybe?: ListedCar
+  /** Cars on the list that it may be with a new plate, the same colour first */
+  maybe?: ListedCar[]
 }
 const WHAT: [SheetField, keyof VehicleInput][] = [['type', 'type'], ['seats', 'seats'], ['make', 'make'], ['model', 'model'], ['year', 'year'], ['colour', 'colour'], ['plate', 'plate'], ['airCon', 'airCon'], ['bigBags', 'bigBags'], ['childSeats', 'childSeats']]
 
@@ -292,15 +321,18 @@ export function checkRows(rows: SheetRow[], x: SheetContext): { rows: CheckedRow
     const car: VehicleInput = {
       type, seats: typeof seats === 'number' ? seats : 0, make: c.make ?? is?.make ?? '', model: c.model ?? is?.model ?? '', year: year ?? 0, colour: c.colour ?? is?.colour ?? '',
       // The same plate written another way stays as it is on the list
-      plate: is && key === plateKey(is.plate) ? is.plate : cleanPlate(c.plate ?? '') ?? c.plate ?? is?.plate ?? '', airCon: ac ? YES.test(ac) : is?.airCon ?? false, bigBags: count('bigBags'), childSeats: count('childSeats'), price
+      plate: is && key === plateKey(is.plate) ? is.plate : cleanPlate(c.plate ?? '') ?? c.plate ?? is?.plate ?? '', airCon: ac ? YES.test(ac) && !NO.test(ac) : is?.airCon ?? false, bigBags: count('bigBags'), childSeats: count('childSeats'), price
     }
     // Against seats nobody has given yet, children's seats are always too many
     for (const p of vehicleProblems(car, x)) if (p.field !== 'price' && (p.field !== 'childSeats' || typeof seats === 'number')) problems[p.field] ??= { message: p.message.replace(/\.$/, '') }
+    // What isn't being changed is nobody's mistake: a rule made since, or a year gone by, stops nothing else (as changeVehicle() has it)
+    if (is) for (const f of ['type', 'seats', 'make', 'model', 'year', 'colour', 'plate', 'bigBags', 'childSeats'] as const) if (c[f] !== '' && is[f] === car[f] && (f !== 'childSeats' || is.seats === car.seats)) delete problems[f]
     if (typeof seats !== 'number') problems.seats = seats
     if (c.year && year === null) problems.year = { message: 'A year, such as 2019' }
+    if (c.many) problems.many = { message: 'How many of these? Type a number, up to 50' }
     Object.assign(problems, dear)
     // What the server would say about the price, where no cell has been named for it yet
-    if (price && !Object.keys(dear).length) {
+    if (price && !Object.keys(dear).length && !(is && samePrice(is.price, price))) {
       const said = vehicleProblems(car, x).find(p => p.field === 'price')
       if (said) problems[price.mode === 'day' ? price.insidePesewas != null || price.outsidePesewas == null ? 'inside' : 'outside' : price.mode === 'km' ? 'km' : 'start'] = { message: said.message.replace(/\.$/, '') }
     }
@@ -309,16 +341,16 @@ export function checkRows(rows: SheetRow[], x: SheetContext): { rows: CheckedRow
     if (key && !row.sameAs && done.has(key)) problems.plate = { message: 'A row you have saved has this plate' }
     if (row.sameAs !== undefined && key && byPlate.has(key) && byPlate.get(key)!.id !== row.sameAs) problems.plate = { message: 'Another of your cars has this plate' }
     const maybe = !is && key && row.sameAs === undefined && !problems.make && !problems.model && !problems.year
-      ? x.cars.find(v => alike(v, car) && !inFile.has(plateKey(v.plate)) && !done.has(plateKey(v.plate)) && !renamed.has(v.id))
-      : undefined
+      ? x.cars.filter(v => alike(v, car) && !inFile.has(plateKey(v.plate)) && !done.has(plateKey(v.plate)) && !renamed.has(v.id)).sort((p, q) => Number(norm(q.colour) === norm(car.colour)) - Number(norm(p.colour) === norm(car.colour)))
+      : []
     const changed = is
       ? [
           ...WHAT.filter(([, f]) => f === 'plate' ? plateKey(is.plate) !== plateKey(car.plate) : f === 'make' || f === 'model' || f === 'colour' ? norm(String(is[f])) !== norm(String(car[f])) : is[f] !== car[f]).map(([field, f]) => ({ field, before: show(f, is[f]), after: show(f, car[f]) })),
           ...(samePrice(is.price, car.price) ? [] : [{ field: 'mode' as SheetField, before: carPriceWords(is.price), after: carPriceWords(car.price) }])
         ]
       : []
-    const needs = Object.keys(problems).length > 0 || !!maybe
-    return { row, what: needs ? 'needs' : is ? changed.length ? 'change' : 'same' : 'add', car, problems, ...(is ? { is } : {}), changed, ...(maybe ? { maybe } : {}) }
+    const needs = Object.keys(problems).length > 0 || maybe.length > 0
+    return { row, what: needs ? 'needs' : is ? changed.length ? 'change' : 'same' : 'add', car, problems, ...(is ? { is } : {}), changed, ...(maybe.length ? { maybe } : {}) }
   })
   const met = new Set(out.map(r => r.is?.id).filter(Boolean))
   return { rows: out, left: x.cars.filter(c => !met.has(c.id) && !done.has(plateKey(c.plate))) }
@@ -335,7 +367,8 @@ export function pasteAt(rows: SheetCells[], at: number, column: number, cells: s
       const f = GRID_FIELDS[column + j]
       if (!f) return
       const word = v.replace(/\s+/g, ' ').trim()
-      row[f] = f === 'type' ? typeFor(word, types) ?? '' : f === 'airCon' ? YES.test(norm(word)) ? 'Yes' : NO.test(norm(word)) ? 'No' : '' : word
+      // A word that isn't ours stays, to be put right
+      row[f] = f === 'type' ? typeFor(word, types) ?? word : f === 'airCon' && word ? NO.test(norm(word)) ? 'No' : YES.test(norm(word)) ? 'Yes' : word : word
     })
   })
   return out

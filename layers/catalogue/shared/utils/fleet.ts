@@ -277,10 +277,10 @@ export function vehicleProblems(v: VehicleInput, o: { types: VehicleType[], area
 // ---- The price form: what is typed, in cedis, before it is a price
 
 export interface PriceDraft { mode: PriceMode, area: string, inside: string, outside: string, driver: DriverChoice, driverAdds: string, km: string, least: string, start: string, meterKm: string }
-/** "2,200" and "GH₵ 9.50" in pesewas; null when nothing was typed, NaN when it isn't an amount */
+/** "2,200", "GHC 9.50" and "700/day" in pesewas; null when nothing was typed, NaN when it isn't an amount. A comma is for thousands: "700,00" is asked about, not read as seventy thousand */
 export function typedPesewas(typed: string): number | null {
-  const t = typed.replace(/GH₵|GHS|,|\s/gi, '')
-  return !t ? null : /^\d{1,7}(?:\.\d{1,2})?$/.test(t) ? Math.round(Number(t) * 100) : Number.NaN
+  const t = typed.replace(/gh₵|gh¢|ghc|ghs|₵|¢|\bcedis?\b/gi, '').replace(/(?:\/|\bper\b|\ba\b)\s*(?:day|daily|km|kilomet(?:re|er)|trip)\b/gi, '').replace(/\/-\s*$/, '').replace(/\s/g, '')
+  return !t ? null : /^(?:\d{1,3}(?:,\d{3}){1,2}|\d{1,7})(?:\.\d{1,2})?$/.test(t) ? Math.round(Number(t.replace(/,/g, '')) * 100) : Number.NaN
 }
 const typed = (pesewas: number | null | undefined) => pesewas == null ? '' : String(pesewas / 100)
 export function draftOf(p: VehiclePrice | null, area: string): PriceDraft {
