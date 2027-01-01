@@ -9,8 +9,9 @@
 - **Extends:** D281, D506. **Settles:** D506's "For Josh".
 - **On commission nothing signed on a phone says what we pay.** So a product from a pack waits while its partner is on commission, even with its old net rate still on it, and how we pay a partner can't be changed while something it signed for on a phone is on sale. No partner is there today.
 - **Added 1 Jan 2027 (Josh, #1436): a copy of the paper, for the ones 82Brands says need it.** Not for everybody.
-  - **Which ones:** in System → Agreements, yes or no for each kind of partner, no for every kind to start. On a partner's page a sys-admin can set that one differently, with two-step sign-in and a reason. The host can't change either.
+  - **Which ones:** in System → Agreements, yes or no for each kind of partner, no for every kind to start. On a partner's page a sys-admin can set that one differently, with two-step sign-in and a reason. The host can't change either, nor change a partner's type from one that needs a copy to one that doesn't.
   - **Where one is needed,** the day isn't saved without a photo or scan beside it, the copy isn't taken off or archived while the day stays, and, while signing on a phone is on, nothing new of theirs goes on sale on a day alone. Asking for one later takes nothing off sale and stops no other save: System → Agreements lists who has a day and no copy.
   - **Any partner can have one.** It is in the host's own Files, where only its owners and admins and ours can open it. A copy with no day counts for nothing.
   - An agreement signed on a phone needs none: the app has its words, name, time and number.
+  - **Changes** D506's "its day or file": a file with no day no longer counts.
   - **Migration** `paper_copies` adds `partnership.paper_copy`, empty for everybody.

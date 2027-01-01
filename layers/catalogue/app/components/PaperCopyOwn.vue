@@ -3,8 +3,9 @@
 import { PARTNER_TYPE_LABEL } from '../../shared/utils/partnerTypes'
 import type { PaperCopyOwn } from '../../shared/utils/paperCopyRules'
 
-export interface PartnerPaper { copy: { id: string, name: string } | null, hasCopy: boolean, needed: boolean, own: PaperCopyOwn | null, byKind: boolean, canSay: boolean, history: Array<{ id: string, at: string, by: string, reason: string, before: string, after: string }> }
-const props = defineProps<{ slug: string, partnerId: string, paper: PartnerPaper, kind: string | null }>()
+export interface PaperException { own: PaperCopyOwn | null, byKind: boolean, history: Array<{ id: string, at: string, by: string, reason: string, before: string, after: string }> }
+export interface PartnerPaper { copy: { id: string, name: string } | null, needed: boolean, /** For sys-admins alone */ exception: PaperException | null }
+const props = defineProps<{ slug: string, partnerId: string, paper: PaperException, kind: string | null }>()
 const emit = defineEmits<{ saved: [] }>()
 const toast = useToast()
 const KIND = 'kind'

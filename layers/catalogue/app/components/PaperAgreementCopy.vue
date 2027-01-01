@@ -6,7 +6,7 @@
  * the agreement. Back office only.
  */
 const NONE = 'none'
-const props = defineProps<{ slug: string, needed: boolean, files: Array<{ id: string, name: string }>, /** The one on the agreement now */ kept: { id: string, name: string } | null, /** A day is in the box beside it */ day: boolean, disabled: boolean }>()
+const props = defineProps<{ slug: string, needed: boolean, files: Array<{ id: string, name: string }>, /** The one on the agreement now */ kept: { id: string, name: string } | null, /** A day is in the box beside it */ day: boolean, /** It, or this, isn't saved yet */ changed: boolean, disabled: boolean }>()
 const emit = defineEmits<{ added: [] }>()
 const id = defineModel<string>({ required: true })
 const toast = useToast()
@@ -18,6 +18,8 @@ const items = computed(() => {
   return [{ value: NONE, label: 'No copy' }, ...[...known].map(([value, label]) => ({ value, label }))]
 })
 const chosen = computed({ get: () => id.value || NONE, set: (v) => { id.value = v === NONE ? '' : v } })
+/** A day from before a copy was asked for is saved already: it says what does wait for one */
+const missing = computed(() => !props.needed || !props.day || id.value ? undefined : props.changed ? 'This partner needs one before the day can be saved.' : '82Brands asks for one. While partners sign on a phone, nothing new of theirs goes on sale without it.')
 async function add(e: Event) {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
@@ -39,7 +41,7 @@ async function add(e: Event) {
 </script>
 
 <template>
-  <UFormField :label="needed ? 'Photo or scan of it' : 'Photo or scan of it (optional)'" :error="needed && day && !id ? 'This partner needs one before the day can be saved.' : undefined" help="Of the signed paper, all pages. Kept in your Files. Changing it needs two-step sign-in.">
+  <UFormField :label="needed ? 'Photo or scan of it' : 'Photo or scan of it (optional)'" :error="missing" help="One file: a photo of the signed page, or a PDF of all pages. Kept in your Files. Changing it needs two-step sign-in.">
     <div class="space-y-2">
       <USelect v-model="chosen" :items="items" :disabled="disabled" aria-label="Photo or scan of the agreement" class="w-full" />
       <div class="flex flex-wrap items-center gap-3">

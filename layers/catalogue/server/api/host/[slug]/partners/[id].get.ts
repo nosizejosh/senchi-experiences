@@ -49,8 +49,9 @@ export default defineEventHandler(async (event) => {
     },
     /** The paper agreement's photo or scan, and whether one is needed (#1436). It has names and signatures on it, so only whoever may open Files sees what it is called */
     paper: {
-      copy: canEdit ? copy ?? null : null, hasCopy: !!deal.agreementFileId, needed: copyNeeded(deal.paperCopy, profile?.partnerType ?? null, copyRules),
-      own: deal.paperCopy, byKind: copyNeeded(null, profile?.partnerType ?? null, copyRules), canSay: sysAdmin, history: sysAdmin ? await paperCopyHistory(deal.id) : []
+      copy: canEdit ? copy ?? null : null, needed: copyNeeded(deal.paperCopy, profile?.partnerType ?? null, copyRules),
+      /** Which answer it goes by, and what was said before: for sys-admins alone */
+      exception: sysAdmin ? { own: deal.paperCopy, byKind: copyNeeded(null, profile?.partnerType ?? null, copyRules), history: await paperCopyHistory(deal.id) } : null
     },
     // How long this partner has to answer an ask (#677, D280): its own hours, or the host's while it has none
     answer: {

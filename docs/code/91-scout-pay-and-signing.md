@@ -119,7 +119,7 @@ Decisions D505 and D506 (#1105). The files are `agreement*` in `layers/field/`; 
 - the gate (`withoutCopy()`), for a product going on sale;
 - System → Agreements (`copiesMissing()`), for the list.
 
-`PUT /api/host/:slug/partners/:id/paper-copy` `{ own, was, reason }` sets the exception: sys-admins with two-step sign-in, kept in `setting_change` under `partnership.paper_copy@<id>`. Files refuses to archive a copy that is on an agreement. A partner's kind is the host's to change, so changing it can change what is needed: the event log has each change.
+`PUT /api/host/:slug/partners/:id/paper-copy` `{ own, was, reason }` sets the exception: sys-admins with two-step sign-in, kept in `setting_change` under `partnership.paper_copy@<id>`. Files refuses to archive a copy that is on an agreement, under the file's own lock, which the save takes too. A partner's kind is the host's to change, but not from one that is asked for a copy to one that isn't: only a sys-admin's save does that. The event log has the kind before and after.
 
 ## Routes
 

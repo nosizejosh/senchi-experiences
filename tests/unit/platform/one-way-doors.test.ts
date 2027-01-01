@@ -1009,7 +1009,10 @@ describe('the partner agreement signed on a phone (#1105, D505, D506): a contrac
     const patch = at('layers/catalogue/server/api/host/[slug]/partners/[id].patch.ts')
     // The exception is no field of the page's own save, and a copy is the host's own file
     expect(patch.split('export default')[0]).not.toContain('paperCopy:')
-    expect(patch).toMatch(/if \(newFile\) \{\n[^\n]*eq\(file\.organizationId, org\.id\), eq\(file\.isActive, true\)[^\n]*throw[^\n]*\n {4}await requireTwoStep\(/)
+    expect(patch).toMatch(/if \(newFile\) \{\n {4}await requireTwoStep\(/)
+    expect(patch).toMatch(/if \(newFile && fileId && [^\n]*eq\(file\.organizationId, org\.id\), eq\(file\.isActive, true\)[^\n]*for\('update'\)[^\n]*throw/)
+    // Nor does a host step out of it by changing what kind of partner it is
+    expect(patch).toMatch(/if \(!isSystemAdmin\(user\.role\) && copyNeeded\(null, was, copyRules\) && !copyNeeded\(null, kind, copyRules\)\) throw/)
     expect(serverFiles().filter(f => /set\(\{ paperCopy/.test(f.text)).map(f => f.file)).toEqual([expect.stringContaining('utils/paperCopy.ts')])
     expect(at(`${U}agreementGate.ts`)).toMatch(/else if \(noCopy\.has\(p\.partnershipId!\)\) out\.set\(p\.id, AGREEMENT_WAITS\.copy\)/)
   })
