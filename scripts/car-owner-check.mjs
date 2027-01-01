@@ -74,7 +74,7 @@ const switchTo = async (v) => {
   const r = await admin('PUT', RULES, { settings: { ...now.settings, ownersApply: v }, reason: 'car-owner-check', basedOn: now.updatedAt })
   if (r.status !== 200) throw new Error(`the switch returned ${r.status}: ${r.text.slice(0, 200)}`)
 }
-const about = k => ({ slug: slug(k), kind: 'rides', about: null, licence: null, licenceFileId: null, contactName: 'Yaw Boateng', contactPhone: PHONE, area: 'Tema, Community 9', homeArea: 'Accra', reach: 'anywhere', businessType: 'person', registrationNumber: null })
+const aboutCars = () => ({ kind: 'rides', contactName: 'Yaw Boateng', contactPhone: PHONE, area: 'Tema, Community 9', homeArea: 'Accra', reach: 'anywhere', businessType: 'person', registrationNumber: null })
 const car = (plate, o = {}) => ({ type: 'car', seats: 4, make: 'Kia', model: 'Rio', year: 2021, colour: 'Silver', plate, airCon: true, bigBags: 2, childSeats: 0, price: { mode: 'day', area: 'Accra', insidePesewas: 60_000, outsidePesewas: null, driver: 'always', driverPesewas: null }, ...o })
 async function join2(k, n) {
   const who = server.person()
@@ -100,7 +100,7 @@ try {
   const V = `/api/org/vehicles?slug=${slug('a')}`
   r = await a('GET', `/api/org/application?slug=${slug('a')}`)
   check(r.status === 200 && r.json.ridesOpen === false, 'the application says it is off')
-  r = await a('PUT', '/api/org/application', about('a')); check(r.status === 409 && /aren't taking on car owners/.test(r.text), `choosing it anyway is refused (got ${r.status})`)
+  r = await a('PUT', '/api/org/application', { ...aboutCars(), slug: slug('a') }); check(r.status === 409 && /aren't taking on car owners/.test(r.text), `choosing it anyway is refused (got ${r.status})`)
   check((await a('GET', V)).status === 404, 'and there is no list of cars (404)')
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] })
   const errors = []
@@ -139,7 +139,31 @@ try {
   await p.getByRole('button', { name: 'Now your cars' }).click()
   check(/Give a number we can ring/.test(await p.locator('#fleet-apply').innerText()), 'what is missing is said beside its box')
   await good(p, 'about you, phone'); await shot(p, 'rides-about-phone')
-  await p.getByLabel('A number we can ring').fill(PHONE)
+  // No signal: it says so, and saves by itself once there is some
+  await p.context().setOffline(true)
+  await p.getByLabel('Where do you keep your cars?').fill('Tema')
+  await p.getByText(/We couldn't save that/).waitFor({ timeout: 10_000 })
+  await p.context().setOffline(false)
+  check((await waitFor(() => appOf('a'), x => x.area === 'Tema')).area === 'Tema', 'typed with no signal, it is saved once there is some')
+  // Answered on another phone meanwhile, then typed in here: neither takes the other back
+  await a('PUT', '/api/org/application', { slug: slug('a'), kind: 'rides', contactPhone: PHONE, reach: 'region' })
+  await p.getByLabel('Your name').fill('Yaw A Boateng')
+  check((await waitFor(() => appOf('a'), x => x.contact_name === 'Yaw A Boateng')).contact_phone === PHONE && (await appOf('a')).reach === 'region', 'an older page saves only what was typed in it')
+  await p.waitForFunction(v => document.querySelector('input[type=tel]')?.value === v, PHONE, { timeout: 5000 }).catch(() => {})
+  check(await p.getByLabel('A number we can ring').inputValue() === PHONE, 'and shows what was answered elsewhere')
+  // Slow answers: what was typed last is what stays
+  let puts = 0, most = 0, letGo
+  const gate = new Promise((x) => { letGo = x })
+  await p.route('**/api/org/application', async (route) => { if (route.request().method() !== 'PUT') return route.continue(); most = Math.max(most, ++puts); await gate; await route.continue(); puts-- })
+  await p.getByLabel('Your name').fill('Yaw B')
+  await p.waitForRequest(x => x.method() === 'PUT')
+  await p.getByLabel('Your name').fill('Yaw Boat')
+  await p.getByLabel('Your name').fill('Yaw Boateng')
+  await p.getByLabel('Your name').press('Tab')
+  letGo()
+  await p.getByText('Saved. Finish on any phone').waitFor({ timeout: 15_000 })
+  await p.unroute('**/api/org/application')
+  check((await appOf('a')).contact_name === 'Yaw Boateng' && most === 1, `slow answers: one at a time, and the last thing typed stays (${(await appOf('a')).contact_name}, ${most} at once)`)
   await p.getByLabel('Where do you keep your cars?').fill('Tema, Community 9')
   await p.getByRole('combobox', { name: 'Your area' }).click(); await p.getByRole('option', { name: 'Accra', exact: true }).click(); await p.getByRole('listbox').waitFor({ state: 'hidden' })
   await p.getByRole('radio', { name: 'Anywhere' }).click()
@@ -184,7 +208,9 @@ try {
   await good(p, 'sent, phone'); await shot(p, 'rides-sent-phone')
 
   console.log('== while 82Brands reads it')
-  check((await a('PUT', '/api/org/application', about('a'))).status === 409 && (await a('POST', V, car(`GS ${digits}-21`))).status === 409, 'the answers and the cars stand (409)')
+  await p.goto(`${H}/admin/${slug('a')}`, { waitUntil: 'networkidle' })
+  check(/82Brands is reading it[\s\S]*you can add papers/.test(await p.locator('body').innerText()), 'Home says so too, in a car owner\'s words')
+  check((await a('PUT', '/api/org/application', { ...aboutCars(), slug: slug('a') })).status === 409 && (await a('POST', V, car(`GS ${digits}-21`))).status === 409, 'the answers and the cars stand (409)')
   const [bus] = await carsOf('a')
   check((await a('DELETE', `/api/org/vehicles/${bus.id}?slug=${slug('a')}`)).status === 409 && (await a('POST', `/api/org/vehicles/${bus.id}/photos?slug=${slug('a')}`, {})).status === 409, 'none taken off, and no photos yet (409)')
   const org = await orgOf('a')
@@ -250,19 +276,38 @@ try {
   check((await a('POST', V, car(`GS ${digits}-21`))).status === 200, 'they can add a car now')
 
   console.log('== one who isn\'t taken on')
-  check((await b('PUT', '/api/org/application', about('b'))).status === 200, 'another applies')
+  // A guide's answers, then a look at Cars for hire
+  const words40 = 'I guide sunrise walks to the ridge, and my aunt cooks breakfast for us.'
+  await b('PUT', '/api/org/application', { slug: slug('b'), kind: 'creator', businessType: 'person', registrationNumber: null, about: words40, area: 'Tema', contactName: 'Ama', contactPhone: PHONE, licence: 'applied', licenceFileId: null })
+  await b('PUT', '/api/org/application', { slug: slug('b'), kind: 'rides' })
+  check((await appOf('b')).kind === 'rides' && (await appOf('b')).about === words40 && (await appOf('b')).licence === 'applied', 'choosing it takes nothing away from what a guide had written')
+  await db.query('UPDATE org_application SET about = NULL, contact_phone = NULL WHERE organization_id = $1', [(await orgOf('b')).id])
+  const me = await b('GET', '/api/organiser/me')
+  check(me.status === 200 && me.json.name === null && me.json.page === null, `an organiser's page never takes over a car owner's application (${me.status})`)
+  check((await b('PUT', '/api/org/application', { slug: slug('b'), kind: 'rides', about: 'x' })).status === 400 && (await b('PUT', '/api/org/application', { ...aboutCars(), slug: slug('b') })).status === 200, 'another applies')
   const VB = `/api/org/vehicles?slug=${slug('b')}`
   check((await b('POST', '/api/org/application/submit', { slug: slug('b'), declare: true })).status === 422, 'with no car it can\'t be sent (422)')
   r = await b('POST', VB, car(PLATES[0], { price: null })); const theirs = r.json?.id
   check(r.status === 200 && (await b('POST', '/api/org/application/submit', { slug: slug('b'), declare: true })).status === 422, 'nor with one that has no price (422)')
   const seen = (await b('GET', `/api/org/vehicles/${theirs}?slug=${slug('b')}`)).json
   check((await b('PATCH', `/api/org/vehicles/${theirs}?slug=${slug('b')}`, { car: car(PLATES[0]), seenAt: (seen.car ?? seen).seenAt })).status === 200 && (await papers(b, 'b', theirs)).every(x => x === 200), 'priced, with its papers')
-  check((await b('POST', '/api/org/application/submit', { slug: slug('b'), declare: true })).status === 200, 'sent')
+  // Sent from one phone while another adds a car: whichever is first under the lock, the other is refused
+  const other = new pg.Client({ connectionString: url })
+  await other.connect()
+  await other.query('BEGIN')
+  await other.query(`UPDATE org_application SET status = 'submitted' WHERE organization_id = $1`, [(await orgOf('b')).id])
+  const late = b('POST', VB, car(PLATES[2]))
+  await waitFor(() => one(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ILIKE '%org_application%'`), x => x.n > 0, { ceilingMs: 5000 }).catch(() => {})
+  await other.query('COMMIT')
+  check((await late).status === 409 && (await carsOf('b')).length === 1, `a car added as it is sent is refused (got ${(await late).status})`)
+  await other.query(`UPDATE org_application SET status = 'draft' WHERE organization_id = $1`, [(await orgOf('b')).id])
+  await other.end()
+  check((await b('POST', '/api/org/application/submit', { slug: slug('b'), declare: true })).status === 200 && (await appOf('b')).about === null, 'sent, without what another kind was asked')
   const orgB = await orgOf('b'), appB = await appOf('b')
   r = await admin('POST', `/api/admin/organizations/${orgB.id}/application`, { action: 'decline', readAt: appB.submitted_at.toISOString(), note: 'We have enough cars in Tema for now.' })
   check(r.status === 200 && (await b('POST', VB, car(PLATES[1]))).status === 409 && !(await orgOf('b')).is_partner, `declined: closed, and its cars stand (got ${r.status})`)
   r = await admin('POST', `/api/admin/organizations/${orgB.id}/remove-application`, { confirmSlug: slug('b') })
-  check(r.status === 200 && !(await orgOf('b')) && !(await one('SELECT 1 FROM vehicle WHERE id = $1', [theirs])) && !(await one('SELECT 1 FROM vehicle_paper WHERE vehicle_id = $1', [theirs])) && !(await one('SELECT 1 FROM file WHERE organization_id = $1', [orgB.id])), `removed when they ask, with its car, papers and files (got ${r.status} ${r.status === 200 ? '' : r.text.slice(0, 160)})`)
+  check(r.status === 200 && !(await orgOf('b')) && !(await one('SELECT 1 FROM vehicle WHERE id = $1', [theirs])) && !(await one('SELECT 1 FROM vehicle_paper WHERE vehicle_id = $1', [theirs])) && !(await one('SELECT 1 FROM file WHERE organization_id = $1', [orgB.id])) && !(await one('SELECT 1 FROM "user" WHERE email = $1', [email('b')])), `removed when they ask, with its car, papers, files and account (got ${r.status} ${r.status === 200 ? '' : r.text.slice(0, 160)})`)
 
   console.log('== nobody\'s details in a log')
   // A plate or the number as anyone would write them: four digits alone are in any id
