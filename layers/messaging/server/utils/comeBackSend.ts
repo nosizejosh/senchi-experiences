@@ -4,7 +4,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { sendTemplate, type LogTarget } from '~~/server/utils/messageLog'
 import { messagePolicy } from '~~/server/utils/outbox'
 import { getRules, rulesNow } from '~~/server/utils/ruleSettings'
-import { contactHash, templateStatuses, whatsappOn, whatsappSettings } from '~~/server/utils/whatsapp'
+import { templateStatuses, whatsappOn, whatsappSettings } from '~~/server/utils/whatsapp'
 import { trace } from '../../../activity/server/utils/trace'
 import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
 import { PLAYBOOK_RULES } from '../../../rules/server/playbooks/registry'
@@ -174,14 +174,14 @@ export async function sendComeBacks(now = new Date()): Promise<string[]> {
 
 /**
  * They wrote back: every rule whose message this answers is over for them, for
- * good. Called as the message arrives, before anything reads it. A STOP that
- * quotes ours is kept for the number we wrote to as well: somebody who hides
- * theirs is known to us only by Meta's id, and by what they quote
+ * good. Called as the message arrives, before anything reads it. `who` is every
+ * hash they go by (`sameContact()`, #1350). A STOP that quotes ours is kept for
+ * the number we wrote to as well: nothing may have linked Meta's id to it yet
  */
-export async function noteComeBackReply(from: string, quotes: string | null, stop = false): Promise<void> {
+export async function noteComeBackReply(who: string[], quotes: string | null, stop = false): Promise<void> {
   const { replyDays } = await rulesNow(COME_BACK_RULES)
   // One being sent this moment counts from when it was tried: an answer can come before we have written down that it went
-  const theirs = sql`(${comeBack.personHash} = ${contactHash(from)} and greatest(${comeBack.sentAt}, case when ${comeBack.state} = 'waiting' then ${comeBack.triedAt} end) > now() - make_interval(days => ${replyDays}::int))`
+  const theirs = sql`(${inArray(comeBack.personHash, who)} and greatest(${comeBack.sentAt}, case when ${comeBack.state} = 'waiting' then ${comeBack.triedAt} end) > now() - make_interval(days => ${replyDays}::int))`
   const quoted = quotes ? sql`${comeBack.id}::text = (select split_part(m.subject, ':', 1) from message_log m where m.kind = 'come_back' and m.provider_id = ${quotes} limit 1)` : sql`false`
   const ended = await db().update(comeBack).set({ stoppedAt: new Date() }).where(and(isNull(comeBack.stoppedAt), sql`(${theirs} or ${quoted})`)).returning({ id: comeBack.id, rule: comeBack.rule })
   if (stop && quotes) await db().execute(sql`insert into ${whatsappStop} (contact_hash) select to_hash from message_log where kind = 'come_back' and provider_id = ${quotes} and to_hash is not null limit 1 on conflict do nothing`)

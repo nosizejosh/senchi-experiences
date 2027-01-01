@@ -43,11 +43,12 @@ export async function storeNotices(notices: Notice[]): Promise<number> {
       const onDuty = call ? await dutyPersonAt(n.from) : null
       const partners = n.from.startsWith('+') ? (await db.select({ id: partnerProfile.organizationId }).from(partnerProfile).where(eq(partnerProfile.whatsappContact, n.from))).map(p => p.id) : []
       const stop = stopWord(n.text)
-      if (stop) await setStop([n.from, ...(n.userId ? [n.userId] : [])], stop)
+      const them: [string, ...string[]] = [n.from, ...(n.userId ? [n.userId] : [])]
+      if (stop) await setStop(them, stop)
       // About a tip (#1110), from anyone, a partner too. While tips are off this is null, and everything below is as it was
       const about = call || stop ? null : await takeTip(n)
       // Anything somebody writes but START ends the come-back rule it answers, a partner's own words too (#1099). A tap answers an ask, never that
-      if (stop !== 'start' && !n.payload) await noteComeBackReply(n.from, n.contextId, stop === 'stop')
+      if (stop !== 'start' && !n.payload) await noteComeBackReply(await sameContact(them), n.contextId, stop === 'stop')
       // A partner's tap, or a message WhatsApp Web sent without its button: the stops are theirs, not a guest's chat
       if (call && onDuty) data = { type: 'duty', personId: onDuty, callId: call }
       else if (about) data = { ...about, chatId: await chatFor(n.from) }

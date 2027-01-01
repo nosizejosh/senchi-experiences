@@ -1,10 +1,9 @@
-import { and, inArray, like, lt, or, sql } from 'drizzle-orm'
+import { and, gte, inArray, like, lt, or, sql } from 'drizzle-orm'
 import { platformSetting, whatsappStop } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { contactHash } from '~~/server/utils/whatsapp'
-import { rulesNow } from '~~/server/utils/ruleSettings'
+import { retentionEras } from '../../../booking/server/utils/retentionPeriods'
 import { retentionCutoff } from '../../../booking/shared/utils/retention'
-import { RETENTION_RULES } from '../../../booking/shared/utils/retentionRules'
 import type { IdPair } from '../../shared/utils/webhookNotice'
 
 /**
@@ -13,11 +12,14 @@ import type { IdPair } from '../../shared/utils/webhookNotice'
  * for them alone, while we write to their number. A notice that carries both
  * says they're one person, so STOP and START count for both. Both are kept as
  * keyed hashes, a row for each id in the settings table, until the pair hasn't
- * been seen for as long as a guest's details are kept.
+ * been seen for as long as a guest's details are kept, and longer while either
+ * side of it has a STOP.
  */
 const PREFIX = 'whatsapp.id:'
 const ours = like(platformSetting.key, `${PREFIX}%`)
 const numberOf = sql<string>`${platformSetting.value} ->> 'number'`
+/** A STOP is kept for good, so the pair behind it is too: without it their START, under the id alone, would clear only the id */
+const noStop = sql`not exists (select 1 from ${whatsappStop} where ${whatsappStop.contactHash} in (${numberOf}, substr(${platformSetting.key}, ${PREFIX.length + 1}::int)))`
 
 /** Keeps each pair a notice carried. A STOP kept under one of the two before we knew they were one person counts for both from now */
 export async function keepIdPairs(pairs: IdPair[]): Promise<void> {
@@ -42,16 +44,23 @@ export async function sameContact(contacts: string[]): Promise<string[]> {
   return [...new Set([...numbers, ...ids.map(r => r.key.slice(PREFIX.length))])]
 }
 
-/** Forgetting a guest (D125): the link between their number and Meta's id goes. A STOP stays, under both */
+/** Forgetting a guest (D125): the link between their number and Meta's id goes, unless they said STOP, which stays and needs it */
 export async function forgetIdPairs(hashes: string[]): Promise<void> {
   if (!hashes.length) return
-  await getAdminDB().delete(platformSetting).where(and(ours, or(inArray(numberOf, hashes), inArray(platformSetting.key, hashes.map(h => PREFIX + h)))))
+  await getAdminDB().delete(platformSetting).where(and(ours, noStop, or(inArray(numberOf, hashes), inArray(platformSetting.key, hashes.map(h => PREFIX + h)))))
 }
 
-/** The daily clear-out: a pair no notice has carried for the months a guest's details are kept. Returns how many went */
+/** The daily clear-out: a pair no notice has carried for the months a guest's details were kept when it was last seen (#664, D282). Returns how many went */
 export async function deleteOldIdPairs(now = new Date()): Promise<number> {
-  const { guestMonths } = await rulesNow(RETENTION_RULES)
-  const cutoff = new Date(`${retentionCutoff(now.toISOString().slice(0, 10), guestMonths)}T00:00:00Z`)
-  const gone = await getAdminDB().delete(platformSetting).where(and(ours, lt(platformSetting.updatedAt, cutoff))).returning({ key: platformSetting.key })
-  return gone.length
+  let deleted = 0
+  for (const e of await retentionEras()) {
+    const cutoff = new Date(`${retentionCutoff(now.toISOString().slice(0, 10), e.rules.guestMonths)}T00:00:00Z`)
+    const gone = await getAdminDB().delete(platformSetting).where(and(
+      ours, noStop, lt(platformSetting.updatedAt, cutoff),
+      e.from ? gte(platformSetting.updatedAt, e.from) : undefined,
+      e.to ? lt(platformSetting.updatedAt, e.to) : undefined
+    )).returning({ key: platformSetting.key })
+    deleted += gone.length
+  }
+  return deleted
 }
