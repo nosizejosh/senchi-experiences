@@ -1,6 +1,6 @@
 # 92 Spotters' tips
 
-Decisions D507 to D509 (#1110). The files are `tip*` in `layers/field/`; the tables are in `server/database/schema/tips.ts`. The manual page is [92 Tips](../manual/92-tips.md), the test plan `docs/test-plans/tips.md`.
+Decisions D507 to D509 (#1110) and D539 (#1375). The files are `tip*` in `layers/field/`; the tables are in `server/database/schema/tips.ts`. The manual page is [92 Tips](../manual/92-tips.md), the test plan `docs/test-plans/tips.md`.
 
 **Two switches, both off:** Take tips on WhatsApp, and Rewards in cash (`TIP_RULES`, `rules.tips`). WhatsApp must be on too ([58](58-whatsapp.md)).
 
@@ -51,12 +51,13 @@ Row-level security is on with no policy: only the server reads them.
 
 ## What is earned and given: `tipRewards.ts`
 
-`runTips()` has four steps, each safe to run twice: `unearn()`, `earn()`, `give()`, `tellNews()`. It runs at 41 past each hour and after each answer, inside the reminders' hours.
+`runTips()` has five steps, each safe to run twice: `unearn()`, `earn()`, `give()`, `tellNews()`, `tellLate()`. It runs at 41 past each hour and after each answer, inside the reminders' hours.
 
 - **unearn** takes off a first booking's reward that still waits when all its money has gone back. With a refund on its way, `give()` passes it by.
 - **earn** reads what is true now, for the first tip of each experience, and only when no report of it is older than the tip. `live` and `booked` need a product made after the tip came in. `booked` uses the referrals' own `TRIP_DONE` and `TRIP_KEPT`, and waits while a refund is on its way.
 - **give** goes oldest first through `shareTips()` (pure), under one lock, and issues with `issueRewardCard()` in `referrals.ts`: the one place a card nobody paid for is made.
 - **tellNews** claims each piece of news in `message_log` (`tip_news`), so it goes once. After a STOP none goes, nor a card's text: its page is in MY TIPS.
+- **tellLate** (`tipLate.ts`, D539) tells a spotter that our answer is late, while **Say when our answer is late** is on and R24 has its days. Tips one spotter sent on one day are one message, `tip_late` in `message_log` by the id of that day's first tip, whatever was answered since, so it goes once. `isLateNews()` (pure) says when: from the day after R24's last day, for `LATE_NEWS_DAYS`. The text that covers one not delivered is looked at again in `numberFor()` and goes only while one of them still waits.
 
 **A new thing to reward** is a line in `TIP_EARNS` and `tipEarned()`, a setting in `TIP_RULES`, a line in `AMOUNT` and in `newsWords()`, and a migration for the check on `tip_reward.what`.
 
