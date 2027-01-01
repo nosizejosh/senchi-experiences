@@ -156,7 +156,7 @@
   },
   "ratings": {
     "name": "Senchi test plan: ratings",
-    "numbers": ["0", "A1", "A2", "A3", "A4", "A5", "A6", "B1", "B2", "B3", "B4", "C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9"],
+    "numbers": ["0", "A1", "A2", "A3", "A4", "A5", "A6", "B1", "B2", "B3", "B4", "C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "C11"],
     "retired": []
   },
   "reminders-offline": {

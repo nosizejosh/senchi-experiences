@@ -122,7 +122,7 @@ export const AI_DESKS: Record<AiDeskId, AiDesk> = {
   },
   'growth': {
     name: 'Growth',
-    does: 'Drafts the words for photos guests allowed and for new partners\' launch kits, and posts and answer pages from what is on sale.',
+    does: 'Drafts the words for photos guests allowed and for new partners\' launch kits, answers to what guests write with a rating, and posts and answer pages from what is on sale.',
     never: 'posts, sends, spends, sees a guest\'s photo, or invents a review.',
     person: 'The owner, then a growth lead',
     tools: { ...READS, open_task: 1 },

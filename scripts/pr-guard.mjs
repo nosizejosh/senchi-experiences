@@ -233,7 +233,7 @@ export const DOORS = [
   {
     door: "Guests' words to an AI provider",
     // Ask Help (#666, D269) sends staff questions and manual sections through the same adapters: what it sends is the same door
-    paths: [/^layers\/concierge\/(server|shared)\//, /^layers\/manual\/server\/(utils\/askHelp|lib\/askHelpSections)/, /^layers\/manual\/shared\/utils\/askHelp\.ts$/, /^layers\/manual\/server\/api\/manual\/ask\./]
+    paths: [/^layers\/concierge\/(server|shared)\//, /^layers\/manual\/server\/(utils\/askHelp|lib\/askHelpSections)/, /^layers\/manual\/shared\/utils\/askHelp\.ts$/, /^layers\/manual\/server\/api\/manual\/ask\./, /^layers\/booking\/(server\/utils\/reviewReplyDraft|shared\/utils\/reviewReplyDesk)\.ts$/]
   },
   {
     door: "Sharing guests' photos publicly",

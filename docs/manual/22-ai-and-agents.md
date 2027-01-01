@@ -38,7 +38,7 @@ The month comes from when the visit, call or booking happened (UTC). Refresh, th
 | **Sales** | Reads the pages you paste about a lead, and drafts first messages, follow-ups and quotes ([73 The pipeline](73-pipeline.md#the-sales-desk)) | sends a message, opens a web page itself, or gives a price the quote engine didn't |
 | **Supply** | Checks what partners and scouts send in, and drafts listings | publishes a product, or changes a rate |
 | **Trip days** | Says who to chase, and what could stand in | cancels a trip, or gives money back |
-| **Growth** | Drafts the words for photos guests allowed and for new partners' launch kits ([85](85-content-queue.md)), and posts and answer pages | posts, sends, spends, sees a guest's photo, or invents a review |
+| **Growth** | Drafts the words for photos guests allowed and for new partners' launch kits ([85](85-content-queue.md)), answers to what guests write with a rating ([72](72-control-room.md#guests-waiting-for-an-answer)), and posts and answer pages | posts, sends, spends, sees a guest's photo, or invents a review |
 | **Finance** | Puts figures it is given into words | moves money, or changes a record |
 
 **What the desks can do:** read what is on sale and which days are open, ask the quote engine for a price, write a draft, and leave a task for a person. The concierge can also change the plan on a guest's own screen, with Undo, give a link to a plan, and pass a guest to a person.

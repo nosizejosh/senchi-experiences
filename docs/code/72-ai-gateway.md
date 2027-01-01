@@ -24,6 +24,7 @@ return r.reply
 
 - **Scrub first.** Whatever a person typed goes through `scrubContact()` before `history` (D239). What a guest types to the concierge goes through `scrubGuest()` (`server/lib/guestWords.ts`), which takes out names as well (#1201, D523). Never use it on a page, a listing or a colleague's note, which keep theirs. The gateway itself can't tell a name from a word.
 - **A refusal is an answer** (`refused`, a code from `AI_REFUSALS`, and the task left). A provider that fails throws `TurnError`, after it is counted, traced and left as a task.
+- **`otherwise: true`** when your feature has its own way on, so a refusal or a failure leaves nobody a task (#1361).
 - **`limits`** only for the guests' desk and Help. A staff desk's come from System → AI desks.
 
 ## Someone else's words (#1116, D437)
@@ -112,7 +113,7 @@ Calls at the same moment can each pass the cap check before either is counted, a
 ## The desks at work
 
 - **Sales** (#1096): `sales.read`, `sales.write` and `sales.quote`, on a lead's page, none with a tool. [81](81-sales-desk.md). Its Try it still uses `sales.desk`.
-- **Growth** (#1101): `growth.photo` and `growth.kit`, on System → Content queue, with its reading tools. [94](94-content-queue.md). Its Try it still uses `growth.desk`.
+- **Growth** (#1101): `growth.photo` and `growth.kit`, on System → Content queue, with its reading tools. [94](94-content-queue.md). `growth.reply` drafts the answer to what a guest wrote, with no tool (#1361, D541). [87](87-review-replies.md#the-desks-draft-1361). Its Try it still uses `growth.desk`.
 
 - **Supply:** `supply.listing` drafts a listing from a partner's words (#1104, D457), and `supply.paper` reads what a paper is and its last day off its photo (D489), both with no tool. [78](78-verify-and-test.md). `supply.reports` sorts the week's field reports, with no tool and never a guest's or a safety report (#1328, D540). [88](88-field-reports.md#the-week-in-groups-1328).
 

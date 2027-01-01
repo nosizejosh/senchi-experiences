@@ -59,8 +59,8 @@ export function versionFor(base: string, quoted: Record<string, number | string>
 /** Said when a page sends an older version than the server's (a release came in between, or a setting the terms quote changed) */
 export const TERMS_CHANGED = 'The booking terms changed since this page opened. Reload the page, read them and tick the box again.'
 
-/** Version of /privacy with OFFERS_CONSENT, OFFERS_AT_BOOKING and the sign-up form's own words (InterestSignup.vue) */
-export const PRIVACY_VERSION = 'privacy-2027-01-01-86cf9d42'
+/** Version of /privacy with OFFERS_CONSENT and the sign-up form's own words (InterestSignup.vue) */
+export const PRIVACY_VERSION = 'privacy-2027-01-01-5c969355'
 
 /**
  * The consent sentence a "Tell me when" sign-up shows: an interest-list
