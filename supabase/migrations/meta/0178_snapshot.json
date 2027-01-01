@@ -1,6 +1,6 @@
 {
-  "id": "e8d2e5b6-a808-47f6-b9a9-a0bae9caacba",
-  "prevId": "766e0444-b3f2-4b55-8412-caa1361eca49",
+  "id": "056ae275-bbef-4ed9-9cae-f53afc36ab5c",
+  "prevId": "3da6a563-ccf2-4b5c-a743-851d04228b80",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3606,18 +3606,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "home_area": {
-          "name": "home_area",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reach": {
-          "name": "reach",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "licence": {
           "name": "licence",
           "type": "text",
@@ -3773,10 +3761,6 @@
         "org_application_business_check": {
           "name": "org_application_business_check",
           "value": "\"org_application\".\"business_type\" is null or \"org_application\".\"business_type\" in ('person', 'registered')"
-        },
-        "org_application_reach_check": {
-          "name": "org_application_reach_check",
-          "value": "\"org_application\".\"reach\" is null or \"org_application\".\"reach\" in ('town', 'region', 'anywhere')"
         },
         "org_application_licence_check": {
           "name": "org_application_licence_check",
@@ -4257,6 +4241,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "paper_copy": {
+          "name": "paper_copy",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "rates_are_estimates": {
           "name": "rates_are_estimates",
           "type": "boolean",
@@ -4356,7 +4346,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "partnership_paper_copy_check": {
+          "name": "partnership_paper_copy_check",
+          "value": "\"partnership\".\"paper_copy\" in ('needed', 'not_needed')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.session": {
