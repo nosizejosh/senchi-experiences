@@ -479,7 +479,7 @@ export const RULEBOOK: BusinessRule[] = [
     limits: [], defaults: {},
     checked: 'live', response: 'The call is refused and kept on record.',
     level: 'block', owner: PLATFORM_OWNER,
-    built: [{ what: 'Every desk is refused a tool that isn\'t on its list, one that needs a person\'s yes, and one that does more than read while it reads someone else\'s words. Each refusal is one line in the event log', code: 'layers/concierge/server/utils/aiGateway.ts', decision: 'D435, D437', whole: true }]
+    built: [{ what: 'Every desk is refused a tool that isn\'t on its list, one that needs a person\'s yes, and one that does more than read while it reads someone else\'s words; a photo, if it isn\'t a desk that may look at any; and a photo put where only our own words go. Each refusal is one line in the event log', code: 'layers/concierge/server/utils/aiGateway.ts', decision: 'D435, D437, D488', whole: true }]
   },
   {
     id: 'R35', area: 'ai', name: 'Personal data stays in',
