@@ -33,7 +33,17 @@ It says when something needs a look: a day that has gone, a paper that isn't wha
 
 The whole photo goes to the AI company, with all that is written on it. So it is off until you turn on both the Supply desk and **It may look at photos**, in **System → AI desks**. Papers a scout took before the privacy notice said so are never sent. Without the AI, write them down yourself.
 
-What you confirm here isn't a check on the partner yet. Record that on the partner's page, with the document, before a water or tour product can go on sale.
+What you confirm here isn't a check on the partner yet. Once the pack is a product under their agreement, tap **Record it as their check** beside each paper, before a water or tour product can go on sale (#1346). That puts the photo in the host's own **Files** and the kind and the last day, as you confirmed them, on the partner's page. The day of the test counts as the day somebody saw the paper.
+
+It isn't offered, and the page says why, when:
+
+- it shows no last day, or it ran out;
+- the test doesn't say that somebody saw the papers themselves. See them first, then record the check on the partner's page;
+- it is a vehicle's roadworthy or a food hygiene certificate. The test asks about the licence and the insurance alone, so see it first, then record it there;
+- the scout's phone took it before our privacy notice said that the host keeps a copy. Ask the partner for one and record it there;
+- it is there already, whoever recorded it.
+
+**Another paper** isn't one of the partner checks, so it stays here. Recorded with a mistake? Change it here and record it again, then archive the wrong one on the partner's page.
 
 ## Go and try it
 
