@@ -1,5 +1,7 @@
 ## 2026-12-25 — D357: A merge waits for one status, All checks passed
 
+**What the status asks for is now D522's (1 January 2027).**
+
 - **Decision (Josh, #881):** a pull request into `develop` can't be merged until the status **All checks passed** is green, with auto-merge offered. A branch rule on GitHub asks for that one name.
   - `scripts/merge-gate.mjs` gives it from the smoke test, `build-and-test`, `docs-guard` and `migration-guard`. CI and the guards answer again whenever they run, so a green one can turn red.
   - A pull request that changes only docs still skips the smoke test (D68); the guards answer for it. A draft has no status.

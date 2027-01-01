@@ -1,30 +1,28 @@
 name: Docs guard
 
-# Fails a pull request that changes the database schema, seeds, pricing,
-# policies or payment code without also changing a file in docs/.
-# Rule from site-build-start.md: approved decisions live only in docs/.
-# Also runs scripts/pr-guard.mjs on the description: a ready pull request
-# shows its Proof (D86). It runs when the description is edited or the pull
-# request is marked ready; one job of a few seconds, no new workflow (D68).
-# The same step checks the base branch, the Test plan sections and the
-# decision numbers (D87), and labels a pull request that opens a one-way
-# door `one-way-door` for Josh's review (D88).
-
+# The guards (.github/actions/guards) by themselves, once, when a pull request is marked ready or opened
+# ready (D522), and again if its base branch changes. One that asks for CI has them as CI's first steps instead (ci.yml), so this job is skipped
+# there, and a skipped job bills nothing. A push starts nothing, on a draft or on a ready one: after a fix,
+# make the pull request a draft and mark it ready again. After a change to the description alone, Re-run jobs.
 on:
   pull_request:
     branches: [master, develop]
-    types: [opened, synchronize, reopened, ready_for_review, edited]
+    types: [opened, reopened, ready_for_review, edited]
 
-# A newer push cancels the run it replaces (D68). A title-only edit gets a
-# group of its own and is skipped, so it never cancels a real run.
+# A run that will only be skipped (an edited title or description) has a group of its own, or it would cancel the real one
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}${{ (github.event.action == 'edited' && !github.event.changes.body && !github.event.changes.base) && '-title' || '' }}
+  group: docs-guard-${{ github.event.pull_request.number }}${{ (github.event.pull_request.draft || (github.event.action == 'edited' && !github.event.changes.base)) && format('-skipped-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:
   docs-guard:
-    if: github.event.action != 'edited' || github.event.changes.body || github.event.changes.base
+    if: >-
+      !github.event.pull_request.draft &&
+      !(contains(github.event.pull_request.labels.*.name, 'tip') || contains(github.event.pull_request.labels.*.name, 'smoke') ||
+      startsWith(github.head_ref, 'release/') || startsWith(github.head_ref, 'hotfix/')) &&
+      (github.event.action != 'edited' || github.event.changes.base)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     # Read the code; write only a label on the pull request (D88) and the status a merge waits for (#881)
     permissions:
       contents: read
@@ -37,48 +35,14 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Require a docs/ change alongside guarded changes
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          changed="$(git diff --name-only "$BASE_SHA"..."$HEAD_SHA")"
-          echo "Changed files:"
-          echo "$changed"
-          guarded="$(echo "$changed" | grep -iE '^(server/database/|layers/[^/]+/server/database/|seeds/|layers/payments/|layers/booking/)|pric|polic' || true)"
-          docs="$(echo "$changed" | grep -E '^docs/' || true)"
-          if [ -n "$guarded" ] && [ -z "$docs" ]; then
-            echo "::error::This pull request changes schema, seeds, pricing, policies or payments without a docs/ change."
-            echo "Guarded files:"
-            echo "$guarded"
-            echo "Add a decision file in docs/decisions/ (or update the relevant doc) in this pull request."
-            exit 1
-          fi
-          echo "Docs guard passed."
+      - name: The docs guard, and the migration guard when supabase/ changed
+        uses: ./.github/actions/guards
+        with:
+          token: ${{ github.token }}
+          label: 'true'
 
-      - name: The description proves the work (D86); base, test plan sections and decision numbers (D87); one-way doors (D88)
-        id: guard
-        if: success() || failure()
-        env:
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-          PR_DRAFT: ${{ github.event.pull_request.draft }}
-          PR_LABELS: ${{ toJson(github.event.pull_request.labels.*.name) }}
-        run: node scripts/pr-guard.mjs
-
-      - name: Label a one-way door for Josh's review (D88)
-        if: (success() || failure()) && steps.guard.outputs.one_way_door == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-        run: gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f 'labels[]=one-way-door' --silent
-
-      - name: Answer under "All checks passed" (#881), as the last check to end or after a green one; says nothing for a draft
-        if: always() && github.event_name == 'pull_request'
+      - name: Answer under "All checks passed" (#881, D522)
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
