@@ -102,6 +102,8 @@ One link shows anyone the way to your gate: a photo of it, and how far it is pas
 | Your phone isn't sharing where you are | Allow location, or paste the pin from your maps app |
 | It starts working when you go on sale | Nothing. Nobody can open it before then |
 
+Assistants such as ChatGPT and Claude give people the same link, pin and photo while something of yours is on sale, and nothing once it isn't.
+
 **If your gate moves,** tap **Change it**. A new photo needs a new pin; if you only want a better photo, tap **The gate hasn't moved**. Every link you've sent shows the new one. An owner or admin can pin it; members can read it. If a host sent you a link to pin it, that works without signing in, for 14 days by default.
 
 ## Photos for the group

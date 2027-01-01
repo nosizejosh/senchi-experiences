@@ -16,6 +16,7 @@ Decisions D484 and D485 (#1307). The layer is `layers/gates/`; the tables are in
 | A guest's own | `server/utils/guestGate.ts` |
 | The page | `GateGuide.vue` (the words and both ways), `GateRoad.vue` (the drawing), `GateShow.vue` (the photo, whole screen), `GateCard.vue` (small) |
 | Pinning one | `GatePin.vue` for a partner, `HostGate.vue` on a product, `ScoutGate.vue` in `layers/field`, `pages/pickup/[code].vue` for a guest |
+| The public API and the MCP server | `v1Gate()` in `layers/catalogue/shared/utils/apiV1.ts`, from `/api/experiences/:slug` and `loadGeoRecords()`; only on sale (#1359, [31](31-public-api.md)) |
 | Directions | `mapsLink()` and `phoneMaps()` in `layers/catalogue/shared/utils/maps.ts`; `useDirections()` on a page |
 
 ## Whose gate, and who may see it
