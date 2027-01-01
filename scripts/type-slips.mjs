@@ -32,7 +32,7 @@ import { pathToFileURL } from 'node:url'
 const CODES = ['TS2304', 'TS2362', 'TS2363', 'TS2554']
 /** A column that isn't there: the message names drizzle's table type. TS2339 on anything else only counts toward the ceiling */
 const noColumn = e => e.code === 'TS2339' && e.says.includes('PgTableWithColumns')
-export const CEILING = 287
+export const CEILING = 286
 const KNOWN = [
   { file: 'server/utils/drivers.ts', says: 'Cannot find name \'hubKV\'', why: 'NuxtHub\'s global, only there on that host' },
   { file: 'layers/booking/server/utils/weatherChanges.ts', says: 'left-hand side of an arithmetic operation', why: '#772, fixed with #723: take this line out then' }
