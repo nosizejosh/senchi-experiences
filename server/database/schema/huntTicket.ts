@@ -43,11 +43,15 @@ export const huntTicket = pgTable('hunt_ticket', {
   moveTo: date('move_to'),
   /** The day it was first sold for, once it has moved. It moves once: short again, everyone is refunded */
   movedFrom: date('moved_from'),
+  /** Said on its page before anyone buys (#1336) */
+  prize: text('prize'),
   /** The settings it was put on sale under (System → Planner, Hunts by the ticket) */
   rules: jsonb('rules').$type<Record<string, number | string>>().notNull(),
   /** Tickets paid for when it was decided */
   soldThen: integer('sold_then'),
   decidedAt: timestamp('decided_at', { withTimezone: true }),
+  /** It goes ahead, and every ticket holder has been told so, as its page promised (#1336) */
+  goingToldAt: timestamp('going_told_at', { withTimezone: true }),
   /** Called off by a person: why, as the ticket holders read it */
   calledOff: text('called_off'),
   createdBy: uuid('created_by').references(() => user.id, { onDelete: 'set null' }),
@@ -80,6 +84,8 @@ export const huntTicketBooking = pgTable('hunt_ticket_booking', {
   /** The guest was told, or can't be; null while a message is still to go */
   toldAt: timestamp('told_at', { withTimezone: true }),
   doneAt: timestamp('done_at', { withTimezone: true }),
+  /** Moved, and the guest asked for their money back in time (#1336): they have no ticket from then, and all of it goes back whenever staff cancel it */
+  askedBackAt: timestamp('asked_back_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
 }, t => [
   unique('hunt_ticket_booking_once').on(t.ticketId, t.bookingId, t.fromDate),

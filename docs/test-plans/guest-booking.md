@@ -459,7 +459,7 @@ After a trip, its booking page asks for stars and a few words for each stop. A p
 ### L2. The card · 3 min · sysadmin
 **Steps:** On the Sunday, open A's link on a phone. Then D's and E's.
 
-**Expected:** A: **How was it?** near the top, the walk with five stars, none filled, and "Open until \<30 days after the trip>. A stop's page shows its average once 3 bookings have rated it." **Send my rating** can't be pressed yet. D and E have no card.
+**Expected:** A: **How was it?** near the top, the walk with five stars, none filled, and "Open until \<30 days after the trip>. Everyone sees a stop's average, on its page and in our lists, once 3 bookings have rated it. It moves a few ratings at a time, so yours is hard to pick out." **Send my rating** can't be pressed yet. D and E have no card.
 
 ### L3. Stars and a few words · 4 min · sysadmin
 **Steps:** On A, tap the fourth star, write "Atta waited for us. Ring me on 024 123 4567" and send it.
@@ -525,6 +525,15 @@ After a trip, its booking page asks for stars and a few words for each stop. A p
 **Steps:** On the Tuesday, in System → Gift cards and codes → **Settings**, switch **Referral codes** on (reason "Section L"). Wait until 20 past the next hour, when codes are made. Open A's page from L1 and the funeral's from L14, and look under **Group** on each. Switch referral codes off again.
 
 **Expected:** A's page has **Send a friend your code** with a code. The funeral's page has no such card and no code anywhere on it.
+
+### L16. A look before and after gives nobody away · 6 min · sysadmin
+**Steps:**
+1. After L11, with the walk at "4.3 out of 5, from 3 ratings", open its page and the planner's ideas on another phone.
+2. Change A's rating to 1 star. Look at both again, and at Catalogue → **Ratings**.
+3. Change A's to 5 stars, then to 1 star again, and B's to 4 stars. Look again.
+4. Put them back: A 4, B 5. Look at the tab once more.
+
+**Expected:** 2 and 3: the page and the ideas still say 4.3 from 3, however often a guest changes theirs. The Ratings tab has each change at once: after 2, "3.3 out of 5, from 3 ratings. Guests see 4.3 from 3 until 3 more new ratings."; after 3, "3 out of 5, from 3 ratings. Guests see 4.3 from 3 until 3 more new ratings." 4: "4.3 out of 5, from 3 ratings. On its page." The figures move, all together, once three more bookings have rated the walk.
 
 ## M. The platform's name (#870)
 

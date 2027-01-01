@@ -7,6 +7,9 @@
  *   that was on it, once a booking; a cancelled trip or a funeral (#885) never;
  * - the product's page, its API and its structured data show nothing until
  *   enough have rated it, then the same average and count;
+ * - after that they move only once three more bookings have rated it, in every
+ *   place at once, however often others change theirs, so a look before a trip and after it says nothing about its
+ *   guest (#1202, D523);
  * - words wait for a person; the ones kept private, the ones waiting, the
  *   booking and the guest's name are on no public page; phone numbers and
  *   emails are taken out before they are kept;
@@ -23,7 +26,7 @@
  * what it made. Refuses to run when NODE_ENV=production.
  */
 import { randomUUID } from 'node:crypto'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import pg from 'pg'
 import { checker, inDays, person, withTwoStep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
@@ -129,11 +132,15 @@ try {
   await rate(first, 5, 'Lovely, the captain waited')
   check((await one(`SELECT count(*)::int AS n FROM trip_rating WHERE product_id = $1`, [productId])).n === 1, 'rating again replaces it: one a booking')
   await rate(other, 4, `${NAME} says the boat was wet`)
-  for (const stars of [4, 5]) await rate(await went(), stars)
+  const more = [await went(), await went()]
+  await rate(more[0], 4)
+  await rate(more[1], 5)
   let a = await api()
   let html = await page()
   check(a.rating === null && !html.includes('Guests who went') && !html.includes('AggregateRating'), `four ratings: nothing on the page, its API or its structured data (got ${JSON.stringify(a.rating)})`)
-  await rate(await went(), 5)
+  const fifth = await went()
+  await rate(fifth, 5)
+  const five = [first, other, ...more, fifth].map(x => x.code)
   a = await api()
   html = await page()
   const ld = [...html.matchAll(/<script[^>]*application\/ld\+json[^>]*>(.*?)<\/script>/gs)].map(m => m[1]).join(' ')
@@ -173,16 +180,68 @@ try {
   const stay = (await one(`SELECT id, slug FROM product WHERE slug = 'senchi-f2' ORDER BY created_at LIMIT 1`))
   const stays = async () => (await guest('GET', `/api/stays?date=${inDays(20)}&nights=2&guests=2`, undefined, from())).json.stays.find(x => x.slug === stay.slug)
   check((await stays())?.rating === null, 'a stay nobody has rated has none')
-  await db.query(`INSERT INTO trip_rating (id, organization_id, booking_id, product_id, stars, words_state) SELECT gen_random_uuid(), organization_id, id, $2, 5, 'none' FROM booking WHERE code = ANY($1) ORDER BY created_at LIMIT 5`, [codes, stay.id])
+  await db.query(`INSERT INTO trip_rating (id, organization_id, booking_id, product_id, stars, shown_stars, words_state) SELECT gen_random_uuid(), organization_id, id, $2, 5, 5, 'none' FROM booking WHERE code = ANY($1) ORDER BY created_at LIMIT 5`, [codes, stay.id])
   check(JSON.stringify((await stays())?.rating) === JSON.stringify({ average: 5, count: 5 }), 'rated by five, the stays list has it')
   // The gates measure the stays list with one that is rated
   if (process.env.KEEP_RATINGS !== '1') await db.query(`DELETE FROM trip_rating WHERE product_id = $1 AND booking_id IN (SELECT id FROM booking WHERE code = ANY($2))`, [stay.id, codes])
-  // One guest changes theirs: the list and the page move together, or the difference would be what they gave
-  await inList(SLUG)
-  await rate(first, 1)
-  const [lists, now] = [(await inList(SLUG))?.rating, (await api()).rating]
-  check(lists?.average === 3.8 && now.average === 3.8 && /<b[^>]*>3\.8<\/b> out of 5/.test(await partnerHtml()), `a rating changed shows in the list as soon as on its page (${lists?.average}, ${now.average})`)
+
+  console.log('== they move only with several guests (#1202, D523)')
+  /** What a stranger reads in each place, as one line: the page, its API and structured data, the list, the public API, the partner's page */
+  const everywhere = async () => {
+    const [a2, l2, v2, vp, h2, p2] = [(await api()).rating, (await inList(SLUG))?.rating, (await guest('GET', `/api/v1/experiences/${SLUG}`, undefined, from())).json.rating, (await guest('GET', `/api/v1/partners/${partnerSlug}`, undefined, from())).json.rating, await page(), await partnerHtml()]
+    const said = [[a2?.average, a2?.count], [l2?.average, l2?.count], [v2?.average, v2?.count], [vp?.average, vp?.count], [/"ratingValue":\s*([\d.]+)/.exec(h2)?.[1], /"ratingCount":\s*(\d+)/.exec(h2)?.[1]], [/<b[^>]*>([\d.]+)<\/b> out of 5, from/.exec(p2)?.[1], /out of 5, from (\d+) ratings/.exec(p2)?.[1]]].map(x => x.join('/'))
+    return new Set(said).size === 1 ? said[0] : said.join(' ')
+  }
+  const looks = [await everywhere()]
+  const sixth = await went()
+  await rate(sixth, 1)
+  looks.push(await everywhere())
+  // Three who counted already change theirs, one of them again and again
+  for (const n of [1, 5, 1]) await rate(first, n, 'Lovely, the captain waited')
+  await rate(other, 3, `${NAME} says the boat was wet`)
+  await rate(more[0], 3)
+  looks.push(await everywhere())
+  check(looks.join() === '4.6/5,4.6/5,4.6/5', `a new guest's one star, then others changing theirs, one of them three times: nothing moves anywhere, before or after (got ${looks})`)
+  const hostSees = (await host()).products.find(x => x.id === productId)
+  check(hostSees.average === 3 && hostSees.count === 6 && hostSees.shown.average === 4.6 && hostSees.shown.count === 5 && hostSees.more === 2, `the host sees each as it comes, and what guests see (got ${JSON.stringify(hostSees)})`)
+  // Left out by 82Brands while two more come, then counted again: it is the third
+  const leave = body => withTwoStep(db, adminEmail, async () => answer((await host()).ratings.find(x => x.code === sixth.code).id, body))
+  const wentOut = (await leave({ action: 'leave_out', reason: 'Ratings check, for a moment' })).status
+  await rate(await went(), 5)
+  await rate(await went(), 4)
+  const withTwo = await everywhere()
+  const back = (await leave({ action: 'count' })).status
+  check(wentOut === 200 && back === 200 && withTwo === '4.6/5' && await everywhere() === '3.4/8', `with the third new one they move together, everywhere at once, the changed ones too (got ${withTwo}, ${await everywhere()})`)
   await rate(first, 5, 'Lovely, the captain waited')
+  await rate(other, 4, `${NAME} says the boat was wet`)
+  await rate(more[0], 4)
+  check(await everywhere() === '3.4/8', 'three put back, nobody new: not yet')
+  // Two saved at the same moment, the second of them the last one needed
+  const [ninth, tenth, eleventh] = [await went(), await went(), await went()]
+  await rate(ninth, 4)
+  await Promise.all([rate(tenth, 5), rate(eleventh, 5)])
+  check(await everywhere() === '4.3/11', `two at once: both are counted (got ${await everywhere()})`)
+  // The first five alone from here, as they stood
+  await db.query(`DELETE FROM trip_rating WHERE product_id = $1 AND booking_id NOT IN (SELECT id FROM booking WHERE code = ANY($2))`, [productId, five])
+  await fresh()
+  check(await everywhere() === '4.6/5', `back to the first five (got ${await everywhere()})`)
+  // Fewer needed: a product that has them shows at once, not at its next rating
+  const walk = `${SLUG}-walk`
+  await db.query(`INSERT INTO trip_rating (id, organization_id, booking_id, product_id, stars, words_state) SELECT gen_random_uuid(), organization_id, id, $2, 5, 'none' FROM booking WHERE code = ANY($1)`, [[other.code, more[0].code], secondId])
+  const beforeFewer = (await inList(walk))?.rating
+  await set('ratings', { minRatings: 3 })
+  const fewer = (await inList(walk))?.rating
+  await set('ratings', { minRatings: 5 })
+  delete had.ratings
+  check(!beforeFewer && fewer?.average === 3.7 && fewer.count === 3 && !(await inList(walk))?.rating, `three needed instead of five: the one with three shows at once, and goes again at five (got ${JSON.stringify(beforeFewer)}, ${JSON.stringify(fewer)})`)
+  // The migration leaves what guests see as it was: in where it shows, not where too few have rated
+  const backfill = readFileSync(new URL('../supabase/migrations/0176_ratings_shown_and_order_changes.sql', import.meta.url), 'utf8').split('--> statement-breakpoint').at(-1)
+  await db.query('BEGIN')
+  await db.query(`UPDATE trip_rating SET shown_stars = NULL`)
+  await db.query(backfill)
+  const filled = (await db.query(`SELECT product_id = $1 AS main, count(*)::int AS n, count(*) FILTER (WHERE shown_stars = stars)::int AS shown FROM trip_rating WHERE product_id IN ($1, $2) GROUP BY 1 ORDER BY 1 DESC`, [productId, secondId])).rows.map(x => `${x.shown} of ${x.n}`).join()
+  await db.query('ROLLBACK')
+  check(filled === '5 of 5,0 of 3', `the migration keeps today's figures, and starts none (got ${filled})`)
 
   console.log('== the host reads the words')
   let rows = (await host()).ratings.filter(x => codes.includes(x.code))

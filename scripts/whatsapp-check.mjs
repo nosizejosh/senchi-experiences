@@ -472,6 +472,26 @@ try {
       await sleep(4000)
       check(await suppliersTold() === 1 && news().length === 4, `the suppliers of a change that ended are told once, though the guest already was (${await suppliersTold()})`)
       check(texts(GUEST_CHAT).length === 0, `and no text beside them (${texts(GUEST_CHAT).length})`)
+
+      // The stop is a public hunt that goes ahead (#1338): told once by WhatsApp, and by text only while that is still true
+      const [hunt] = (await db.query(`INSERT INTO hunt_ticket (id, organization_id, product_id, on_date, starts, ends, least, most, decide_at, if_short, rules, status, sold_then, decided_at)
+        SELECT gen_random_uuid(), l.organization_id, l.product_id, l.on_date, '12:30', '14:00', 2, 10, now() - interval '1 minute', 'refund', '{"openHours":1}', 'going', 2, now() FROM booking_line l WHERE l.id = $1 RETURNING id`, [line.id])).rows
+      await db.query(`UPDATE booking SET created_at = created_at - interval '1 hour' WHERE code = $1`, [w.code])
+      const huntNews = () => sent(GUEST_CHAT, 'hunt_news')
+      await boss.send('hunts.tickets', {})
+      await waitFor(() => huntNews().length === 1, 30_000)
+      check(huntNews().length === 1 && values(huntNews()[0])[0] === w.code && values(huntNews()[0])[1].includes(' is on: ') && texts(GUEST_CHAT).length === 0, `it's on, by WhatsApp and not by text (${huntNews().length})`)
+      const covered = async () => (await db.query(`SELECT cover FROM message_log WHERE kind = 'hunt_ticket' AND subject LIKE 'on:' || $1 || ':%' AND channel = 'whatsapp'`, [hunt.id])).rows[0]?.cover
+      const undelivered = () => db.query(`UPDATE message_log SET sent_at = now() - interval '31 minutes' WHERE kind = 'hunt_ticket' AND channel = 'whatsapp'`)
+      await db.query(`UPDATE hunt_ticket SET status = 'refunded' WHERE id = $1`, [hunt.id])
+      await undelivered()
+      // Two of the minute's runs: nothing can be seen of a text that isn't sent
+      await sleep(12_000)
+      check(!await covered() && texts(GUEST_CHAT).length === 0, 'not delivered, and called off since: no text says it is on')
+      await db.query(`UPDATE hunt_ticket SET status = 'going' WHERE id = $1`, [hunt.id])
+      await waitFor(async () => (await covered()) === 'sent', 30_000)
+      check(texts(GUEST_CHAT).length === 1 && texts(GUEST_CHAT)[0].message.includes('is on'), `still true: one text half an hour later (${texts(GUEST_CHAT).length})`)
+      await db.query(`DELETE FROM hunt_ticket WHERE id = $1`, [hunt.id])
     }
     finally {
       met.close()
@@ -857,13 +877,15 @@ try {
   check(new Set(alerts().map(m => values(m).join())).size === alerts().length && !JSON.stringify(alerts()).includes(`Wa Guest ${suffix}`) && texts(TEAM).length === 0, 'each once, no guest in any, and no text beside them')
 
   console.log('== a guest writes: the concierge, then a person')
-  await says(GUEST_CHAT, `how much for 3 of us? call me on 024 555 0177, booking SNCH-AB12CD`)
+  await says(GUEST_CHAT, `hi, this is Xanthe Darkwah. how much for 3 of us? call me on 024 555 0177, booking SNCH-AB12CD`)
   await waitFor(() => lastText(GUEST_CHAT).startsWith('That day'), 25_000)
   const lines = sent(GUEST_CHAT).filter(m => m.text).map(m => m.text.body)
   check(lines.length === 2 && lines[0].startsWith('Hello, I\'m an AI helper. What you write here goes to Anthropic') && lines[0].includes('talk to a person'), 'first, that an AI answers, whose, and how to get a person')
   check(lastText(GUEST_CHAT).startsWith('That day is GH₵789.') && lastText(GUEST_CHAT).includes(`${H}/plan/lake-day-out`), `the engine's price and a link to the plan (${lastText(GUEST_CHAT).slice(0, 80)})`)
   const seen = asked.join('\n')
   check(!seen.includes('555 0177') && !seen.includes('AB12CD') && !seen.includes('240000094') && seen.includes('[number removed]') && !seen.includes('change_plan'), 'the model got no number or code, and not the planner\'s screen tool')
+  const inbox = (await db.query(`SELECT messages::text AS words FROM whatsapp_chat ORDER BY created_at DESC LIMIT 20`)).rows.map(x => x.words).join()
+  check(!/Xanthe|Darkwah/.test(seen) && seen.includes('this is [name removed]. how much') && inbox.includes('this is Xanthe Darkwah'), 'nor their name, which the host\'s Inbox keeps for whoever answers (#1201)')
   await hook(message(GUEST_CHAT, { type: 'audio', audio: { id: '1' } }))
   await waitFor(() => lastText(GUEST_CHAT).startsWith('I can\'t listen'), 15_000)
   check(lastText(GUEST_CHAT).startsWith('I can\'t listen to voice notes'), 'a voice note is asked to be typed')

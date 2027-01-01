@@ -167,4 +167,128 @@ Tests for a hunt between one group's teams (#934, D383, D386). Expected results 
 2. Tap **The money arrived** and give today and a reference.
 3. After that hunt has ended (D1), look again a few minutes later.
 
-**Expected:** 1: "With thanks to Hill Road Mall" is on every card, and not on the list of where they go. The hunt's page, its lobby and its result don't name it. 2: "GH₵500.00 agreed, arrived" and the day; **Take it off** is gone. 3: with 2 players, "Too few people played to give numbers without saying who they were." With 5 or more: how many played, how many finished ("not given" when only one or two did, or didn't), and "Clips shared: not counted yet".
+**Expected:** 1: "With thanks to Hill Road Mall" is on every card, and not on the list of where they go. The hunt's page, its lobby and its result don't name it. 2: "GH₵500.00 agreed, arrived" and the day; **Take it off** is gone. 3: with 2 players, "Too few people played to give numbers without saying who they were." With 5 or more: how many played, how many finished ("not given" when only one or two did, or didn't), and "Clips shared:" and a number.
+
+## H. Ticket holders play
+
+Start with F2's hunt: least 4, most 6, its second day a week later, its product on sale. H2 needs two phones.
+
+### H1. Set the scene · 8 min · sysadmin
+**Steps:**
+1. Put `Test ticket hunt` on sale for a new day 20 days ahead, as in F1 and F2, with the prize `Lunch for the winning team`. Put its product on sale.
+2. Book 3 tickets on its page and pay, then book 1 more as another guest and pay. Keep both bookings' links.
+3. After the cutoff (72 hours before the start) look under **By the ticket** and tap **Open the hunt**. Choose 2 teams, name one marshal with a number, say nobody crosses a road, tick the three yeses and open it.
+
+**Expected:** 1: it is listed as **On sale**. 3: before the cutoff the button isn't there. After it, the card says **Goes ahead**, "4 had paid when it was decided." and "Nobody can join a team yet: name its marshals and open the hunt." The form has no plan, day or times to fill in, and says "4 people have a ticket, or are paying for one now." Opened, the list says "by the ticket, Test ticket hunt", and one team has 4 still to come.
+
+### H2. Its page · 3 min · guest
+**Steps:**
+1. Before anyone has bought, open the hunt's page, `/experiences/test-ticket-hunt`.
+2. Tap **+** and **−**.
+
+**Expected:** 1: "Open to anyone" and "18 and over", the day, the prize, "Four more and it's on" over four empty spots, "0 have a ticket. It goes ahead with 4, and there's room for 6.", then "If there aren't 4 by" the cutoff, and that it moves to the second day or all your money goes back. 2: the number on the button and its total change together, and it stops at 6.
+
+### H3. The card on the booking · 4 min · guest
+**Steps:**
+1. Open the booking for 3 tickets before the cutoff.
+2. Open it again once the hunt goes ahead, and again once it has been opened (H1).
+
+**Expected:** 1: under the ticket, "1 more" in words ("One more and it's on") with 3 of 4 spots filled, and **Bring a friend**. 2: "It's on", how many of you, the day and the time; first "The lobby opens once the marshals are set.", then **Open the lobby**.
+
+### H4. 18 and over · 4 min · guest
+**Steps:**
+1. Tap **Open the lobby**. Tap **Take my place** with no name, then with `www.example.com`.
+2. Write `Yaa`, tap **Take my place**, then **No, I'm not**.
+3. Tap **Someone else has the phone now**, write `Yaa` again and tap **Yes, I'm 18 or over**.
+
+**Expected:** 1: "Give a first name: letters only, up to 30." each time. 2: "Are you 18 or over?" with two sentences, then "This one is for 18 and over" and "I kept nothing about you." 3: the lobby, "You're with the friends on your booking.", You, and "3 on the way" when the fourth ticket is on your team.
+
+### H5. Friends, and strangers · 4 min · guest
+**Steps:**
+1. In the lobby tap **Send the link** and open it on a second phone as `Kofi`. Look at the first phone again.
+2. Open the other booking's link as `Ama`. Tap **Join** on the other team, then look at the first phone.
+
+**Expected:** 1: each sees the other by first name within 15 seconds. 2: Ama is told "You came on your own, so you're on a team with room." After she changes team the first phone shows the other team as "1 here", never her name.
+
+### H6. Another phone · 3 min · guest
+**Steps:**
+1. Let all 3 tickets in. Open the same link in a private window.
+2. Tap `Kofi` and say yes. Look at Kofi's first phone.
+
+**Expected:** 1: "All 3 tickets are in", with the three names. 2: the new window is in the lobby as Kofi, and has to say the safety lines again; the old phone shows "All 3 tickets are in".
+
+### H7. It moved, and it doesn't suit · 4 min · guest
+**Steps:**
+1. On a booking whose hunt moved to its second day, open the booking.
+2. Tap **Get my money back**, then **Keep them**. Tap it again, then **Yes, send it back**. Reload.
+
+**Expected:** 1: "It moved to" the second day, why, and until when you can ask. 2: it asks once more before anything happens, and **Keep them** (**Keep it** for one ticket) goes back. After the yes, "You asked for your money back. A person is seeing to it", and it still says so after the reload. The booking isn't cancelled until staff do it.
+
+### H8. Staff give it back · 3 min · sysadmin
+**Steps:**
+1. After H7 open **System → Payments**, card 8.
+2. Open that booking and cancel it as the guest asked.
+
+**Expected:** 1: one item: their hunt moved, they asked in time, cancel the booking. 2: the box shows all of it going back, whatever the terms and however long after they asked.
+
+### H9. They change their mind · 3 min · sysadmin
+**Steps:**
+1. After H7 open **System → Hunts → By the ticket**, before the next count.
+2. Tap **They keep their ticket**. Open the booking again, and **System → Payments**, card 8.
+
+**Expected:** 1: the hunt names the booking: it "asked for their money back: cancel the booking." 2: the line goes and the number paid goes up by its tickets; the booking says "It moved to" with **Get my money back** again, and the item is gone from card 8.
+
+## I. A group's quote for a public hunt
+
+### I1. It takes its places · 6 min · sysadmin
+**Steps:**
+1. Put a hunt on sale as in F1 with the most at 20, and its product on sale. As a guest ask to book it for 12, and as another guest for 11. Price both in **Bookings**.
+2. Pay the quote for 12. Look at the hunt under **By the ticket**, then try to book 9 tickets on its page.
+3. Pay the quote for 11.
+
+**Expected:** 2: "12 paid, 0 paying now", and 9 more can't be booked; 8 can. 3: the payment goes through, then the booking ends and all of it is refunded, since 23 would pass the 20. The hunt still says 12 paid.
+
+## J. A clip in a hunt
+
+Needs a hunt that is on, as in C1, on a phone with a camera.
+
+### J1. Film, and share it · 5 min · guest
+**Steps:**
+1. Open the hunt before your team has found anything, then find the first card and go back to the hunt.
+2. Under what you found, tap **Film a clip** and allow the camera. Record about 5 seconds and stop.
+3. Tap **Share it**, then close the share sheet. Tap it again and send it to yourself. Play it.
+4. Close the clip, then the camera.
+
+**Expected:** 1: nothing about filming until there is a flag, then "Film where you found it". 2: the picture is straight away from the back camera; the count runs "1 of 20 seconds" and on. Then "Your clip", its length, "no sound", "Anyone else in it?", and "When you share it I add one to this hunt's count of clips. I never get the clip, or who shared it." There is no **Add to our album**. 3: what you sent plays, with the hunt's title, your team, the day and the site's name along the bottom. 4: you are back at the hunt, at the same button, and the camera's light is off.
+
+### J2. No camera · 2 min · guest
+**Steps:**
+1. Tap **Film a clip** and refuse the camera.
+
+**Expected:** "I can't use your camera. Allow it for this site in your phone's settings, then try again." and **Try again**. The hunt goes on as before.
+
+### J3. What the sponsor is told · 3 min · sysadmin
+**Steps:**
+1. After J1's hunt ends, with a sponsor on it and 5 players or more, read its report. Share another clip from the result, and look again.
+
+**Expected:** "Clips shared:" and how many were sent; one more after the second. With under 5 players there is no number at all.
+
+## K. A sponsor's invoice
+
+Start with a sponsor on a hunt for GH₵5,000, its money not arrived (G2, step 1).
+
+### K1. Raise it, and void it · 6 min · sysadmin
+**Steps:**
+1. In **System → Hunts → Sponsors** look at the sponsored hunt. Tap **Who to bill** on the sponsor and give `Hill Road Mall Ltd`, an address and the TIN `C0012345678`.
+2. Tap **Raise its invoice**, give `PO 12`, and raise it. Open its number.
+3. Tap **Void the invoice** with a reason, open the same number again, and raise another.
+
+**Expected:** 1: "To raise its invoice, say who to bill, above." until you do; then **Raise its invoice** is there. 2: a PDF, `Invoice SPN-2027-0001` or the next number, to Hill Road Mall Ltd with its TIN and PO 12, "Sponsorship of a treasure hunt on" the day, 5,000.00, and "Due by bank transfer". The hunt's title isn't on it. **Take it off** is gone. 3: the first says VOID and why; the second has the next number.
+
+### K2. Its money, by month · 4 min · sysadmin
+**Steps:**
+1. Tap **The money arrived** and give today and a reference. Open the second invoice again.
+2. Look at **Sponsors' money by month**, tap **Copy for a sheet** and paste it into one.
+3. Look at **System → Rules**, R4, the next morning.
+
+**Expected:** 1: "Paid" and the day. 2: this month has GH₵5,000.00 invoiced once and arrived, and nothing **not invoiced**; the paste is six columns. 3: both of R4's figures are up by the amount, less its taxes.

@@ -12,10 +12,10 @@ import type { AiDeskId } from '../../layers/concierge/shared/utils/aiDesks'
 const SHARED = ['tests/ai/cases.ts', 'tests/ai/run.ts', 'tests/ai/engine.ts', 'tests/ai/sets/build.ts', 'layers/concierge/server/utils/conciergeModels.ts', 'layers/concierge/server/utils/deskCall.ts', 'layers/concierge/server/utils/conciergeTools.ts', 'layers/concierge/server/utils/deskTools.ts', 'layers/concierge/server/lib/quoteWords.ts']
 /** What else a desk's cases are made of, or held to: its own work beside the gateway's */
 const MORE: Partial<Record<AiDeskId, string[]>> = {
-  // Leads for the atlas (#1111): what the desk is asked, and what is kept of its answer
-  supply: ['layers/field/shared/utils/atlasDiscovery.ts'],
+  // Leads for the atlas (#1111), and the week's field reports (#1328): what the desk is asked, and what is kept of its answer
+  supply: ['layers/field/shared/utils/atlasDiscovery.ts', 'layers/field/shared/utils/fieldReportGroups.ts', 'layers/shared/shared/utils/knownNames.ts'],
   sales: ['tests/ai/sets/salesWork.ts', 'layers/pipeline/server/lib/salesDeskWork.ts', 'layers/pipeline/shared/utils/salesDesk.ts'],
-  growth: ['tests/ai/sets/growthWork.ts', 'layers/memories/server/lib/contentQueueWork.ts', 'layers/memories/shared/utils/contentQueue.ts', 'layers/memories/shared/utils/contentQueueRules.ts', 'layers/pipeline/shared/utils/salesDesk.ts']
+  growth: ['tests/ai/sets/growthReply.ts', 'layers/booking/shared/utils/reviewReplyDesk.ts', 'layers/shared/shared/utils/knownNames.ts', 'tests/ai/sets/growthWork.ts', 'layers/memories/server/lib/contentQueueWork.ts', 'layers/memories/shared/utils/contentQueue.ts', 'layers/memories/shared/utils/contentQueueRules.ts', 'layers/pipeline/shared/utils/salesDesk.ts']
 }
 /** The photos a desk's cases show, each a file of its own: another picture is another set (#1264) */
 const photosDir = (desk: AiDeskId) => `tests/ai/photos/${desk}`

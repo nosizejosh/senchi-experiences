@@ -105,6 +105,15 @@ Tests for System → Sales → Content queue: photos guests allowed for public u
 
 **Expected:** "It has no photo the partner uploaded. A photo by link can't be in a kit: ask them to upload one in Experiences." **Write the words** can't be tapped.
 
+### D3. The partner takes it · 5 min · sysadmin
+**Steps:**
+1. After D1, sign in on a phone as that partner's owner or admin and open **Home**.
+2. Tap **Copy the message** and paste it in a note. Tap **Download the picture**.
+3. Sign in as a member of that partner who is neither, and as another partner's owner, and look at Home.
+4. Take the product off sale. As the owner, tap **Download the picture** again without reloading.
+
+**Expected:** 1: **Tell your customers**, with the picture and the message. 2: the message ends with "Image made with AI." and a link ending `?ref=<their address>`; the file's name has `-ai-made-` in it. 3: neither has **Tell your customers**. 4: "This kit can't be used any more", and the card goes.
+
 ## E. Switched off again
 
 ### E1. What was approved waits · 4 min · sysadmin

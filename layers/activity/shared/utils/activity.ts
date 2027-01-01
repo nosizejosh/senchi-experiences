@@ -33,7 +33,7 @@ const REFERENCES = [
   /^GC-[0-9A-F]{8}-\d{1,4}$/,
   /^PO-\d{8}-\d{2,4}$/,
   /^snch_po_[a-z0-9_-]{1,60}$/,
-  /^(?:INV|BRD)-\d{4}-\d{4,6}$/,
+  /^(?:INV|BRD|SPN)-\d{4}-\d{4,6}$/,
   // Paystack's own code for a transfer
   /^TRF_[a-z0-9]{8,30}$/i
 ]
@@ -44,6 +44,8 @@ const LONG_NUMBER = /\d(?:[ .-]?\d){8,}/
 
 /** The states, outcomes and reasons our own code writes. A word someone typed isn't in it, so it is left out */
 const WORDS = new Set([
+  // Kinds of partner (layers/catalogue/shared/utils/partnerTypes.ts)
+  'cruise', 'restaurant', 'resort', 'lodge', 'driver', 'cook', 'photographer', 'banner', 'food_trays', 'laundry', 'other',
   // Booking, stop, payment, refund, payout and listing states
   'requested', 'quoted', 'awaiting_payment', 'awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed', 'cancelled', 'refunded', 'expired',
   'held', 'to_price', 'accepted', 'declined', 'pending', 'processed', 'failed', 'success', 'initialized', 'abandoned', 'mismatch',
@@ -58,6 +60,8 @@ const WORDS = new Set([
   'talking', 'agreed', 'met', 'away', 'scout',
   // What a scout's photo is of (#1103)
   'photo', 'licence', 'insurance',
+  // A car's other paper (#1118): CAR_PAPERS, layers/catalogue/shared/utils/fleet.ts
+  'roadworthy',
   // Why a scout's fee was taken back (#1107)
   'false_details', 'never_agreed',
   // Why an agreement ended, or wasn't signed (#1105)
@@ -109,6 +113,8 @@ const WORDS = new Set([
   'move', 'refund',
   // What went wrong on a trip, and whose doing it was (#1113): INCIDENT_KINDS, INCIDENT_FAULTS
   'medical', 'partner_no_show', 'vehicle_breakdown', 'weather', 'late_guest', 'complaint', 'partner', 'us', 'guest', 'nobody',
+  // The organiser's place on a day or after a change with less in it for us (#1334)
+  'no_longer_fits',
   // What needed a person (server/database/schema/alerts.ts)
   'notice_mismatch', 'payment_mismatch', 'refund_not_started', 'refund_failed', 'payment_refunded', 'payout_problem', 'notice_failed', 'reconciliation_problem', 'reconciliation_failed'
 ])
@@ -119,7 +125,7 @@ const FACTS: Record<string, FactKind[]> = {
   // States and times
   from: ['word', 'when'], to: ['word', 'when'], status: ['word'], was: ['word'], result: ['word'], outcome: ['word'], reason: ['word'], why: ['word'],
   // By what way, by whom (never who)
-  channel: ['word'], email: ['word'], sms: ['word'], whatsapp: ['word'], via: ['word'], through: ['word'], by: ['word'], kind: ['word'], when: ['word'], purpose: ['word'], method: ['word'], how: ['word'], split: ['word'], keptAs: ['word'],
+  channel: ['word'], email: ['word'], sms: ['word'], whatsapp: ['word'], via: ['word'], through: ['word'], by: ['word'], kind: ['word'], when: ['word'], purpose: ['word'], method: ['word'], how: ['word'], split: ['word'], keptAs: ['word'], reward: ['word'],
   // What it is about
   product: ['slug'], swap: ['slug'], partner: ['id'], host: ['id'], reference: ['reference'], invoice: ['reference'], booking: ['code'],
   // A person in the team, by id; their role
@@ -243,8 +249,8 @@ export function activityAction(action: string): string {
 /** The filter of an action that no rule of `activityKind()` names, by the part before its first dot */
 const KIND_OF: Record<string, ActivityKind> = {
   booking: 'booking', company: 'booking', referral: 'booking', rating: 'booking',
-  product: 'product', schedule: 'product', trail: 'product', hunt_ticket: 'product', sponsor: 'product', clash: 'product', channel: 'product', in_stay: 'product', theme: 'product', content: 'product',
-  tripdays: 'booking', incident: 'booking', rules: 'settings', risk: 'settings', corrective: 'settings', codes: 'settings', promo: 'settings', founding: 'settings', concierge: 'settings', taxes: 'settings',
+  product: 'product', vehicle: 'product', schedule: 'product', trail: 'product', hunt_ticket: 'product', sponsor: 'product', clash: 'product', channel: 'product', in_stay: 'product', theme: 'product', content: 'product',
+  fleet: 'settings', tripdays: 'booking', incident: 'booking', rules: 'settings', risk: 'settings', corrective: 'settings', codes: 'settings', promo: 'settings', founding: 'settings', concierge: 'settings', taxes: 'settings',
   auth: 'team', brand: 'team', organiser: 'team', org: 'team', profile: 'team', user: 'team', application: 'team', created_by_platform: 'team', host_requested: 'team', kind_changed: 'team', change_email: 'team',
   come_back: 'message', reset_password: 'message', verification: 'message', change_email_link: 'message', change_email_notice: 'message', in_stay_order_late: 'message'
 }
@@ -253,7 +259,7 @@ const KIND_OF: Record<string, ActivityKind> = {
 export function activityKind(action: string): ActivityKind {
   if (/^guest\.|\.chat_read$|\.conversation_read$|\.questions_read$|\.numbers_read$|\.export(?:ed)?$|\.contact_opened$|^agreement\.read$|^file\.opened$|^memory\.photo_opened$/.test(action)) return 'access'
   if (action.startsWith('team.')) return 'team'
-  if (/^(?:payment|payout|payee|gift_card|split|affiliate|scout_pay|host_charge|invoice)\.|^sponsor\.paid$|^booking\.(?:transfer_|payment_|refund|split|paid$|share_|charge_shares|on_credit|in_stay_on_credit|in_stay_cancelled|cancelled$|price_adjusted|organiser_reward$)|^company\.credit_|^referral\.rewarded|^tip\.(?:earned|reward_)|^brand\.invoice_|^payout_|^partner_payout$|^refund_requested$/.test(action)) return 'money'
+  if (/^(?:payment|payout|payee|gift_card|split|affiliate|scout_pay|host_charge|invoice)\.|^sponsor\.(?:paid$|invoice_|billing_)|^booking\.(?:transfer_|payment_|refund|split|paid$|share_|charge_shares|on_credit|in_stay_on_credit|in_stay_cancelled|cancelled$|price_adjusted|organiser_reward$)|^company\.credit_|^referral\.rewarded|^tip\.(?:earned|reward_)|^brand\.invoice_|^payout_|^partner_payout$|^refund_requested$/.test(action)) return 'money'
   if (/^(?:partner|partner_check|listing|prospect|agreement|field_area|field_report|check_in|atlas|guide|tip|starter|place)\.|^schedule\.(?:partner_|host_told)|^booking\.(?:line_|move_|weather_change_(?:accepted|declined))/.test(action)) return 'partner'
   if (/^booking\.(?:message_sent|payers_reminded)$|^push_|^whatsapp\./.test(action)) return 'message'
   return KIND_OF[action.split('.')[0]!] ?? 'system'
@@ -262,7 +268,7 @@ export function activityKind(action: string): ActivityKind {
 /** Keys whose value is often typed, or a provider's own words: one of our words is a fact, anything else is kept beside the event (`trace()`) */
 const BESIDE = { about: ['stop', 'company', 'product', 'label'], reason: ['reason', 'why', 'note'], error: ['error', 'failure', 'result', 'email', 'sms', 'whatsapp'] } as const
 /** Runs of digits that are ours: ids, references and days */
-const OURS = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b(?:INV|BRD)-\d{4}-\d{4,6}\b|\bPO-\d{8}-\d{2,4}\b|\bGC-[0-9A-F]{8}-\d{1,4}\b|\b[A-Z]{2,6}-[A-HJ-NP-Z2-9]{6}(?:-P?\d{1,4}){0,2}\b|\b20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?![\d-])(?:[T ]\d{2}:\d{2}(?::\d{2})?)?|\b\d{1,2}\/\d{1,2}\/20\d{2}\b/g
+const OURS = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b(?:INV|BRD|SPN)-\d{4}-\d{4,6}\b|\bPO-\d{8}-\d{2,4}\b|\bGC-[0-9A-F]{8}-\d{1,4}\b|\b[A-Z]{2,6}-[A-HJ-NP-Z2-9]{6}(?:-P?\d{1,4}){0,2}\b|\b20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?![\d-])(?:[T ]\d{2}:\d{2}(?::\d{2})?)?|\b\d{1,2}\/\d{1,2}\/20\d{2}\b/g
 /** Nine digits or more, however someone spaced them, are a phone */
 const PHONE = /\+?\(?\d(?:[\s()./-]{0,3}\d){8,}/g
 

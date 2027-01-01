@@ -1,3 +1,7 @@
+import { and, eq } from 'drizzle-orm'
+import { member } from '~~/server/database/schema'
+import { getAdminDB } from '~~/server/utils/db-admin'
+import { onTheTeam } from '~~/server/utils/teamGate'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { getAuthSession } from '~~/server/utils/auth'
 import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
@@ -46,6 +50,12 @@ export default defineEventHandler(async (event) => {
         : path === 'idempotencyKey' ? 'Missing booking key. Reload the page and try again.'
           : PLAN_REQUEST_HELP
     throw createError({ statusCode: 400, statusMessage: msg })
+  }
+
+  // Somebody from a team books for a guest, who is the only one who can answer the box for offers (#1331, D542)
+  if (session?.user && parsed.data.offers) {
+    const [team] = await getAdminDB().select({ id: member.id }).from(member).where(and(eq(member.userId, session.user.id), onTheTeam)).limit(1)
+    if (team) parsed.data.offers = undefined
   }
 
   // From a shared plan (#101, D177): only an organiser of the group, by the token on their phone; the trip is

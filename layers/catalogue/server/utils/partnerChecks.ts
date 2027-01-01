@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gte, inArray, isNull, ne, notInArray, sql } from 'drizzle-orm'
+import { v7 as uuidv7 } from 'uuid'
 import { booking, bookingLine, file, organization, partnerCheck, product, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { trace } from '../../../activity/server/utils/trace'
@@ -12,6 +13,8 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
  * products may be published and stay on sale, and what guests are told.
  */
 
+type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]>[0]
+
 /** The checks a host keeps, not archived, by partner organisation */
 export async function keptChecks(hostId: string, partnerOrgIds: string[]): Promise<Map<string, KeptCheck[]>> {
   const out = new Map<string, KeptCheck[]>()
@@ -23,6 +26,17 @@ export async function keptChecks(hostId: string, partnerOrgIds: string[]): Promi
     .where(and(eq(partnerCheck.organizationId, hostId), inArray(partnerCheck.partnerOrganizationId, ids), isNull(partnerCheck.archivedAt)))
   for (const r of rows) out.set(r.partner, [...(out.get(r.partner) ?? []), { kind: r.kind, expiresOn: r.expiresOn }])
   return out
+}
+
+/** Writes one check down. The caller has looked at who asks, the days, and that the document is in this host's own Files (the database refuses another's) */
+export async function addPartnerCheck(c: { hostId: string, host: string, partnershipId: string, partnerId: string, kind: CheckKind, checkedOn: string, expiresOn: string, fileId: string | null, note: string | null, by: string }, tx?: Tx): Promise<string> {
+  const id = uuidv7()
+  await (tx ?? getAdminDB()).insert(partnerCheck).values({
+    id, organizationId: c.hostId, partnershipId: c.partnershipId, partnerOrganizationId: c.partnerId,
+    kind: c.kind, checkedOn: c.checkedOn, expiresOn: c.expiresOn, fileId: c.fileId, note: c.note, checkedBy: c.by
+  })
+  await trace({ action: 'partner_check.add', userId: c.by, subject: { type: 'partnership', id: c.partnershipId }, facts: { host: c.host, check: id, kind: c.kind, expiresOn: c.expiresOn, document: !!c.fileId } }, tx)
+  return id
 }
 
 /** Every check a host keeps for one partner, archived ones too, newest first, for the back office */

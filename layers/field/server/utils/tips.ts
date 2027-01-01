@@ -5,6 +5,7 @@ import { hasStopped, sendToPhone } from '~~/server/utils/messageLog'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
 import { giftCardToken } from '../../../booking/server/utils/giftCards'
+import { notAScout } from '../../../booking/server/utils/referrals'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
 import { template } from '../../../messaging/shared/utils/templates'
 import { ruleLimits } from '../../../rules/server/utils/rulebook'
@@ -125,7 +126,7 @@ export async function tipsOffice() {
   const people = await db.select({ s: tipSpotter, tips: sql<number>`(select count(*)::int from tip x where x.spotter_id = ${tipSpotter.id})`, waiting: sql<number>`(select coalesce(sum(amount_pesewas), 0)::int from tip_reward r where r.spotter_id = ${tipSpotter.id} and r.state = 'waiting')`, waits: sql<string | null>`(select max(waits) from tip_reward r where r.spotter_id = ${tipSpotter.id} and r.state = 'waiting')`, payee: affiliate.name })
     .from(tipSpotter).leftJoin(affiliate, eq(affiliate.id, tipSpotter.payeeId)).where(eq(tipSpotter.organizationId, org.id)).orderBy(desc(tipSpotter.updatedAt)).limit(200)
   // Who cash could go to: people and businesses in System → Gift cards and codes → Affiliates, where their tax number and account are kept
-  const payees = rules.cash === 'on' ? await db.select({ id: affiliate.id, name: affiliate.name }).from(affiliate).where(isNull(affiliate.organiserId)).orderBy(asc(affiliate.name)) : []
+  const payees = rules.cash === 'on' ? await db.select({ id: affiliate.id, name: affiliate.name }).from(affiliate).where(canBePaid()).orderBy(asc(affiliate.name)) : []
   return {
     on: rules.tips === 'on', cash: rules.cash === 'on', limitDays: limit, maxPercent: limits.maxPercent, personPesewas: limits.personPesewas, monthPesewas: Number(rules.monthPesewas), givenPesewas: given.all,
     waiting: lines(open), done: lines(done), categories: await atlasCategories(db), payees,
@@ -275,12 +276,15 @@ export async function heardOfAll(): Promise<Map<string, string>> {
   return new Map(tips.flatMap(t => entries.has(t.entry!) ? [[entries.get(t.entry!)!.id, heardWords(siteBrand().name, !!t.photoId)] as const] : []))
 }
 
+/** Who a spotter's cash can go to: the affiliates a person added. Never a tour organiser's row, nor a scout's (#1407), whose payouts add up what those earn and would leave the tips out */
+const canBePaid = () => and(isNull(affiliate.organiserId), notAScout)
+
 /** Paid in cash, as this payee, or in trip credit (null). Cash has to be on (D508) */
 export async function payAs(by: string, spotterId: string, payeeId: string | null) {
   const org = await platformOrg()
   if (payeeId && (await rulesNow(TIP_RULES)).cash !== 'on') throw refuse(409, 'Rewards in cash are off. They stay off until the accountant has said how they are taxed.')
   return await getAdminDB().transaction(async (tx) => {
-    if (payeeId && !(await tx.select({ id: affiliate.id }).from(affiliate).where(and(eq(affiliate.id, payeeId), isNull(affiliate.organiserId))).limit(1)).length) throw refuse(422, 'Choose who is paid.')
+    if (payeeId && !(await tx.select({ id: affiliate.id }).from(affiliate).where(and(eq(affiliate.id, payeeId), canBePaid())).limit(1)).length) throw refuse(422, 'Choose who is paid.')
     const [s] = await tx.update(tipSpotter).set({ payeeId }).where(and(eq(tipSpotter.id, spotterId), eq(tipSpotter.organizationId, org.id), isNull(tipSpotter.forgottenAt))).returning({ id: tipSpotter.id })
     if (!s) throw refuse(404, 'No such spotter')
     await trace({ action: 'tip.payee_set', level: 'platform', userId: by, subject: { type: 'tip_spotter', id: spotterId }, facts: { affiliate: payeeId, method: payeeId ? 'manual' : 'gift_card' } }, tx)

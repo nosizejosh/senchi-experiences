@@ -5,15 +5,15 @@
  * those; closing throws it away. Asks about other people in it every time.
  * An album is offered only on a phone that has its key (D241), by its trip's
  * name when there are several; the clip goes
- * through the album's own queue and checks. Guest: no Nuxt UI.
+ * through the album's own queue and checks. In a hunt (#1337) it says what is
+ * counted, and `shared` tells the page once that it went. Guest: no Nuxt UI.
  */
-import type { GuestTrail } from '../../shared/utils/trail'
 import type { Clip } from '../lib/trailRecorder'
 import { MEMORY_KEY_HEADER } from '../../../memories/shared/utils/memories'
 import { readAlbumKey, useMemoriesApi } from '../../../memories/app/composables/useMemories'
 
-const props = defineProps<{ clip: Clip, trail: GuestTrail, nearWater?: boolean }>()
-const emit = defineEmits<{ close: [] }>()
+const props = defineProps<{ clip: Clip, /** Its file's name, the words that go with it, and the address they end in */ name: string, words: string, path: string, nearWater?: boolean, hunt?: boolean }>()
+const emit = defineEmits<{ close: [], shared: [] }>()
 
 const box = ref<HTMLElement | null>(null)
 const url = URL.createObjectURL(props.clip.blob)
@@ -21,17 +21,21 @@ onMounted(() => box.value?.focus())
 onBeforeUnmount(() => URL.revokeObjectURL(url))
 
 const kind = props.clip.blob.type.includes('mp4') ? 'mp4' : 'webm'
-const name = `${props.trail.slug}-treasure.${kind}`
-const file = new File([props.clip.blob], name, { type: props.clip.blob.type })
+const fileName = `${props.name}.${kind}`
+const file = new File([props.clip.blob], fileName, { type: props.clip.blob.type })
 const size = computed(() => `${Math.max(0.1, props.clip.blob.size / 1024 / 1024).toFixed(1)} MB`)
-const words = `Look what I found on ${props.trail.title}: ${location.origin}/experiences/${props.trail.slug}`
+const text = `${props.words}: ${location.origin}${props.path}`
+let told = false
 const canShare = typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })
 const said = ref('')
 
 async function share () {
   said.value = ''
   try {
-    await navigator.share({ files: [file], text: words })
+    await navigator.share({ files: [file], text })
+    // Once for a clip, however often it's sent on
+    if (!told) emit('shared')
+    told = true
   }
   catch (e) {
     // Closing the share sheet isn't a fault
@@ -51,7 +55,7 @@ function albums (): string[] {
     return []
   }
 }
-const codes = albums()
+const codes = props.hunt ? [] : albums()
 const adding = ref<'no' | 'choose' | 'busy' | 'done'>('no')
 /** Which trip each is, asked only when there is a choice to make; with no signal, its code */
 const names = ref<Record<string, string>>({})
@@ -99,7 +103,7 @@ async function addToAlbum (code?: string) {
     <button v-if="canShare" type="button" class="btn-main mt-3" @click="share">Share it</button>
     <div class="mt-2.5 flex gap-2.5">
       <button v-if="codes.length && adding !== 'done' && adding !== 'choose'" type="button" class="btn-quiet" :disabled="adding === 'busy'" @click="addToAlbum()">{{ adding === 'busy' ? 'Adding…' : 'Add to our album' }}</button>
-      <a :href="url" :download="name" :class="canShare ? 'btn-quiet' : 'btn-main'">Save it</a>
+      <a :href="url" :download="fileName" :class="canShare ? 'btn-quiet' : 'btn-main'">Save it</a>
     </div>
     <div v-if="adding === 'choose'" class="mt-3" role="group" aria-labelledby="which-h">
       <p id="which-h" class="font-bold">Which trip's album?</p>
@@ -108,6 +112,7 @@ async function addToAlbum (code?: string) {
     <p v-if="said" class="mt-3 text-sm font-bold" role="status">{{ said }}</p>
     <p v-if="kind === 'webm'" class="mt-3 text-sm">This browser made a WebM file. WhatsApp and iPhones may not play it.</p>
     <p class="mt-3 text-center text-sm">It's only on this phone until you share it. Closing throws it away.</p>
+    <p v-if="hunt" class="mt-2 text-center text-sm">When you share it I add one to this hunt's count of clips. I never get the clip, or who shared it.</p>
   </div>
 </template>
 

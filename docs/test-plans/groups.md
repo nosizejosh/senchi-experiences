@@ -1006,6 +1006,14 @@ Use three browsers, each with its own number: **Kojo**, who shares the plan (+44
 
 **Expected:** a screen reader says a link: "Going with friends? Plan it together, vote on the stops, and each pay your own share. Pick an occasion to start." After Enter the page is at **Pick an occasion**, and Tab goes on to the kinds of occasion.
 
+### S6. By way of Tell me · 3 min · guest
+**Steps:**
+1. In a new private window tap the **Going with friends?** box, then scroll up to the box at the top, type `a boat day on the lake` and send.
+2. In the sheet change the words to `a day on the boat for my birthday` and send again.
+3. Tap the first occasion, then **Show me my day**.
+
+**Expected:** 3: the day appears and **Plan it together** opens by itself, as in S1.
+
 ## T. The organiser's reward (#1100, D493)
 
 The gorge walk (`test-gorge-walk`) is GH₵235 a person. Two people and 25% stand in for eight and the whole place, so three testers are enough.
@@ -1041,3 +1049,13 @@ The gorge walk (`test-gorge-walk`) is GH₵235 a person. Two people and 25% stan
 **Steps:** With T1's settings, make the plan from T2 and, on Phone A, make the second person an organiser under **Who's in**.
 
 **Expected:** both read "25% off the place of whichever organiser books once two people have paid". Neither is told it is theirs until one of them books.
+
+### T6. A cheaper day with no room for it · 10 min · sysadmin
+**Steps:**
+1. Set the reward **On**, 2 people, 25%. Make and book the plan from T2, and split it, with a deposit: use an occasion whose split is paid by deposit (Themes, **Status**). Pay all three deposits.
+2. In Catalogue, set the gorge walk's price to GH₵215, and publish it.
+3. Open the booking in the back office, tap **Change the date**, and pick the day after.
+4. Try to move it without the last tick. Then tick **Keep today's price**. Then untick it, tick everything and move it.
+5. Open the plan. Then put the walk's price back to GH₵235, and the reward to Off, 8 and 100%.
+
+**Expected:** 3: "The plan promises the organiser a reward once enough people have paid, and the new day has no room for it", with a box to tick: **Move it, and the organiser gets no reward**. 4: the button stays grey without the tick; with the price kept, the message goes; then it moves. 5: "There is no longer money off a place on this trip. Its day changed since, and the new day's price has no room for it.", with no amount.

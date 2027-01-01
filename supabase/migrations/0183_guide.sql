@@ -47,7 +47,7 @@ CREATE INDEX "guide_page_org_idx" ON "guide_page" USING btree ("organization_id"
 CREATE UNIQUE INDEX "guide_wait_phone_idx" ON "guide_wait" USING btree ("page_id","phone") WHERE "guide_wait"."phone" is not null;--> statement-breakpoint
 CREATE UNIQUE INDEX "guide_wait_email_idx" ON "guide_wait" USING btree ("page_id","email") WHERE "guide_wait"."email" is not null;--> statement-breakpoint
 CREATE INDEX "guide_wait_page_idx" ON "guide_wait" USING btree ("page_id","created_at");--> statement-breakpoint
-CREATE UNIQUE INDEX "field_area_guide_slug_idx" ON "field_area" USING btree ("guide_slug");--> statement-breakpoint
--- The server alone reads these (D27): on, with no policy
+CREATE UNIQUE INDEX "field_area_guide_slug_idx" ON "field_area" USING btree ("guide_slug");
+--> statement-breakpoint
 ALTER TABLE "guide_page" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "guide_wait" ENABLE ROW LEVEL SECURITY;

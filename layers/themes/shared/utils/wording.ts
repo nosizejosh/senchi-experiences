@@ -9,6 +9,8 @@
  * - "Tell me when" consent: a sign-up keeps the exact sentence ticked
  *   (`consent_wording`, it can differ by occasion) and `consent_version`,
  *   which covers the privacy notice (/privacy) and the offers sentence.
+ * - Offers as they book (#1331): a booking keeps what was said to
+ *   OFFERS_AT_BOOKING, with the same version as the sign-up's.
  *
  * A version is its kind, the date its words last changed and the first 8
  * characters of their fingerprint. Change the words of /terms or /privacy,
@@ -25,6 +27,9 @@ export const AGREE_TERMS = 'I agree to the booking terms'
 
 /** The optional offers tick on a "Tell me when" sign-up */
 export const OFFERS_CONSENT = 'Also send me occasional offers. (Optional)'
+
+/** The separate, unticked box for offers on the Book sheet (#1331, D542). It names WhatsApp, the one way they go (D511) */
+export const OFFERS_AT_BOOKING = 'Also send me occasional offers on WhatsApp. I can stop them at any time. (Optional)'
 
 /** Version of /terms with AGREE_TERMS and the words around the tick on the booking page (TermsAgree.vue) */
 export const BOOKING_TERMS_VERSION = 'terms-2026-12-20-4a6668a8'

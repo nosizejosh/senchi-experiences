@@ -39,7 +39,8 @@ import { join } from 'node:path'
 import { randomInt } from 'node:crypto'
 import { siteBrand } from '../layers/themes/shared/utils/siteBrand.ts'
 import { CONCIERGE_FIXED, CONCIERGE_LIMITS, CONCIERGE_TOOLS, cedisText, planContextLine, scrubContact } from '../layers/concierge/shared/utils/concierge.ts'
-import { guestsPlannerV2 } from '../layers/concierge/server/prompts/guests-planner.v2.ts'
+import { scrubNames } from '../layers/concierge/server/lib/guestNames.ts'
+import { guestsPlannerV3 } from '../layers/concierge/server/prompts/guests-planner.v3.ts'
 import { modelCall, runTurn, THINKING_ROOM } from '../layers/concierge/server/utils/conciergeModels.ts'
 import { MODEL_RATES, parseModels } from './lib/concierge-models.mjs'
 
@@ -373,12 +374,12 @@ async function runConversation(c, m) {
   const turns = []
   let usage = { inputTokens: 0, cachedTokens: 0, outputTokens: 0 }
   for (const said of c.say) {
-    const guest = scrubContact(said).text
+    const guest = scrubNames(scrubContact(said).text).text
     const context = planContextLine({ occasion: start.name, date: ctx.plan.date, guests: ctx.plan.guests, nights: ctx.plan.nights, stops: ctx.plan.stops.map(p => ({ label: ctx.labels[typeof p === 'string' ? p : p.product] ?? p, product: typeof p === 'string' ? p : p.product })), totalText: turns.length ? null : start.total })
     history.push({ role: 'user', text: `${context}\n${guest}` })
     let r
     try {
-      r = await runTurn({ call, model, system: guestsPlannerV2.text({ siteName: siteBrand().name, today }), tools: CONCIERGE_TOOLS, history, maxCalls: CONCIERGE_LIMITS.modelCallsPerTurn, maxOutputTokens: CONCIERGE_LIMITS.maxOutputTokens, thinkingRoom: THINKING_ROOM, exec: (name, a) => tool(name, a, ctx), signal: AbortSignal.timeout(60_000) })
+      r = await runTurn({ call, model, system: guestsPlannerV3.text({ siteName: siteBrand().name, today }), tools: CONCIERGE_TOOLS, history, maxCalls: CONCIERGE_LIMITS.modelCallsPerTurn, maxOutputTokens: CONCIERGE_LIMITS.maxOutputTokens, thinkingRoom: THINKING_ROOM, exec: (name, a) => tool(name, a, ctx), signal: AbortSignal.timeout(60_000) })
     }
     catch (e) {
       r = { reply: null, steps: [], messages: history, usage: { inputTokens: 0, cachedTokens: 0, outputTokens: 0 }, error: e.message }

@@ -67,7 +67,7 @@ Three rules can write to guests about coming back. All are off until you switch 
 | A company's day | 11 months after it | Whoever booked it for the company |
 | A first trip | 90 days after, with nothing booked since | The guest who booked |
 
-**Who gets one:** only somebody whose number joined a **Tell me when** list and ticked offers there, the last time they joined one. Booking doesn't ask about offers yet (#1331), so expect few. Never somebody with a trip still to come, after a funeral weekend, or after STOP.
+**Who gets one:** only somebody who ticked the box for offers, as they booked or on a **Tell me when** list, with that same number. Their latest answer counts: a later booking or sign-up with the box left empty takes it back. Never somebody with a trip still to come, after a funeral weekend, or after STOP.
 
 **Switch one on:**
 

@@ -1,5 +1,5 @@
 import { and, eq, isNull, ne, sql } from 'drizzle-orm'
-import { file, partnerCheck, partnerProfile, partnership, product } from '~~/server/database/schema'
+import { file, partnerCheck, partnerProfile, partnership, product, vehiclePaper } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { trace } from '../../../activity/server/utils/trace'
 import { CHECK_KINDS, type CheckKind } from '../../../catalogue/shared/utils/trust'
@@ -33,6 +33,8 @@ export async function fileUses(fileId: string): Promise<string[]> {
     if (p.insurance === fileId) uses.push('a partner\'s insurance')
     if (p.safety.includes(fileId)) uses.push('a partner\'s safety document')
   }
+  // A car's insurance or roadworthy certificate (#1118); one taken off keeps its pointer, as a check does
+  if ((await db.select({ id: vehiclePaper.id }).from(vehiclePaper).where(and(eq(vehiclePaper.fileId, fileId), isNull(vehiclePaper.archivedAt))).limit(1)).length) uses.push('a car\'s paper')
   const agreements = await db.select({ id: partnership.id }).from(partnership).where(eq(partnership.agreementFileId, fileId))
   if (agreements.length) uses.push('a signed agreement')
   const photos = await db.select({ id: product.id }).from(product).where(sql`${product.photoFileIds} @> ${JSON.stringify([fileId])}::jsonb`)

@@ -60,6 +60,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 77. [The atlas: every experience we know of](manual/77-atlas.md) (sys-admins)
 78. [Packs to check: from a scout's pack to a tried product](manual/78-packs-to-check.md) (sys-admins)
 84. [Starter places: open data, until scouts prove it](manual/84-starter-places.md) (sys-admins)
+97. [Your cars: what you hire out, prices and papers](manual/97-your-cars.md) (partners, hosts, sys-admins)
 92. [Tips: places people tell us of](manual/92-tips.md) (sys-admins)
 95. [The guide: the atlas's public pages](manual/95-guide.md) (sys-admins)
 91. [Scouts' pay: what they earned, and paying it](manual/91-scouts-pay.md) (sys-admins)
@@ -148,6 +149,7 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [56 The host brand add-on: what it changes, where it lives, who may do what](code/56-host-brand.md)
 - [58 WhatsApp: the sender, the templates, partners' Yes and No, and chats](code/58-whatsapp.md)
 - [93 Come-back messages: who is due one, the first yes, and what stops one](code/93-come-back-messages.md)
+- [97 Cars for hire: a car's record, one way of pricing, its papers, and a ride's places from real cars](code/97-fleet.md)
 - [96 The Site chat: what it does on Josh's word, and the rules it holds the line on](code/96-site-chat.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.

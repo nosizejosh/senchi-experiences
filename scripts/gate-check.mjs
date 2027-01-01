@@ -127,7 +127,6 @@ const [admin, anon, owner, hand, other, hostAdmin] = Array.from({ length: 6 }, (
 const made = { users: [], orgs: [], products: [], codes: [], eventKeys: [] }
 let ip = 0
 const events = action => q('SELECT * FROM activity_event WHERE action = $1 AND at >= $2 ORDER BY at', [action, startedAt])
-const setting = (key, value) => q('INSERT INTO platform_setting (key, value, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = now()', [key, JSON.stringify(value)])
 const host = (await one(`SELECT id FROM organization WHERE slug = 'senchi'`))?.id
 if (!host) throw new Error('Seed the catalogue first')
 
@@ -209,9 +208,8 @@ async function axe(page, name) {
 }
 const words = async page => (await page.locator('body').innerText()).replace(/\s+/g, ' ')
 
-/** A start time today that the morning message is due for now: from 05:00 a late one is; before that, one two hours and a half away (its message goes up to three hours before) */
-const minute = new Date().getUTCHours() * 60 + new Date().getUTCMinutes()
-const STARTS = minute >= 300 ? '23:59' : `${String(Math.floor((minute + 150) / 60)).padStart(2, '0')}:${String((minute + 150) % 60).padStart(2, '0')}`
+/** Late enough that every stop booked for tomorrow is still ahead; the morning message's is set just before it (#1387) */
+const STARTS = '23:59'
 
 async function work() {
   await start()
@@ -423,11 +421,13 @@ async function work() {
   await shot(g.page, 'link-8-pin-only')
 
   console.log('== the morning message')
-  await sameDayFor(12)
-  await setting('rules.messages', { tripFirstDays: 7, tripSecondDays: 2, tripTodayFrom: 300, tripTodayLead: 180, balanceDaysAhead: 3, partnerReconfirmHours: 24, reviews: 'on', reviewDays: 1, openings: 'on', openingWaitMinutes: 60, partnerAnswers: 'buttons', urgentTextMinutes: 30, undeliveredHours: 12, missesBeforePerson: 2, chatEmailGapHours: 1 })
+  // Due at any hour: the meeting (15 minutes before the stop) is an hour from now, inside the shipped 90 minutes' notice (#1387). With little of the day left, that hour is tomorrow
+  await sameDayFor(25)
   const [b1, b2] = [await book(SLUG.walk, GUEST), await book(SLUG.walk, TEXTED)]
   const live = await phone({ lat: 5.6, lng: -0.19 })
   for (const b of [b1, b2]) await moveTo(b.code, 0)
+  const soon = new Date(Math.min(Date.now() + 75 * 60_000, new Date().setUTCHours(23, 59))).toISOString().slice(11, 16)
+  await q('UPDATE booking_line SET start_time = $2 WHERE id = ANY($1)', [[b1.line, b2.line], soon])
   boss = new PgBoss({ connectionString: url, schedule: false, supervise: false })
   boss.on('error', () => {})
   await boss.start()
@@ -560,7 +560,6 @@ async function work() {
   check(!inTrail.length && !inLog.length && out.length > 1000 && !out.includes('[unhandled]'), `no name, number, pin, landmark or link in either log (event log: ${inTrail.join() || 'none'}; server: ${inLog.join() || 'none'})`)
 }
 
-const before = await q(`SELECT key, value, updated_by, updated_at FROM platform_setting WHERE key = 'rules.messages'`)
 try { await work() }
 catch (err) {
   console.error(err)
@@ -573,8 +572,6 @@ finally {
   if (photos.length) console.log(`   ${photos.length} photos' copies stay in this machine's store`)
   await stop().catch(() => {})
   closeSync(log)
-  await q(`DELETE FROM platform_setting WHERE key = 'rules.messages'`)
-  for (const x of before) await q('INSERT INTO platform_setting (key, value, updated_by, updated_at) VALUES ($1, $2, $3, $4)', [x.key, JSON.stringify(x.value), x.updated_by, x.updated_at])
   await q(`DELETE FROM message_log WHERE created_at >= $1`, [startedAt])
   await q('DELETE FROM whatsapp_event WHERE received_at >= $1', [startedAt])
   await q('DELETE FROM whatsapp_chat WHERE contact = ANY($1)', [[GUEST, TEXTED, PARTNER]])
