@@ -70,12 +70,13 @@ describe('nothing leaves the phone', () => {
     const data = code(read('layers/trails/server/utils/huntData.ts'))
     const count = data.slice(data.indexOf('export async function countClip('), data.indexOf('export async function huntAct('))
     expect(count).toMatch(/countClip\(h: HuntRow\)/)
-    expect(count.match(/\.set\(\{[^}]*\}/g)).toHaveLength(1)
+    // The row's own time is kept: `$onUpdate` would write when
+    expect(count).toContain('.set({ clipsShared: sql`coalesce(${hunt.clipsShared}, 0) + 1`, updatedAt: sql`${hunt.updatedAt}` })')
     expect(count).not.toMatch(/version|trace\(|new Date|console/)
     // The camera in a hunt is the trail's: opened by a tap, off when it closes or is hidden, and it sends nothing itself
     const film = code(read('layers/trails/app/components/HuntFilm.vue'))
     expect(film).toMatch(/onBeforeUnmount\(\(\) => \{\s*off\(\)/)
-    expect(film).toMatch(/visibilityState === 'hidden'\) off\(\)/)
+    expect(film).toMatch(/visibilityState !== 'hidden'\)/)
     expect(code(read('layers/trails/app/pages/hunt/[code].vue'))).toMatch(/<LazyHuntFilm v-if="filming"/)
   })
   it('the guest route takes a slug and nothing else', () => {

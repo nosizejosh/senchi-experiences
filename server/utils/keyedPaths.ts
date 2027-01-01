@@ -117,3 +117,6 @@ export function maskRequestError(text: string): string {
   for (const key of keys) if (key.length >= 6) out = out.split(key).join('…')
   return out
 }
+
+/** A request whose line in the access log would say what we promised not to note: that a clip was shared now (#1337, D526). One that failed is logged as any other */
+export const leftOutOfLog = (path: string, status: number): boolean => status === 204 && /^\/api\/hunts\/[^/]+\/clip\/?$/.test(path)

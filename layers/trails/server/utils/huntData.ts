@@ -186,13 +186,13 @@ function missed(teamId: string, now: number) {
   misses.set(teamId, recent.length + 1 >= TRIES ? Array.from({ length: TRIES }, () => now) : [...recent, now])
 }
 
-/** One thing a member does. Every change is made under the hunt's row, so two phones in a team can't both find the same card, or find two at once */
-/** One more clip shared from it: a number alone, and no version, event or log line that would say when or who (#1337, D526) */
+/** One more clip shared from it: a number alone. No version, event or log line, and the row's own time stays as it was: each would say when (#1337, D526) */
 export async function countClip(h: HuntRow): Promise<void> {
   if (!['on', 'over'].includes(stateOf(h))) throw refuse(409, 'There is nothing to count yet.')
-  await getAdminDB().update(hunt).set({ clipsShared: sql`coalesce(${hunt.clipsShared}, 0) + 1` }).where(eq(hunt.id, h.id))
+  await getAdminDB().update(hunt).set({ clipsShared: sql`coalesce(${hunt.clipsShared}, 0) + 1`, updatedAt: sql`${hunt.updatedAt}` }).where(eq(hunt.id, h.id))
 }
 
+/** One thing a member does. Every change is made under the hunt's row, so two phones in a team can't both find the same card, or find two at once */
 export async function huntAct(h: HuntRow, me: HuntPerson, a: HuntAct): Promise<{ ok: true, found?: string }> {
   const db = getAdminDB()
   return await db.transaction(async (tx) => {

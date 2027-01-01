@@ -33,6 +33,11 @@ const waiting = computed(() => { const n = view.value?.nextFindAt; return n && D
 const busy = ref(false)
 const typing = ref(false)
 const filming = ref(false)
+async function film() {
+  // Loaded first, so that a tap with no signal says so
+  if (await import('../../components/HuntFilm.vue').catch(() => null)) filming.value = true
+  else useGuestToast().add('The camera didn\'t load. Try again with a signal.')
+}
 const team = computed(() => view.value?.teams.find(t => t.id === view.value!.me.team)?.name ?? '')
 const refused = ref('')
 const found = ref<string | null>(null)
@@ -67,7 +72,7 @@ function openCard() {
       <p v-if="view.state === 'on'" class="mt-1 font-bold">Ends at {{ time(view.endsAt) }}</p>
       <p v-else class="mt-1.5">{{ longDay(view.startsAt) }}, {{ time(view.startsAt) }} to {{ time(view.endsAt) }}. {{ view.total }} treasures, on foot.</p>
       <p v-if="view.state === 'off'" class="off mt-4" role="status"><b>This hunt was called off.</b> {{ view.stoppedReason }}</p>
-      <HuntPlay v-else-if="playing" v-model:shown="shown" class="mt-4" :view="view" @film="filming = true" />
+      <HuntPlay v-else-if="playing" v-model:shown="shown" class="mt-4" :view="view" @film="film" />
       <HuntLobby v-else class="mt-4" :view="view" :now="now" :busy="busy" :link="byTicket ? `/hunt/${code}` : undefined" @act="act" />
 
       <section v-if="view.marshals.length && !(playing && view.state === 'on')" class="mt-7" aria-labelledby="hunt-help">
