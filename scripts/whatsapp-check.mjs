@@ -907,9 +907,11 @@ try {
   check(nothingHeld.status === 404, `asked again, there is nothing to forget (got ${nothingHeld.status})`)
   // Forgotten while the concierge is answering them: between its first line and what it then writes down
   let midway
+  const wentMidway = async () => (await db.query(`SELECT count(*)::int AS n FROM whatsapp_event WHERE note = 'chat gone'`)).rows[0].n
+  const wentBefore = await wentMidway()
   during.set('hello', async () => { midway = await withTwoStep(db, admins, () => admin('POST', '/api/admin/guests/forget', { q: GONE, expect: { bookings: 0, signups: 0 } })) })
   await goneSays('Forget me while you answer this')
-  const ended = await waitFor(async () => (await db.query(`SELECT note FROM whatsapp_event WHERE note = 'chat gone'`)).rows[0], 20_000)
+  const ended = await waitFor(async () => await wentMidway() > wentBefore, 20_000)
   const wordsLeft = (await db.query(`SELECT count(*)::int AS n FROM concierge_conversation WHERE messages::text LIKE '%Forget me while%'`)).rows[0].n
   check(midway?.status === 200 && !!ended && wordsLeft === 0 && (await chatsOf(GONE)).length === 0, `forgotten while it was being answered: no record of it is left behind (${midway?.status}, ${wordsLeft} left)`)
 
