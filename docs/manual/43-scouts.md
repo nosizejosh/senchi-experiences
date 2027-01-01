@@ -110,6 +110,15 @@ While it is on, nothing new of any partner goes on sale without an agreement bot
 
 A product made from a pack also has to pay the partner a price that was signed. To change what we pay, have the scout change the pack and the partner sign again, sign it yourself, and then change the rate on the product. The same goes for a price the partner sent from its own login, before the product goes back on sale once it has come off. How we pay a partner, net rate or commission, can't be changed while something it signed for here is on sale.
 
+## Which paper agreements need a copy
+
+Somebody types the day a paper agreement was signed. To ask for a photo or scan of it too:
+
+1. In **System → Agreements**, under **Paper agreements that need a copy**, choose **Needs a copy** for each kind of partner you want it from, and save with a reason. None does to start.
+2. For one partner that should be different, open it in Catalogue. Under **A copy of the paper agreement** choose **Needs a copy** or **No copy needed**, and say why. Only sys-admins see this.
+
+Nothing comes off sale. **Paper agreements with no copy**, on the same page, lists who has a day and still needs one. While partners sign on a phone, nothing new of theirs goes on sale until it is added. An agreement signed on a phone never needs one.
+
 ## Signing for us
 
 1. Ring them first, in [Packs to check](78-packs-to-check.md). We only sign for a partner we rang on the number their code went to.
@@ -124,7 +133,7 @@ When a scout leaves, their number stays refused. **Forget** under **No longer sc
 
 ## When an agreement looks wrong
 
-- **A product won't go on sale.** Its page says why: who hasn't signed, or that what they offer changed since. One that didn't come from a scout's pack needs the paper agreement.
+- **A product won't go on sale.** Its page says why: who hasn't signed, or that what they offer changed since. One that didn't come from a scout's pack needs the paper agreement, and its photo or scan if you ask for one.
 - **"What we pay isn't what the partner signed".** The product's rate, or what it is per, isn't one in the agreement. Put back the one it names, or have them sign the new price.
 - **"Their agreement in Catalogue says something else".** Put the cancellation terms, the day the price holds until, or the days they keep guests' details right on the partner's page, or sign on paper.
 - **Nothing in the list to choose.** Add the partner in Catalogue, with an agreement in force and paid by net rate. A partner paid by commission signs on paper.
