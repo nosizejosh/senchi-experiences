@@ -92,8 +92,9 @@ describe('guest pages without Nuxt UI', () => {
     expect(util).toMatch(/import\(['"]\.\.\/calendar\/laptopCalendar['"]\)/)
     expect(util).toMatch(/hover: hover\) and \(pointer: fine/)
   })
-  it('no guest page reaches the settings\' words by an import, however far (#1166, #1445: one line of the partner portal\'s brought the receipt and the tax settings to every stay)', () => {
+  it('no guest page reaches the tax settings or a form\'s checks by a written import, however far (#1445: one line of the partner portal\'s brought them to every stay)', () => {
     const settings = (f: string) => /\/catalogue\/shared\/utils\/tax\.ts$|Check\.ts$/.test(f)
+    // Not seen: a name Nuxt imports by itself (#1464), and a settings group's words; guest-scripts.mjs looks for both in the browser
     /** What a file fetches as it loads: not its types, and not what it imports when asked */
     const imports = (f: string) => [...read(f).matchAll(/^\s*(?:import|export)\s(?!type\b)[^;'"]*?from\s+['"](\.[^'"]+|~~\/[^'"]+)['"]/gm)]
       .filter(m => !/^\s*import\s*\{(?:\s*type\s[^,}]+,?)+\s*\}/.test(m[0]))
@@ -115,9 +116,10 @@ describe('guest pages without Nuxt UI', () => {
     expect(road('layers/catalogue/app/pages/admin/[tenant_slug]/system/taxes.vue')).not.toBeNull()
     const vue = readdirSync(join(root, 'layers')).filter(l => existsSync(join(root, 'layers', l, 'app'))).flatMap(l => files(join('layers', l, 'app'))).filter(f => f.endsWith('.vue'))
     const byName = new Map(vue.filter(f => f.includes('/components/')).map(f => [componentName(f), f]))
-    const drawn = new Set(vue.filter(f => f.includes('/pages/') && /layout: 'guest'/.test(read(f))))
-    // What a page draws as it loads; a `Lazy…` piece is fetched when it is drawn
-    for (const f of drawn) for (const m of read(f).matchAll(/<([A-Z][A-Za-z0-9]+)/g)) if (!m[1]!.startsWith('Lazy') && byName.has(m[1]!)) drawn.add(byName.get(m[1]!)!)
+    const drawn = new Set([...vue, ...files('app/pages')].filter(f => f.includes('/pages/') && /layout: 'guest'/.test(read(f))).add('app/error.vue').add('layers/themes/app/layouts/guest.vue'))
+    // What they draw, `Lazy…` pieces too: some are fetched as the page loads
+    for (const f of drawn) for (const m of read(f).matchAll(/<(?:Lazy)?([A-Z][A-Za-z0-9]+)/g)) if (byName.has(m[1]!)) drawn.add(byName.get(m[1]!)!)
+    expect([...drawn]).toContain('app/pages/index.vue')
     expect([...drawn]).toContain('layers/trails/app/components/HuntOnSale.vue')
     expect([...drawn].flatMap(f => road(f)?.join(' → ') ?? [])).toEqual([])
   })
