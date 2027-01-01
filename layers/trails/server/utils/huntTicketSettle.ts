@@ -49,7 +49,7 @@ export async function slotsFollow(productId: string) {
 /**
  * Players with a ticket paid for, in part or whole, and places somebody is
  * paying for now. Counted from the bookings, not the places: a group priced by
- * hand takes none (`takeQuotedNights()`). Someone a person still has to move
+ * hand before #1355 took none (`takeQuotedNights()`). Someone a person still has to move
  * from the first day has paid too, so the second count has them.
  */
 export async function ticketCounts(db: Pick<Db, 'execute'>, t: Pick<TicketRow, 'id' | 'productId' | 'onDate'>): Promise<{ sold: number, held: number }> {

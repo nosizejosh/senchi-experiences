@@ -155,36 +155,47 @@ export async function nightSlot(db: Db, productId: string, date: string): Promis
   return r?.id ?? null
 }
 
+/** The departure a day's stop is on: the one at its time, or the day's only one; null when it has none, or several and nobody said which */
+async function departureSlot(db: Db, productId: string, date: string, time: string | null): Promise<string | null> {
+  const all = (await db.execute(sql`select id, start_time from slot where product_id = ${productId}::uuid and on_date = ${date}::date`)).rows as Array<{ id: string, start_time: string }>
+  return (all.length === 1 ? all[0] : all.find(s => s.start_time === time))?.id ?? null
+}
+
 /**
  * A quote holds nothing (D80, D221), so when it's paid (or confirmed on
- * credit) its stays take their nights here (#274): each stay's line that
- * never had a hold gets its rooms booked on every night it covers. The host
- * agreed the stay when quoting it, so while the quote stands a night already
- * sold or closed is counted all the same. Once the quote has run out that
- * agreement is over: a late payment needs the nights still free, and the
- * answer is false, with nothing taken, when they aren't. A night the stay
- * has no slot on is left out.
+ * credit) it takes its places here: each line that never had a hold gets its
+ * stay's rooms booked on every night it covers (#274), or its people on its
+ * departure (#1355, D525). The host agreed them when quoting, so while the
+ * quote stands a night or a departure already sold or closed is counted all
+ * the same, and nobody else can buy what it took. Two things need the room to
+ * be there, and the answer is false, with nothing taken, when it isn't: a
+ * quote that has run out (that agreement is over), and a day that was sold
+ * with a most number, a public hunt's (D517). A night the stay has no slot on
+ * is left out; so is a departure nobody can name: none that day, or several
+ * and no time on the line.
  */
 export async function takeQuotedNights(tx: Db, bookingId: string): Promise<boolean> {
   const lines = (await tx.execute(sql`
-    select l.id, l.organization_id, l.product_id, l.on_date::text as from_date,
-      greatest(1, coalesce(b.nights, 1) - l.day) as nights, l.units, b.status = 'expired' as late
+    select l.id, l.organization_id, l.product_id, l.on_date::text as from_date, l.price_basis = 'night' as night,
+      case when l.arrival is null then l.start_time end as start_time,
+      greatest(1, coalesce(b.nights, 1) - l.day) as nights, l.units, b.status = 'expired' as late,
+      exists (select 1 from hunt_ticket t where t.product_id = l.product_id and t.status in ('on_sale', 'going', 'moving', 'refunding')) as most
     from booking_line l join booking b on b.id = l.booking_id
-    where l.booking_id = ${bookingId}::uuid and l.price_basis = 'night' and l.product_id is not null and l.status not in ('cancelled', 'declined')
-      and not exists (select 1 from hold h where h.booking_line_id = l.id)`)).rows as Array<{ id: string, organization_id: string, product_id: string, from_date: string, nights: number, units: number | null, late: boolean }>
+    where l.booking_id = ${bookingId}::uuid and l.product_id is not null and l.units is distinct from 0 and l.status not in ('cancelled', 'declined')
+      and not exists (select 1 from hold h where h.booking_line_id = l.id)`)).rows as Array<{ id: string, organization_id: string, product_id: string, from_date: string, night: boolean, start_time: string | null, nights: number, units: number | null, late: boolean, most: boolean }>
   const needs: Array<{ line: typeof lines[number], slotId: string, quantity: number }> = []
   for (const line of lines) {
-    const nights = Number(line.nights)
+    const nights = line.night ? Number(line.nights) : 1
     for (let n = 0; n < nights; n++) {
       const date = addDaysIso(line.from_date, n)
       await ensureSlots(line.product_id, date, tx)
-      const slotId = await nightSlot(tx, line.product_id, date)
+      const slotId = line.night ? await nightSlot(tx, line.product_id, date) : await departureSlot(tx, line.product_id, date, line.start_time)
       if (slotId) needs.push({ line, slotId, quantity: Math.max(1, Math.round((line.units ?? nights) / nights)) })
     }
   }
   if (!needs.length) return true
   await lockSlotsAndKin(tx, [...new Set(needs.map(n => n.slotId))])
-  if (lines[0]!.late && !await placesFit(tx, needs)) return false
+  if (!await placesFit(tx, lines[0]!.late ? needs : needs.filter(n => n.line.most))) return false
   for (const n of needs) {
     await tx.execute(sql`insert into hold (id, organization_id, booking_id, booking_line_id, slot_id, quantity, expires_at, status)
       values (gen_random_uuid(), ${n.line.organization_id}::uuid, ${bookingId}::uuid, ${n.line.id}::uuid, ${n.slotId}::uuid, ${n.quantity}, now(), 'converted')`)
