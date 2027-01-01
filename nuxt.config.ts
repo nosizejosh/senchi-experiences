@@ -133,7 +133,6 @@ export default defineNuxtConfig({
     // pieces of a kilobyte. Rolldown splits a module that several files use into a file of its own, and ignores Rollup's
     // `experimentalMinChunkSize`. The list is `guest-chunk.ts`; `docs/code/30-quality-gates.md` says how to see it
     $client: {
-      plugins: [preloads.plugin],
       build: {
         modulePreload: { resolveDependencies: preloads.resolveDependencies },
         rolldownOptions: { output: { codeSplitting: { groups: Object.keys(GUEST_GROUPS).map((group, n) => ({ name: groupFile(group), priority: 10 - n, test: (id: string) => guestGroup(id) === group })) } } }
@@ -143,6 +142,7 @@ export default defineNuxtConfig({
     // Messages in i18n/locales and <i18n> blocks are compiled at build time, so the
     // browser never needs the message compiler (#239).
     plugins: [
+      preloads.plugin,
       VueI18nPlugin({
         include: [resolve(__dirname, 'i18n/locales/**')],
         compositionOnly: true,
