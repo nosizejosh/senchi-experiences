@@ -1625,6 +1625,15 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/atlas-leads-check.mjs http://localhost:3000
 
+      - name: The week's field reports sorted by the Supply desk, for a person to read (#1328, D540)
+        if: matrix.group == 'company'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== the week's field reports: off by default, no guest's or safety report to a model, groups beside the reports"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/field-week-check.mjs http://localhost:3000
+
       - name: The content queue uses only photos a guest allowed, says AI, and posts nothing (#1101, D512, D513)
         if: matrix.group == 'company'
         env:
@@ -1885,6 +1894,17 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/hunt-ticket-check.mjs http://localhost:3000
 
+      - name: Ticket holders into a public hunt, 18 and over (#1336, D524)
+        if: contains(fromJSON('["money", "lighthouse-trips"]'), matrix.group)
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== its page, the card on a booking, a team for every ticket, the yes to 18 or over, strangers, a changed phone, asking for the money back"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          # Leaves one on sale and one open: the browser check plays them, the lighthouse-trips group scores their pages (.hunt-ticket-pages)
+          KEEP_HUNT_TICKET=1 SERVER_LOG=server.log NODE_ENV=test node scripts/hunt-holders-check.mjs http://localhost:3000
+          [ "${{ matrix.group }}" != money ] || NODE_ENV=test node scripts/hunt-holders-flow-check.mjs http://localhost:3000
+
       - name: Tour organisers, their page and trips open to join (#892, D415 to D418)
         if: matrix.group == 'lighthouse-trips'
         env:
@@ -2039,12 +2059,13 @@ jobs:
           for p in $INSTAY; do curl -s -o /dev/null "http://localhost:3000$p"; done
           RATED=$(cat .rating-pages 2>/dev/null)  # a past trip asking How was it? and a rated product (#742), left by the ratings check
           for p in $RATED; do curl -s -o /dev/null "http://localhost:3000$p"; done
-          export LHCI_EXTRA="$GROUP $LIVE $BOOKING $ALBUM $INSTAY $RATED $(cat .hunt-page 2>/dev/null) $(cat .around-page 2>/dev/null) $(cat .organiser-page 2>/dev/null) $(cat .sign-page 2>/dev/null)"
+          export LHCI_EXTRA="$GROUP $LIVE $BOOKING $ALBUM $INSTAY $RATED $(cat .hunt-page 2>/dev/null) $(cat .hunt-ticket-pages 2>/dev/null | cut -d" " -f1,2) $(cat .around-page 2>/dev/null) $(cat .organiser-page 2>/dev/null) $(cat .sign-page 2>/dev/null)"
           npx lhci autorun --config=./lighthouserc.cjs
           [ -n "$BOOKING" ]
           [ -n "$GROUP" ] && [ -n "$LIVE" ] && [ -n "$ALBUM" ] || { echo "::error::no .group-page, .live-page or .memories-page: a shared plan, a live day or an album wasn't measured"; exit 1; }
           [ -n "$INSTAY" ] || { echo "::error::no .in-stay-page: the flat's card wasn't measured"; exit 1; }
           [ -s .hunt-page ] && [ -s .around-page ] || { echo "::error::no .hunt-page or .around-page: a hunt or People around wasn't measured"; exit 1; }
+          [ -s .hunt-ticket-pages ] || { echo "::error::no .hunt-ticket-pages: a public hunt's page, its way in and its bookings weren't measured"; exit 1; }
           [ -s .sign-page ] || { echo "::error::no .sign-page: the partner agreement wasn't measured"; exit 1; }
           [ -s .organiser-page ] || { echo "::error::no .organiser-page: an organiser's page and an open trip weren't measured"; exit 1; }
           [ -n "$RATED" ] || { echo "::error::no .rating-pages: How was it? and a rated page weren't measured"; exit 1; }

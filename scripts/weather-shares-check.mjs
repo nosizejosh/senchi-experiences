@@ -14,6 +14,8 @@
  * - a cheaper change shrinks every share and gives each payer back their own
  *   money, sent once by staff with two-step sign-in; while it waits to be sent
  *   nobody is asked for less because of it;
+ * - where the organiser's place is free, a choice the trip has no room for isn't
+ *   offered, and the card says to ask a person (#1334);
  * - an in-stay order beside the shares is no part of them (#776);
  * - members see whose parts are in, not the others' amounts; a stranger and a
  *   member with no part can't pay one; everyone with a part is told once, by
@@ -362,6 +364,21 @@ try {
   check(r.status === 409, `once (${r.status})`)
   v = await groupView(f, 0)
   check(v.booking.payers.every(p => p.leftPesewas === 0) && v.booking.paidPesewas === 3 * CLASS, `and the plan still says GH₵300 of GH₵300 paid (${v.booking.paidPesewas})`)
+  console.log('== with the organiser\'s place free, no choice that leaves the trip under what is owed (#1334)')
+  const free = await trip()
+  o = await offers(free)
+  check(o?.swaps[0]?.differencePesewas === -less && !o.nextDayWaits, `no place given: the class is offered, as above (${o?.swaps?.[0]?.differencePesewas})`)
+  // GH₵100 off for the place: GH₵689, of which the cruise's partner keeps GH₵600 when it is swapped this late, and the class is the host's GH₵300
+  await db.query(`UPDATE booking SET rules = coalesce(rules, '{}'::jsonb) || '{"organiser_reward":{"people":2,"percent":100,"feeBp":195}}'::jsonb, organiser_reward_pesewas = 10000, discount_pesewas = 10000, promo_code = 'organiser-place', total_pesewas = total_pesewas - 10000 WHERE code = $1`, [free.code])
+  o = await offers(free)
+  check(o?.swaps.length === 0 && o.nextDay === null && o.nextDayWaits && /Ask us, and we'll arrange it/.test(o.nextDayWhy), `the place given: the class isn't offered, and the card says to ask us (${JSON.stringify(o)})`)
+  check(!/margin|owed|free place|\d{3}/i.test(o?.nextDayWhy ?? '1000'), 'with nothing in it about what is ours')
+  r = await call('POST', `/api/bookings/${free.code}/weather-change`, { token: free.token, product: WX, day: 0, kind: 'swap', swap: SWAP })
+  check(r.status === 409 && !await change(free.code), `and asking for it anyway is refused (${r.status})`)
+  await rules({ swapRefund: 'terms' })
+  o = await offers(free)
+  check(o?.swaps[0]?.differencePesewas === 3 * CLASS && !o.nextDayWaits, `nothing given back for the cruise, so there is room: offered at GH₵300 more (${o?.swaps?.[0]?.differencePesewas})`)
+  await rules({ swapRefund: 'full' })
   console.log('== in-stay orders beside the shares: paid, kept and refunded by themselves (#776, D310)')
   /** The organiser has paid for an order of GH₵50 from the flat on top of their share: orders are always payer 1's */
   const withOrder = async () => {

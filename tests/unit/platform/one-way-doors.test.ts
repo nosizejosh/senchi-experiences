@@ -15,6 +15,7 @@ import * as schema from '../../../server/database/schema'
 import { mustBeApproved } from '../../../layers/rules/server/playbooks/gate'
 import { ACTION_KEYS, DOOR_WORDS, runLevel } from '../../../layers/rules/server/playbooks/registry'
 import { AGREEMENT_RULES } from '../../../layers/field/shared/utils/agreementRules'
+import { PAPER_COPY_RULES } from '../../../layers/catalogue/shared/utils/paperCopyRules'
 import { maskPath } from '../../../server/utils/keyedPaths'
 import { SCOUT_PAY_RULES } from '../../../layers/field/shared/utils/scoutPayRules'
 
@@ -431,6 +432,22 @@ describe('guests\' photos (#133, D208, D210, D211)', () => {
     for (const f of routes) expect(f.text, f.file).toMatch(f.file.endsWith('content-queue/index.get.ts') ? /const me = await requireSysAdmin\(event\)/ : /await requireFileAdmin\(event, \{ twoStep: true \}\)/)
   })
 
+  it('a partner takes its own approved launch kit and nobody else\'s, and never a guest\'s photo (#1364)', () => {
+    const routes = files.filter(f => f.file.startsWith('layers/memories/server/api/partner/') && !f.file.includes('/photo-sets'))
+    expect(routes.map(f => f.file).sort()).toEqual(['layers/memories/server/api/partner/[slug]/launch-kit/index.get.ts', 'layers/memories/server/api/partner/[slug]/launch-kit/picture.get.ts'])
+    // The organisation is the one in the address, held to its own owners and admins, and nothing else a request says is read
+    for (const f of routes) {
+      expect(f.text, f.file).toMatch(/const \{ org(?:, user)? \} = await requirePartnerAccess\(event, \{ answer: true \}\)/)
+      expect(f.text, f.file).toMatch(/partnerKit(?:Picture)?\(org\.id/)
+      expect(f.text, f.file).not.toMatch(/getQuery|readBody|getRouterParam/)
+    }
+    const kit = files.find(f => f.file === 'layers/memories/server/utils/contentQueuePartner.ts')!.text
+    expect(kit.match(/\.from\(contentItem\)/g)).toHaveLength(1)
+    expect(kit).toContain("eq(contentItem.kind, 'kit'), eq(contentItem.partnerOrganizationId, partnerId), eq(contentItem.status, 'ready')")
+    for (const [first, then] of [["rules.switch !== 'on'", '.from(contentItem)'], ['.from(contentItem)', 'await sourceOf(d, rules)'], ['await kitOf(partnerId)', 'kitBytes(']] as const) expect([first, kit.indexOf(first) >= 0 && kit.indexOf(first) < kit.lastIndexOf(then)]).toEqual([first, true])
+    expect(kit).not.toMatch(/contentQueuePhotos|photoBytes|\.(?:update|insert|delete)\(/)
+  })
+
   it('only whoever added a photo allows it, to the words they read; a take-back and anyone\'s Not in our story stop it (#1101, D512)', () => {
     const act = readFileSync(join(root, 'layers/memories/server/api/memories/[code]/act.post.ts'), 'utf8')
     // The permission is set in one place in the whole server
@@ -484,7 +501,7 @@ describe('guests\' photos (#133, D208, D210, D211)', () => {
   })
 
   it('the photographer\'s routes (#587): the partner\'s own people first, only its own items, taken back only through destroyMemory()', () => {
-    const routes = files.filter(f => f.file.startsWith('layers/memories/server/api/partner/'))
+    const routes = files.filter(f => f.file.startsWith('layers/memories/server/api/partner/[slug]/photo-sets'))
     expect(routes.length).toBe(5)
     for (const f of routes) {
       const body = f.text.slice(f.text.indexOf('defineEventHandler'))
@@ -802,13 +819,29 @@ describe('spotters\' tips (#1110, D507, D508)', () => {
   it('every send is one of these, to the number the tip came from', () => {
     const SENDS = /\b(sendToPhone|sendTemplate|sendSms|sendWhatsApp|notifyGuest|oneEmail|alertTeam|tellTeam|emails\.send|emailAboutOrg|sendCard)\(/
     const lines = files.flatMap(f => code(f).split('\n').filter(l => SENDS.test(l) && !/^import /.test(l)).map(l => `${f.file.split('/').pop()}: ${SENDS.exec(l)![1]}`))
-    expect(lines.sort()).toEqual(['tipInbound.ts: sendWhatsApp', 'tipRewards.ts: sendCard', 'tips.ts: sendToPhone'])
+    expect(lines.sort()).toEqual(['tipInbound.ts: sendWhatsApp', 'tipLate.ts: sendToPhone', 'tipRewards.ts: sendCard', 'tips.ts: sendToPhone'])
     expect(read('server/utils/tipInbound.ts')).toContain('sendWhatsApp(chat.contact, r, ')
     expect(read('server/utils/tipRewards.ts')).toMatch(/const sendTo = w\.contact\?\.startsWith\('\+'\) \? w\.contact : null/)
     const tell = read('server/utils/tips.ts').split('export async function tellSpotter(')[1]!.split('\n}\n')[0]!
     expect(tell).toMatch(/sendToPhone\(\{ [^\n]*kind: 'tip_news', [^\n]*? \}, t\.contact, /)
     expect(tell.indexOf('if (await hasStopped(t.contact)) return')).toBeGreaterThan(0)
     expect(tell.indexOf('sendToPhone(')).toBeGreaterThan(tell.indexOf('hasStopped('))
+  })
+
+  it('a late answer is said only once it is switched on, to the number the tips came from, never after a STOP, and once (#1375, D539)', () => {
+    expect(read('shared/utils/tipRules.ts')).toMatch(/defaults: \{[^}]*late: 'off'/)
+    const late = read('server/utils/tipLate.ts').split('export async function tellLate(')[1]!
+    expect(late).toMatch(/^[^\n]*\n {2}const rules = await rulesNow\(TIP_RULES\)\n {2}if \(rules\.tips !== 'on' \|\| rules\.late !== 'on'\) return 0/)
+    expect(late).toMatch(/if \(!contact \|\| !late\.length \|\| await hasStopped\(contact\)\) continue[\s\S]*sendToPhone\(\{ [^\n]*kind: 'tip_late', subject: `\$\{all\[0\]!\.id\}:late` \}, contact, /)
+    expect(late).toContain('const contact = all[0]?.contact')
+    // The text that covers one Meta couldn't deliver asks again: still waiting, and no STOP since
+    const ledger = readFileSync(join(root, 'server/utils/messageLog.ts'), 'utf8')
+    expect(ledger).toMatch(/row\.kind === 'tip_late'[\s\S]{0,400}t\.verdict is null/)
+    // Nothing at all while Meta hasn't said yes to its words, and the days are the ones they were told
+    expect(late.indexOf('sendToPhone(')).toBeGreaterThan(late.indexOf('(await templateStatuses())?.tip_late !== \'APPROVED\') return 0'))
+    expect(late).toContain('(await templateStatuses())?.tip_late !== \'APPROVED\') return 0')
+    expect(late).toContain('ruleLimitsOn(\'R24\', day)')
+    expect(ledger).toMatch(/\['occasion_open', 'tip_news', 'tip_late'\]\.includes\(row\.kind\) && await hasStopped\(phone\)/)
   })
 
   it('no route takes an amount but what a payout showed, nor a number or words to send', () => {
@@ -824,7 +857,9 @@ describe('spotters\' tips (#1110, D507, D508)', () => {
     const r = read('server/utils/tipRewards.ts')
     // Either of the table's two rules stops a second one: once for the tip, once for what it is about
     expect(r).toMatch(/insert\(tipReward\)\.values\(\{[^}]*about, amountPesewas \}\)\.onConflictDoNothing\(\)/)
-    expect(r).toMatch(/const amountPesewas = Number\(rules\[AMOUNT\[w\]\]\)/)
+    expect(r).toMatch(/const amountPesewas = amounts\[w\]/)
+    expect(r).toMatch(/const \{ partnerPesewas \} = await rulesNow\(SCOUT_PAY_RULES\)\n {2}return \{ new: Number\(rules\.newPesewas\), live: Number\(rules\.livePesewas\), booked: Number\(rules\.bookedPesewas\), partner: Number\(partnerPesewas\) \}/)
+    expect(r).toContain('await earn(org.id, await amountsNow(rules))')
     // Nobody forgotten is given anything, and nothing is sent after a STOP
     expect(r).toMatch(/eq\(tip\.verdict, 'new'\), isNull\(tipSpotter\.forgottenAt\)\)\)\.orderBy/)
     expect(r).toMatch(/!await hasStopped\(contact\)\) await sendCard\(id\)/)
@@ -843,7 +878,7 @@ describe('spotters\' tips (#1110, D507, D508)', () => {
     const paths = (door: string) => (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === door)!.paths
     const labelled = (door: string, f: string) => paths(door).some(r => r.test(`layers/field/${f}`))
     for (const f of ['server/utils/tipRewards.ts', 'server/utils/tipPayouts.ts', 'server/utils/tips.ts', 'shared/utils/tipRules.ts', 'server/api/admin/tips/[id]/answer.post.ts', 'server/api/admin/tips/payouts/[id]/paid.post.ts', 'server/api/admin/tips/spotters/[id].put.ts']) expect(labelled('Money moving', f), f).toBe(true)
-    for (const f of ['tips', 'tipInbound']) expect(labelled('Messages to real people', `server/utils/${f}.ts`), f).toBe(true)
+    for (const f of ['tips', 'tipInbound', 'tipLate']) expect(labelled('Messages to real people', `server/utils/${f}.ts`), f).toBe(true)
   })
 })
 
@@ -868,7 +903,7 @@ describe('scouts\' pay (#1107, D503): money only a sys-admin moves', () => {
   })
 
   it('is changed only by a sys-admin with two-step sign-in, asked first', () => {
-    for (const f of ['lines/[id]/take-back.post.ts', 'people/[id].put.ts']) expect(at(`layers/field/server/api/admin/scout-pay/${f}`).split('defineEventHandler(async (event) => {\n')[1]!.split('\n')[0], f).toBe('  const me = await requireMoneyAdmin(event)')
+    for (const f of ['lines/[id]/take-back.post.ts', 'lines/[id]/undo.post.ts', 'people/[id].put.ts']) expect(at(`layers/field/server/api/admin/scout-pay/${f}`).split('defineEventHandler(async (event) => {\n')[1]!.split('\n')[0], f).toBe('  const me = await requireMoneyAdmin(event)')
     expect(at('layers/field/server/api/admin/scout-pay/index.get.ts').split('defineEventHandler(async (event) => {\n')[1]!.split('\n')[0]).toBe('  await requireSysAdmin(event)')
   })
 
@@ -888,6 +923,16 @@ describe('scouts\' pay (#1107, D503): money only a sys-admin moves', () => {
     expect(at('layers/field/server/utils/scoutPayChange.ts')).toMatch(/transaction\(async \(tx\) => \{[\s\S]{0,160}await lockPayoutList\(tx\)[\s\S]*inArray\(payout\.status, \['owed', 'failed'\]\), gte\(payout\.amountPesewas, fee\.amountPesewas\)\)\)[\s\S]{0,120}\.for\('update'\)/)
     expect(pay).toContain('hashtext(\'payouts.build\')')
     expect(list).toContain('hashtext(\'payouts.build\')')
+  })
+
+  it('undoes a fee taken back only before its payout is sent or paid, and never beside another for the same business (#1332, D537)', () => {
+    const undo = at('layers/field/server/utils/scoutPayChange.ts').split('export async function undoTakeBack(')[1]!.split('\n}\n')[0]!
+    // The list's lock, the line, then its payout's row as it is now: refused, or the line goes and the payout is worked out again
+    expect(undo).toMatch(/await lockPayoutList\(tx\)[\s\S]*back\.kind !== 'claw_back'\) throw[\s\S]*from\(payout\)[^\n]*\.for\('update'\)[^\n]*\n {4}if \(on && !\['owed', 'failed'\]\.includes\(on\.status\)\) throw[\s\S]*await lockFees\(tx, [^\n]*\n {4}const no = await whyNotStand\([^\n]*\n {4}if \(no\) throw[^\n]*\n {4}await tx\.delete\(scoutPayLine\)\.where\(eq\(scoutPayLine\.id, back\.id\)\)[\s\S]*putScoutPayOn\(tx, on\.id, \[\]\)\n {6}await rewithholdAffiliate\(/)
+    // Earning one takes the same lock, so neither sees the other half done
+    expect(at('layers/field/server/utils/verify.ts')).toMatch(/async function earnFee\([^\n]*\n[^\n]*\n {2}await lockFees\(tx, orgId\)/)
+    // Nothing else takes a line away
+    expect(serverFiles().filter(f => /delete\(scoutPayLine\)|delete from scout_pay_line/i.test(f.text)).map(f => f.file)).toEqual([expect.stringContaining('utils/scoutPayChange.ts')])
   })
 
   it('the docs guard labels it', () => {
@@ -957,14 +1002,43 @@ describe('the partner agreement signed on a phone (#1105, D505, D506): a contrac
     expect(at(`${U}prospectClear.ts`)).toMatch(/a\.signed_at[^`]*from partner_agreement a where a\.prospect_id = field_prospect\.id/)
   })
 
+  it('a paper agreement\'s copy is asked for where 82Brands says so, and only a sys-admin says so (#1436, D538)', () => {
+    expect(Object.values(PAPER_COPY_RULES.defaults).every(v => v === 'no')).toBe(true)
+    const put = at('layers/catalogue/server/api/host/[slug]/partners/[id]/paper-copy.put.ts')
+    expect(put).toMatch(/requireHostAccess\(event\)\n {2}if \(!isSystemAdmin\(\(user as \{ role\?: string \| null \}\)\.role\)\) throw[^\n]*\n {2}await requireTwoStep\(/)
+    const patch = at('layers/catalogue/server/api/host/[slug]/partners/[id].patch.ts')
+    // The exception is no field of the page's own save, and a copy is the host's own file
+    expect(patch.split('export default')[0]).not.toContain('paperCopy:')
+    expect(patch).toMatch(/if \(newFile\) \{\n {4}await requireTwoStep\(/)
+    expect(patch).toMatch(/if \(newFile && fileId && [^\n]*eq\(file\.organizationId, org\.id\), eq\(file\.isActive, true\)[^\n]*for\('update'\)[^\n]*throw/)
+    // Nor does a host step out of it by changing what kind of partner it is
+    expect(patch).toMatch(/if \(!isSystemAdmin\(\(user as \{ role\?: string \| null \}\)\.role\) && copyNeeded\(null, was, copyRules\) && !copyNeeded\(null, kind, copyRules\)\) throw/)
+    expect(serverFiles().filter(f => /set\(\{ paperCopy/.test(f.text)).map(f => f.file)).toEqual([expect.stringContaining('utils/paperCopy.ts')])
+    expect(at(`${U}agreementGate.ts`)).toMatch(/else if \(noCopy\.has\(p\.partnershipId!\)\) out\.set\(p\.id, AGREEMENT_WAITS\.copy\)/)
+  })
+
   it('keeps a product off sale before the countersignature, at the one place that puts one on', () => {
     const patch = at('layers/catalogue/server/api/host/[slug]/products/[id].patch.ts')
-    expect(patch).toMatch(/const blockers = \[[^\n]*\.\.\.\(goingOnSale \? \(await agreementBlocks\(\[next\]\)\)\.values\(\) : \[\]\)\]\n {4}if \(blockers\.length\) throw/)
+    expect(patch).toMatch(/const blockers = \[[^\n]*\.\.\.\(goingOnSale \? \(await agreementBlocks\(\[next\]\)\)\.values\(\) : await newRateBlocks\(p, next\)\)\]\n {4}if \(blockers\.length\) throw/)
     const puts = serverFiles().filter(f => f.text.includes('update(product)') && /\bstatus: (?:next\.status|'published')/.test(f.text)).map(f => f.file)
     expect(puts).toEqual([expect.stringContaining('products/[id].patch.ts')])
     const gate = at(`${U}agreementGate.ts`)
     // Its own unsigned agreement is asked first, and whatever the switch says
-    expect(gate).toMatch(/const at = newest\.get\(p\.id\)\n {4}if \(at\?\.status === 'open' \|\| at\?\.status === 'signed'\) out\.set[^\n]*\n {4}else if \(at\) \{\n[^\n]*packMoved\(at, packRules\)[^\n]*\n {4}\}\n {4}else if \(open && !paper\.has/)
+    expect(gate).toMatch(/const at = newest\.get\(p\.id\)\n {4}if \(at\?\.status === 'open' \|\| at\?\.status === 'signed'\) out\.set[^\n]*\n {4}else if \(at\) \{\n[^\n]*\n[^\n]*packMoved\(at, packRules\)[^\n]*\n {6}else if \(signed\) out\.set\(p\.id, rateWaits\(signed\)\)\n {4}\}\n {4}else if \(open && !paper\.has/)
+    // A rate that isn't the signed one keeps it off, and so does one given to it on sale, by what both signed (#1381)
+    expect(gate).toMatch(/const signed = rateNotSigned\(at\.schedule, p, commission\.has\(p\.partnershipId!\)\)/)
+    expect(gate).toMatch(/find\(a => a\.status === 'countersigned'\)\n[\s\S]{0,300}const is = rateNotSigned\(signed\.schedule, after, deal\?\.basis === 'commission'\)/)
+    // Nor does how we pay them change under what is on sale at a signed price
+    expect(at('layers/catalogue/server/api/host/[slug]/partners/[id].patch.ts')).toMatch(/if \(next\.basis !== deal\.rateBasis\) \{\n {4}const held = await signedOnSale\(deal\.id\)\n {4}if \(held\.length\) throw/)
+  })
+
+  it('takes the day of a paper one only with two-step sign-in, and never one still to come (#1381, D538)', () => {
+    const f = at('layers/catalogue/server/api/host/[slug]/partners/[id].patch.ts')
+    expect(f).toMatch(/const newDay = signedOn !== undefined && signedOn !== deal\.signedOn\n {2}if \(newDay\) \{[\s\S]{0,200}signedOn > ghanaToday\(\)\) throw[^\n]*\n {4}await requireTwoStep\(user\.id, [^\n]*\n {2}\}/)
+    expect(f.indexOf('if (newDay) {')).toBeLessThan(f.indexOf('db.transaction('))
+    // The one place that writes it, and one written down before this that is still to come lets nothing on
+    expect(serverFiles().filter(x => /update\(partnership\)/.test(x.text) && /signedOn|input\.agreement/.test(x.text)).map(x => x.file)).toEqual([expect.stringContaining('partners/[id].patch.ts')])
+    expect(at(`${U}agreementGate.ts`)).toContain('lte(partnership.signedOn, new Date().toISOString().slice(0, 10))')
   })
 
   it('its links are keys: never in the access log, nor kept by a phone', () => {
@@ -1019,6 +1093,13 @@ describe('a public hunt moves and refunds as it was sold (#1114, D517)', () => {
     expect(settle).toContain('contactEmail: b.contactEmail, contactPhone: b.contactPhone }, payer: { isOrganiser: true')
     const tell = settle.slice(settle.indexOf('async function tellOne('), settle.indexOf('/** Every booking dealt with'))
     expect(tell).not.toMatch(/sponsor/i)
+  })
+  it('a guest who asks for their money back after a move asks a person: nothing is refunded or cancelled by it (#1336)', () => {
+    const card = read('utils/huntCard.ts')
+    expect(card).not.toMatch(/cancelBooking|createRefund|prepareRefund|refundPayment|insert\(paymentRefund/)
+    const ask = card.slice(card.indexOf('export async function askMoneyBack'))
+    expect(ask.indexOf('.set({ askedBackAt:')).toBeGreaterThan(ask.indexOf('db.transaction('))
+    expect(ask.indexOf('tx.insert(moneyAttention)')).toBeGreaterThan(ask.indexOf('.set({ askedBackAt:'))
   })
   it('the docs guard labels it', () => {
     const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Money moving')!
@@ -1102,6 +1183,18 @@ describe('the organiser\'s reward (#1100, D493)', () => {
     expect(naming(/organiserRewardPesewas:\s*after\./)).toEqual(['layers/organisers/server/utils/organiserReward.ts'])
     // The one other way to write it would be SQL
     expect(naming(/set[^`;]*organiser_reward_pesewas\s*=/i)).toEqual([])
+  })
+  it('a new day that leaves it no room is saved only on the word of whoever moves it, and a choice for the weather isn\'t offered (#1334)', () => {
+    const move = readFileSync(join(root, 'layers/booking/server/utils/moveBooking.ts'), 'utf8')
+    const saves = move.slice(move.indexOf('export async function moveBooking('))
+    expect(saves.indexOf('(preview.reward?.key ?? \'\') !== (input.reward ?? \'\')')).toBeGreaterThan(0)
+    expect(saves.indexOf('(preview.reward?.key ?? \'\') !== (input.reward ?? \'\')')).toBeLessThan(saves.indexOf('db.transaction('))
+    const weather = readFileSync(join(root, 'layers/booking/server/utils/weatherChanges.ts'), 'utf8')
+    for (const offer of ['nextDay = {', 'swaps.push(', 'priced.set(\'together\'']) {
+      const at = weather.indexOf(offer)
+      expect(at, offer).toBeGreaterThan(0)
+      expect(weather.slice(at - 900, at), offer).toMatch(/await (?:fits|leavesRoom)\(/)
+    }
   })
   it('its files open the money door', () => {
     const money = DOORS.find((d: { door: string }) => d.door === 'Money moving')!

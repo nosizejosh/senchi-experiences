@@ -21,6 +21,8 @@ A **day in the field** is one the scout logged a visit or added a prospect on. A
 
 A partner who sold with us before the scout brought them gives no bonus.
 
+The amount for a verified partner is also what a partner earns whose tip brings another partner ([92 Tips](92-tips.md#what-a-tip-earns)). That goes by this page's setting while scouts' pay is off, too.
+
 ## Switching it on
 
 1. At the bottom of the page set **Work out scouts' pay** to **On**, and check the amounts.
@@ -46,9 +48,11 @@ When a partner's details prove false, or they say they never agreed:
 
 1. Find the line and tap **Take back**.
 2. Choose why. Add a note if it helps; only sys-admins read it.
-3. Tap **Take it back**. This can't be undone.
+3. Tap **Take it back**.
 
 It comes off what the scout is owed now, or off their next payout. If they have earned less than that since, nothing is paid until they have earned it back. A payout you already sent stays as it was. A fee can be taken back for 60 days by default. The base and a bonus can't be.
+
+**Taken back by mistake?** Tap **Undo** on the line under nothing, say why and tap **Undo it**. The fee stands again. If it wasn't paid yet, it is on what the scout is owed. You need two-step sign-in. It works until the payout it came off is sent or paid: after that, pay the scout back by hand. **Undo** isn't there when another fee stands for the same business, or when the business has been cleared. If the other fee is the wrong one, take that back first.
 
 ## When something looks wrong
 

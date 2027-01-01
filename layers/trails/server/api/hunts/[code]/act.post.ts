@@ -1,9 +1,7 @@
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { z } from '../../../../../shared/app/utils/zod'
-import { GROUP_CODE } from '../../../../../groups/shared/utils/groupPlan'
-import { loadGroup, memberOf } from '../../../../../groups/server/utils/groupData'
 import { huntAct, huntView } from '../../../utils/huntData'
-import { huntOf } from '../../../utils/huntPeople'
+import { huntReader } from '../../../utils/huntReader'
 
 const ID = z.string().uuid()
 const body = z.discriminatedUnion('do', [
@@ -15,7 +13,8 @@ const body = z.discriminatedUnion('do', [
 ])
 
 /**
- * POST /api/hunts/:code/act — what a member does in their plan's hunt, by the
+ * POST /api/hunts/:code/act — what a member does in their plan's hunt, or a
+ * ticket holder in theirs (#1336), by the
  * token in `x-group-member`: join a team, say yes to the safety lines, name
  * their team, type the word on a card; an organiser also puts someone in a
  * team. Finds are timed here, never by the phone, and a team's next one
@@ -23,18 +22,14 @@ const body = z.discriminatedUnion('do', [
  */
 export default defineEventHandler(async (event) => {
   if (!allowRequest(`hunt-act-ip:${clientIp(event)}`, 240, 60_000)) throw createError({ statusCode: 429, statusMessage: 'Too many requests. Please try again in a minute.' })
-  const code = String(getRouterParam(event, 'code') ?? '')
-  setHeader(event, 'cache-control', 'no-store')
-  const none = () => createError({ statusCode: 404, statusMessage: 'There is no hunt here.' })
-  if (!GROUP_CODE.test(code)) throw none()
-  const g = await loadGroup(code)
-  const me = await memberOf(event, g.id)
-  if (!me) throw createError({ statusCode: 401, statusMessage: 'Join the plan first.' })
+  const r = await huntReader(event)
+  if (!r.me) throw createError({ statusCode: 401, statusMessage: 'Take your place from your booking\'s link first.' })
+  const me = r.me
   if (!allowRequest(`hunt-act:${me.id}`, 60, 60_000)) throw createError({ statusCode: 429, statusMessage: 'Slow down a little and try again.' })
   const parsed = body.safeParse(await readBody(event).catch(() => null))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: 'I didn\'t understand that.' })
-  const h = await huntOf(g.id)
-  if (!h) throw none()
-  const done = await huntAct(h, me, parsed.data)
-  return { ...done, view: await huntView((await huntOf(g.id))!, me) }
+  const done = await huntAct(r.hunt, me, parsed.data)
+  const now = await huntReader(event)
+  if (!now.me) throw createError({ statusCode: 401, statusMessage: 'This booking has no places now.' })
+  return { ...done, view: await huntView(now.hunt, me) }
 })

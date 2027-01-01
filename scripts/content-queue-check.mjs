@@ -21,7 +21,9 @@
  * - a take-back, anyone's Not in our story, a removal and leaving the plan
  *   each stop it at once, ready or not; what was written goes, and an approval
  *   never held it; what someone stopped, only they can let be allowed again;
- * - a new partner's kit: its own photo, words, and its tagged link;
+ * - a new partner's kit: its own photo, words, and its tagged link; the
+ *   partner's owner and admins take it from their Home once it is approved,
+ *   nobody else does, and it goes when it can't be used (#1364);
  * - nothing is posted or sent, and no log or event has a name or a word of it.
  *
  * Usage: node scripts/content-queue-check.mjs http://localhost:3000. SERVER_LOG
@@ -58,6 +60,7 @@ if (!/@(localhost|127\.0\.0\.1)(:\d+)?\//.test(url)) {
 if (SHOTS) mkdirSync(SHOTS, { recursive: true })
 const UPLOADS = process.env.NUXT_LOCAL_UPLOAD_DIR || './uploads'
 const { check, failures } = checker()
+const same = (a, b, what) => check(JSON.stringify(a) === JSON.stringify(b), `${what} (${JSON.stringify(a)})`)
 const db = new pg.Client({ connectionString: url })
 await db.connect()
 const q = async (sql, params) => (await db.query(sql, params)).rows
@@ -457,6 +460,8 @@ try {
   const [kayak] = await q(`INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis, guest_price_pesewas, status, rate_in_writing, terms_on_file, tested_on, photos)
     VALUES (gen_random_uuid(), $1, $2, $3, $4, 'experience', 'Check kayak morning', 'per_person', 30000, 'draft', true, true, current_date, $5) RETURNING id`, [host.id, partner.id, agreement, `check-kayak-${s}`, JSON.stringify([{ src: 'https://images.example/x.jpg', alt: 'A link' }, { src: `/api/photos/${photoId}/1600.webp`, alt: 'Two kayaks on flat water' }])])
   products.push(kayak.id)
+  // The upload's own row, as the partner's form leaves one: without it the address is nobody's to see
+  await q(`INSERT INTO product_photo (id, organization_id, partner_organization_id) VALUES ($1, $2, $3)`, [photoId, host.id, partner.id])
   check(!(await page()).partners.some(x => x.id === partner.id), 'nothing of theirs on sale yet: no kit offered')
   await q(`UPDATE product SET status = 'published' WHERE id = $1`, [kayak.id])
   const offered = (await page()).partners.find(x => x.id === partner.id)
@@ -467,15 +472,35 @@ try {
   const kit = r.json?.id
   it = await itemFor(kit)
   check(r.status === 200 && it.state === 'waiting' && it.people === null && seen[0].raw.includes('Two kayaks on flat water'), `written, and waits for a yes (${r.status} ${it?.state})`)
+  // The partner's own people, and who isn't (#1364)
+  const theirs = `/api/partner/check-kayaks-${s}/launch-kit`
+  const [theirOwner, theirAdmin, theirMember] = [await someone('kit-owner', `check-kayaks-${s}`, 'owner'), await someone('kit-admin', `check-kayaks-${s}`, 'admin'), await someone('kit-member', `check-kayaks-${s}`, 'member')]
+  const kitOf = async (who = theirOwner) => (await who('GET', theirs)).json?.kit
+  const kitFile = async (who = theirOwner) => { const x = await fetch(H + `${theirs}/picture`, { headers: { cookie: who.cookies() } }); return { status: x.status, headers: x.headers, buf: Buffer.from(await x.arrayBuffer()) } }
+  same([await kitOf(), (await kitFile()).status], [null, 404], 'before a yes its owner has no kit, and no picture')
   r = await yes(it.approval)
   it = await itemFor(kit)
   pic = await bytes(`${C}/items/${kit}/picture`)
+  const taken = await kitOf()
+  const file = await kitFile(theirAdmin)
+  check(taken?.message === it.copies[0].text && taken.link === `${taken.message.split('\n').at(-1)}` && taken.link.endsWith(`?ref=check-kayaks-${s}`) && taken.message.includes('Image made with AI.'), `approved, its owner has the same words as the team, with the line about AI and their tagged link (${taken?.link})`)
+  check(file.status === 200 && file.headers.get('content-disposition') === pic.headers.get('content-disposition') && /-ai-made-/.test(file.headers.get('content-disposition')) && file.headers.get('cache-control') === 'private, no-store' && (await sharp(file.buf).metadata()).format === 'jpeg', `and its admin the picture, under the name that says AI made it (${file.headers.get('content-disposition')})`)
+  for (const [who, call, want] of [['signed out', anon, 401], ['its member who is neither', theirMember, 403], ['another partner\'s owner', partnerOwner, 403], ['a host\'s admin', hostAdmin, 403], ['a sys-admin who isn\'t one of them', admin, 403]]) {
+    const got = [(await call('GET', theirs)).status, (await call('GET', `${theirs}/picture`)).status]
+    same(got, [want, want], `${who}: ${want}, the kit and its picture`)
+  }
+  r = await partnerOwner('GET', '/api/partner/dodi-world/launch-kit')
+  same([r.status, r.json], [200, { kit: null }], 'another partner has its own page, and no kit on it')
   check(/https?:\/\/[^/\s]+\/partners\//.test(it.copies[0]?.text) && it.copies[0].text.endsWith(`/partners/check-kayaks-${s}?ref=check-kayaks-${s}`) && it.copies[0].text.includes('Image made with AI.') && pic.status === 200 && pic.headers.get('content-disposition').includes(`check-kayak-${s}-ai-made-`), `image, words and link, and AI said twice (${pic.headers.get('content-disposition')})`)
   check((await sharp(pic.buf).metadata()).format === 'jpeg', 'a JPEG: WhatsApp makes a sticker of a WebP')
   r = await twice(() => admin('POST', `${C}/kits`, { partner: partner.id, product: kayak.id, photo: photoId, made: 'camera' })); check(r.status === 409, `one kit a partner (${r.status} ${r.json?.statusMessage})`)
   await q(`UPDATE product SET status = 'draft' WHERE id = $1`, [kayak.id])
   check(/isn't on sale/.test((await itemFor(kit)).stopped) && (await bytes(`${C}/items/${kit}/picture`)).status === 409, 'off sale, the kit can\'t be used')
-  await q(`UPDATE product SET status = 'published' WHERE id = $1`, [kayak.id])
+  same([await kitOf(), (await kitFile()).status], [null, 404], 'and the partner has none either')
+  await q(`UPDATE product SET status = 'published', photos = '[]' WHERE id = $1`, [kayak.id])
+  same([await kitOf(), (await kitFile()).status], [null, 404], 'nor with its photo taken down')
+  await q(`UPDATE product SET photos = $2 WHERE id = $1`, [kayak.id, JSON.stringify([{ src: `/api/photos/${photoId}/1600.webp`, alt: 'Two kayaks on flat water' }])])
+  check(!!await kitOf(), 'back on sale with its photo, it is there again')
 
   if (!process.env.ONLY_SERVER) {
     console.log('== on a phone and a laptop')
@@ -514,6 +539,31 @@ try {
       await tab.getByRole('button', { name: /Take it back/ }).waitFor({ timeout: 10_000 })
       check((await inAlbum(G, 'Kofi', hers)).publicOk, `${size}: she says yes in two taps`)
       await looks('she said yes', '.m-view')
+
+      // The partner, on its own Home
+      const shop = await browser.newContext({ viewport, acceptDownloads: true, permissions: ['clipboard-read', 'clipboard-write'], ...(size === 'phone' ? { hasTouch: true, isMobile: true } : {}) })
+      await shop.addCookies(theirOwner.cookies().split('; ').map((c) => { const i = c.indexOf('='); return { name: c.slice(0, i), value: c.slice(i + 1), url: H } }))
+      const home = await shop.newPage()
+      home.on('pageerror', e => errors.push(`${size}, the partner: ${e.message}`))
+      await home.goto(`${H}/admin/check-kayaks-${s}`, { waitUntil: 'networkidle' })
+      const card1 = home.getByRole('region', { name: 'Tell your customers' })
+      await card1.waitFor({ timeout: 15_000 })
+      await card1.scrollIntoViewIfNeeded()
+      const wide = await home.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+      const { violations } = await new AxeBuilder({ page: home }).include('section[aria-labelledby="launch-kit"]').analyze()
+      check(wide <= 1 && !violations.length, `${size}: the partner's kit fits, with no axe problems (${wide}px over; ${violations.map(v => v.id).join() || 'none'})`)
+      check(await waitFor(() => card1.locator('img').evaluate(i => i.complete && i.naturalWidth > 0), v => v, { ceilingMs: 10_000 }), `${size}: with its picture showing`)
+      if (SHOTS) await card1.screenshot({ path: `${SHOTS}/${size}-partner-launch-kit.png` })
+      await card1.getByRole('button', { name: 'Copy the message' }).click()
+      check(await waitFor(() => home.evaluate(() => navigator.clipboard.readText()), t => t === taken.message, { ceilingMs: 5000 }) === taken.message, `${size}: they copy the message whole`)
+      const [got] = await Promise.all([home.waitForEvent('download'), card1.getByRole('button', { name: 'Download the picture' }).click()])
+      check(/-ai-made-[0-9a-f]{6}\.jpg$/.test(got.suggestedFilename()), `${size}: and download the picture (${got.suggestedFilename()})`)
+      await q(`UPDATE product SET status = 'draft' WHERE id = $1`, [kayak.id])
+      await card1.getByRole('button', { name: 'Download the picture' }).click()
+      await card1.waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {})
+      check(!await card1.count() && await home.getByText('This kit can\'t be used any more').count() > 0, `${size}: off sale with the page open: no file, and it leaves the page`)
+      await q(`UPDATE product SET status = 'published' WHERE id = $1`, [kayak.id])
+      await shop.close()
 
       // The team
       const signedIn = await ctx.request.post(`${H}/api/auth/sign-in/email`, { data: { email: adminEmail, password: adminPassword }, headers: { 'origin': H, 'x-forwarded-for': `10.142.0.${++ip}` } })
@@ -562,9 +612,15 @@ try {
   await saveRule('content-queue', { switch: 'off' })
   await waitFor(async () => (await bytes(`${C}/items/${lastItem}/picture`)).status, v => v === 409, { ceilingMs: 30_000 })
   check((await bytes(`${C}/items/${lastItem}/picture`)).status === 409 && !(await itemFor(lastItem)).copies.length && (await bytes(`${C}/photos/${last}`)).status !== 200, 'what was approved can\'t be downloaded, copied or opened')
+  same([await kitOf(), (await kitFile()).status], [null, 404], 'nor does a partner have its kit')
   await waitFor(async () => (await inAlbum(A, 'Kojo', first)).canAllow, v => v === false, { ceilingMs: 30_000 })
   r = await act(A, 'Kojo', { do: 'take_back', item: last })
   check(r.status === 200 && !(await inAlbum(A, 'Kojo', last)).publicOk, `and a guest can still take a photo back (${r.status})`)
+
+  await saveRule('content-queue', { switch: 'on' })
+  check(!!await waitFor(kitOf, Boolean, { ceilingMs: 30_000 }), 'on again, the partner has its kit back')
+  r = await twice(() => admin('POST', `${C}/items/${kit}/out`))
+  same([r.status, await kitOf(), (await kitFile()).status], [200, null, 404], 'and taken out of the queue, it is gone')
 
   console.log('== nothing sent, nobody named')
   const events = await q(`SELECT action, level, row_to_json(e)::text || coalesce((SELECT row_to_json(w)::text FROM activity_words w WHERE w.event_id = e.id), '') AS row FROM activity_event e WHERE at >= $1 AND (action LIKE 'content.%' OR action LIKE 'memory.p%' OR (subject_type = 'approval' AND e.facts->>'tool' = 'content'))`, [started])
@@ -597,6 +653,9 @@ finally {
   await q(`DELETE FROM memory_item WHERE group_id = ANY($1)`, [groups])
   await q(`DELETE FROM group_plan WHERE id = ANY($1)`, [groups])
   await q(`DELETE FROM product WHERE id = ANY($1)`, [products])
+  await q(`DELETE FROM product_photo WHERE id = ANY($1)`, [photoIds])
+  // The partner's own people were signed in to it
+  await q(`DELETE FROM session WHERE user_id = ANY($1)`, [users])
   await q(`DELETE FROM organization WHERE id = ANY($1)`, [orgs])
   await q(`DELETE FROM "user" WHERE id = ANY($1)`, [users])
   await db.end()
