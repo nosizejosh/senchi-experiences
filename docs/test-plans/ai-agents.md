@@ -54,7 +54,7 @@ Numbered tests for the MCP server: an AI assistant (Claude here) finding, pricin
 ### A8. The way to the gate · 4 min · guest
 **Steps:** Use something on sale whose page shows **See the way in** (the gates test plan, A, pins one). Ask: "How do I find the gate at" and its name, "and is there a photo?" Open the tool result, then open the link Claude gives.
 
-**Expected:** Get\_experience. The result has `gate` with a `url` ending `/at/` and the business, a `pin`, and a `photo`, or null for a gate pinned with none. Claude gives the link, and it opens the way to the gate with no sign-in. Ask the same about one with no gate: `gate` is null, and Claude gives the meeting point's words alone (#1359).
+**Expected:** Get\_experience. The result has `gate` with a `url` ending `/at/`, the business and the product (as in `/at/dodi-world/dodi-island-cruise`), a `pin`, and a `photo`, or null for a gate pinned with none. Claude gives the link, and it opens the way to the gate with no sign-in. Ask the same about one with no gate: `gate` is null, and Claude gives the meeting point's words alone (#1359).
 
 ## B. Pricing and booking
 

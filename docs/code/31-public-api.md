@@ -46,7 +46,7 @@ Unknown slugs and drafts are 404. Bad parameters are 400 with a sentence saying 
 
 - **Additive only within v1.** New optional fields and new endpoints are fine (bump `API_V1_VERSION`'s minor version and add them to the spec). Renaming or removing a field, or changing what a value means, is a v2 under `/api/v2` with v1 kept running.
 - **Prices come from the engine.** `guestPricePesewas` is the stored guest price (D35) and `amountPesewas` the quote engine's (D39). Never accept an amount from a query.
-- **A gate is only what its link shows (#1359).** `v1Gate()` copies the address, the pin and the photo from `productGates()`, the one reader of gates ([85](85-gates.md)): never who pinned it, how sure the phone was, or a guest's own. The list takes only one that is `open`, so a photo's address is never a sealed one.
+- **A gate is only what its link shows (#1359).** `v1Gate()` copies the address, the pin and the photo from `productGates()`, the one reader of gates ([85](85-gates.md)): never who pinned it, how sure the phone was, or a guest's own. The list takes only one that is `open`, so a photo's address is never a sealed one. Two hosts may use one slug: the list takes the oldest product, as the product's page and the gate's link do, or a pin would come with another gate's link.
 - **Nothing private.** Before adding a field, ask whether a guest page already shows it. Add the field name to the private list in the unit test if it's one that must never appear.
 - **The smoke test** checks the spec, a draft staying hidden, the private fields, errors, CORS, 405 and the rate limit (`.github/workflows/smoke.yml`, "public API v1").
 
