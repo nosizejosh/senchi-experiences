@@ -90,6 +90,16 @@ Tests for places people tell us of by WhatsApp: what we ask, what we answer, wha
 
 **Expected:** 1: **This looks like their own business**. 2: refused: the number on it is their own. 3: it stays in the atlas and earns nothing.
 
+### B7. A partner who brings another · 8 min · sysadmin
+**Steps:**
+1. Read the settings at the foot of **System → Tips**, then those of **System → Scouts' pay**. Leave scouts' pay off.
+2. In Scouts' pay set **For each verified partner** to GH₵90, with a reason.
+3. From a phone whose number is on a partner's page in Catalogue, write `TIP Test Bead House`, choose **Craft** and answer DONE twice. Give it **New to us**.
+4. In **System → Atlas** put it together with a scout's pack that waits in **Packs to check**, and pass that pack's call.
+5. Open the tip again within the hour. Set the fee back to GH₵80 and open it once more.
+
+**Expected:** 1: only Scouts' pay has an amount for a verified partner. Tips' own words say that a partner who brings another earns it. 3: nothing is earned. 5: GH₵90 of trip credit, and still GH₵90 after the fee changed.
+
 ## C. What waits
 
 ### C1. The month's most · 4 min · sysadmin
