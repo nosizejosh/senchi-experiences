@@ -64,6 +64,8 @@ Row-level security is on with no policy: only the server reads them.
 
 `addTipRewards()` runs in every build of the payout list, before withholding is worked out. The payout is the platform organisation's own, to an `affiliate`, so tax and the year's threshold are the list's own ([38](38-payouts.md)). `POST /api/admin/tips/payouts/:id/paid` is `markPaid()` with one more check: cash is on, and the payout has a tip on it.
 
+**On the payee's statement (#1374):** `affiliateStatement()` adds `tipStatementRows()`: each reward on one of this organisation's payouts to them, by the day it was given, with the payout's own state and reference. It goes by the payout's payee, not the spotter's now. One no list has taken isn't on it, as it may still be trip credit. The payees are on the platform's list to choose from, and a partner that is the payee finds the month on **Your money**.
+
 Cash switched off: a reward the list hasn't taken is trip credit at the next look. One on a payout nobody has paid comes off it at the next build, and is then trip credit too; a payout with nothing left on it is deleted.
 
 Rewards aren't in Reports' partner money: they are 82Brands' cost, not a partner's share.

@@ -74,6 +74,7 @@ It goes by itself within the hour, as a card they can spend on a trip. The amoun
 2. Switch on **Rewards in cash**. Under **Who sent them**, choose that name beside the spotter. Everyone else still gets trip credit.
 3. What they earn from then on joins the payout list on Monday, with tax taken off, and shows here under **Rewards in cash**.
 4. Send it by mobile money yourself. Then press **Mark paid** and write the reference.
+5. For what somebody was paid in a month, go to **System → Scouts' pay → Monthly statement** and choose their name. The PDF or CSV has each reward with the place, the payout and the reference.
 
 Switch it off again, and what you haven't paid comes off the list on Monday and is trip credit instead.
 
