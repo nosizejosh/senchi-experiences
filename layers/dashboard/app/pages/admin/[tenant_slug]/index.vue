@@ -109,7 +109,7 @@ const figuresError = computed(() => homeError.value && homeError.value.statusCod
         </template>
       </template>
       <template v-else-if="partnerOnly">
-        <HomeFirstSteps v-if="profile?.application" :slug="String(tenantSlug)" partner />
+        <HomeFirstSteps v-if="profile?.application" :slug="String(tenantSlug)" partner :cars="profile.carOwner" />
         <PartnerHome :slug="String(tenantSlug)" />
       </template>
       <HomeApplication v-else-if="applying && profile!.application!.kind !== 'organiser'" :slug="String(tenantSlug)" :status="profile!.application!.status" :kind="profile!.application!.kind === 'creator' ? 'creator' : 'host'" />

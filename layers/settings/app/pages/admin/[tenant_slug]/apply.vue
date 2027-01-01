@@ -5,9 +5,10 @@
  * when nothing is missing, read only while it is being reviewed.
  * docs/manual/33-signing-up-to-sell.md
  */
-import { ABOUT_MIN, APPLICATION_LIMITS as MAX, applicationProblems, applicationWords, canEditApplication, KIND_WORDS, type ApplicationKind, type ApplicationFields, type ApplicationStatus } from '../../../../../shared/shared/utils/orgApplication'
+import { ABOUT_MIN, APPLICATION_LIMITS as MAX, applicationProblems, applicationWords, canEditApplication, KIND_WORDS, type ApplicationKind, type ApplicationFields } from '../../../../../shared/shared/utils/orgApplication'
+import type { CarApplication } from '../../../../../catalogue/app/components/FleetApply.vue'
 
-interface Application extends ApplicationFields { status: ApplicationStatus, submittedAt: string | null, decisionNote: string | null, decidedAt: string | null, canEdit: boolean }
+type Application = CarApplication & { decidedAt: string | null }
 
 const route = useRoute()
 const slug = computed(() => String(route.params.tenant_slug))
@@ -26,7 +27,13 @@ if (data.value?.kind === 'organiser') await navigateTo('/organise', { external: 
 
 const editable = computed(() => !!data.value?.canEdit && canEditApplication(data.value.status))
 const w = computed(() => applicationWords(editable.value ? form.kind : data.value?.kind ?? 'host', data.value?.status ?? 'draft'))
+/** Somebody with cars fills in their own, made for a phone (#1120) */
+const isCars = computed(() => editable.value ? form.kind === 'rides' : data.value?.kind === 'rides')
+const carStep = ref<'about' | 'cars' | 'left' | 'sent'>('about')
+const KIND_ITEMS = computed(() => (['host', 'creator', ...(data.value?.ridesOpen || data.value?.kind === 'rides' ? ['rides' as const] : [])] as const).map(value => ({ value: value as ApplicationKind, label: KIND_WORDS[value].label, description: KIND_WORDS[value].text })))
 const asFields = (): ApplicationFields => ({
+  homeArea: null,
+  reach: null,
   kind: form.kind,
   about: form.about.trim() || null,
   area: form.area.trim() || null,
@@ -121,14 +128,16 @@ async function send() {
           </p>
         </section>
 
-        <form class="flex flex-col gap-5" @submit.prevent="send">
+        <UFormField v-if="!isCars || (editable && carStep === 'about')" name="kind">
+          <URadioGroup v-model="form.kind" legend="What will you sell?" :disabled="!editable" :items="KIND_ITEMS" variant="card" size="lg" />
+          <p class="mt-2 text-sm text-muted">
+            Bringing the people, not the experience? <NuxtLink to="/organise" external class="font-medium text-primary underline">Organise group trips</NuxtLink> instead.
+          </p>
+        </UFormField>
+
+        <FleetApply v-if="isCars" v-model:step="carStep" :slug="slug" :application="data" @saved="x => { data = { ...data!, ...x }; if (x.status !== 'draft') refreshProfile() }" />
+        <form v-else class="flex flex-col gap-5" @submit.prevent="send">
           <fieldset :disabled="!editable" class="flex flex-col gap-5">
-            <UFormField label="What will you sell?" name="kind">
-              <URadioGroup v-model="form.kind" :disabled="!editable" :items="[{ value: 'host', label: KIND_WORDS.host.label, description: KIND_WORDS.host.text }, { value: 'creator', label: KIND_WORDS.creator.label, description: KIND_WORDS.creator.text }]" />
-              <p class="mt-2 text-sm text-muted">
-                Bringing the people, not the experience? <NuxtLink to="/organise" external class="font-medium text-primary underline">Organise group trips</NuxtLink> instead.
-              </p>
-            </UFormField>
             <UFormField :label="form.kind === 'creator' ? 'What do you guide, cook or make?' : 'What would you like to sell?'" name="about" :help="`At least ${ABOUT_MIN} characters. What guests do, how many at a time, and how long you've done it.`" :error="problem('about')">
               <UTextarea v-model="form.about" :rows="5" :maxlength="MAX.about" class="w-full" />
             </UFormField>

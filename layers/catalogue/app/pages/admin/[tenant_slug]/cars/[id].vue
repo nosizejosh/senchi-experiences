@@ -18,6 +18,9 @@ interface One extends Omit<FleetData, 'cars' | 'choices'> { car?: FleetCarData, 
 const { data, error, refresh } = await useFetch<One>(() => isNew.value ? '/api/org/vehicles' : `/api/org/vehicles/${id.value}`, { query: computed(() => ({ slug: slug.value })) })
 const car = computed(() => data.value?.car ?? null)
 const editable = computed(() => !!data.value?.canEdit)
+/** Papers too, while 82Brands reads an application (#1120); photos once we've said yes */
+const papered = computed(() => !!data.value?.canPaper)
+const photographed = computed(() => editable.value && !data.value?.applying)
 
 // The plate stays out of the tab and the history
 useHead({ title: () => isNew.value ? 'Add a car' : 'Your car' })
@@ -212,6 +215,7 @@ const typeItems = computed(() => data.value?.types.map(t => ({ value: t.key, lab
     <template #body>
       <UAlert v-if="error" :color="error.statusCode === 404 ? 'neutral' : 'error'" variant="subtle" :title="error.statusCode === 404 ? 'That car isn\'t on your list' : 'Could not load this car'" :description="error.statusCode === 404 ? 'It may have been taken off.' : 'Reload the page to try again.'" />
       <div v-else-if="data" class="flex w-full max-w-xl flex-col gap-8 pb-10">
+        <FleetApplying v-if="data.applying" :slug="slug" :status="data.applying" />
         <template v-if="car && now">
           <section class="flex flex-col items-start gap-2">
             <h1 class="text-lg font-semibold text-highlighted">
@@ -244,7 +248,7 @@ const typeItems = computed(() => data.value?.types.map(t => ({ value: t.key, lab
                   Not in yet. This car can't go without it.
                 </p>
               </div>
-              <template v-if="editable">
+              <template v-if="papered">
                 <form v-if="paper.kind === p.kind" class="flex flex-col gap-3" novalidate @submit.prevent="sendPaper">
                   <p class="text-sm break-all">
                     {{ paper.file?.name }}
@@ -265,27 +269,27 @@ const typeItems = computed(() => data.value?.types.map(t => ({ value: t.key, lab
             </div>
           </section>
 
-          <section class="flex flex-col gap-3" aria-labelledby="this-car">
+          <section v-if="!data.applying || car.photos.length" class="flex flex-col gap-3" aria-labelledby="this-car">
             <h2 id="this-car" class="font-semibold text-highlighted">
               This car
             </h2>
-            <div class="rounded-xl border border-default bg-default p-4">
+            <div v-if="!data.applying" class="rounded-xl border border-default bg-default p-4">
               <USwitch :model-value="!car.offRoad" :disabled="!editable || !!busy" label="On the road" description="Turn it off while it's being repaired. Trips already booked aren't changed." @update:model-value="on => change('road', { offRoad: !on }, on ? 'On the road' : 'Off the road')" />
             </div>
-            <div class="flex flex-col gap-3 rounded-xl border border-default bg-default p-4">
+            <div v-if="photographed || car.photos.length" class="flex flex-col gap-3 rounded-xl border border-default bg-default p-4">
               <h3 class="font-semibold text-highlighted">
                 Photos
               </h3>
               <ul v-if="car.photos.length" class="grid grid-cols-3 gap-2">
                 <li v-for="(p, i) in car.photos" :key="p" class="relative">
                   <img :src="`/api/org/vehicles/${car.id}/photos/${p}?slug=${slug}`" :alt="`${fleetCarName(car)}, photo ${i + 1}`" class="aspect-4/3 w-full rounded-lg object-cover">
-                  <UButton v-if="editable" icon="i-lucide-x" color="neutral" size="sm" class="absolute top-1 right-1" :aria-label="`Take photo ${i + 1} off`" :loading="busy === p" @click="dropPhoto(p)" />
+                  <UButton v-if="photographed" icon="i-lucide-x" color="neutral" size="sm" class="absolute top-1 right-1" :aria-label="`Take photo ${i + 1} off`" :loading="busy === p" @click="dropPhoto(p)" />
                 </li>
               </ul>
               <p v-if="photoFailed" class="text-sm text-error" role="alert">
                 {{ photoFailed }}
               </p>
-              <UButton v-if="editable && car.photos.length < data.limits.mostPhotos" icon="i-lucide-image-plus" label="Add a photo" color="neutral" variant="outline" size="lg" block :loading="busy === 'photo'" @click="addPhoto" />
+              <UButton v-if="photographed && car.photos.length < data.limits.mostPhotos" icon="i-lucide-image-plus" label="Add a photo" color="neutral" variant="outline" size="lg" block :loading="busy === 'photo'" @click="addPhoto" />
             </div>
           </section>
         </template>
@@ -378,7 +382,7 @@ const typeItems = computed(() => data.value?.types.map(t => ({ value: t.key, lab
         <section v-if="car && editable" class="flex flex-col items-start gap-3 border-t border-default pt-6">
           <template v-if="taking">
             <p>
-              Take {{ car.plate }} off your list? Its past trips are kept. To stop it for a while, turn off On the road instead.
+              Take {{ car.plate }} off your list? {{ data.applying ? '' : 'Its past trips are kept. To stop it for a while, turn off On the road instead.' }}
             </p>
             <div class="flex flex-wrap gap-2">
               <UButton label="Take it off my list" color="error" size="lg" :loading="busy === 'retire'" @click="retire" />
