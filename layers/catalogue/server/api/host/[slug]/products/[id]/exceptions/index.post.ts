@@ -33,6 +33,8 @@ export default defineEventHandler(async (event) => {
   await trace({ action: 'schedule.exception.set', userId: user.id, subject: { type: 'product', id: p.id } })
   // Guests see the change on their next page load (#177)
   await clearPublicCaches()
+  // Never more places on a day than its owner has cars that can go (#1118)
+  await syncFleetProducts({ productId: p.id, userId: user.id, reason: 'no car can go' })
   // The product's slots follow its schedule within a minute (#34)
   await queueSlotSync(p.id)
   return { id: row!.id }
