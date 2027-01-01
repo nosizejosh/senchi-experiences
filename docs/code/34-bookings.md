@@ -231,6 +231,7 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 - **Saved** under the booking's lock, refused (409) if the booking changed since the preview: line dates (and engine prices), the booking's date, status, total, deposit, balance, due date and quote's last day. Audited `booking.date_changed`.
 - **Tests:** `scripts/move-check.mjs` (smoke), `scripts/api-cross-tenant.mjs`.
 - **Paid in shares (#965, D393):** `planMove()` works out the shares on the new total with `sharesAfterMove()` (`layers/booking/shared/utils/split.ts`) by the host rule `groupMoves`, with what was refunded for a cheaper day off its own payer's share first (`took`, #1062), and lists them in the preview as `shares`; `moveBooking()` works them out again under the lock and saves them with the total. `splitPaysOf()` answers `deposit` for any confirmed split: what is left is then collected by the balance date, so Remind, the balance reminders and the group page treat it as the rest of each share. Checked by `scripts/split-check.mjs`.
+- **The organiser's reward (#1334):** the preview's `reward` says when the new day has no room for it; the body's `reward` must name the same `key`, else 409 with `data.reward` ([70](70-organisers.md)). Checked by `scripts/organiser-reward-check.mjs`.
 
 ## Sending the quote or the booking again (#378, D146)
 
