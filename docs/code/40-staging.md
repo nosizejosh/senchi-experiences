@@ -8,7 +8,7 @@ Staging is the Railway environment that deploys `develop`. Today it is the proje
 
 | Part | Staging |
 | --- | --- |
-| Code | `develop`, after the checks pass (Wait for CI, D29) |
+| Code | `develop`, after its migration where there is one (Wait for CI, D29, D522) |
 | Database | Its own Supabase project (London), migrated and seeded by `migrate.yml` from the repository secret `SUPABASE_DATABASE_URL` |
 | Payments | Paystack **test** keys only, for good. Test cards and test mobile money (`docs/paystack-test-guide.md`) |
 | Messages | Held by the outbox: `NUXT_MESSAGES_LIVE` is never set here. Only the super-admins and `NUXT_MESSAGES_ALLOWLIST` get email (`35-one-way-doors.md`) |
