@@ -170,3 +170,11 @@ Under the day, **Share this plan** and **Add to my calendar**; occasion pages ha
 - `offline` follows the window's `online`/`offline` events and `navigator.onLine`. On `online` the planner re-quotes if the last quote failed or is missing.
 - `scripts/offline-check.mjs` is the exit test, and the smoke test runs it against the production build. It opens the planner so the worker takes control, goes offline, changes the group, checks no price shows, reloads offline, checks the group and stops, goes online and checks the new price arrives with no tap.
 
+## What it downloads (#1081)
+
+Opened from a shared link the planner is the heaviest guest page: 179,344 bytes of JavaScript in 19 files, of the 204,800 a page may have (D53). It was 201,444 in 47. `node scripts/guest-scripts.mjs` measures it in a minute and says what is left.
+
+- **A new shared module** goes in a list in `guest-chunk.ts` ([30](30-quality-gates.md)): on its own it costs about 350 bytes more than its code.
+- **A new piece that only some days show** (a ride offer, #1122) is a `Lazy…` component with a `v-if`, as the pick-up's card and the vehicle list are: a day without one downloads nothing. What it shares with the page stays in a `.ts` file.
+- **What changes the plan is not loaded on a tap.** The sheets for a stop and for free time are in the page's own file because a day is shaped with no signal (#31), and only files already fetched are kept for that. Loading them once the page is idle saves nothing: it counts the same.
+- **Not `hydrate-on-visible`** for anything tapped: it drops a tap made before it wakes ([30](30-quality-gates.md)).
