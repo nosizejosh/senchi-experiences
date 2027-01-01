@@ -91,6 +91,8 @@
           // Same site only, and never a path that would read as another site's address ("//host")
           if (u.origin !== location.origin || u.pathname === '/offline.htm' || u.pathname.indexOf('//') === 0 || seen[u.pathname]) return null
           seen[u.pathname] = true
+          // A family member's view isn't kept any more (#1383): one kept before goes
+          if (/^\/(?:(?:fr|es)\/)?live\//.test(u.pathname)) return cache.delete(r).then(function () { return null }, function () { return null })
           return cache.match(r).then(function (res) {
             if (!res) return null
             var at = Date.parse(res.headers.get('date') || '')
