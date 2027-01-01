@@ -62,7 +62,7 @@ try {
     await p.getByRole('button', { name: /^Get 3 tickets/ }).click()
     await p.getByRole('dialog').waitFor()
     // Slid all the way up: half way, its words are still fading in
-    await p.waitForTimeout(600)
+    await p.waitForFunction(() => document.getAnimations().every(a => a.playState !== 'running'))
     await step(p, 'the Book sheet', '2-book')
   }
 

@@ -2050,7 +2050,7 @@ jobs:
           for p in $INSTAY; do curl -s -o /dev/null "http://localhost:3000$p"; done
           RATED=$(cat .rating-pages 2>/dev/null)  # a past trip asking How was it? and a rated product (#742), left by the ratings check
           for p in $RATED; do curl -s -o /dev/null "http://localhost:3000$p"; done
-          export LHCI_EXTRA="$GROUP $LIVE $BOOKING $ALBUM $INSTAY $RATED $(cat .hunt-page 2>/dev/null) $(cut -d" " -f1,2 .hunt-ticket-pages 2>/dev/null) $(cat .around-page 2>/dev/null) $(cat .organiser-page 2>/dev/null) $(cat .sign-page 2>/dev/null)"
+          export LHCI_EXTRA="$GROUP $LIVE $BOOKING $ALBUM $INSTAY $RATED $(cat .hunt-page 2>/dev/null) $(cat .hunt-ticket-pages 2>/dev/null | cut -d" " -f1,2) $(cat .around-page 2>/dev/null) $(cat .organiser-page 2>/dev/null) $(cat .sign-page 2>/dev/null)"
           npx lhci autorun --config=./lighthouserc.cjs
           [ -n "$BOOKING" ]
           [ -n "$GROUP" ] && [ -n "$LIVE" ] && [ -n "$ALBUM" ] || { echo "::error::no .group-page, .live-page or .memories-page: a shared plan, a live day or an album wasn't measured"; exit 1; }
