@@ -349,7 +349,8 @@ export const RULEBOOK: BusinessRule[] = [
     limits: [{ key: 'days', kind: 'number', label: 'At most', unit: 'days', min: 1, max: 60 }],
     defaults: { days: 7 },
     checked: 'daily', response: 'Put the tips that wait at the top of the list and tell whoever sent them.',
-    level: [on('level', 'A tip waiting longer', 2)], owner: PLATFORM_OWNER
+    level: [on('level', 'A tip waiting longer', 2)], owner: PLATFORM_OWNER,
+    built: [{ what: 'A tip that waits longer goes to the top of System → Tips; once that is switched on there, whoever sent it is told, once, that we are still looking', code: 'layers/field/server/utils/tipLate.ts', decision: 'D539' }]
   },
   {
     id: 'R25', area: 'atlas', name: 'Tips worth paying for',
@@ -478,7 +479,7 @@ export const RULEBOOK: BusinessRule[] = [
     limits: [], defaults: {},
     checked: 'live', response: 'The call is refused and kept on record.',
     level: 'block', owner: PLATFORM_OWNER,
-    built: [{ what: 'Every desk is refused a tool that isn\'t on its list, one that needs a person\'s yes, and one that does more than read while it reads someone else\'s words. Each refusal is one line in the event log', code: 'layers/concierge/server/utils/aiGateway.ts', decision: 'D435, D437', whole: true }]
+    built: [{ what: 'Every desk is refused a tool that isn\'t on its list, one that needs a person\'s yes, and one that does more than read while it reads someone else\'s words; a photo, if it isn\'t a desk that may look at any; and a photo put where only our own words go. Each refusal is one line in the event log', code: 'layers/concierge/server/utils/aiGateway.ts', decision: 'D435, D437, D488', whole: true }]
   },
   {
     id: 'R35', area: 'ai', name: 'Personal data stays in',

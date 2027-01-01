@@ -9,7 +9,8 @@
  * - the fee by the call, the month's base and transport by days in the field,
  *   the first completed booking: once each, however often the list is built;
  * - a fee taken back comes off what is owed, once, inside its days, and never
- *   takes a payout below nothing; a paid one is left as it was;
+ *   takes a payout below nothing; a paid one is left as it was; undone when it
+ *   was a mistake, until its payout is sent or paid (#1332);
  * - tax held back at the individuals' rate; pay now with its code; Mark paid;
  * - a business that is cleared leaves the line and takes its name;
  * - switched off and on again; a transfer that failed; a booking whose refund
@@ -99,6 +100,11 @@ const owed = async scout => (await admin('GET', LIST)).json.payouts.find(p => p.
 const rules = async () => (await admin('GET', '/api/admin/rules/scout-pay')).json
 const put = async (settings) => { const now = await rules(); return admin('PUT', '/api/admin/rules/scout-pay', { settings: { ...now.settings, ...settings }, reason: 'scout-pay-check', basedOn: now.updatedAt }) }
 const take = (id, over = {}, who = admin) => who('POST', `${API}/lines/${id}/take-back`, { why: 'false_details', expectPesewas: 8_000, note: 'They never heard of us', confirm: true, ...over })
+const undo = (id, over = {}, who = admin) => who('POST', `${API}/lines/${id}/undo`, { reason: 'The wrong scout\'s fee', confirm: true, ...over })
+/** The newest line that took a fee back */
+const backLine = async scout => (await one(`SELECT l.id, l.amount_pesewas AS amount FROM scout_pay_line l WHERE l.kind = 'claw_back' AND l.affiliate_id = (SELECT id FROM affiliate WHERE scout_id = $1) ORDER BY l.created_at DESC LIMIT 1`, [scout.id]))
+/** Whether the page offers Undo on it */
+const canUndo = async id => (await admin('GET', API)).json.people.flatMap(x => x.lines).find(l => l.id === id)?.undo
 let taxWas
 
 /** A partner with something on sale, tied to a pack that passed */
@@ -149,7 +155,7 @@ try {
 
   console.log('== who may')
   const some = randomUUID()
-  const doors = [['GET', API], ['POST', `${API}/lines/${some}/take-back`, { why: 'false_details', expectPesewas: 1, confirm: true }], ['PUT', `${API}/people/${some}`, { recipient: 'RCP_abc123' }], ['GET', LIST], ['POST', `${LIST}/build`], ['GET', `${LIST}/${some}`], ['POST', `${LIST}/${some}/paid`, { reference: 'MP2027.1', expectPesewas: 1 }], ['POST', `${LIST}/${some}/send`, { expectPesewas: 1 }], ['POST', `${LIST}/${some}/check`], ['GET', `${LIST}/statement?affiliate=${some}&month=2027-01`]]
+  const doors = [['GET', API], ['POST', `${API}/lines/${some}/take-back`, { why: 'false_details', expectPesewas: 1, confirm: true }], ['POST', `${API}/lines/${some}/undo`, { reason: 'By mistake', confirm: true }], ['PUT', `${API}/people/${some}`, { recipient: 'RCP_abc123' }], ['GET', LIST], ['POST', `${LIST}/build`], ['GET', `${LIST}/${some}`], ['POST', `${LIST}/${some}/paid`, { reference: 'MP2027.1', expectPesewas: 1 }], ['POST', `${LIST}/${some}/send`, { expectPesewas: 1 }], ['POST', `${LIST}/${some}/check`], ['GET', `${LIST}/statement?affiliate=${some}&month=2027-01`]]
   for (const [who, name, want] of [[anon, 'signed out', [401]], [host.who, 'a host\'s admin', [403]], [staff.who, '82Brands\' own admin', [403, 404]], [ama.who, 'a scout', [403]]]) {
     const got = []
     for (const [m, p, b] of doors) got.push((await who(m, p, b)).status)
@@ -158,7 +164,7 @@ try {
   for (const who of [staff, ama]) check([302, 404].includes((await who.who('GET', '/admin/82brands/system/scout-pay')).status), 'and the page isn\'t drawn for them')
   r = await put({ pay: 'on' })
   check(r.status === 403, `the switch needs two-step sign-in (${r.status})`)
-  check((await take(some)).status === 403 && (await admin('PUT', `${API}/people/${some}`, { recipient: 'RCP_abc123' })).status === 403, 'so do a claw-back and a payout account')
+  check((await take(some)).status === 403 && (await undo(some)).status === 403 && (await admin('PUT', `${API}/people/${some}`, { recipient: 'RCP_abc123' })).status === 403, 'so do a claw-back, undoing one and a payout account')
 
   // Signed in before two-step sign-in is marked on: there is no app behind it to answer with
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome' })
@@ -250,6 +256,20 @@ try {
     check(p.id === was.id && p.amountPesewas === was.amountPesewas - 8_000, `it is off what is owed at once (${was.amountPesewas} → ${p.amountPesewas})`)
     await build()
     check((await owed(ama)).amountPesewas === p.amountPesewas, 'and once: the next build takes no more')
+
+    console.log('== taken back by mistake, and undone')
+    const mistake = await backLine(ama)
+    check((await undo(mistake.id, { reason: ' ' })).status === 400 && (await undo(mistake.id, { confirm: undefined })).status === 400 && (await undo(mistake.id, { amountPesewas: 9_000 })).status === 400, 'undoing needs a reason and a yes, and names no amount')
+    check((await undo(fee.id)).status === 404 && (await undo(some)).status === 404, 'only a line that took a fee back can be undone')
+    r = await Promise.all([undo(mistake.id), undo(mistake.id)])
+    check(r.map(x => x.status).sort().join() === '200,404' && r.find(x => x.status === 200).json.payout === was.code, `two at once: one counts (${r.map(x => x.status)})`)
+    p = await owed(ama)
+    check(p.id === was.id && p.amountPesewas === was.amountPesewas && !(await backLine(ama)), `the payout is what it was, and the line is gone (${p.amountPesewas})`)
+    await build()
+    check((await owed(ama)).amountPesewas === was.amountPesewas && await kinds(ama) === 'base:40000,first_booking:10000,partner:8000,transport:15000', `the next build changes nothing (${await kinds(ama)})`)
+    const now1 = (await admin('GET', API)).json.people.find(x => x.name === `${NAME} ama`)
+    check(now1.takenBack === 0 && now1.lines.find(l => l.id === fee.id)?.until, 'the page counts no fee taken back, and this one can be again')
+    check((await take(fee.id)).status === 200, 'and is, this time meant')
     const late = (await lines(kojo)).find(l => l.kind === 'partner')
     await q(`UPDATE scout_pay_line SET on_date = current_date - 61 WHERE id = $1`, [late.id])
     r = await take(late.id)
@@ -281,6 +301,8 @@ try {
       check((await admin('POST', `${LIST}/${p.id}/send`, { expectPesewas: 60_125 })).status === 409 && !paystack.state.transfers.size, 'payouts off: pay now is refused, and nothing is sent')
       check((await admin('POST', `${LIST}/${p.id}/paid`, { reference: `MP.${s}`, expectPesewas: 60_125 })).status === 200, 'a payment by hand is marked')
     }
+    r = await undo((await backLine(ama)).id)
+    check(r.status === 409 && /by hand/.test(r.text) && (await one('SELECT amount_pesewas AS n, withheld_pesewas AS w FROM payout WHERE id = $1', [p.id])).n === 65_000, `once the payout is paid, it can't be undone: pay it back by hand (${r.status})`)
     r = await admin('GET', `${LIST}/statement?affiliate=${await payee(ama)}&month=${lastMonth.slice(0, 7)}&format=csv`)
     check(r.status === 200 && r.text.includes('12 days in the field') && r.text.includes('sent 601.25'), `their statement has each line, and the tax (${r.status})`)
     check((await admin('GET', `${LIST}/statement?affiliate=${await payee(ama)}&month=${lastMonth.slice(0, 7)}&format=pdf`)).text.startsWith('%PDF'), 'as a PDF too')
@@ -297,11 +319,30 @@ try {
     check(r.status === 200 && r.json.payout === null, 'a paid fee is taken back: nothing is owed to take it off yet')
     await build()
     check(!(await owed(ama)), 'a claw-back alone makes no payout')
+    const loose = await backLine(ama)
+    r = await undo(loose.id)
+    await build()
+    check(r.status === 200 && r.json.payout === null && !(await owed(ama)) && (await backLine(ama)).id !== loose.id, `on no payout yet, it is undone, and nothing is owed either way (${r.status})`)
+    check((await take(paidLine.id, { why: 'never_agreed' })).status === 200, 'then taken back again')
+    await build()
     check((await one('SELECT amount_pesewas AS n FROM payout WHERE id = $1', [p.id])).n === 8_000, 'and the paid one is as it was')
     await rung(await sent(ama, 'third'))
     await rung(await sent(ama, 'fourth'))
     await build()
     check((await owed(ama)).amountPesewas === 8_000, `it comes off the next: two fees less one (${(await owed(ama)).amountPesewas})`)
+    const fromList = (await backLine(ama)).id
+    // Cleared, and nothing says which business it was
+    const theirs = (await one('SELECT prospect_id AS id FROM scout_pay_line WHERE id = $1', [fromList])).id
+    await q('UPDATE scout_pay_line SET prospect_id = NULL WHERE id = $1', [fromList])
+    check((r = await undo(fromList)).status === 409 && /cleared/.test(r.text) && !(await canUndo(fromList)), `for a business since cleared, it can't be undone, nor is it offered (${r.status})`)
+    await q('UPDATE scout_pay_line SET prospect_id = $2 WHERE id = $1', [fromList, theirs])
+    check(await canUndo(fromList), 'on a payout still to pay, the page offers it')
+    r = await undo(fromList)
+    p = await owed(ama)
+    check(r.status === 200 && p.amountPesewas === 16_000 && p.withheldPesewas === 1_200, `undone there, the payout and its tax are worked out again (${p.amountPesewas}, ${p.withheldPesewas} withheld)`)
+    await take(paidLine.id, { why: 'never_agreed' })
+    p = await owed(ama)
+    check(p.amountPesewas === 8_000 && p.withheldPesewas === 600, `and again when it is taken back after all (${p.amountPesewas}, ${p.withheldPesewas} withheld)`)
 
     console.log('== a transfer that failed is still to pay')
     await rung(await sent(ama, 'failing'))
@@ -311,6 +352,14 @@ try {
     const onFailed = (await lines(ama)).filter(l => l.kind === 'partner' && l.payout === p.code).at(-1)
     r = await take(onFailed.id)
     check(r.json?.payout === p.code && (await one('SELECT amount_pesewas AS n FROM payout WHERE id = $1', [p.id])).n === p.amountPesewas - 8_000, `a fee on it comes off it before it is sent again (${r.json?.payout})`)
+    const sending = await backLine(ama)
+    await q(`UPDATE payout SET status = 'awaiting_otp' WHERE id = $1`, [p.id])
+    check((await undo(sending.id)).status === 409, 'while it is being sent again, it can\'t be undone')
+    await q(`UPDATE payout SET status = 'failed' WHERE id = $1`, [p.id])
+    r = await undo(sending.id)
+    const again2 = await one('SELECT status, amount_pesewas AS n, withheld_pesewas AS w FROM payout WHERE id = $1', [p.id])
+    check(r.status === 200 && again2.status === 'failed' && again2.n === p.amountPesewas && again2.w === p.withheldPesewas, `undone on one that failed, it is as it was (${again2.n}, ${again2.w} withheld)`)
+    check((await take(onFailed.id)).status === 200, 'and taken back after all')
 
     console.log('== switched off, and on again')
     await rung(await sent(kojo, 'while-on'))
@@ -331,8 +380,16 @@ try {
     check((await take((await lines(ama)).filter(l => l.kind === 'partner').at(-1).id)).status === 200, 'the first scout\'s false pack: its fee goes back')
     const truePack = await sent(kojo, same)
     await q('UPDATE field_prospect p SET lat = f.lat, lng = f.lng FROM field_prospect f WHERE p.id = $1 AND f.id = $2', [truePack, falsePack])
+    // One business in the atlas, as somebody there says: without that the first fee wouldn't be in the way at all
+    const entry = async id => (await one('SELECT id, merged_into AS into FROM atlas_entry WHERE prospect_id = $1', [id]))
+    const [theFalse, theTrue] = [await entry(falsePack), await entry(truePack)]
+    r = theFalse.into || theTrue.into ? { status: 200 } : await admin('POST', `/api/admin/atlas/${theTrue.id}/merge`, { into: theFalse.id })
+    check(r.status === 200, `the atlas has them as one (${r.status} ${r.text ?? ''})`)
     await rung(truePack)
     check(!!(await one('SELECT fee_earned_at AS at FROM field_verify WHERE id = $1', [await round(truePack)])).at, 'the second, who brought them properly, earns theirs')
+    const falseBack = await backLine(ama)
+    r = await undo(falseBack.id)
+    check(r.status === 409 && /Another fee stands/.test(r.text) && (await backLine(ama)).id === falseBack.id && !(await canUndo(falseBack.id)), `so the first one's stays taken back: one business, one fee, and the page doesn't offer it (${r.status})`)
 
     console.log('== a scout whose account goes')
     const leaver = Object.assign(await someone('leaver', '82brands', 'scout'), { name: 'leaver' })
@@ -398,7 +455,25 @@ try {
       check(await sure.isDisabled(), `${size}: a fee isn't taken back without why`)
       await tab.getByRole('radio', { name: 'They say they never agreed' }).click()
       await looksFine('taking a fee back')
-      if (size === 'laptop') { await sure.click(); await tab.getByText('Fee taken back', { exact: true }).first().waitFor(); check(await button.count() === 0, 'laptop: taken back from the page, once') }
+      if (size === 'laptop') {
+        await sure.click()
+        await tab.getByText('Fee taken back', { exact: true }).first().waitFor()
+        check(await button.count() === 0, 'laptop: taken back from the page, once')
+      }
+      else await tab.getByRole('button', { name: 'Not now' }).click()
+      // The phone opens one from before; the laptop undoes what it just took
+      const undoing = tab.getByRole('button', { name: new RegExp(`^Undo: Fee taken back: ${NAME} `) }).first()
+      await undoing.click()
+      const undoIt = tab.getByRole('button', { name: 'Undo it', exact: true })
+      check(await undoIt.isDisabled(), `${size}: nothing is undone without a reason`)
+      await tab.getByLabel('Why').fill('Taken from the wrong one')
+      await looksFine('undoing one')
+      if (size === 'laptop') {
+        await undoIt.click()
+        await tab.getByText('Undone: the fee stands', { exact: true }).first().waitFor()
+        await button.waitFor({ timeout: 10_000 }).catch(() => {})
+        check(await button.count() === 1 && !(await one(`SELECT 1 FROM scout_pay_line b JOIN scout_pay_line f ON f.id = b.takes_back_id JOIN field_prospect p ON p.id = f.prospect_id WHERE p.name = $1`, [`${NAME} fourth`])), 'laptop: undone from the page, the fee can be taken back again')
+      }
       await ctx.close()
     }
     check(!errors.length, `no errors on any page (${errors.join('; ') || 'none'})`)
@@ -406,8 +481,8 @@ try {
 
   console.log('== what is written down')
   const events = await q(`SELECT action, facts::text AS facts, organization_id AS org FROM activity_event WHERE action LIKE 'scout_pay.%' AND at >= $1`, [started])
-  check(['scout_pay.worked_out', 'scout_pay.taken_back', 'scout_pay.account_set'].every(a => events.some(e => e.action === a)), `each thing done is an event (${[...new Set(events.map(e => e.action))]})`)
-  check(!events.some(e => e.facts.includes(NAME) || /RCP_|heard of us/.test(e.facts)), 'with no name, account or note in it')
+  check(['scout_pay.worked_out', 'scout_pay.taken_back', 'scout_pay.take_back_undone', 'scout_pay.account_set'].every(a => events.some(e => e.action === a)), `each thing done is an event (${[...new Set(events.map(e => e.action))]})`)
+  check(!events.some(e => e.facts.includes(NAME) || /RCP_|heard of us|wrong scout/.test(e.facts)), 'with no name, account or note in it')
   if (SERVER_LOG) { const log = readFileSync(SERVER_LOG, 'utf8'); check(!log.includes(NAME) && !log.includes(`RCP_scout${s}`), 'nor in the server\'s log') }
 }
 catch (e) {

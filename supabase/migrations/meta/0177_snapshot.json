@@ -1,6 +1,6 @@
 {
-  "id": "21eb458f-77f9-43d7-ada9-de9312a9686a",
-  "prevId": "47d430c2-d727-4ee5-911d-c39e715ca4be",
+  "id": "766e0444-b3f2-4b55-8412-caa1361eca49",
+  "prevId": "6263bc80-b794-4043-906b-57ccf1ced55f",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3606,18 +3606,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "home_area": {
-          "name": "home_area",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reach": {
-          "name": "reach",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "licence": {
           "name": "licence",
           "type": "text",
@@ -3773,10 +3761,6 @@
         "org_application_business_check": {
           "name": "org_application_business_check",
           "value": "\"org_application\".\"business_type\" is null or \"org_application\".\"business_type\" in ('person', 'registered')"
-        },
-        "org_application_reach_check": {
-          "name": "org_application_reach_check",
-          "value": "\"org_application\".\"reach\" is null or \"org_application\".\"reach\" in ('town', 'region', 'anywhere')"
         },
         "org_application_licence_check": {
           "name": "org_application_licence_check",
@@ -22809,6 +22793,13 @@
         },
         "desk_may_read": {
           "name": "desk_may_read",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "host_may_keep": {
+          "name": "host_may_keep",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,

@@ -69,6 +69,15 @@ async function openIssue() {
   const id = issue.value!.id
   if (await run('issue', async () => `Issue #${(await $fetch<{ number: number }>(`${API}/reports/${id}/issue`, { method: 'POST', body: draft })).number} is open.`)) issue.value = null
 }
+/* ---- the week in groups (#1328) ---- */
+const sortNow = () => run('sort', async () => {
+  await $fetch(`${API}/sorting`, { method: 'POST', body: { do: 'sort' } })
+  return 'Sorting. It takes a minute, and shows here by itself.'
+})
+const readIt = () => run('read', async () => {
+  await $fetch(`${API}/sorting`, { method: 'POST', body: { do: 'read', madeAt: desk.value!.sorted!.last!.madeAt } })
+  return 'Kept as read.'
+})
 onMounted(() => { if (route.query.report) document.getElementById(`report-${String(route.query.report)}`)?.scrollIntoView({ block: 'center' }) })
 </script>
 
@@ -117,6 +126,8 @@ onMounted(() => { if (route.query.report) document.getElementById(`report-${Stri
             <p v-if="!open.length" class="text-sm text-muted">Nothing is waiting.</p>
             <FieldReportRow v-for="r in open" :key="r.id" :report="r" :now="now" :sys-admin="desk.sysAdmin" :busy="busy" :here="route.query.report === r.id" @take="take(r)" @close="words = ''; closing = r" @issue="startIssue(r)" />
           </section>
+
+          <FieldReportWeek v-if="desk.sorted && (desk.sorted.on || desk.sorted.last)" :on="desk.sorted.on" :last="desk.sorted.last" :now="now" :busy="busy" @sort="sortNow" @read="readIt" />
 
           <section v-if="closed.length" class="flex flex-col gap-3" aria-labelledby="h-closed">
             <h2 id="h-closed" class="font-semibold text-highlighted">Closed in the last 30 days</h2>

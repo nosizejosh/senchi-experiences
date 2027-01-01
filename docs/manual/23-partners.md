@@ -47,6 +47,16 @@ Only your owners and admins can tap; members see what's been tapped. Taps never 
 
 Write an experience of your own, or change one you supply, under **Your experiences** in the menu. Change its days and times or close dates there too: see [34 Writing and changing your experiences](34-your-experiences.md).
 
+## Tell your customers
+
+When you are new here, 82Brands may make you a launch kit: one picture of yours and a message for your own customers. Once it is approved, your organisation's owners and admins see it on **Home** (**To answer**, if you are a host too), under **Tell your customers** (#1364).
+
+- **Share both** opens your phone's own share sheet, with the picture and the message. It shows only on a phone or computer that can share files.
+- **Download the picture**, then send it as you like. Where AI made or changed it, its file name and the message say so: leave that in.
+- **Copy the message** has your link at the end. **Copy your link** is the link alone. Bookings that come from it are counted as yours.
+
+Nothing goes out from here: you send it. The kit goes when what it is about is off sale or its photo is taken down. Ask 82Brands for another.
+
 ## Your trips
 
 **Trips** lists your stops by day: **Coming up** from today, **Past** before today. An airport pick-up shows the flight, when it lands and who's on it ("Flight KL 589, lands 16:20 · 3 people, 1 children's seat, 4 big bags"), on Home's asks and Coming up too: track the flight, and meet it at arrivals. Each says where it stands:
@@ -113,7 +123,7 @@ If you run a walk or a boat trip, you can pin your stories and viewpoints along 
 
 Sometimes Paystack pays you **when the guest pays**, close to the day. That money is yours already, so your payout after the day shows it and pays only what's left. Until then it's listed under **Paid when the guest paid**. If that booking is then refunded because the day couldn't happen, it comes off your next payout.
 
-A partner that is also an affiliate (82Brands set up your link for you) sees a second set below, **Owed to you as an affiliate**, **Paid as an affiliate** and **Affiliate statements**, apart from your partner payouts. A booking made through your link earns its share once the trip is done; it joins a payout after its month ends, once what you're owed reaches the smallest monthly payout, and until then Your money says how much is waiting. If 82Brands pays you early, before the month ends, that shows under **Paid as an affiliate** as **Paid by hand**, with its reference. Home's **Owed to you, not paid yet** counts both kinds of payout and says how much is which. The statements list booking codes only.
+A partner that is also an affiliate (82Brands set up your link for you) sees a second set below, **Owed to you as an affiliate**, **Paid as an affiliate** and **Affiliate statements**, apart from your partner payouts. A booking made through your link earns its share once the trip is done; it joins a payout after its month ends, once what you're owed reaches the smallest monthly payout, and until then Your money says how much is waiting. If 82Brands pays you early, before the month ends, that shows under **Paid as an affiliate** as **Paid by hand**, with its reference. Home's **Owed to you, not paid yet** counts both kinds of payout and says how much is which. The statements list booking codes, and a place's name for a tip, never a guest.
 
 ## For hosts: answering for a partner <!-- for: host -->
 

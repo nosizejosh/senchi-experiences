@@ -41,13 +41,13 @@ export const ORGANISER_REWARD_RULES: RuleGroup<OrganiserRewardRules> = {
 export const ORGANISER_PLACE = 'organiser-place'
 
 /** The reward as a booking keeps it (`booking.rules.organiser_reward`), with Paystack's fee as it was, so what the plan promised is what is worked out later */
-export interface RewardTerms { people: number, percent: number, feeBp: number }
+export interface RewardTerms { people: number, percent: number, feeBp: number, /** Its day was changed by a person who was told the place no longer fits (#1334) */ dayChanged?: true }
 
 /** The terms a booking was made with, or null when it has none */
 export function rewardTermsOf(rules: unknown): RewardTerms | null {
   const r = (rules as Record<string, unknown> | null | undefined)?.organiser_reward as Record<string, unknown> | undefined
   return r && [r.people, r.percent, r.feeBp].every(n => typeof n === 'number' && Number.isInteger(n) && n >= 0) && Number(r.people) >= 1
-    ? { people: Number(r.people), percent: Number(r.percent), feeBp: Number(r.feeBp) }
+    ? { people: Number(r.people), percent: Number(r.percent), feeBp: Number(r.feeBp), ...(r.dayChanged ? { dayChanged: true as const } : {}) }
     : null
 }
 
@@ -58,6 +58,8 @@ export interface RewardLine {
   units: number | null
   unitNetPesewas: number | null
   netPesewas: number | null
+  /** Swapped out for the weather: what whoever ran it is still owed, and no longer its whole rate; null when that isn't known */
+  keptPesewas?: number | null
 }
 
 /**
@@ -69,7 +71,7 @@ export interface RewardLine {
 export function owedPesewas(lines: RewardLine[]): number | null {
   let owed = 0
   for (const l of lines) {
-    const n = l.amountPesewas == null ? null : l.partner ? lineNetPesewas(l) : l.amountPesewas
+    const n = l.keptPesewas !== undefined ? l.keptPesewas : l.amountPesewas == null ? null : l.partner ? lineNetPesewas(l) : l.amountPesewas
     if (n == null) return null
     owed += n
   }
@@ -88,6 +90,16 @@ export interface RewardTrip {
 }
 
 /**
+ * What is left for 82Brands of a trip's price: below 0, what is owed on it is
+ * more than it brings in. Null when nobody can say (`owedPesewas()`).
+ */
+export function leftForUs(t: RewardTrip, feeBp: number): number | null {
+  const owed = owedPesewas(t.lines)
+  if (owed == null || t.totalPesewas == null) return null
+  return t.totalPesewas - (t.givenBackPesewas ?? 0) - owed - t.taxesPesewas - Math.ceil(t.totalPesewas * feeBp / 10_000)
+}
+
+/**
  * What comes off for the organiser's place, or 0 when it doesn't fit in what
  * is ours. `share`: what the organiser is to pay, once the bill is split; the
  * place never takes off more, and a rest under the GH₵1 Paystack can charge
@@ -95,14 +107,33 @@ export interface RewardTrip {
  * the plan promised still fits after it.
  */
 export function rewardPesewas(t: RewardTrip, terms: RewardTerms, share?: number): number {
-  const owed = owedPesewas(t.lines)
-  if (owed == null || !t.lines.length || t.totalPesewas == null || t.totalPesewas <= 0 || t.guests < 1) return 0
+  const left = leftForUs(t, terms.feeBp)
+  if (left == null || !t.lines.length || t.totalPesewas == null || t.totalPesewas <= 0 || t.guests < 1) return 0
   let off = Math.ceil(Math.ceil(t.totalPesewas / t.guests) * terms.percent / 100)
   if (share != null) off = share - off < SPLIT_MIN_PESEWAS ? share : off
   const rest = share == null ? SPLIT_MIN_PESEWAS - 1 : 0
-  const fee = Math.ceil(t.totalPesewas * terms.feeBp / 10_000)
-  return off > 0 && t.totalPesewas - (t.givenBackPesewas ?? 0) - off - rest >= owed + t.taxesPesewas + fee ? off : 0
+  return off > 0 && left >= off + rest ? off : 0
 }
+
+/**
+ * What changing a trip's day or a stop does to the reward (#1334):
+ * - `short`: the place is off the price already, and the new price is below
+ *   what is owed by `shortPesewas` (null when a rate it needs isn't known);
+ * - `lost`: the plan promises the place, nobody has it yet, and it fitted
+ *   before but not after.
+ * Null when it is as it was, or better: a change that isn't to blame isn't
+ * stopped. `share`: the organiser's, before and after.
+ */
+export type RewardChange = { kind: 'short', shortPesewas: number | null } | { kind: 'lost' }
+export function rewardAfterChange(o: { given: boolean, terms: RewardTerms, before: RewardTrip, after: RewardTrip, share?: { before: number, after: number } }): RewardChange | null {
+  if (!o.given) return rewardPesewas(o.before, o.terms, o.share?.before) && !rewardPesewas(o.after, o.terms, o.share?.after) ? { kind: 'lost' } : null
+  const was = leftForUs(o.before, o.terms.feeBp)
+  const now = leftForUs(o.after, o.terms.feeBp)
+  if (now == null) return was == null ? null : { kind: 'short', shortPesewas: null }
+  return now < 0 && (was == null || now < was) ? { kind: 'short', shortPesewas: -now } : null
+}
+/** What a person ticked when told of it, so nothing else is saved on their word */
+export const rewardChangeKey = (c: RewardChange): string => c.kind === 'short' ? `short:${c.shortPesewas ?? 'unknown'}` : 'lost'
 
 export interface RewardPayer { number: number, status: string, sharePesewas: number | null, paidPesewas: number }
 
@@ -123,10 +154,11 @@ export const payingOwnShare = (payers: RewardPayer[]) =>
  * - `short`: this split has too few people paying;
  * - `whole`: the bill is being paid in one go, or it is too late to split it;
  * - `gone`: money given back on the trip since has left no room for it;
+ * - `moved`: a person changed its day, and the new one has no room for it (#1334);
  * - `given`.
  */
 export interface OrganiserRewardView {
-  state: 'small' | 'priced' | 'ahead' | 'counting' | 'short' | 'whole' | 'gone' | 'given'
+  state: 'small' | 'priced' | 'ahead' | 'counting' | 'short' | 'whole' | 'gone' | 'moved' | 'given'
   people: number
   percent: number
   paid: number
@@ -156,7 +188,8 @@ export function rewardWords(v: OrganiserRewardView): { title: string, line: stri
     case 'counting': return { title: promise, line: `${v.paid ? `${cap(count(v.paid))} of ${count(v.people)} so far` : 'Nobody has yet'}. ${same}` }
     case 'short': return { title: promise, line: `Fewer than ${count(v.people)} people are paying a share of this bill, so it won't happen on this one.` }
     case 'whole': return { title: promise, line: 'This bill is being paid in one go, so it won\'t happen on this one.' }
-    case 'gone': return { title: `There is no longer ${v.percent === 100 ? 'a free place' : 'money off a place'} on this trip`, line: 'Money was given back on it since, and that left no room for both.' }
+    case 'gone':
+    case 'moved': return { title: `There is no longer ${v.percent === 100 ? 'a free place' : 'money off a place'} on this trip`, line: v.state === 'moved' ? 'Its day changed since, and the new day\'s price has no room for it.' : 'Money was given back on it since, and that left no room for both.' }
     case 'given': return { title: `${off}`, line: `${cap(count(v.people))} people paid their share. ${same}` }
   }
 }

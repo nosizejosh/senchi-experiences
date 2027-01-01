@@ -99,7 +99,7 @@ Guests see when it runs on the experience page ("Weekends at 10:00 and 14:00") a
 ## Partners
 
 The **Partners** tab shows each partner. Tap one to set:
-- the agreement: how we pay, rates fixed until, how long they keep guest details, and the cancellation scale (what they keep when a guest cancels);
+- the agreement: how we pay, rates fixed until, the day a paper one was signed (**Signed on**: needs two-step sign-in, and can't be a day still to come), how long they keep guest details, and the cancellation scale (what they keep when a guest cancels);
 - their details: WhatsApp for notices, and where they're paid (read only: the partner sets it under Your money, or a sys-admin on [Payouts](18-payouts.md#pay-now-by-paystack-transfer-82brands));
 - their **time to answer** (below);
 - their **licences and checks** (below).
