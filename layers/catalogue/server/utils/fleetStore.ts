@@ -14,7 +14,7 @@ import { requireTwoStep } from '../../../booking/server/utils/twoStep'
 import { ghanaToday } from '../../../booking/shared/utils/cancel'
 import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
 import { destroyGuestPhoto, drawGuestPhoto, storeGuestPhoto } from '../../../files/server/utils/guestPhoto'
-import { CAR_PAPERS, carGoes, carNeeds, cleanPlate, clearedWords, FLEET_HOME, fleetChoices, needsYes, plateKey, tidyPrice, vehicleProblems, type CarNeeds, type CarPaperKind, type FleetCar, type Sold, type VehicleInput } from '../../shared/utils/fleet'
+import { CAR_PAPERS, carGoes, carNeeds, cleanPlate, clearedWords, FLEET_HOME, fleetChoices, needsYes, plateKey, tidyPrice, vehicleProblems, type CarNeeds, type CarPaperKind, type FleetCar, type Sold, type VehicleInput, type VehicleProblem } from '../../shared/utils/fleet'
 import { FLEET_RULES } from '../../shared/utils/fleetRules'
 import { LISTING_PHOTO_LEAST_WIDTH, LISTING_PHOTO_WORDS } from '../../shared/utils/listingPhoto'
 import { OWN_PHOTO_WIDTHS } from '../../shared/utils/photos'
@@ -125,7 +125,8 @@ function tidyCar(i: VehicleInput) {
   return { type: i.type, seats: i.seats, make: t(i.make), model: t(i.model), year: i.year, colour: t(i.colour), plate, plateKey: plateKey(plate), airCon: i.airCon, bigBags: i.bigBags, childSeats: i.childSeats, price: i.price ? tidyPrice(i.price) : null }
 }
 
-export async function addVehicle(org: Org, input: VehicleInput, userId: string) {
+/** `quiet`: one of a sheet's rows; `saveSheet()` counts the cars again and tells us once, at its end */
+export async function addVehicle(org: Org, input: VehicleInput, userId: string, quiet = false) {
   const s = await fleetSettings(org)
   const problems = vehicleProblems(input, { types: s.types, areas: s.areas, limits: s.rules, thisYear: thisYear() })
   if (problems.length) throw fail(422, problems[0]!.message, { problems })
@@ -140,9 +141,10 @@ export async function addVehicle(org: Org, input: VehicleInput, userId: string) 
     await tx.insert(vehicle).values({ id, organizationId: org.id, ...car, createdBy: userId, ...(ownYes(org) ? { clearedAt: new Date(), clearedBy: userId } : {}) })
   })
   await trace({ action: 'vehicle.added', userId, subject: { type: 'vehicle', id } })
+  if (quiet) return { id, tell: !ownYes(org) && !!car.price }
   await syncFleetProducts({ ownerId: org.id, userId, reason: 'cars changed' })
   if (!ownYes(org) && car.price) await tellUs(org)
-  return { id }
+  return { id, tell: false }
 }
 
 export interface VehicleChange { car?: VehicleInput, offRoad?: boolean, seenAt: string, reason?: string }
@@ -153,7 +155,7 @@ export interface VehicleChange { car?: VehicleInput, offRoad?: boolean, seenAt: 
  * partner's waits while guests see the old one; a host's own takes effect with
  * two-step sign-in and a reason. Everything else is at once.
  */
-export async function changeVehicle(org: Org, id: string, c: VehicleChange, userId: string) {
+export async function changeVehicle(org: Org, id: string, c: VehicleChange, userId: string, quiet = false) {
   const s = await fleetSettings(org)
   const db = getAdminDB()
   const out = await db.transaction(async (tx) => {
@@ -199,9 +201,45 @@ export async function changeVehicle(org: Org, id: string, c: VehicleChange, user
     return { before: v, now: now!, waits, tell: waits || papersBack || (!now!.clearedAt && !v.price && !!now!.price) }
   })
   await trace({ action: out.waits ? 'vehicle.asked' : 'vehicle.changed', userId, subject: { type: 'vehicle', id }, change: fieldsChanged(out.before, out.now, ['type', 'seats', 'price', 'make', 'model', 'year', 'colour', 'plate', 'airCon', 'bigBags', 'childSeats', 'offRoadSince', 'asked']) })
+  const done = { waits: out.waits, seenAt: out.now.updatedAt.toISOString(), tell: out.tell }
+  if (quiet) return done
   await syncFleetProducts({ ownerId: org.id, userId, reason: 'cars changed' })
   if (out.tell) await tellUs(org)
-  return { waits: out.waits, seenAt: out.now.updatedAt.toISOString() }
+  return done
+}
+
+/** One row of a sheet, answered: saved, or what stopped it, in words its owner reads beside it */
+export type SheetResult = { key: string, ok: true, waits: boolean } | { key: string, ok: false, message: string, problems: VehicleProblem[] }
+
+/**
+ * Saves the rows of a spreadsheet, or the cars a price is set for together
+ * (#1119, D529): each by itself, so one that can't be kept never loses the
+ * others. A row with an id changes that car as `changeVehicle()` does, with
+ * the version read; one without is added. The same rules, said once more here
+ * whatever the page found.
+ */
+export async function saveSheet(org: Org, rows: { key: string, id?: string, seenAt?: string, car: VehicleInput }[], reason: string | undefined, userId: string): Promise<SheetResult[]> {
+  const out: SheetResult[] = []
+  let tell = false
+  try {
+    for (const r of rows) {
+      try {
+        const did = r.id ? await changeVehicle(org, r.id, { car: r.car, seenAt: r.seenAt!, reason }, userId, true) : { waits: false, ...await addVehicle(org, r.car, userId, true) }
+        tell ||= did.tell
+        out.push({ key: r.key, ok: true, waits: did.waits })
+      }
+      catch (e) {
+        const err = e as { statusCode?: number, statusMessage?: string, data?: { problems?: VehicleProblem[] } }
+        if (!err.statusCode || err.statusCode >= 500) console.error('[fleet] a row of a sheet wasn\'t saved:', e instanceof Error ? e.name : 'error')
+        out.push({ key: r.key, ok: false, message: err.statusCode && err.statusCode < 500 ? err.statusMessage ?? 'This row wasn\'t saved' : 'Something went wrong on our side. Save this row again.', problems: err.data?.problems ?? [] })
+      }
+    }
+  }
+  finally {
+    if (out.some(r => r.ok)) await syncFleetProducts({ ownerId: org.id, userId, reason: 'cars changed' })
+    if (tell) await tellUs(org)
+  }
+  return out
 }
 
 /** The owner no longer has it: off the list, its past trips kept */
