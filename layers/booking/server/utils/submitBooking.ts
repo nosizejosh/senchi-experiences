@@ -286,6 +286,8 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
             // A pick-up starts when its flight lands (#540), a drop-off when its car leaves (#644)
             startTime: a?.carAt ?? a?.at ?? '',
             arrival: a ? { flight: a.flight, at: a.at, people: a.people, childSeats: a.childSeats, bags: a.bags, ...(a.out ? { out: true as const } : {}), ...(a.nextDay ? { nextDay: true as const } : {}), ...(a.share ? { share: true as const } : {}), ...(l.ride ? { ride: l.ride } : {}) } : null,
+            // Where a ride goes and the road it was priced by (#1121, D531)
+            trip: plan.trips.get(l.product) ?? null,
             units: l.units,
             unitLabel: l.unitLabel || null,
             unitPricePesewas: l.unitPricePesewas,

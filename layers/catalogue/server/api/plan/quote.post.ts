@@ -30,7 +30,7 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: PLAN_REQUEST_HELP })
 
   const plan = await planDay(parsed.data)
-  const { theme, policy, quote, products, promo, taxes, taxSettings, company, hostPrices, quoteAboveGuests } = plan
+  const { theme, policy, quote, products, promo, taxes, taxSettings, company, hostPrices, quoteAboveGuests, trips } = plan
   const vehicles = await vehicleChoices(parsed.data, plan)
   setHeader(event, 'cache-control', 'no-store')
   // The terms the money follows (#32): deposit and when the balance is due
@@ -41,6 +41,8 @@ export default defineEventHandler(async (event) => {
     taxes: guestTaxes(taxes, taxSettings.show),
     /** For a ride with several, every vehicle and its price, by the stop it would replace (#1083, D419) */
     ...(Object.keys(vehicles).length ? { vehicles } : {}),
+    /** A ride priced by the trip (#1121, D531): where it goes, about how far, and our estimate of the fuel a guest buys on a day's hire, a car. An estimate: it is in no total here and nobody is charged it (D532) */
+    ...(trips.size ? { trips: Object.fromEntries([...trips].map(([slug, t]) => [slug, { from: t.from.name, to: t.to.name, km: Math.round(t.roads.trip), minutes: t.roads.minutes.trip, waitHours: t.waitHours, fuelEstimatePesewas: t.fuelPesewas }])) } : {}),
     /** Booking through a company's link (#585, D256): its name only */
     company: company ? { name: company.name, carded: company.carded } : null }
 })

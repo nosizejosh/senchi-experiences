@@ -7,7 +7,11 @@ import { getTaxSettings } from './taxSettings'
 import { stayRateColumns } from './stayRateColumns'
 import { bookingModeNow, instantPaused } from './instantPause'
 import { modeNow } from '../../shared/utils/instantPause'
-import { taxBreakdown } from '../../shared/utils/tax'
+import { taxBreakdown, taxesFor } from '../../shared/utils/tax'
+import { floorPrice } from '../../../booking/shared/utils/corporate'
+import { feeRate, PAYSTACK_RULES } from '../../../booking/shared/utils/termsFeesRules'
+import type { BookedTrip } from '../../shared/utils/ridePrice'
+import { priceRides, type PricedRide } from './ridePriceQuote'
 import type { CancellationTier, RefundTier } from '~~/server/database/schema'
 import { readDepartures, readStaySpace, type SpaceIgnore } from '../../../booking/server/utils/staySpace'
 import { takeNights, takenByNight } from '../../../booking/shared/utils/staySpace'
@@ -51,6 +55,8 @@ const arrivalBody = z.object({
   share: z.literal(true).optional()
 })
 
+const PLACE_ID = /^(?:builtin|osm|mapbox|google):[\w-]{1,600}$/
+
 export const planRequest = z.object({
   theme: z.string().regex(/^[a-z0-9-]{2,60}$/),
   date: z.string().refine(isIsoDate, 'date must be YYYY-MM-DD'),
@@ -61,7 +67,9 @@ export const planRequest = z.object({
     z.string().regex(/^[a-z0-9-]{2,80}$/),
     z.object({ product: z.string().regex(/^[a-z0-9-]{2,80}$/), day: z.number().int().min(0).max(30).optional(), guests: z.number().int().min(1).max(200).optional(),
       // An airport pick-up's arrivals (#540, D262): one line and its own car or cars each
-      arrivals: z.array(arrivalBody).min(1).max(20).optional() })
+      arrivals: z.array(arrivalBody).min(1).max(20).optional(),
+      // A ride priced by the trip (#1121, D531): which places, by the id the place service gave, and how long the car waits to bring them back. Never a distance or an amount
+      trip: z.strictObject({ from: z.string().regex(PLACE_ID), to: z.string().regex(PLACE_ID), waitHours: z.number().int().min(1).max(16).optional() }).optional() })
   ])).min(1).max(12)
     .refine(a => new Set(a.map(x => typeof x === 'string' ? x : x.product)).size === a.length, 'each stop once').optional(),
   /** An offer code as the guest typed it (#275, D100); one that doesn't apply prices the day without it */
@@ -134,6 +142,8 @@ export interface PlannedDay {
   promo: (PromoOutcome & { applied: boolean, message: string | null }) | null
   /** An airport pick-up's arrivals, or a drop-off's departures (#644), by product, flights normalised (#540, D262): what submit copies onto each line */
   arrivals: Map<string, Arrival[]>
+  /** Rides priced by the trip (#1121, D531), by product: what submit copies onto each line */
+  trips: Map<string, BookedTrip>
   /** The company whose link priced this (#585, D256), or null; `carded`: a stop is on its card that day */
   company: (LinkedCompany & { carded: boolean }) | null
   /** The host prices it instead (a big group, or an occasion by quote): the same rule submit holds places by */
@@ -166,7 +176,7 @@ export async function groupSizeOf(slugs: string[]): Promise<number> {
 }
 
 /** `rides`: and the flights that share its cars, which may each carry their `ride` (#737), and `bagsPerCar` where the product doesn't say. `bookedCars`: a booking being moved keeps the cars it was booked with (D267): by product, each departure's day and time. `exists`: the day belongs to a booking already made, so the first day people can book from doesn't stop it (#916); a booking or a group's plan named in `ignore` says the same. `agreed`: the company a booking is for, priced from the card in force on its trip's first day (#1013, D414); from the booking on the server only, never a request */
-export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts: { bookedCars?: Map<string, Array<{ day: number, at: string }>>, rides?: Map<string, Array<Ride | null>>, bagsPerCar?: number, exists?: boolean, agreed?: AgreedTrip | null } = {}): Promise<PlannedDay> {
+export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts: { bookedCars?: Map<string, Array<{ day: number, at: string }>>, rides?: Map<string, Array<Ride | null>>, bagsPerCar?: number, exists?: boolean, agreed?: AgreedTrip | null, /** The rides a booking was made with, by product (#1121): priced again by the road they keep */ trips?: Map<string, BookedTrip> } = {}): Promise<PlannedDay> {
   // Ghana is UTC all year: today in Accra is today in UTC
   const today = new Date().toISOString().slice(0, 10)
   // System → Bookings (#657): how far ahead
@@ -199,7 +209,7 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
 
   const bundle = t.defaultBundle ?? []
   const fromBundle = new Map(bundle.map(i => [i.product, i]))
-  const asked = (input.stops ?? bundle.map(i => i.product)).map(x => typeof x === 'string' ? { product: x, day: 0, guests: undefined, arrivals: undefined } : { product: x.product, day: x.day ?? 0, guests: x.guests, arrivals: x.arrivals })
+  const asked = (input.stops ?? bundle.map(i => i.product)).map(x => typeof x === 'string' ? { product: x, day: 0, guests: undefined, arrivals: undefined, trip: undefined } : { product: x.product, day: x.day ?? 0, guests: x.guests, arrivals: x.arrivals, trip: x.trip })
   const wanted = asked.map(x => x.product)
   const dayOf = new Map(asked.map(x => [x.product, x.day]))
   // A share bigger than the group is the whole group (the engine clamps it too)
@@ -230,6 +240,8 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
         childSeats: product.childSeats,
         vehicle: product.vehicle,
         ride: product.ride,
+        tripPriced: product.tripPriced,
+        markupPercent: product.markupPercent,
         bookingMode: bookingModeNow,
         // An occasion names its own way of booking a stop: a paused partner's is on request there too (#1089, D450)
         instantPaused,
@@ -271,7 +283,22 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
   const agreedWith = company ? { ...company, onDate: input.date } : opts.agreed ?? null
   const cardPrices = agreedWith ? await linkPrices(agreedWith, agreedWith.onDate) : new Map<string, number>()
   const onCard = (p: { id: string, organizationId: string }) => p.organizationId === agreedWith?.organizationId && cardPrices.has(p.id)
-  const priceOf = (p: { id: string, organizationId: string, guestPricePesewas: number | null }) => onCard(p) ? cardPrices.get(p.id)! : p.guestPricePesewas
+  // Rides priced by the trip (#1121, D531): from their owner's cars and the road, for the places on the stop
+  if (asked.some(x => x.trip && !bySlug.get(x.product)?.tripPriced)) throw createError({ statusCode: 400, statusMessage: 'Only a ride priced by the trip has places.' })
+  const rides = await priceRides(asked.flatMap((x) => {
+    const p = bySlug.get(x.product)
+    return p?.tripPriced ? [{ slug: p.slug, supplierOrganizationId: p.supplierOrganizationId, vehicle: p.vehicle, seats: p.maxGuests!, markupPercent: p.markupPercent, guests: Math.min(x.guests ?? input.guests, input.guests), date: addDaysIso(input.date, Math.min(x.day, lastDay)), ask: x.trip ?? null, kept: opts.trips?.get(p.slug) ?? null }] : []
+  }))
+  const taxSettings = (await getTaxSettings()).settings
+  const fee = rides.size ? feeRate(await rulesNow(PAYSTACK_RULES)) : 0
+  /** A company's agreed price for a car counts while it covers this trip's owner, fee and taxes (D223's floor); a longer trip costs its own price */
+  const ridePriceOf = (p: { id: string, organizationId: string, slug: string, kind: string }) => {
+    const r = rides.get(p.slug)
+    if (!r?.ok) return null
+    const card = onCard(p) ? cardPrices.get(p.id)! : null
+    return card != null && card >= floorPrice({ partnerPesewas: p.organizationId === bySlug.get(p.slug)!.supplierOrganizationId ? 0 : r.netPesewas, taxes: taxesFor(p.kind, taxSettings), fee }) ? card : r.guestPesewas
+  }
+  const priceOf = (p: { id: string, organizationId: string, slug: string, kind: string, tripPriced: boolean, guestPricePesewas: number | null }) => p.tripPriced ? ridePriceOf(p) : onCard(p) ? cardPrices.get(p.id)! : p.guestPricePesewas
   // A company's agreed price is for any night (D256, D313): its card price replaces the weekend and peak prices too
   const ratesOf = (p: Parameters<typeof stayRatesOf>[0] & { id: string, organizationId: string }) => {
     const rates = stayRatesOf(p)
@@ -285,9 +312,12 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
     if (!p) {
       return { product: slug, label: item!.label, priceBasis: null, guestPricePesewas: null, minGuests: 1, maxGuests: null, bookingMode: 'on_request', rules: [], exceptions: [], day: Math.min(dayOf.get(slug) ?? 0, lastDay), guests: shareOf.get(slug) }
     }
+    const ride = rides.get(slug)
+    const day = Math.min(dayOf.get(slug) ?? 0, lastDay)
     return {
       product: slug,
-      label: item?.label ?? p.name,
+      label: ride?.ok ? `${item?.label ?? p.name}: ${ride.trip.from.name} to ${ride.trip.to.name}${ride.trip.waitHours ? ' and back' : ''}` : item?.label ?? p.name,
+      ...(ride && !ride.ok ? { priceNote: ride.note } : {}),
       kind: p.kind,
       priceBasis: p.priceBasis as PriceBasis,
       guestPricePesewas: priceOf(p),
@@ -298,8 +328,9 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
       rates: ratesOf(p),
       bookingMode: modeNow(item?.booking, p.instantPaused) ?? p.bookingMode,
       rules: rules.filter(r => r.productId === p.id).map(r => ({ daysOfWeek: r.daysOfWeek, startTimes: r.startTimes, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo, minNights: r.minNights })),
-      exceptions: exceptions.filter(x => x.productId === p.id).map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity })),
-      day: Math.min(dayOf.get(slug) ?? 0, lastDay),
+      // A trip these cars don't make can't be booked that day, nor asked for
+      exceptions: [...(ride && !ride.ok ? [{ onDate: addDaysIso(input.date, day), closed: true, capacity: null }] : []), ...exceptions.filter(x => x.productId === p.id).map(x => ({ onDate: x.onDate, closed: x.closed, capacity: x.capacity }))],
+      day,
       guests: shareOf.get(slug)
     }
   })
@@ -435,12 +466,11 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
       airportPickup: !!p.airportPickup && p.priceBasis === 'car',
       airportDropoff: !!p.airportDropoff && p.priceBasis === 'car',
       ride: p.ride,
-      ...partnerSide(p, quote.lines.find(l => l.product === slug), quote.nights)
+      ...partnerSide(tripSide(p, rides.get(slug)), quote.lines.find(l => l.product === slug), quote.nights)
     })
   }
 
   // The taxes in this price (#549, D215): prices include them; the breakdown says how much of each
-  const taxSettings = (await getTaxSettings()).settings
   const taxes = taxBreakdown(quote.lines.map(l => ({ kind: l.kind, amountPesewas: l.amountPesewas })), quote.discountPesewas, taxSettings)
 
   return {
@@ -453,6 +483,7 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
     products,
     today,
     arrivals,
+    trips: new Map([...rides].flatMap(([slug, r]) => r.ok ? [[slug, r.trip] as const] : [])),
     hostPrices,
     quoteAboveGuests,
     company: companyHere ? { ...companyHere, carded: wanted.some(slug => { const p = bySlug.get(slug); return !!p && p.organizationId === companyHere.organizationId && cardPrices.has(p.id) }) } : null,
@@ -460,6 +491,9 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
     promo: promo && { ...promo, applied: promo.ok && quote.discountPesewas > 0, message: promo.ok ? (hostPrices && quote.totalPesewas != null ? HOST_PRICES_CODE : null) : promoMessage(promo.reason, promo.minSpendPesewas, promo.dates) }
   }
 }
+
+/** A ride priced by the trip pays its owner what the car's own price came to (D528), whatever the agreement says of other products */
+const tripSide = <T extends { tripPriced: boolean, netRatePesewas: number | null, rateBasis: string | null }>(p: T, r: PricedRide | undefined): T => p.tripPriced ? { ...p, rateBasis: 'net_rate', netRatePesewas: r?.ok ? r.netPesewas : null } : p
 
 const LIVE_STATUSES = ['awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed']
 

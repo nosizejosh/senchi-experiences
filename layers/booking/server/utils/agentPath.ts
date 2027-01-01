@@ -29,8 +29,8 @@ const quoteBody = planRequest.omit({ code: true, company: true })
  * priced and booked without arrivals, so a pick-up is one car count for the
  * whole group as before, and no flight reaches the public API's bookings.
  */
-const noArrivals = <T extends { stops?: Array<string | { product: string, arrivals?: unknown }> }>(body: T): T =>
-  body.stops ? { ...body, stops: body.stops.map(s => typeof s === 'string' ? s : (({ arrivals: _a, ...rest }) => rest)(s)) } : body
+const noArrivals = <T extends { stops?: Array<string | { product: string, arrivals?: unknown, trip?: unknown }> }>(body: T): T =>
+  body.stops ? { ...body, stops: body.stops.map(s => typeof s === 'string' ? s : (({ arrivals: _a, trip: _t, ...rest }) => rest)(s)) } : body
 
 // Offer codes and link tags are for the guest site; the v1 spec doesn't carry them (#275)
 // A company's booking link (#585, D256) is for its people on the guest site, not for agents

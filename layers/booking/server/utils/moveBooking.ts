@@ -103,7 +103,7 @@ export async function planMove(organizationId: string, code: string, input: { da
   let planned = new Map<string, PlannedLine>()
   if (booked) {
     await freshenFeeds({ slugs: lines.map(l => l.productSlug) })
-    plan = await planDay({ theme: b.themeSlug, date: input.date, guests: b.guests, nights: b.nights ?? undefined, stops: stopsOfLines(lines, b.guests) }, { bookingId: b.id }, { bookedCars: carsOfLines(lines), rides: ridesOfLines(lines), bagsPerCar: rulesAsMade(PICKUP_RULES, (b.rules as BookingRuleSnapshot | null)?.airport_pickup).bagsPerCar })
+    plan = await planDay({ theme: b.themeSlug, date: input.date, guests: b.guests, nights: b.nights ?? undefined, stops: stopsOfLines(lines, b.guests) }, { bookingId: b.id }, { bookedCars: carsOfLines(lines), rides: ridesOfLines(lines), trips: tripsOfLines(lines), bagsPerCar: rulesAsMade(PICKUP_RULES, (b.rules as BookingRuleSnapshot | null)?.airport_pickup).bagsPerCar })
     planned = await planLines(b, lines, plan)
     // The quote knows a departure's places too (#734), but this booking may hold none on it (a quoted stop): movePlaces() decides that
     // So too for a stay whose price is kept: the quote counts the rooms needed now, but it moves with those it was sold with (#809, D348)
@@ -556,6 +556,9 @@ function ridesOfLines(lines: LineRow[]): Map<string, Array<Ride | null>> {
   for (const l of [...lines].sort(inOrder)) if (l.arrival) by.set(l.productSlug, [...(by.get(l.productSlug) ?? []), l.arrival.ride ?? null])
   return by
 }
+
+/** Its rides priced by the trip (#1121, D531): the same places and the road they were measured by, so a move is priced and never measured again */
+export const tripsOfLines = (lines: Pick<LineRow, 'productSlug' | 'trip'>[]) => new Map(lines.flatMap(l => l.trip ? [[l.productSlug, l.trip] as const] : []))
 
 /** A stop as the planner sends it to be priced */
 export interface MovedStop { product: string, day: number, guests?: number, arrivals?: Array<{ flight: string, at: string, day: number, people: number, childSeats: number, bags: number, out?: true }> }
