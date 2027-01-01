@@ -337,7 +337,7 @@ try {
   const [noCosts, noCash] = [(await at('cash_reserve', '2019-04-10'))[''], (await at('cash_reserve', '2019-05-10'))['']]
   check(noCosts.why === 'needs_costs' && noCash.why === 'needs_cash', `the cash reserve: ${noCosts.words} (January), ${noCash.words} (the last is over a week old)`)
   const latest = (await admin('GET', API)).json.measures
-  check(latest.length === 41 && latest.every(m => /^R\d+$/.test(m.rule) && m.parts.length > 0 && m.parts.every(p => (p.value === null) === !!p.why)), `all 41 measures have an answer, each a value or why not (${latest.length})`)
+  check(latest.length === 43 && latest.every(m => (/^R\d+$/.test(m.rule) || m.measure === 'guide_interest') && m.parts.length > 0 && m.parts.every(p => (p.value === null) === !!p.why)), `all 43 measures have an answer, each a value or why not, and a rule but the guide's, which is only watched (#1128) (${latest.length})`)
   check(latest.find(m => m.measure === 'partner_concentration_90d') && (await at('partner_concentration_90d', '2019-04-30'))[`partner:${p1}`].name === 'Dodi World', 'a partner is shown by name')
 
   console.log('== working out again changes nothing')
