@@ -396,6 +396,15 @@ Needs a scout with two packs waiting for their call (C1), and two-step sign-in o
 
 **Expected:** 1: "Scouts' pay is switched off", and that anything earned while it was on still joins the list. 2: "1 line added to 1 payout": the fee earned while it was on. 3: "Nothing new was earned": that one was earned while it was off.
 
+### F7. A fee taken back by mistake · 5 min · sysadmin
+**Steps:**
+1. Take back a fee that is on a payout still to pay (F3). On the line "Fee taken back:" tap **Undo**, and look at **Undo it** before you write anything.
+2. Write a reason and tap it.
+3. Take the same fee back again, pass the call of two more packs of theirs and build the list. Tap **Mark paid** with `TEST-5678`.
+4. Look at the line "Fee taken back:" again.
+
+**Expected:** 1: the button can't be pressed. 2: "Undone: the fee stands". The line is gone, the fee isn't crossed out and has **Take back**, and the payout has GH₵80.00 more. 3: the payout is the two new fees and what was owed before. 4: it has no **Undo** any more.
+
 ## G. Signing the agreement on a phone
 
 Needs a scout with a business whose pack is whole (B), two phones, and two-step sign-in on your own account. On staging only numbers on `NUXT_MESSAGES_ALLOWLIST` get a text: use one of those as the partner's.
