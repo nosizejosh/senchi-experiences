@@ -9,7 +9,7 @@ Decisions D28 (the flow) and D29 (what runs itself). Sourcetree's git-flow setti
 | Branch, commits, pull request, "Closes #n" | Site chat (Claude Code) | Pushes `feature/<issue>-<name>`, opens the pull request into `develop` |
 | Checks | The chat, then GitHub Actions | `node scripts/ready.mjs` on the chat's machine before ready; on GitHub the docs and migration guards at ready, CI at a chain's tip and on releases, the full smoke test on releases (D522) |
 | Review and merge | **Josh** | GitHub (works on the phone) → the pull request → **Merge pull request** (only merge commits are possible). The Site chat cannot merge |
-| Database migration | GitHub Actions (`migrate.yml`) | Runs on every change to `develop` that touches `supabase/` |
+| Database migration | GitHub Actions (`migrate.yml`) | Runs on every change to `develop` that touches `supabase/`, `seeds/` or the seed script |
 | Deploy to staging | Railway | Deploys every push to `develop`, after the migration where there is one ("Wait for CI") |
 | Issue closed, branch deleted | GitHub | Automatic on merge |
 | Release branch and notes | Site chat | Opens `release/X.Y.Z` → `master` with the version bump and `docs/releases.md` entry |
@@ -100,7 +100,7 @@ To merge in an emergency, set the ruleset to **Disabled**, merge, and set it bac
 | Marked ready, or opened ready | The guards, in one job | 1 |
 | The label `tip`, and each push to a ready tip | CI: the guards, then advisories, lint, the build and that it starts, types and unit tests | about 7 |
 | `release/*` and `hotfix/*` once ready, and the label **`smoke`** when Josh asks | CI and the full smoke test, about 25 minutes to wait for | about 160 |
-| A push to `develop` or `master` | The database migration, only when `supabase/` changed; on `master`, the release | 2 |
+| A push to `develop` or `master` | The database migration and the catalogue seeds, only when `supabase/`, `seeds/` or `scripts/seed-catalogue.mjs` changed; on `master`, the release | 2 |
 
 A job that isn't wanted is skipped by its own `if`, which bills nothing. Only docs changed: the full smoke test never runs, and CI stops after the guards (D68). By the clock, only the nightly backup and Monday's security scan run.
 
@@ -108,7 +108,6 @@ A job that isn't wanted is skipped by its own `if`, which bills nothing. Only do
 - **A pull request merged by itself** has had no production build and no `npm audit` unless its chat ran them, since `ready.mjs` runs neither. It is its own tip: label it `tip`.
 - **What waits for the release:** a fault only the running site shows, that the chat's own smoke steps and the chain's missed. So leave time between a release's first run and its merge.
 - **The label `smoke`**, put on by mistake: Actions → the run → **Cancel**, take the label off, and push again.
-- **Seeds:** a merge that changes only `seeds/` or `scripts/seed-catalogue.mjs` doesn't load them. They load with the next migration, or at once by Actions → **Migrate database** → **Run workflow** on `develop`.
 
 ## Migrations in a chain (D424, #1133)
 

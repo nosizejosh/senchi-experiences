@@ -8,7 +8,7 @@ Decision D132, issue #419. Staging (`40-staging.md`, D118) stays the environment
 | --- | --- | --- |
 | Code | `develop`, after the checks pass | `master` (releases and hotfixes), after the checks pass |
 | Database | Supabase project `senchi-staging` (free plan), secret `SUPABASE_DATABASE_URL` | Its own Supabase project `senchi-production`, on the free plan in its own organisation until real bookings are regular or another of D244's reasons comes, egress among them, then Pro (D466); a nightly encrypted backup meanwhile (#579); secret `PRODUCTION_DATABASE_URL` |
-| Migrations | `migrate.yml` job **migrate (staging)** when `supabase/` changes on `develop` (D522) | `migrate.yml` job **migrate (production)** when `supabase/` changes on `master` |
+| Migrations | `migrate.yml` job **migrate (staging)** when `supabase/` or the seeds change on `develop` (D522) | `migrate.yml` job **migrate (production)** when `supabase/` or the seeds change on `master` |
 | Seeds | Catalogue seeds plus test data (stock photos, test lodges, test units) | Catalogue seeds only: `NUXT_SITE_ENV=production` skips all test data |
 | Paystack | Test keys only, for good | Test key until go-live, then the live key (#53) |
 | Messages | Held by the outbox; super-admins and `NUXT_MESSAGES_ALLOWLIST` only | `NUXT_MESSAGES_LIVE=true` from go-live |
