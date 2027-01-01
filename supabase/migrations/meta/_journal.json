@@ -1156,6 +1156,13 @@
       "when": 1798759357881,
       "tag": "0175_pack_papers",
       "breakpoints": true
+    },
+    {
+      "idx": 176,
+      "version": "7",
+      "when": 1798804255559,
+      "tag": "0176_host_keeps_papers",
+      "breakpoints": true
     }
   ]
 }
