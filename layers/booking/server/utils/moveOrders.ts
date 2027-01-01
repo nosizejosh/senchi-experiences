@@ -61,7 +61,7 @@ export async function planOrders(b: typeof booking.$inferSelect, stops: LineRow[
     const to = addDaysIso(i.onDate, days)
     const w = stayWindow(moved, unitProduct, { date, nights: b.nights })
     // On the menu at that time, in time and open; how many places it has is counted here, since this booking's own don't stand in its way
-    const menu = w ? await offeredSlots(b.organizationId, { b, ...w, lineId: '' }, i.productSlug, 0, { date: to, time: i.startTime }, now) : { offered: false, scheduled: false }
+    const menu = w ? await offeredSlots(b.organizationId, { b, ...w, lineId: '' }, i.productSlug, 0, { date: to, time: i.startTime }, now, true) : { offered: false, scheduled: false }
     let fits = menu.offered
     if (fits && menu.scheduled) {
       const key = `${i.productId} ${to} ${i.startTime}`

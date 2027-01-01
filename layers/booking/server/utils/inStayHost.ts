@@ -9,6 +9,7 @@ import { booking, bookingLine, hold, moneyAttention, organization, paymentRefund
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { trace } from '../../../activity/server/utils/trace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
+import { instantPaused } from '../../../catalogue/server/utils/instantPause'
 import { addDaysIso } from '../../../catalogue/shared/utils/quote'
 import { CANT_WORDS, CHANGE_WHY, clampTap, forPeople, guestChange, stayWindow, tapItem, type CantReason, type HostDay, type HostItem, type HostStay, type HostStop, type ItemStatus, type ItemTap, type StayTapKind } from '../../shared/utils/inStay'
 import { groupShares } from '../../shared/utils/groupShares'
@@ -402,7 +403,7 @@ const menuProblem = (p: { status: string, bookingMode: string, guestPricePesewas
 export async function inStaySetup(organizationId: string) {
   const db = getAdminDB()
   const [products, units] = await Promise.all([
-    db.select({ id: product.id, name: product.name, slug: product.slug, kind: product.kind, status: product.status, bookingMode: product.bookingMode, guestPricePesewas: product.guestPricePesewas, priceBasis: product.priceBasis, noticeHours: product.noticeHours, inStay: product.inStay, airportPickup: product.airportPickup, supplierId: product.supplierOrganizationId, supplier: organization.name })
+    db.select({ id: product.id, name: product.name, slug: product.slug, kind: product.kind, status: product.status, bookingMode: product.bookingMode, guestPricePesewas: product.guestPricePesewas, priceBasis: product.priceBasis, noticeHours: product.noticeHours, inStay: product.inStay, airportPickup: product.airportPickup, supplierId: product.supplierOrganizationId, supplier: organization.name, paused: instantPaused })
       .from(product).innerJoin(organization, eq(organization.id, product.supplierOrganizationId)).where(eq(product.organizationId, organizationId)).orderBy(asc(product.name)),
     db.select().from(stayUnit).where(eq(stayUnit.organizationId, organizationId))
   ])
@@ -412,7 +413,7 @@ export async function inStaySetup(organizationId: string) {
       const u = units.find(x => x.productId === p.id)
       return { product: p.id, name: p.name, unit: u ? { id: u.id, label: u.label, code: u.code, active: u.active, codeChangedAt: u.codeChangedAt.toISOString() } : null }
     }),
-    menu: products.filter(p => p.kind !== 'stay_night').map(p => ({ product: p.id, name: p.name, kind: p.kind, by: p.supplierId === organizationId ? null : p.supplier, guestPricePesewas: p.guestPricePesewas, priceBasis: p.priceBasis, noticeHours: p.noticeHours, inStay: p.inStay as 'no' | 'also' | 'only', problem: menuProblem(p) }))
+    menu: products.filter(p => p.kind !== 'stay_night').map(p => ({ product: p.id, name: p.name, kind: p.kind, by: p.supplierId === organizationId ? null : p.supplier, guestPricePesewas: p.guestPricePesewas, priceBasis: p.priceBasis, noticeHours: p.noticeHours, inStay: p.inStay as 'no' | 'also' | 'only', problem: menuProblem(p) ?? (p.paused ? 'Its partner\'s instant booking is paused, so it asks the partner first' : null) }))
   }
 }
 

@@ -639,8 +639,22 @@ try {
     await minuteJob()
     await waitFor(() => told('partner.in_stay_told'), x => x.n, { ceilingMs: 90_000 })
     check((await told('partner.in_stay_told')).n === 1 && (await one(`SELECT supplier_organization_id = (SELECT supplier_organization_id FROM stay_order_item WHERE id = $2) AS theirs FROM activity_event WHERE action = 'partner.in_stay_told' AND booking_code = $1`, [stay.code, boat])).theirs, 'its partner is told, and reads it in its own activity')
-    // An agreement that keeps nothing, so the guest may move it
+    // Its partner is paused (#1232, D523): nothing of theirs can be ordered without asking, so it is off the menu; what was ordered stays
+    const sells = async () => (await menu()).items.some(i => i.product === S.boat)
+    const on = await sells()
+    await db.query('UPDATE partnership SET instant_paused_at = now() WHERE id = $1', [partner.id])
+    const paused = await sells()
+    r = await order([{ product: S.boat, date: plus(1), time: '', people: 2 }], { total: 40000 })
+    check(on && !paused && r.status === 409 && /isn't on the menu any more/.test(r.json?.statusMessage), `a paused partner's boat is off the menu, and an order for it → 409 (got ${on}, ${paused}, ${r.status} ${r.json?.statusMessage})`)
+    const ours = (await menu()).items.map(i => i.product)
+    check(ours.includes(S.cake) && ours.includes(S.breakfast), 'the host\'s own things stay on it')
+    check((await day(staff.member)).items.find(i => i.id === boat)?.status === 'new', 'the boat ordered before the pause stands')
+    r = await staff.owner('GET', `${HD}/setup`); check(r.json?.menu?.find(x => x.name === 'Check boat')?.problem?.includes('instant booking is paused') && r.json.menu.find(x => x.name === 'Check cake')?.problem === null, `the host's page says why (got ${r.json?.menu?.find(x => x.name === 'Check boat')?.problem})`)
+    // An agreement that keeps nothing, so the guest may move it: not while paused, since a new time would need the partner's yes
     await db.query(`UPDATE stay_order_item SET partner_terms = '[{"minDaysBefore":0,"partnerKeepsPercent":0}]' WHERE id = $1`, [boat])
+    r = await change('move', boat, { date: plus(2), time: '' }); check(r.status === 409, `nor can it go to a new time meanwhile → 409 (got ${r.status})`)
+    await db.query('UPDATE partnership SET instant_paused_at = NULL WHERE id = $1', [partner.id])
+    check(await sells(), 'the pause lifted, it is on the menu again')
     // Moved by the guest: told once, with the new day (#1155)
     r = await change('move', boat, { date: plus(2), time: '' })
     await minuteJob()

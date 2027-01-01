@@ -18,6 +18,7 @@ import { trace } from '../../../activity/server/utils/trace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { sendToPhone } from '~~/server/utils/messageLog'
 import { sendPush } from '~~/server/utils/push'
+import { bookingModeNow } from '../../../catalogue/server/utils/instantPause'
 import { partnerSide } from '../../../catalogue/server/utils/planQuote'
 import { ownTerms } from '../../../catalogue/shared/utils/cancellation'
 import { addDaysIso, quoteDay, type PriceBasis } from '../../../catalogue/shared/utils/quote'
@@ -123,10 +124,16 @@ async function mustFitCredit(tx: Tx, b: BookingRow, amountPesewas: number, maxPe
 
 /* --------------------------------------------------------------- the menu */
 
-async function menuRows(db: Db | Tx, organizationId: string, slugs?: string[]) {
+/**
+ * What is on the menu. A paused partner's things ask the partner first (D450),
+ * and nothing here can ask, so they are off it until the pause is lifted, as a
+ * product sold on request is (#1232, D523). `ordered`: for a thing ordered
+ * already, which a pause leaves as it was made.
+ */
+async function menuRows(db: Db | Tx, organizationId: string, slugs?: string[], ordered = false) {
   return db.select({ p: product, supplier: organization.name, rateBasis: partnership.rateBasis, agreementCommission: partnership.commissionPercent, agreementScale: partnership.cancellationScale })
     .from(product).innerJoin(organization, eq(organization.id, product.supplierOrganizationId)).leftJoin(partnership, eq(partnership.id, product.partnershipId))
-    .where(and(eq(product.organizationId, organizationId), eq(product.status, 'published'), inArray(product.inStay, ['also', 'only']), eq(product.bookingMode, 'instant'), eq(product.airportPickup, false), sql`${product.guestPricePesewas} > 0`, slugs ? inArray(product.slug, slugs) : undefined))
+    .where(and(eq(product.organizationId, organizationId), eq(product.status, 'published'), inArray(product.inStay, ['also', 'only']), ordered ? eq(product.bookingMode, 'instant') : sql`${bookingModeNow} = 'instant'`, eq(product.airportPickup, false), sql`${product.guestPricePesewas} > 0`, slugs ? inArray(product.slug, slugs) : undefined))
     .orderBy(asc(product.name))
 }
 type MenuRow = Awaited<ReturnType<typeof menuRows>>[number]
@@ -369,11 +376,11 @@ export async function placeOrder(unit: Unit, stay: Stay, input: OrderInput, now 
   return { id: placed.id, created: placed.created, onCredit: placed.onCredit }
 }
 
-/** Whether a thing on the menu is offered at a time in this stay for so many units, its slot made if it wasn't yet (#724): for moving one already ordered */
-export async function offeredSlots(organizationId: string, stay: Stay, product: string, units: number, to: { date: string, time: string }, now: Date): Promise<{ offered: boolean, scheduled: boolean }> {
+/** Whether a thing on the menu is offered at a time in this stay for so many units, its slot made if it wasn't yet (#724): for moving one already ordered. `withStay`: staff are moving the stay, which a partner's pause doesn't stop (#1232); a guest picks a new time only where the menu has one */
+export async function offeredSlots(organizationId: string, stay: Stay, product: string, units: number, to: { date: string, time: string }, now: Date, withStay = false): Promise<{ offered: boolean, scheduled: boolean }> {
   const db = getAdminDB()
   const rules = await rulesNow(IN_STAY_RULES, organizationId)
-  const rows = await menuRows(db, organizationId, [product])
+  const rows = await menuRows(db, organizationId, [product], withStay)
   if (!rows.length) return { offered: false, scheduled: false }
   const slots = (await slotsOf(db, rows, today(now), stay.until)).get(rows[0]!.p.id) ?? []
   const { times } = offeredTimes(slots, { kind: rows[0]!.p.kind, noticeHours: rows[0]!.p.noticeHours, need: units, stay, checkoutHour: rules.checkoutHour, now })

@@ -16,3 +16,11 @@
     - **The host still sees every rating at once,** beside the booking, as since D334. It is the partner and everyone else this is for.
     - **82Brands leaving one out** still takes effect at once: that is for a rating that isn't a real guest's.
     - **Not solved:** someone who knows what two of the three gave can work out the third, as they could with any number, and three who all gave the same are plain to see. So the page says one guest's is hard to pick out, never that it can't be.
+  - **A paused partner's things in the flats (#1232, amends D450).** D450 left food and extras ordered from a flat as they were, because they are paid as they are ordered and have no "ask first". While a partner is paused its things now come off the menu in the flats, and a new order for one is refused. The task that pauses a partner says so.
+    - **Why not ask the partner first:** that would be a new way of ordering (pay, wait for a yes, refund a no) for a case that should be rare, by a guest who wants dinner tonight. The menu already leaves out anything sold on request (D310), which is what a pause makes a partner's things.
+    - **What was ordered before the pause stands.** Its guest can cancel it but not pick a new time, since that would need the partner's yes; staff who move the whole stay still move it.
+- **Notices of a change (#1155) need no rule of their own:** they follow D462. What has to be said is written with the change itself, on the order, and each change is one message.
+- **Why one decision:** each is a small change to a rule already made, reserved as one number for the batch.
+- **Replaces:** in D239, that the filter takes out phone numbers, emails and codes only; in D334 and D464, that a rating moves the figures as it is given; in D450, "food and extras ordered from a flat" staying as they are; in D462, "Not here: the partner's notice that an order's time changed or that it is off".
+- **Migration:** one, with `trip_rating.shown_stars` (#1202) and what an order's change leaves to be said (`stay_order_item`, #1155). It adds columns only, and leaves the figures guests see today as they are.
+- **Privacy notice:** a new version, for the names.
