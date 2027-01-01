@@ -20,8 +20,8 @@
  *   under them mid-plan.
  * - Not named pwa.config.ts: the PWA module would load that file by itself.
  * - Reminders (#246, D149) have a worker of their own, /push/sw.js, scoped
- *   to /push/, so this one is unchanged by them. Background sync (D150): an interest sign-up
- *   or a save sent with no signal is kept on the phone and sent when the
+ *   to /push/, so this one is unchanged by them. Background sync (D150): an interest sign-up,
+ *   one on the guide or a save sent with no signal is kept on the phone and sent when the
  *   signal returns. Bookings, payments and anything with money or a hold are
  *   never queued: a guest must see those go through, or try again.
  * - NUXT_PWA_SELF_DESTROY=true at build is the kill switch if a release goes
@@ -42,7 +42,7 @@ export const pwaOff = process.env.NUXT_PWA_SELF_DESTROY === 'true'
  * The rule below repeats this as a literal: sw.js gets each urlPattern as text, so a
  * name from this file would be undefined there (the test checks every pattern alone)
  */
-export const BACKGROUND_SYNC_PATHS = ['/api/interest', '/api/saves']
+export const BACKGROUND_SYNC_PATHS = ['/api/interest', '/api/guide/tell', '/api/saves']
 
 export const pwaOptions = {
   registerType: 'prompt' as const,
@@ -63,8 +63,8 @@ export const pwaOptions = {
     runtimeCaching: [
       {
         // Sent with no signal: kept on the phone (IndexedDB) and sent when it returns, for a day (D150).
-        // Only these two: the sign-up skips a repeat, and a save is a count. Never a booking or a payment
-        urlPattern: ({ url, sameOrigin }: { url: URL, sameOrigin: boolean }) => sameOrigin && /^\/api\/(?:interest|saves)$/.test(url.pathname),
+        // Only these three: a sign-up, an occasion's or the guide's (#1128), skips a repeat, and a save is a count. Never a booking or a payment
+        urlPattern: ({ url, sameOrigin }: { url: URL, sameOrigin: boolean }) => sameOrigin && /^\/api\/(?:interest|guide\/tell|saves)$/.test(url.pathname),
         method: 'POST' as const,
         handler: 'NetworkOnly' as const,
         options: { backgroundSync: { name: 'senchi-sends', options: { maxRetentionTime: 24 * 60 } } }
@@ -118,7 +118,7 @@ export const pwaOptions = {
         // The public catalogue (published products, occasions, partners, treasure trails, exchange rates): fresh when online, the last copy offline
         urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.method === 'GET'
           && !url.searchParams.has('preview')
-          && /^\/api\/(?:experiences|themes|partners|trails|fx|planner-rules)(?:\/|$)/.test(url.pathname),
+          && /^\/api\/(?:experiences|themes|partners|trails|guide|fx|planner-rules)(?:\/|$)/.test(url.pathname),
         handler: 'NetworkFirst' as const,
         options: { cacheName: 'senchi-catalogue', networkTimeoutSeconds: 4, expiration: { maxEntries: 120, maxAgeSeconds: 24 * 3600 } }
       },

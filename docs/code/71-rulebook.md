@@ -85,7 +85,7 @@ Limits as the plan has them, with what each may be set to; System → Rules has 
 
 ## The measures (D431)
 
-One function for each measure in `layers/rules/server/measures/work.ts`, listed in `MEASURES`. Each answers for a day with its parts, and its comment says exactly what it counts. The jobs keep the answers in `rule_measure`: one row for each organisation, measure, day and part.
+One function for each measure in `layers/rules/server/measures/work.ts`, listed in `MEASURES`. One is only watched, with no rule and no limit: `guide_interest`, how many people asked the guide to tell them (D516). Each answers for a day with its parts, and its comment says exactly what it counts. The jobs keep the answers in `rule_measure`: one row for each organisation, measure, day and part.
 
 | What | How |
 | --- | --- |

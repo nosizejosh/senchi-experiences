@@ -118,16 +118,19 @@ const NOT_WANTED = /\b(?:no|not|nor|never|nothing|without|cannot|cant|dont|wont|
 /** A no that isn't one */
 const KEEN = /\b(?:can't|cant|cannot|can not) wait\b|\bnot only\b|\bno problem\b/gi
 /**
- * The things on that list a text asks for. From a "no" on, the rest of the
+ * The parts of a text that ask for something, and the things on that list
+ * they ask for. From a "no" on, the rest of the
  * sentence asks for nothing: it can say no to a whole list. That loses a wish
  * now and then, and never makes one.
  */
-export const topicsIn = (text: string) => {
-  const asks = flat(text.replace(/\n/g, '. ')).replace(KEEN, ' ').split(/[.;!?]|\bbut\b/i).flatMap((sentence) => {
+export const wantedIn = (text: string): string[] =>
+  flat(text.replace(/\n/g, '. ')).replace(KEEN, ' ').split(/[.;!?]|\bbut\b/i).flatMap((sentence) => {
     const parts = sentence.split(',')
     const no = parts.findIndex(p => NOT_WANTED.test(p))
     return no < 0 ? parts : parts.slice(0, no)
   })
+export const topicsIn = (text: string) => {
+  const asks = wantedIn(text)
   return WISH_TOPICS.filter(t => asks.some(p => t.says.test(p))).map(t => t.topic)
 }
 /** What a search that found nothing was for: things on our list, or `OTHER`. Never a word of it */

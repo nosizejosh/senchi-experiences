@@ -4,7 +4,7 @@
  * AI crawlers without opening the back office.
  */
 import { describe, expect, it } from 'vitest'
-import { AI_CRAWLERS, breadcrumbLd, experienceLd, ldScript, llmsFullTxt, llmsTxt, organizationLd, partnerLd, robotsTxt, sitemapXml, themeLd, type GeoRecords, type GeoSite } from '../../../layers/catalogue/shared/utils/geo'
+import { AI_CRAWLERS, breadcrumbLd, experienceLd, guideAreaLd, guideLd, ldScript, llmsFullTxt, llmsTxt, organizationLd, partnerLd, robotsTxt, sitemapXml, themeLd, type GeoRecords, type GeoSite } from '../../../layers/catalogue/shared/utils/geo'
 
 const site: GeoSite = { origin: 'https://example.test/', appName: 'Show Up And Go', bookingOpen: false, bookingOpensText: 'February 2027' }
 
@@ -35,6 +35,27 @@ describe('sitemap', () => {
       expect(make(site, records)).not.toContain('Group trips to join')
     }
     expect(x).not.toContain('/o/')
+  })
+  it('the guide\'s areas and places, whether or not they can be booked, and nothing while it is off (#1128)', () => {
+    const at = '2027-01-01T08:00:00.000Z'
+    const guide = { areas: [{ slug: 'senchi', name: 'Senchi', places: 2, bookable: 1, updatedAt: at }], places: [{ slug: 'night-fishing', title: 'Night fishing', lead: 'On the Volta after dark.', town: 'Senchi', area: 'Senchi', bookable: false, updatedAt: at }, { slug: 'dawn-canoe', title: 'Dawn canoe', lead: 'At first light.', town: null, area: 'Senchi area', bookable: true, updatedAt: at }] }
+    const s = sitemapXml(site, records, [], [], guide)
+    for (const p of ['/guide/in/senchi', '/guide/night-fishing', '/guide/dawn-canoe']) expect(s).toContain(`<loc>https://example.test${p}</loc><lastmod>2027-01-01</lastmod>`)
+    for (const make of [llmsTxt, llmsFullTxt]) {
+      expect(make(site, records, [], [], guide)).toContain('- [Night fishing](https://example.test/guide/night-fishing): On the Volta after dark. Near Senchi. Can\'t be booked yet.')
+      expect(make(site, records, [], [], guide)).toContain('Senchi area. Can be booked.')
+      expect(make(site, records)).not.toContain('The guide')
+    }
+    expect(x).not.toContain('/guide')
+  })
+  it('a place\'s JSON-LD has no point on a map and no offer; one on sale names its own page (#1128, D515)', () => {
+    const p = { slug: 'night-fishing', title: 'Night fishing', lead: 'After dark.', story: 'Boats.', town: 'Senchi', area: { slug: 'senchi', name: 'Senchi' } }
+    const [trip, crumbs] = guideLd(site, { ...p, book: null })
+    expect(trip).toMatchObject({ '@type': 'TouristTrip', 'name': 'Night fishing', 'itinerary': { name: 'Near Senchi' } })
+    expect(JSON.stringify(trip)).not.toMatch(/geo|offers|latitude|telephone|subjectOf/)
+    expect(JSON.stringify(crumbs)).toContain('/guide/in/senchi')
+    expect(guideLd(site, { ...p, book: 'volta-night' })[0]).toMatchObject({ subjectOf: { url: 'https://example.test/experiences/volta-night' } })
+    expect(guideAreaLd(site, { slug: 'senchi', name: 'Senchi', places: [] }, 'x').map(n => n['@type'])).toEqual(['BreadcrumbList'])
   })
   it('never lists the back office or sign-in', () => {
     expect(x).not.toMatch(/admin|signin|api/)

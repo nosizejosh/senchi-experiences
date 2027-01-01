@@ -45,6 +45,8 @@ describe('the guest stylesheet reads every guest layer', () => {
       .map(f => relative(root, f))
       .filter(f => !/\/(admin|lab)\//.test(f) && !/<U[A-Z]/.test(readFileSync(join(root, f), 'utf8')))
       .filter(f => !/layers\/booking\/app\/components\/(Admin|Attention|BookingTest|HostToday|Partner|Reconcile)/.test(f))
+      // Scout mode and System's cards are the back office's (D443); guests get the guide alone (#1128)
+      .filter(f => layer !== 'field' || /\/(?:pages\/guide\/|components\/Guide[A-Z])/.test(f))
     expect(guestFiles.length).toBeGreaterThan(0)
     expect(guestFiles.filter(f => !isRead(f))).toEqual([])
   })

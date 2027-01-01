@@ -29,12 +29,15 @@ export const fieldArea = pgTable('field_area', {
   radiusMetres: integer('radius_metres').notNull(),
   /** Closed: nobody adds a prospect there; the ones in it are still worked on */
   closedAt: timestamp('closed_at', { withTimezone: true }),
+  /** Its address on the guide (#1128), /guide/in/<slug>: made from the name when its first page is published, and never changed after */
+  guideSlug: text('guide_slug'),
   createdBy: uuid('created_by').references(() => user.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
   // What a prospect's foreign key points at, so its area is always its own organisation's
   unique('field_area_id_org_unique').on(t.id, t.organizationId),
+  uniqueIndex('field_area_guide_slug_idx').on(t.guideSlug),
   uniqueIndex('field_area_name_idx').on(t.organizationId, sql`lower(${t.name})`),
   check('field_area_pin_check', sql`${t.lat} between -90 and 90 and ${t.lng} between -180 and 180`),
   check('field_area_radius_check', sql`${t.radiusMetres} between 100 and 100000`)

@@ -10,7 +10,7 @@ import { siteBrand } from '../../../layers/themes/shared/utils/siteBrand'
 import { gsmText } from '../../../server/utils/sms'
 import { whatsappBody } from '../../../server/utils/whatsapp'
 import { attentionPhones } from '../../../server/utils/attentionPhones'
-import { agreedToTexts, openingMessage } from '../../../layers/messaging/shared/utils/openingMessage'
+import { agreedToTexts, guideOpeningMessage, openingMessage } from '../../../layers/messaging/shared/utils/openingMessage'
 import { interestConsentSentence } from '../../../layers/themes/shared/utils/wording'
 import { keepCode, settleCode } from '../../../server/utils/codeCover'
 import type { ReceiptInput } from '../../../layers/booking/shared/utils/receipt'
@@ -135,6 +135,12 @@ describe('guests\' messages', () => {
     for (const kind of ['booking_received', 'booking_cancelled', 'balance_due'] as const) expect(last(kind, 'lake-day-out'), kind).toBe('Site')
     const opens = (slug: string) => openingMessage({ occasion: 'A day', slug, base: 'https://site.test', brand }).text.split('\n').at(-1)
     expect([opens('lake-day-out'), opens('funeral-weekend')]).toEqual(['Site: Have fun', 'Site: Be there'])
+  })
+  it('a place on the guide opening says so in the occasion\'s approved words, and opens what they book (#1128, D516)', () => {
+    const m = guideOpeningMessage({ place: 'Night fishing', product: 'volta-night-fishing', base: 'https://site.test', brand: { name: 'Site', short: 'Site', tagline: 'Have fun' } })
+    expect(m.template).toMatchObject({ name: 'occasion_open', link: 'experiences/volta-night-fishing' })
+    expect(m.sms).toBe('Site: you asked us to tell you. Night fishing is open to book: https://site.test/experiences/volta-night-fishing')
+    expect(m.text).toContain('This is the only message we\'ll send you about it.')
   })
   it('How was it? asks for stars on the booking\'s own page or a reply, by WhatsApp alone (#773, D372)', () => {
     const m = guestNotice(n({ kind: 'review_request' }))
