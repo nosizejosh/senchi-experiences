@@ -145,9 +145,6 @@ const now = (c: FleetCarData) => fleetCarNow(c, props.data)
             <th v-for="f in GRID_FIELDS" :key="f" scope="col" :class="{ 'text-right': NUMBERS.includes(f) }">
               {{ sheetFieldLabel(f) }}
             </th>
-            <th scope="col">
-              Price
-            </th>
             <th scope="col" class="border-r-0">
               Now
             </th>
@@ -160,7 +157,7 @@ const now = (c: FleetCarData) => fleetCarNow(c, props.data)
             </th>
             <td v-for="(f, c) in GRID_FIELDS" :key="f" class="p-0" :class="{ 'bg-error/10 outline-2 -outline-offset-2 outline-error': wrong(l, f) }">
               <template v-if="data.canEdit">
-                <select v-if="f === 'type' || f === 'airCon'" :value="l.cells[f] ?? (f === 'airCon' && l.row ? 'Yes' : '')" :data-cell="`${r}.${c}`" :aria-label="`${sheetFieldLabel(f)}, row ${l.n}`" :aria-invalid="!!wrong(l, f)" class="w-full min-w-24 cursor-pointer appearance-none bg-transparent px-2 py-2.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary" @change="put(l, f, ($event.target as HTMLSelectElement).value)" @keydown="keys($event, r, c)" @paste="paste($event, r, c)">
+                <select v-if="f === 'type' || f === 'airCon'" :value="l.cells[f] ?? (f === 'airCon' && l.row ? 'Yes' : '')" :data-cell="`${r}.${c}`" :aria-label="`${sheetFieldLabel(f)}, row ${l.n}`" :aria-invalid="!!wrong(l, f)" :class="f === 'type' ? 'min-w-24' : 'min-w-16'" class="w-full cursor-pointer appearance-none bg-transparent px-2 py-2.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary" @change="put(l, f, ($event.target as HTMLSelectElement).value)" @keydown="keys($event, r, c)" @paste="paste($event, r, c)">
                   <option v-if="!l.cells[f]" value="" />
                   <template v-if="f === 'type'">
                     <option v-for="t in data.types" :key="t.key" :value="t.key">
@@ -171,19 +168,13 @@ const now = (c: FleetCarData) => fleetCarNow(c, props.data)
                     <option>Yes</option><option>No</option>
                   </template>
                 </select>
-                <input v-else :value="l.cells[f] ?? ''" :data-cell="`${r}.${c}`" :aria-label="`${sheetFieldLabel(f)}, row ${l.n}`" :aria-invalid="!!wrong(l, f)" :placeholder="r === lines.length - 1 && f === 'seats' && data.cars.length + news.length < 3 ? '14' : undefined" autocomplete="off" :maxlength="120" class="w-full bg-transparent px-2 py-2.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary" :class="[NUMBERS.includes(f) ? 'min-w-16 text-right tabular-nums' : f === 'plate' ? 'min-w-32 font-semibold' : 'min-w-24']" @change="put(l, f, ($event.target as HTMLInputElement).value)" @keydown="keys($event, r, c)" @paste="paste($event, r, c)">
+                <input v-else :value="l.cells[f] ?? ''" :data-cell="`${r}.${c}`" :aria-label="`${sheetFieldLabel(f)}, row ${l.n}`" :aria-invalid="!!wrong(l, f)" :placeholder="r === lines.length - 1 && f === 'seats' && data.cars.length + news.length < 3 ? '14' : undefined" autocomplete="off" :maxlength="120" class="w-full bg-transparent px-2 py-2.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary" :class="[NUMBERS.includes(f) ? 'min-w-14 text-right tabular-nums' : f === 'plate' ? 'min-w-32 font-semibold' : 'min-w-24']" @change="put(l, f, ($event.target as HTMLInputElement).value)" @keydown="keys($event, r, c)" @paste="paste($event, r, c)">
                 <span v-if="wrong(l, f)" class="flex flex-col items-start gap-1.5 px-2 pb-2 text-xs font-semibold text-error">
                   {{ wrong(l, f)!.message }}
                   <UButton v-if="wrong(l, f)!.offer" :label="wrong(l, f)!.offer!.label" size="xs" color="neutral" variant="outline" @click="put(l, f, wrong(l, f)!.offer!.value)" />
                 </span>
               </template>
               <span v-else class="block px-2 py-2.5" :class="{ 'text-right': NUMBERS.includes(f) }">{{ f === 'type' ? typeOf(data.types, l.cells.type ?? '').name : l.cells[f] }}</span>
-            </td>
-            <td class="min-w-40 px-2 py-2.5">
-              <template v-if="l.car">
-                {{ carPriceWords(l.car.price) }}<span v-if="l.car.asked" class="block text-warning">A change is waiting for 82Brands</span>
-              </template>
-              <span v-else-if="l.row" class="text-muted">After saving, in Prices</span>
             </td>
             <td class="min-w-36 border-r-0 px-2 py-2">
               <p v-if="refused[l.key]" class="text-xs font-semibold text-error" role="alert">
@@ -192,7 +183,8 @@ const now = (c: FleetCarData) => fleetCarNow(c, props.data)
               <NuxtLink v-if="l.car" :to="`/admin/${slug}/cars/${l.car.id}`" class="inline-flex items-center gap-1 hover:underline" :aria-label="`Open ${l.car.plate}: ${now(l.car).words}`">
                 <UBadge :color="now(l.car).color" variant="subtle" :label="now(l.car).words" /><UIcon name="i-lucide-chevron-right" class="size-4 shrink-0 text-muted" />
               </NuxtLink>
-              <UButton v-else-if="l.row" label="Take this row out" size="xs" color="neutral" variant="ghost" @click="drop(l.key)" />
+              <span v-if="l.car?.asked" class="block text-xs font-semibold text-warning">A change is waiting for 82Brands</span>
+              <UButton v-if="!l.car && l.row" label="Take this row out" size="xs" color="neutral" variant="ghost" @click="drop(l.key)" />
             </td>
           </tr>
         </tbody>
