@@ -454,6 +454,7 @@ try {
     ['field_report', 0, 0, 0, 0],
     ['field_check_in', 0, 0, 0, 0],
     ['trip_driver', 0, 0, 0, 0],
+    ['ride_car', 0, 0, 0, 0],
     ['runbook_version', 0, 0, 0, 0],
     ['trip_incident', 0, 0, 0, 0],
     ['trip_incident_event', 0, 0, 0, 0],
