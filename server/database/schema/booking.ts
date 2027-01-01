@@ -145,7 +145,7 @@ export const booking = pgTable('booking', {
   /**
    * What the guest said to the separate box for offers as they booked (#1331, D542), for `contact_phone` alone: ticked or
    * left empty, when, the exact words and the version of the privacy notice with them. All null where nobody was asked
-   * (an assistant's booking, one a sys-admin makes, no phone number, made before #1331). 82Brands' own: never shown to a host
+   * (an assistant's booking, one somebody signed in from a team makes, no phone number, a funeral weekend, made before #1331). 82Brands' own: no host's or partner's route returns it
    */
   offersAgreed: boolean('offers_agreed'),
   offersAt: timestamp('offers_at', { withTimezone: true }),

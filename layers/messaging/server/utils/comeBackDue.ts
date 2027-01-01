@@ -46,9 +46,10 @@ export async function agreedAndDue(key: ComeBackKey, now: Date, bookingId?: stri
     select b.id, b.contact_phone as phone, b.theme_slug as slug, b.on_date::text as "onDate", ${due}::text as "dueOn", yes.words as agreed
     from booking b join theme t on t.slug = b.theme_slug
     -- What this number last said about offers, as it joined a list or as it booked (#1331): a later sign-up without the
-    -- tick, or a booking with the box left empty, takes the yes back. One that wasn't asked says nothing
+    -- tick, or a booking with the box left empty, takes the yes back. One that wasn't asked says nothing. A list's no counts
+    -- from when we had it: its own time is the phone's, and a slow clock would put it before the yes it takes back
     join lateral (select a.agreed, a.words from (
-      select s.consent_offers as agreed, s.consent_at at time zone 'UTC' as at, s.consent_wording as words, s.id from interest_signup s
+      select s.consent_offers as agreed, case when s.consent_offers then s.consent_at at time zone 'UTC' else coalesce(s.received_at, s.consent_at at time zone 'UTC') end as at, s.consent_wording as words, s.id from interest_signup s
         where s.phone = b.contact_phone and s.forgotten_at is null and s.consent_at is not null
       union all
       select o.offers_agreed, o.offers_at, o.offers_wording, o.id from booking o

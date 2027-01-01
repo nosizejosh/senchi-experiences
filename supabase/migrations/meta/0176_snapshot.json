@@ -1,5 +1,5 @@
 {
-  "id": "23e966d3-f732-4cb7-96b6-51aa3c63942e",
+  "id": "6dc2aa81-bc27-4e1b-8e06-3a3884318a6e",
   "prevId": "f4b4b5aa-4994-4657-946a-8f708163803d",
   "version": "7",
   "dialect": "postgresql",
@@ -553,6 +553,12 @@
         "consent_version": {
           "name": "consent_version",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "received_at": {
+          "name": "received_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },

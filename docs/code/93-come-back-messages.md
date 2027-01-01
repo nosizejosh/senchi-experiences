@@ -19,6 +19,8 @@ Decisions D510, D511 (#1099) and D542 (#1331). Three rules write to guests who a
 | The box on the Book sheet (#1331, D542) | `booking.offers_agreed`, `offers_at`, `offers_wording`, `offers_version` |
 
 - `offersSaid()` (`submitBooking.ts`) decides what a booking keeps: null where nobody was asked, and then it says nothing here. On a retry `replay()` keeps the latest answer.
+- A list's no counts from `interest_signup.received_at`, our clock; its yes from `consent_at`, the phone's.
+- Forgetting a guest takes every yes off their number, whatever they were searched by (`anonymise()`).
 - An empty box is a no, and takes back an earlier yes from either place. In the same instant, a no wins.
 - The sentence is `OFFERS_AT_BOOKING` (`wording.ts`). It has to name WhatsApp (`agreedToWhatsApp()`), and it is part of `PRIVACY_VERSION`.
 - **A new place to say yes** is another line in that query, with its own date and words, in `comeBackDue.ts` and nowhere else.

@@ -170,7 +170,7 @@ Under the booking terms is a second box: "Also send me occasional offers on What
 
 - We keep the answer with the booking: yes or no, the day and the exact words. The latest answer from a number is the one that counts, so booking again with the box empty takes an earlier yes back.
 - Offers go to a WhatsApp number only. A guest who gives an email and ticks the box is told to add a number, and can still book.
-- Nothing is kept for a booking an assistant makes, or one you make while signed in as a system administrator: nobody can say yes for a guest.
+- Nothing is kept for a booking an assistant makes, or one anybody from a team makes while signed in: nobody can say yes for a guest. A funeral weekend has no such box.
 - Only the come-back messages use it, and they are off until you switch them on ([35 WhatsApp](35-whatsapp.md#come-back-messages)). Hosts and partners never see it.
 
 ## Sign-ups

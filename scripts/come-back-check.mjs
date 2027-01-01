@@ -11,7 +11,8 @@
  * - booking asks too (#1331, D542), in a box of its own that starts empty: a
  *   tick makes them due, an empty box takes an earlier yes back and the other
  *   way round, and nothing is kept where nobody was asked (an assistant, a
- *   sys-admin, no number, words that have changed). Hosts never see it, the
+ *   sys-admin or anybody from a team, no number, a funeral weekend, words that have
+ *   changed). Hosts never see it, the
  *   guest's copy has it, and forgetting clears it;
  * - every rule off: nothing is asked, claimed or sent; words Meta hasn't
  *   approved: nothing either;
@@ -75,7 +76,7 @@ const WHO = {
   quiet: phone(9), twice: phone(10), company: phone(11), held: phone(12), stopped: phone(13), late: phone(14), later: phone(15), undone: phone(16), off: phone(17), withdrew: phone(18), nextDay: phone(19), tooOld: phone(20), tooSoon: phone(21), hidden: phone(22), moved: phone(23), crashed: phone(24)
 }
 /* Who books here, for the box on the Book sheet (#1331) */
-const BOOKS = { ticked: phone(25), empty: phone(26), notAsked: phone(27), then: phone(28), oldWords: phone(29), staff: phone(30), sheet: phone(31), agent: phone(32) }
+const BOOKS = { ticked: phone(25), empty: phone(26), notAsked: phone(27), then: phone(28), oldWords: phone(29), staff: phone(30), sheet: phone(31), team: phone(32), funeral: phone(33), later: phone(34), slowClock: phone(35), twoBookings: phone(36) }
 const OFFERS = 'Also send me occasional offers on WhatsApp. I can stop them at any time. (Optional)'
 const NAME = `Come Back Guest ${s}`
 
@@ -189,7 +190,7 @@ async function asTheyBook() {
   const version = /PRIVACY_VERSION = '([^']+)'/.exec(readFileSync('layers/themes/shared/utils/wording.ts', 'utf8'))[1]
   const ids = {}
   const book = async (who, offers, o = {}) => {
-    const body = { theme: 'lake-day-out', date: inDays(30), guests: 1, stops: [slug], idempotencyKey: o.key ?? randomUUID(), contact: { name: NAME, ...(BOOKS[who] && !o.emailOnly ? { phone: BOOKS[who] } : { email: `come-back-${s}-${who}@example.com` }) }, acceptTerms: true, ...(offers === undefined ? {} : { offers: { agreed: offers, version: o.version ?? version } }) }
+    const body = { theme: o.theme ?? 'lake-day-out', date: inDays(30), guests: 1, stops: [slug], idempotencyKey: o.key ?? randomUUID(), contact: { name: NAME, ...(BOOKS[who] && !o.emailOnly ? { phone: BOOKS[who] } : { email: `come-back-${s}-${who}@example.com` }) }, acceptTerms: true, ...(offers === undefined ? {} : { offers: { agreed: offers, words: o.words ?? OFFERS } }) }
     const r = await (o.as ?? guest)('POST', '/api/bookings', body, `10.96.1.${++ip}`)
     if (![200, 201].includes(r.status)) throw new Error(`booking returned ${r.status}: ${r.text.slice(0, 200)}`)
     const row = await one('SELECT id, code, offers_agreed AS agreed, offers_at AS at, offers_wording AS words, offers_version AS version FROM booking WHERE code = $1', [r.json.code])
@@ -211,10 +212,20 @@ async function asTheyBook() {
   check(nothing(await book('notAsked')), 'a booking that wasn\'t asked keeps nothing')
   await book('then', true)
   await signUp(BOOKS.then, false)
-  check(nothing(await book('oldWords', true, { version: 'privacy-2026-12-01-00000000' })), 'a yes to words that have changed since is none')
-  check((await book('oldWords', false, { version: 'privacy-2026-12-01-00000000' })).agreed === false, 'a no to them is still a no')
+  check(nothing(await book('oldWords', true, { words: 'Also send me offers.' })), 'a yes to words that have changed since is none')
+  check((await book('oldWords', false, { words: 'Also send me offers.' })).agreed === false, 'a no to them is still a no')
   check(nothing(await book('byEmail', true, { emailOnly: true })), 'ticked with an email alone: booked, and nothing kept')
   check(nothing(await book('staff', true, { as: admin })), 'a system administrator can\'t say yes for a guest')
+  check(nothing(await book('funeral', true, { theme: 'funeral-weekend' })), 'nobody is asked as they book a funeral weekend')
+  // Somebody of a host's own team, signed in, books for a guest on the phone
+  made.staffEmail = `come-back-${s}-team@example.com`
+  const password = `${randomUUID()}Aa1!`
+  await admin('POST', '/api/auth/admin/create-user', { email: made.staffEmail, password, name: 'Come back team', role: 'user' })
+  const userId = (await one('UPDATE "user" SET email_verified = true WHERE email = $1 RETURNING id', [made.staffEmail])).id
+  await q(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES (gen_random_uuid(), $1, $2, 'owner', now())`, [host, userId])
+  const team = person(H)
+  const inside = await team('POST', '/api/auth/sign-in/email', { email: made.staffEmail, password }, `10.96.3.${++ip}`)
+  check(inside.status === 200 && nothing(await book('team', true, { as: team })), `nor can a host's own team, signed in (${inside.status})`)
   // Sent again with the same key, as Try again does: what they said last
   const key = randomUUID()
   const first = await book('sheet', true, { key })
@@ -222,11 +233,23 @@ async function asTheyBook() {
   check(b.status === 200 && b.id === first.id && first.agreed === true && b.agreed === false, `tried again with the box cleared: the same booking, and a no (${b.status} ${b.agreed})`)
   b = await book('sheet', undefined, { key })
   check(b.agreed === false, 'again without a word of it: as it was')
+  // A first try that was slow on the way: the answer it brings is the older one
+  await q(`UPDATE booking SET offers_at = now() + interval '1 minute' WHERE id = $1`, [first.id])
+  check((await book('sheet', true, { key })).agreed === false, 'an answer sent before the one it has changes nothing')
+  // Booked with it empty, a yes on a list, and the same booking tried again, still empty
+  const again = randomUUID()
+  await book('later', false, { key: again })
+  await signUp(BOOKS.later)
+  await book('later', false, { key: again })
+
+  // A yes as they book, then a no on a list from a phone whose clock is three hours slow
+  await book('slowClock', true)
+  await guest('POST', '/api/interest', { theme: 'lake-day-out', phone: BOOKS.slowClock, consent: true, offers: false, agreedAt: new Date(Date.now() - 3 * 3_600_000).toISOString() }, `10.96.0.${++ip}`)
 
   // As if each had gone ninety days ago, asked as they were
   await q(`UPDATE booking SET status = 'completed', on_date = (now() at time zone 'UTC')::date - 90 WHERE id = ANY($1)`, [Object.values(ids)])
   let n = (await dueNow()).quiet
-  check(n === 2, `due: whoever ticked it, and whoever said yes on a list and wasn't asked. Not an empty box after a yes, nor a list without the tick after one (${n} of ${Object.keys(ids).length})`)
+  check(n === 2, `due: whoever ticked it, and whoever said yes on a list and wasn't asked. Not an empty box after a yes, nor a list without the tick after one, from a slow clock too, nor an empty box said again (${n} of ${Object.keys(ids).length})`)
   await q(`UPDATE booking SET offers_at = now() - interval '1 hour' WHERE id = $1`, [ids.ticked])
   await book('ticked', false)
   await q(`UPDATE booking SET status = 'cancelled' WHERE id = $1`, [ids.ticked])
@@ -243,6 +266,16 @@ async function asTheyBook() {
   r = await admin('POST', '/api/admin/guests/forget', { q: BOOKS.ticked, confirm: BOOKS.ticked, reason: 'Come-back check', expect: { bookings: 2, signups: 0, plans: 0, surprises: 0, asks: 0, albumItems: 0 } })
   const left = await q('SELECT 1 FROM booking WHERE id = ANY($1) AND forgotten_at IS NOT NULL AND (offers_agreed, offers_at, offers_wording, offers_version) IS NULL', [made.bookings])
   check(r.status === 200 && left.length === 2 && (await dueNow()).quiet === 1, `forgotten: nothing of it stays, and they aren't due (${r.status} ${left.length})`)
+
+  // Two bookings by one number, the later a no with an email on it: forgotten by that email, the first one's yes stays gone
+  await book('twoBookings', true)
+  const second = await book('twoBookings', false)
+  await q(`UPDATE booking SET status = 'completed', on_date = (now() at time zone 'UTC')::date - 90 WHERE contact_phone = $1`, [BOOKS.twoBookings])
+  const email = `come-back-${s}-two@example.com`
+  await q(`UPDATE booking SET contact_email = $2 WHERE id = $1`, [second.id, email])
+  r = await admin('POST', '/api/admin/guests/forget', { q: email, confirm: email, reason: 'Come-back check', expect: { bookings: 1, signups: 0, plans: 0, surprises: 0, asks: 0, albumItems: 0 } })
+  const other = await one('SELECT offers_agreed AS agreed, contact_phone AS phone FROM booking WHERE contact_phone = $1', [BOOKS.twoBookings])
+  check(r.status === 200 && other?.phone && other.agreed === null && (await dueNow()).quiet === 1, `forgotten by email: the number's other booking keeps no yes to count again (${r.status} ${other?.agreed})`)
 
   await onThePage()
   await q('DELETE FROM booking WHERE id = ANY($1)', [made.bookings])
@@ -293,6 +326,10 @@ async function onThePage() {
       const row = (code && await one('SELECT id, offers_agreed AS agreed, offers_wording AS words FROM booking WHERE code = $1', [code])) || null
       if (row) made.bookings.push(row.id)
       check(row?.agreed === (device === 'phone') && row.words === OFFERS && sent?.offers?.agreed === row.agreed, `${device}: booked with it ${device === 'phone' ? 'ticked' : 'empty'}, and that is what is kept (${JSON.stringify([code, row?.agreed])})`)
+      await page.goto(`${H}/plan/funeral-weekend?stay=test-weekend-cabin&date=${day.toISOString().slice(0, 10)}&guests=2&nights=1`, { waitUntil: 'networkidle' })
+      await page.getByRole('button', { name: /^Book$/ }).click({ timeout: 15_000 })
+      await terms.waitFor({ timeout: 15_000 })
+      check(await box.count() === 0, `${device}: a funeral weekend's sheet has the terms and no box for offers`)
       await ctx.close()
     }
   }
@@ -588,6 +625,7 @@ finally {
   await q('DELETE FROM platform_setting WHERE key = ANY($1)', [Object.values(WHO).map(p => `whatsapp.id:${hashOf(metaId(p))}`)])
   await q(`DELETE FROM interest_signup WHERE phone = ANY($1) OR email LIKE 'come-back-%@example.com' OR (phone IS NULL AND email IS NULL AND created_at >= $2)`, [[...Object.values(WHO), ...Object.values(BOOKS)], startedAt])
   await q('DELETE FROM booking WHERE id = ANY($1) OR contact_phone = ANY($2)', [made.bookings, Object.values(BOOKS)])
+  if (made.staffEmail) await q('DELETE FROM "user" WHERE email = $1', [made.staffEmail])
   if (made.product) {
     await q('DELETE FROM slot WHERE product_id = $1', [made.product])
     await q('DELETE FROM product WHERE id = $1', [made.product])

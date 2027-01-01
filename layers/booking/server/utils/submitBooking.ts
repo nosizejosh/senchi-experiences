@@ -25,7 +25,8 @@ import { getSplitSettings } from './splitSettings'
 import { cleanAttribution, cleanTag } from '../../shared/utils/attribution'
 import { promoMessage } from '../../../catalogue/shared/utils/promo'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
-import { OFFERS_AT_BOOKING, PRIVACY_VERSION, TERMS_CHANGED } from '../../../themes/shared/utils/wording'
+import { OFFERS_AT_BOOKING, TERMS_CHANGED } from '../../../themes/shared/utils/wording'
+import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { privacyVersionNow } from './privacyVersionNow'
 import { getCodeSettings } from './codeSettings'
 import { planEarnsFor } from '../../../organisers/server/utils/organiserShare'
@@ -49,8 +50,8 @@ export const submitBody = planRequest.extend({
   acceptTerms: z.literal(true),
   /** The version of the terms the page showed (#439, D133); a page from before #439 sends none */
   termsVersion: z.string().max(40).optional(),
-  /** What they said to the separate box for offers (#1331, D542), and the version of the words the page showed: never part of what makes a retry the same booking, nor needed to book */
-  offers: z.object({ agreed: z.boolean(), version: z.string().max(40) }).optional(),
+  /** What they said to the separate box for offers (#1331, D542), and the words the page showed: never part of what makes a retry the same booking, nor needed to book */
+  offers: z.object({ agreed: z.boolean(), words: z.string().max(300) }).optional(),
   /** Departure picked per stop, 'HH:MM', where a stop runs more than once a day */
   times: z.record(z.string().regex(/^[a-z0-9-]{2,80}$/), z.string().regex(/^\d{2}:\d{2}$/)).optional(),
   /** The total the guest was shown, so a changed price is said before payment (TRD Pricing) */
@@ -88,15 +89,17 @@ export interface SubmitResult {
 /**
  * What a booking keeps of the box for offers (#1331, D542): the guest's own
  * answer, about the number they gave. Nothing when nobody was asked: an
- * assistant's booking, one a signed-in sys-admin makes, or no number. A yes
- * on a page whose words have changed since is no yes to these; a no is a no
- * whatever the words.
+ * assistant's booking, one a signed-in sys-admin makes (the route leaves out
+ * anybody else's from a team), no number, a funeral weekend. A yes to other
+ * words than the box has now is no yes to these; a no is a no whatever the
+ * words. Dated as the request came, so one that was slow is never the later.
  */
-async function offersSaid(offers: SubmitBody['offers'], via: string, phone: string | null) {
-  if (!offers || via !== 'guest' || !phone) return null
-  const shown = offers.version === PRIVACY_VERSION
+async function offersSaid(offers: SubmitBody['offers'], via: string, phone: string | null, theme: string) {
+  if (!offers || via !== 'guest' || !phone || isQuiet(theme)) return null
+  const at = new Date()
+  const shown = offers.words.trim() === OFFERS_AT_BOOKING
   if (offers.agreed && !shown) return null
-  return { offersAgreed: offers.agreed, offersAt: new Date(), offersWording: shown ? OFFERS_AT_BOOKING : null, offersVersion: shown ? await privacyVersionNow() : null }
+  return { offersAgreed: offers.agreed, offersAt: at, offersWording: shown ? OFFERS_AT_BOOKING : null, offersVersion: shown ? await privacyVersionNow() : null }
 }
 
 /**
@@ -112,6 +115,7 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   if (body.contact.phone && !phone) throw new BookingError(400, 'That phone number doesn\'t look right. Try it with the country code, like +233 24 000 0000.')
 
   const { idempotencyKey, expectedTotalPesewas, contact: _c, acceptTerms: _a, termsVersion: shownTerms, attribution, wishes, offers, group: _g, ...trip } = body as SubmitBody
+  const offersKept = await offersSaid(offers, who.via, phone, trip.theme)
   // System → Bookings (#657, D270): the hold and the cap per contact, as they are now (the group size comes with the day's host, #674)
   const rules = await rulesNow(BOOKING_RULES)
   const termsVersion = await termsVersionNow()
@@ -127,8 +131,6 @@ export async function submitBooking(body: SubmitBody | Omit<SubmitBody, 'acceptT
   const tagged = linkAge < settings.affiliate.linkDays ? cleanAttribution(attribution) : null
   const from = tagged ?? (who.via === 'agent' ? { source: cleanTag(who.agent) ?? 'agent', medium: 'agent', campaign: null } : null)
   const hash = requestHash({ ...trip, contact: { name: body.contact.name, phone, email: body.contact.email?.toLowerCase() ?? null } })
-
-  const offersKept = await offersSaid(offers, who.via, phone)
 
   const db = getAdminDB()
   const existing = await findByKey(idempotencyKey)
@@ -400,8 +402,9 @@ async function replay(row: { id: string, organizationId: string, requestHash: st
     const [last] = await db.select({ body: bookingNote.body }).from(bookingNote).where(and(eq(bookingNote.bookingId, row.id), isNull(bookingNote.authorId))).orderBy(desc(bookingNote.createdAt)).limit(1)
     if (last?.body !== wished) await db.insert(bookingNote).values({ organizationId: row.organizationId, bookingId: row.id, body: wished })
   }
-  // The box for offers ticked or cleared since they first sent it (#1331): what they last said stands
-  if (offers) await getAdminDB().update(booking).set(offers).where(and(eq(booking.id, row.id), isNull(booking.forgottenAt), sql`${booking.offersAgreed} is distinct from ${offers.offersAgreed}`))
+  // The box for offers ticked or cleared since they first sent it (#1331): what they last said stands. Said again, it is
+  // said now: a list they joined in between doesn't undo it. A slow first try that lands after the second changes nothing
+  if (offers) await getAdminDB().update(booking).set(offers).where(and(eq(booking.id, row.id), isNull(booking.forgottenAt), sql`(${booking.offersAt} is null or ${booking.offersAt} < ${offers.offersAt.toISOString()}::timestamptz)`))
   return { bookingId: row.id, created: false, priceChanged: false }
 }
 

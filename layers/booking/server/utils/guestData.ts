@@ -443,6 +443,13 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
       await tx.update(pushSubscription).set({ endpoint: sql`'forgotten:' || ${pushSubscription.id}::text`, p256dh: '', auth: '', endedAt: sql`coalesce(${pushSubscription.endedAt}, now())`, endedWhy: 'forgotten' }).where(inArray(pushSubscription.bookingId, own))
     }
     if (payerIds.length) await tx.update(bookingPayer).set({ name: null, phone: null, email: null, forgottenAt: now }).where(inArray(bookingPayer.id, payerIds))
+    // A search by email leaves a number's other bookings and sign-ups: the no just cleared may have been its latest answer
+    // about offers, and an earlier yes would count again (#1331). So no yes of theirs is left anywhere
+    const numbers = [...new Set([...m.bookings.filter(b => b.organiser).map(b => b.contactPhone), ...m.signups.map(s => s.phone)].filter((p): p is string => !!p))]
+    if (numbers.length) {
+      await tx.update(booking).set(FORGET_OFFERS).where(and(inArray(booking.contactPhone, numbers), isNotNull(booking.offersAgreed)))
+      await tx.update(interestSignup).set({ consentOffers: false }).where(and(inArray(interestSignup.phone, numbers), eq(interestSignup.consentOffers, true)))
+    }
     if (m.signups.length) {
       await tx.update(interestSignup).set({ name: null, phone: null, email: null, forgottenAt: now }).where(inArray(interestSignup.id, m.signups.map(s => s.id)))
     }

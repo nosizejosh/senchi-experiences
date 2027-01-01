@@ -16,7 +16,8 @@
  * (#1331, D542): booking is the same either way. Loaded only when Book is tapped. docs/code/34-bookings.md, "Guest screens".
  */
 import { forgetCompanyLink } from '../../shared/utils/companyLink'
-import { AGREE_TERMS, OFFERS_AT_BOOKING, PRIVACY_VERSION } from '../../../themes/shared/utils/wording'
+import { AGREE_TERMS, OFFERS_AT_BOOKING } from '../../../themes/shared/utils/wording'
+import { isQuiet } from '../../../themes/shared/utils/occasions'
 /** The hold and the terms' version from System → Bookings (#657) */
 const bookingWords = useBookingWords()
 interface SheetQuote {
@@ -129,6 +130,8 @@ let sheetKey: { sig: string, key: string } | null = null
  */
 const CODE_KEY = 'senchi:offer-code'
 const theme = String(props.request.theme ?? '')
+/** Nobody is asked about offers as they book a funeral weekend */
+const asksOffers = !isQuiet(theme)
 function readKept(): string {
   try {
     const k = JSON.parse(sessionStorage.getItem(CODE_KEY) ?? 'null') as { theme?: string, code?: string } | null
@@ -279,7 +282,7 @@ async function submit() {
   }
   // Where the guest came from, and the box for offers as it is now: never part of what makes a retry the same booking
   const attribution = cameFromNow()
-  const offersSaid = { agreed: offers.value, version: PRIVACY_VERSION }
+  const offersSaid = asksOffers ? { agreed: offers.value, words: OFFERS_AT_BOOKING } : undefined
   // The same submission keeps its key, here and after a reload; anything changed gets a new one. The phone's own copy
   // comes first: another tab may have booked this trip anew since this sheet last sent it (#958)
   const sig = submissionSig(trip)
@@ -294,7 +297,7 @@ async function submit() {
   state.value = 'sending'
   try {
     const groupToken = props.group ? readGroupToken(props.group) : null
-    const send = (idempotencyKey: string) => $fetch<BookingAnswer>('/api/bookings', { method: 'POST', headers: groupToken ? { [GROUP_MEMBER_HEADER]: groupToken } : {}, body: { ...trip, offers: offersSaid, ...(attribution ? { attribution } : {}), ...(props.group ? { group: props.group } : {}), idempotencyKey } })
+    const send = (idempotencyKey: string) => $fetch<BookingAnswer>('/api/bookings', { method: 'POST', headers: groupToken ? { [GROUP_MEMBER_HEADER]: groupToken } : {}, body: { ...trip, ...(offersSaid ? { offers: offersSaid } : {}), ...(attribution ? { attribution } : {}), ...(props.group ? { group: props.group } : {}), idempotencyKey } })
     let a = await asItStands(await send(sheetKey.key))
     // The kept key's booking has ended (its time to pay ran out, or it was cancelled), so this is a new one (#958, D396).
     // The new key is kept before it goes: no signal from here on still books once
@@ -456,12 +459,15 @@ async function go(a: BookingAnswer) {
         </ul>
         <p class="mt-2.5 text-[0.8125rem] text-ds-ink-muted">Sold by {{ seller }}; each partner runs their part.</p>
         <!-- Offers (#1331): its own box, apart from the terms, and empty until the guest ticks it -->
-        <label class="agree mt-4 border-t border-ds-line pt-4">
-          <input v-model="offers" type="checkbox" :aria-describedby="offers && !phone.trim() ? 'offers-number' : undefined">
-          <span>{{ OFFERS_AT_BOOKING }}</span>
-        </label>
-        <p v-if="offers && !phone.trim()" id="offers-number" class="mt-1 pl-8 text-[0.8125rem]">Add your WhatsApp number above, or I have nowhere to send them.</p>
-        <p class="mt-2 pl-8 text-[0.8125rem] text-ds-ink-muted">What I keep is in the <a href="/privacy" target="_blank" class="font-semibold underline underline-offset-2">privacy notice</a>.</p>
+        <div v-if="asksOffers" class="mt-4 border-t border-ds-line pt-4">
+          <label class="agree">
+            <input v-model="offers" type="checkbox">
+            <span>{{ OFFERS_AT_BOOKING }}</span>
+          </label>
+          <!-- Always in the page, so screen readers hear it come -->
+          <p class="pl-8 text-[0.8125rem]" role="status"><span v-if="offers && !phone.trim()" class="mt-1 block">Add your WhatsApp number above, or I have nowhere to send them.</span></p>
+          <p class="mt-2 pl-8 text-[0.8125rem] text-ds-ink-muted">What I keep is in the <a href="/privacy" target="_blank" class="font-semibold underline underline-offset-2">privacy notice</a>.</p>
+        </div>
         <p v-if="problem" class="mt-3 text-sm font-semibold text-ds-danger" role="alert">{{ problem }}</p>
         <p v-if="state === 'offline'" class="mt-3 text-sm" role="alert">No signal, so nothing was booked or paid. <b>Try again</b> sends the same booking, so you can't book twice.</p>
         <p v-if="staff" class="mt-3 rounded-ds-m bg-ds-surface-muted p-2.5 text-[0.8125rem]">Staff test: booking isn't open to guests yet. You can book because you're signed in as a sys-admin.</p>

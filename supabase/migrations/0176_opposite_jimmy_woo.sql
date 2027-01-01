@@ -1,3 +1,4 @@
+ALTER TABLE "interest_signup" ADD COLUMN "received_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "booking" ADD COLUMN "offers_agreed" boolean;--> statement-breakpoint
 ALTER TABLE "booking" ADD COLUMN "offers_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "booking" ADD COLUMN "offers_wording" text;--> statement-breakpoint

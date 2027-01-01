@@ -1150,14 +1150,14 @@ One group of three, paid in full by equal shares, as part B of the groups test p
 
 ## W. The box for offers, as they book (#1331, D542)
 
-Book signed out, in a private window: a booking made while signed in as a system administrator keeps no answer. Use your own WhatsApp number. Nothing is sent: the come-back messages are off.
+Book signed out, in a private window: a booking made while signed in to the back office keeps no answer. Use your own WhatsApp number. Nothing is sent: the come-back messages are off.
 
 ### W1. Booked without it · 5 min · guest
 **Steps:**
 1. Plan a **Lake day-out** for 2, three weeks or more away, and tap **Book**. Scroll to the boxes.
 2. Fill in your name and number, tick the booking terms only, and tap **Hold my places and pay**.
 
-**Expected:** 1: two boxes, both empty. The second is under a line of its own: "Also send me occasional offers on WhatsApp. I can stop them at any time. (Optional)", with a link to the privacy notice that opens beside this page. 2: Paystack opens, as before. Nothing asks about the second box.
+**Expected:** 1: two boxes, both empty. The second is under a line of its own: "Also send me occasional offers on WhatsApp. I can stop them at any time. (Optional)", with a link to the privacy notice that opens beside this page. 2: Paystack opens, as before. Nothing asks about the second box. A funeral weekend's sheet has no second box at all.
 
 ### W2. Ticked, with only an email · 4 min · guest
 **Steps:** Open the sheet again for another day. Give your name and an email, no number, and tick both boxes. Then add your number, and clear it again. Tap **Hold my places and pay**.
