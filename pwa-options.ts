@@ -94,10 +94,16 @@ export const pwaOptions = {
         options: { cacheName: 'senchi-trips', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/offline.htm' }, expiration: { maxEntries: 12, maxAgeSeconds: 60 * 24 * 3600 } }
       },
       {
-        // Guest pages, network first. Never the back office, sign-in, accounts, the API, a draft preview, or a partner's agreement (#1105)
+        // A family member's view (#1383): never kept, and with no signal the offline page rather than the browser's own error
+        urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.mode === 'navigate' && /^\/(?:(?:fr|es)\/)?live\//.test(url.pathname),
+        handler: 'NetworkOnly' as const,
+        options: { precacheFallback: { fallbackURL: '/offline.htm' } }
+      },
+      {
+        // Guest pages, network first. Never the back office, sign-in, accounts, the API, a draft preview, a partner's agreement (#1105) or a family member's view, which must say nothing once stopped (#1383)
         urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.mode === 'navigate'
           && !url.searchParams.has('preview')
-          && !/^\/(?:(?:fr|es)\/)?(?:admin|host|scout|pin|accept-invitation|pricing|403|forgot-password|logout|reset-password|sign|signin|signup|upgrade|api|auth|_nuxt|offline\.htm)(?:\/|$)/.test(url.pathname),
+          && !/^\/(?:(?:fr|es)\/)?(?:admin|host|scout|pin|accept-invitation|pricing|403|forgot-password|live|logout|reset-password|sign|signin|signup|upgrade|api|auth|_nuxt|offline\.htm)(?:\/|$)/.test(url.pathname),
         handler: 'NetworkFirst' as const,
         // A page that isn't kept and can't load shows the offline page, which lists what is saved on the phone (#235, D185)
         options: { cacheName: 'senchi-pages', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/offline.htm' }, expiration: { maxEntries: 40, maxAgeSeconds: 7 * 24 * 3600 } }

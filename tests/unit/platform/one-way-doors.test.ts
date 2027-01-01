@@ -15,6 +15,7 @@ import * as schema from '../../../server/database/schema'
 import { mustBeApproved } from '../../../layers/rules/server/playbooks/gate'
 import { ACTION_KEYS, DOOR_WORDS, runLevel } from '../../../layers/rules/server/playbooks/registry'
 import { AGREEMENT_RULES } from '../../../layers/field/shared/utils/agreementRules'
+import { maskPath } from '../../../server/utils/keyedPaths'
 import { SCOUT_PAY_RULES } from '../../../layers/field/shared/utils/scoutPayRules'
 
 const root = join(__dirname, '../../..')
@@ -967,11 +968,11 @@ describe('the partner agreement signed on a phone (#1105, D505, D506): a contrac
   })
 
   it('its links are keys: never in the access log, nor kept by a phone', () => {
-    const mask = new RegExp(/replace\(\/(.+)\/g, '\$1…'\)/.exec(at('server/middleware/0.common.ts'))![1]!, 'g')
     const key = `${'a'.repeat(22)}.${'B-_9'.repeat(10)}xyz`
-    for (const p of ['/sign/', '/sign/copy/', '/api/agreement/']) expect(`${p}${key}`.replace(mask, '$1…'), p).toBe(`${p}…`)
-    expect(`/api/agreement/${key}/code`.replace(mask, '$1…')).toBe('/api/agreement/…/code')
-    expect('/c/tok_en-1'.replace(mask, '$1…')).toBe('/c/…')
+    for (const p of ['/sign/', '/sign/copy/', '/api/agreement/']) expect(maskPath(`${p}${key}`), p).toBe(`${p}…`)
+    expect(maskPath(`/api/agreement/${key}/code`)).toBe('/api/agreement/…/code')
+    expect(maskPath('/c/tok_en-1')).toBe('/c/…')
+    expect(at('server/middleware/0.common.ts')).toContain('maskPath(String(url))')
     expect(at('pwa-options.ts')).toMatch(/\|sign\|signin\|/)
     expect(at('nuxt.config.ts')).toMatch(/'\/sign\/\*\*': \{ headers: \{ 'cache-control': 'private, no-store'/)
   })

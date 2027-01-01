@@ -153,6 +153,13 @@ On the booking page once the pick-up is Picked up.
 
 **Expected:** no **Let family follow along** card.
 
+### E5. No signal on the family's phone · 3 min · guest
+**Steps:**
+1. With sharing on, open the new link on the other phone, then close the tab.
+2. Switch on flight mode and open the link again.
+
+**Expected:** 2: "No signal right now", not the trip. The family link isn't in the list of pages kept on the phone.
+
 ## F. Dodi World on the day
 
 As Dodi World's owner, then member.
