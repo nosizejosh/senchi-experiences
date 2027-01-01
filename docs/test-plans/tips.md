@@ -122,7 +122,7 @@ Tests for places people tell us of by WhatsApp: what we ask, what we answer, wha
 1. Look at **Who sent them**.
 2. Switch on **Rewards in cash** and look again. Switch it off.
 
-**Expected:** 1: nobody can be set to cash. 2: each has a choice between trip credit and the names in Affiliates. Off, the choice goes. Leave it off: it waits for the accountant.
+**Expected:** 1: nobody can be set to cash. 2: each has a choice between trip credit and the names in Affiliates, and no scout's name that isn't there too. Off, the choice goes. Leave it off: it waits for the accountant.
 
 ### D2. Forget a spotter · 4 min · sysadmin
 **Steps:**
@@ -135,3 +135,13 @@ Tests for places people tell us of by WhatsApp: what we ask, what we answer, wha
 1. Switch tips off. Set R25 back to 15%.
 
 **Expected:** the page says **Tips are off**. TIP is an ordinary chat again.
+
+### D4. What was paid for tips, on a statement · 8 min · sysadmin
+**Steps:**
+1. On staging only, with tips on: add yourself in **System → Gift cards and codes → Affiliates**. Switch **Rewards in cash** on and choose your name beside your own phone under **Who sent them**.
+2. Send `TIP Test Statement House`, choose **Craft**, answer DONE twice, and give it **New to us**.
+3. In **System → Scouts' pay** tap **Build the list now**. In **System → Tips** press **Mark paid** on it with `TEST-4321`.
+4. In **System → Scouts' pay**, under **Monthly statement**, choose your name and this month. Open the CSV, then the PDF.
+5. Switch **Rewards in cash** and tips off again.
+
+**Expected:** 3: GH₵20 to pay, then paid. 4: your name is on the list with "(affiliate)". Each file has one line, "Tip: Test Statement House. New to us", 20.00, with the payout's code, the day and TEST-4321. **Total paid** is 20.00, the same as the payout.

@@ -70,10 +70,11 @@ It goes by itself within the hour, as a card they can spend on a trip. The amoun
 
 **Rewards in cash** is off. Leave it off until the accountant has said how small rewards are taxed.
 
-1. Add the person in **System → Gift cards and codes → Affiliates**, with their tax number.
+1. Add the person in **System → Gift cards and codes → Affiliates**, with their tax number. A scout's own name isn't offered: add them there too, and their rewards are apart from their pay.
 2. Switch on **Rewards in cash**. Under **Who sent them**, choose that name beside the spotter. Everyone else still gets trip credit.
 3. What they earn from then on joins the payout list on Monday, with tax taken off, and shows here under **Rewards in cash**.
 4. Send it by mobile money yourself. Then press **Mark paid** and write the reference.
+5. For what somebody was given in a month, go to **System → Scouts' pay → Monthly statement** and choose their name. The PDF or CSV has each reward with the place, the payout, the day it was paid and the reference. One given at the end of a month and paid in the next is on the first month's.
 
 Switch it off again, and what you haven't paid comes off the list on Monday and is trip credit instead.
 
