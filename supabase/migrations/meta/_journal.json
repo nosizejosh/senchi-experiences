@@ -1163,6 +1163,13 @@
       "when": 1798804255559,
       "tag": "0176_host_keeps_papers",
       "breakpoints": true
+    },
+    {
+      "idx": 177,
+      "version": "7",
+      "when": 1798815882474,
+      "tag": "0177_paper_copies",
+      "breakpoints": true
     }
   ]
 }

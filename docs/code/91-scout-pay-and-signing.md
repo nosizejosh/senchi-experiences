@@ -107,11 +107,19 @@ Decisions D505 and D506 (#1105). The files are `agreement*` in `layers/field/`; 
 
 ## Going on sale
 
-`products/[id].patch.ts` is the one place that puts a product on sale, and it asks `agreementBlocks()` when a product goes on. The product's page and the list ask it too, for what isn't on sale. A product from a pack (`field_verify.product_id`) goes by its business's newest agreement that hasn't ended, whatever the switch says: open or signed blocks it, and so does one both signed when the pack says something else now (`packMoved()`). Any other product of a partner needs, while signing is on, the paper one (`partnership.signed_on` or `agreement_file_id`). Countersigning writes neither of those.
+`products/[id].patch.ts` is the one place that puts a product on sale, and it asks `agreementBlocks()` when a product goes on. The product's page and the list ask it too, for what isn't on sale. A product from a pack (`field_verify.product_id`) goes by its business's newest agreement that hasn't ended, whatever the switch says: open or signed blocks it, and so does one both signed when the pack says something else now (`packMoved()`). Any other product of a partner needs, while signing is on, the paper one (`partnership.signed_on`, with `agreement_file_id` where a copy is needed). Countersigning writes neither of those.
 
 **What the product pays (#1381, [D538](../decisions/D538-a-paper-agreements-day-and-a-signed-price.md)):** `rateNotSigned()` (pure) holds its net, weekend and peak rates, and what they are per, to the schedule's `rate-` lines, in the schedule's own words. `agreementBlocks()` asks it as a product goes on sale. `newRateBlocks()` asks it when a save changes a rate of one that stays on sale, by the newest agreement both signed, whatever waits beside it. On commission no rate is a signed one (`partnership.rate_basis`), and `partners/[id].patch.ts` refuses to change that basis while `signedOnSale()` names something. `applyChange()`, a partner's own written change, doesn't ask; publishing it again later does.
 
 **The paper one's day** is written by `partners/[id].patch.ts` alone: two-step sign-in, a real day, never one to come. The gate leaves one to come out as well.
+
+**Its photo or scan (#1436, D538)** is `partnership.agreement_file_id`, a file of the host's own, written by the same route with two-step sign-in. `copyNeeded()` (`layers/catalogue/shared/utils/paperCopyRules.ts`, pure) says whether one is needed: `partnership.paper_copy` when a sys-admin set it, else `PAPER_COPY_RULES` for `partner_profile.partner_type`. Three places ask it:
+
+- the save, under the agreement's lock, only when the day or the copy changes, so a day from before never stops another save;
+- the gate (`withoutCopy()`), for a product going on sale;
+- System → Agreements (`copiesMissing()`), for the list.
+
+`PUT /api/host/:slug/partners/:id/paper-copy` `{ own, was, reason }` sets the exception: sys-admins with two-step sign-in, kept in `setting_change` under `partnership.paper_copy@<id>`. Files refuses to archive a copy that is on an agreement. A partner's kind is the host's to change, so changing it can change what is needed: the event log has each change.
 
 ## Routes
 
