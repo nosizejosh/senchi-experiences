@@ -3,7 +3,7 @@
 - A car priced by distance or on a meter can have a price for an hour of waiting (#1121).
 
 **Catalogue** <!-- for: host -->
-- A ride sold from an owner's list of cars can be **Priced by the trip**. It can't go on sale yet: 82Brands switches that on later (#1121).
+- A ride sold from an owner's list of cars can be **Priced by the trip**. It can't go on sale yet: 82Brands switches that on later. A trip moved to another day keeps its price (#1121).
 
 **System → Cars for hire** <!-- for: sys-admin -->
 - Say yes to what a partner's trips cost, and keep the settings for trips: the switch, how near a fixed price counts, and the pump prices behind our fuel estimate (#1121, D532).

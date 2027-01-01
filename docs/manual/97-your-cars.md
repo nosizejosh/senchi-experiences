@@ -68,7 +68,7 @@ Your own cars need no yes from 82Brands, and their papers count as soon as you a
 
 **Sell a ride from the list.** In Catalogue, on a transfer priced by the car, tick **As many as … has on its list of cars**. Its places, on every day it runs, are then that owner's cars of the same vehicle, for exactly **Max guests** people, that can go today. A car off the road or with a paper out of date takes a place away by itself. With none left the ride comes off sale, and you put it back on when a car can go. You can still close a day, but not give it a number of its own.
 
-**Price it by the trip.** Under that tick, **Priced by the trip** makes each booking cost what the owner's car and the kilometres come to, with our markup and Paystack's fee on top. The product's own rate is then only the least a trip can cost. It can't go on sale until 82Brands switches selling by the trip on.
+**Price it by the trip.** Under that tick, **Priced by the trip** makes each booking cost what the owner's car and the kilometres come to, with our markup and Paystack's fee on top. The product's own rate is then only the least a trip can cost. It can't go on sale until 82Brands switches selling by the trip on. How it is priced can't change while somebody has booked it for a day to come: make a new product instead. A trip moved to another day keeps its price, for the guest and for the car's owner. Guests see "from" and the least price until they say where they are going, so it can't go on a quote you write or on a flat's menu.
 
 ## For 82Brands: saying yes <!-- for: sys-admin -->
 

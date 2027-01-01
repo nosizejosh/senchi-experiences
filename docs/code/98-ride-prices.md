@@ -29,10 +29,13 @@ stop { product, trip: { from, to, waitHours? } }      ids from the place service
   └▶ submit copies `plan.trips` onto booking_line.trip
 ```
 
-- **A product priced by the trip** has `trip_priced`, which needs `from_fleet`. Its price basis stays `car`, so units, places, holds and payouts work as they did; its own guest price is only the least a trip can cost, for "from", worked out when it is ticked or its price is worked out again.
+- **A product priced by the trip** has `trip_priced`, which needs `from_fleet`. Its price basis stays `car`, so units, places, holds and payouts work as they did; its own guest price is only the least a trip can cost (`leastOfCars()`), for "from", worked out when it is ticked or its price is worked out again. **Never charge it or show it without "from":** a new place that reads `guestPricePesewas` asks `priceVaries()`, which knows, and one that sells without `planDay()` leaves `tripPriced` products out, as `stopLines()` and the flat's menu do.
 - **A trip that can't be had** (too far, no price for that day, not enough cars, no places given) closes the stop that day with `priceNote` saying why, so it can't be booked or asked for.
-- **A moved booking, a weather change and the sales desk** pass the line's own trip (`tripsOfLines()`): priced again by today's prices, never measured again. Add it to any new caller of `planDay()` that prices a booking's lines.
+- **A moved booking, a weather change and the sales desk** pass the line's own trip and price (`tripsOfLines()`): it costs the guest, and owes its owner, what it did, while enough cars can go that day. Add it to any new caller of `planDay()` that prices a booking's lines.
 - **Whose answer is kept.** `rideRoads()` asks only OpenStreetMap or our own estimate. A place from Google or Mapbox is found, used, and kept as the nearest town on our own list. An owner's base and routes are always our own towns.
+- **A place's id is signed** when it holds the place itself (OpenStreetMap, Mapbox): `suggest()` marks it and `locate()` reads only ours, so nobody can send one town's name with another's point.
+- **Look-ups count against one address (R39):** a route that prices a guest's stops passes `address` to `planDay()`.
+- **A guest's places** go with their details: `forgetTrips()` in `guestData.ts`, and its export.
 - **The quote's answer** has `trips`, by product: the two names, km, minutes, `waitHours` and `fuelEstimatePesewas`. Never what the owner is paid.
 
 ## Who may
@@ -48,7 +51,9 @@ Reading an owner's terms: its members, and sys-admins. Changing them: its owners
 ## For #1122
 
 - **The switch** is `sellTrips`. One car for two rides at once is still possible (97), so it stays off until that is counted.
-- **Each product is one vehicle and its seats.** `vehicleChoices()` prices each of a ride's vehicles for the same trip already; `lowestVehicle()` doesn't count the fuel yet.
+- **Each product is one vehicle and its seats.** `vehicleChoices()` prices each of a ride's vehicles for the same trip, with `fuelEstimatePesewas`, and lists them by the two together; `lowestVehicle()`, for the page before there are places, doesn't count the fuel yet.
+- **No guest page sends `trip` yet:** the two fields, and "GHS X + about GHS Y fuel", are that page's.
+- **Cars at different prices for one booking,** and cars already out that day (D531).
 - **"From" can go stale** when a car's own price changes: work the product's price out again, or don't show it.
 - **The day's layout** still gives any transfer one pick-up time and Accra's drive. `booking_line.trip.roads.minutes` has the real one.
 - **The public API** drops `trip` from a stop (`noArrivals()`), so a ride priced by the trip can't be booked there yet.

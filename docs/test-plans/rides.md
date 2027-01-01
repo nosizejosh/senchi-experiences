@@ -142,3 +142,8 @@ The owner needs one car, 4 seats, priced by distance at `9` a kilometre, `150` a
 **Steps:** As the host, on a transfer priced by the car from that owner, Max guests 4 and **As many as … has on its list of cars** ticked, tick **Priced by the trip** and tap **Save and publish**.
 
 **Expected:** Not published: "Selling rides by the trip is off in System → Cars for hire". Its own rate is GH₵150, the least for a trip.
+
+### H2. Nor can one already on sale turn to it · 3 min · sysadmin
+**Steps:** As the host, take **Priced by the trip** off the same transfer, give it a rate of GH₵500 and publish it. Then tick **Priced by the trip** again and save, with a reason if it asks.
+
+**Expected:** Not saved: "Selling rides by the trip is off in System → Cars for hire". Guests still pay the price it had.

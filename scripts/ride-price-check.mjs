@@ -46,7 +46,7 @@ await db.connect()
 const one = async (q, v = []) => (await db.query(q, v)).rows[0]
 const s = randomUUID().slice(0, 6)
 const adminEmail = adminEmails.split(',')[0].trim()
-const PSLUG = `ride-partner-${s}`, RIDE = `ride-by-trip-${s}`, DAYRIDE = `ride-by-day-${s}`
+const PSLUG = `ride-partner-${s}`, RIDE = `ride-by-trip-${s}`, DAYRIDE = `ride-by-day-${s}`, PLAIN = `ride-plain-${s}`
 const admin = person(H), owner = person(H), member = person(H), anon = person(H)
 const made = { users: [], products: [], bookings: [] }
 const T = '/api/org/ride-terms', at = `?slug=${PSLUG}`
@@ -134,6 +134,8 @@ try {
     return `/api/host/senchi/products/${id}`
   }
   const [P, D] = [await product(RIDE, 'car', 4), await product(DAYRIDE, 'big_car', 6)]
+  await product(PLAIN, 'bus', 30)
+  await db.query(`UPDATE product SET status = 'published', public_price_pesewas = 50000, guest_price_pesewas = 60000 WHERE slug = $1`, [PLAIN])
   await sell(false)
   r = await savePrice(admin, P, { fromFleet: true, tripPriced: true, status: 'published' })
   check(r.status === 422 && /by the trip is off/.test(r.text), `it can't go on sale → 422 (got ${r.status} ${r.text.slice(0, 200)})`)
@@ -141,6 +143,11 @@ try {
   const trip = (from, to, waitHours) => ({ from: `builtin:${from}`, to: `builtin:${to}`, ...(waitHours ? { waitHours } : {}) })
   let n = 10
   const quote = (stops, o = {}) => anon('POST', '/api/plan/quote', { theme: 'lake-day-out', date: WHEN, guests: 4, stops, ...o }, `10.98.1.${n++}`)
+  // On sale at one price, then ticked while the switch is off: refused too
+  await db.query(`UPDATE product SET status = 'published', net_rate_pesewas = 50000, guest_price_pesewas = 60000, public_price_pesewas = 60000 WHERE slug = $1`, [RIDE])
+  r = await savePrice(admin, P, { fromFleet: true, tripPriced: true })
+  check(r.status === 422 && /by the trip is off/.test(r.text), `nor can one already on sale turn to it → 422 (got ${r.status} ${r.text.slice(0, 200)})`)
+  await db.query(`UPDATE product SET status = 'draft', net_rate_pesewas = null, guest_price_pesewas = null, public_price_pesewas = null WHERE slug = $1`, [RIDE])
   await sell(true)
   r = await savePrice(admin, P, { fromFleet: true, tripPriced: true, status: 'published' })
   check(r.status === 200, `on, it can (got ${r.status} ${r.status === 200 ? '' : JSON.stringify(r.json?.data ?? r.text.slice(0, 200))})`)
@@ -159,7 +166,7 @@ try {
   let l = line(r)
   check(r.status === 200 && l.amountPesewas === guestOf(net) && l.units === 1, `a car for four: what its owner is paid, our markup and the fee (got ${l?.amountPesewas}, want ${guestOf(net)})`)
   check(l?.label.endsWith(': Kotoka airport to Akosombo') && r.json.trips[RIDE].km === Math.round(roads.trip) && r.json.trips[RIDE].fuelEstimatePesewas === null, `it says where, about how far, and no fuel, which is in the price (got ${l?.label} ${JSON.stringify(r.json?.trips)})`)
-  check(!/netRate|"net|130000|legs/.test(r.text), 'and nothing of what its owner is paid')
+  check(!/netRate|"net|legs/.test(r.text) && !r.text.includes(String(net)), 'and nothing of what its owner is paid')
   l = line(await quote([{ product: RIDE, trip: KIA }], { guests: 7 })); check(l?.units === 2 && l.amountPesewas === 2 * guestOf(net), `seven need two cars (got ${l?.units} ${l?.amountPesewas})`)
   l = line(await quote([{ product: RIDE, trip: KIA }], { guests: 9 })); check(l?.availability === 'closed' && l.amountPesewas === null && /Not enough cars/.test(l.note), `nine need three, and there are two (got ${l?.availability} ${l?.note})`)
   l = line(await quote([{ product: RIDE, trip: trip('kotoka-airport', 'akosombo', 3) }]))
@@ -204,16 +211,32 @@ try {
   check(trip1?.from.name === 'Tema' && trip1.to.name === 'Akosombo' && trip1.how === 'km' && trip1.roads.trip > 80 && trip1.roads.by === 'builtin', `it keeps where, how far and who measured it (got ${JSON.stringify(trip1)?.slice(0, 200)})`)
   const owes = Math.round((trip1.roads.trip * 900 + trip1.roads.home * 450) / 100) * 100
   check(kept.unit_net_pesewas === owes && guestOf(owes) === kept.amount_pesewas, `its owner is paid what the car's price came to, not the price less 20% (got ${kept?.unit_net_pesewas}, want ${owes})`)
-  // The road is measured differently from now on; this booking isn't
   await db.query(`UPDATE booking SET status = 'confirmed', hold_expires_at = null WHERE code = $1`, [code])
-  await db.query(`UPDATE booking_line SET trip = jsonb_set(trip, '{roads,trip}', '100') WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [code])
-  r = await admin('GET', `/api/host/senchi/bookings/${code}/move?date=${inDays(33)}`)
-  const hundred = guestOf(Math.round((100 * 900 + trip1.roads.home * 450) / 100) * 100)
-  check(r.status === 200 && r.text.includes(String(hundred)), `moving its day prices it by the road it keeps (got ${r.status}, want ${hundred} in ${r.text.slice(0, 260)})`)
+  r = await savePrice(admin, P, { tripPriced: false }); check(r.status === 409 && /booked/.test(r.text), `how it is priced can't change while somebody has booked it → 409 (got ${r.status} ${r.text.slice(0, 120)})`)
+  // Its owner's prices double; what is booked doesn't
+  await db.query(`UPDATE vehicle SET price = jsonb_set(price, '{kmPesewas}', '1800') WHERE organization_id = $1 AND price->>'mode' = 'km'`, [made.org])
+  const move = `/api/host/senchi/bookings/${code}/move`
+  r = await admin('GET', `${move}?date=${inDays(33)}`)
+  check(r.status === 200 && r.json.totalPesewas === kept.total && r.json.partnerPay.length === 0, `moved to another day it costs what it cost (got ${r.status} ${r.json?.totalPesewas}, want ${kept.total})`)
+  check(line(await quote(body.stops, { guests: 2 }))?.amountPesewas > kept.amount_pesewas, 'while a new one costs more')
   await sell(false)
-  r = await admin('GET', `/api/host/senchi/bookings/${code}/move?date=${inDays(33)}`); check(r.status === 200, `and can still be moved with the switch off (got ${r.status} ${r.text.slice(0, 120)})`)
-  r = await quote([{ product: RIDE, trip: KIA }]); check(r.status === 409, `while nothing new is priced → 409 (got ${r.status})`)
+  r = await admin('GET', `${move}?date=${inDays(33)}`); check(r.status === 200, `and can still be moved with the switch off (got ${r.status} ${r.text.slice(0, 120)})`)
+  await db.query(`UPDATE vehicle SET price = jsonb_set(price, '{kmPesewas}', '900') WHERE organization_id = $1 AND price->>'mode' = 'km'`, [made.org])
+  r = await quote([{ product: RIDE, trip: KIA }, PLAIN])
+  check(r.status === 200 && line(r)?.availability === 'closed' && line(r).amountPesewas === null && line(r, PLAIN)?.amountPesewas > 0, `off, no new one is priced, and the day's other stops are (got ${r.status} ${line(r)?.availability} ${line(r)?.note})`)
   await sell(true)
+
+  console.log('== nowhere says or charges the least as the price')
+  r = await anon('GET', `/api/v1/availability?product=${RIDE}&date=${WHEN}&guests=2`); check(r.status === 200 && r.json.days[0].amountPesewas === null && /where it goes/.test(r.json.days[0].note), `the public API names no amount without the places (got ${r.status} ${JSON.stringify(r.json?.days?.[0])})`)
+  r = await anon('GET', `/api/experiences/${RIDE}`); check(r.json?.priceFrom === true && r.json.tripPriced === undefined, `its page says from (got ${r.json?.priceFrom})`)
+  r = await admin('POST', '/api/bookings', { ...body, stops: [PLAIN], guests: 2, idempotencyKey: randomUUID() }, '10.98.2.2')
+  if (r.json?.code) made.bookings.push(r.json.code)
+  await db.query(`UPDATE booking SET status = 'requested', hold_expires_at = null WHERE code = $1`, [r.json?.code])
+  r = await admin('POST', `/api/host/senchi/bookings/${r.json?.code}/quote`, { lines: [{ product: PLAIN, amountPesewas: 90_000, reason: 'Check' }, { product: RIDE, amountPesewas: 150_000 }], add: [{ product: RIDE, day: 0 }], validUntil: inDays(5) })
+  check(r.status === 400 && /where it goes/.test(r.text), `staff can't add one to a quote without its places → 400 (got ${r.status} ${r.text.slice(0, 160)})`)
+  await db.query(`UPDATE product SET in_stay = 'also' WHERE slug = $1`, [RIDE])
+  const menu = (await admin('GET', '/api/host/senchi/in-stay/setup')).json?.menu?.find(m => m.product === made.products[0])
+  check(menu?.problem === 'Its price is for where it goes', `nor is it on a flat's menu (got ${JSON.stringify(menu)})`)
 
   console.log('== a company\'s agreed price')
   const acct = randomUUID(), card = randomUUID()
@@ -225,8 +248,19 @@ try {
   const link = await admin('POST', `/api/host/senchi/companies/${acct}/link`, {})
   const company = /\/c\/([\w-]+)/.exec(link.text)?.[1]
   check(!!company, `a link for its people (got ${link.status} ${link.text.slice(0, 120)})`)
-  l = line(await quote([{ product: RIDE, trip: KIA }], { company })); check(l?.amountPesewas === agreed, `its agreed price for a car (got ${l?.amountPesewas})`)
+  l = line(await quote([{ product: RIDE, trip: KIA }], { company })); check(l?.amountPesewas === agreed, `its agreed price for a car (got ${l?.amountPesewas}, usual ${guestOf(130_000)})`)
   l = line(await quote([{ product: RIDE, trip: trip('kotoka-airport', 'akosombo', 3) }], { company })); check(l?.amountPesewas === guestOf(back), `never under what the trip costs us: a longer one is its own price (got ${l?.amountPesewas})`)
+
+  console.log('== where a guest went is forgotten with them')
+  await db.query(`UPDATE booking SET status = 'completed', on_date = current_date - 40 WHERE code = $1`, [code])
+  await db.query(`UPDATE booking_line SET on_date = current_date - 40 WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [code])
+  await db.query(`UPDATE booking SET status = 'cancelled' WHERE code = ANY($1) AND code <> $2`, [made.bookings, code])
+  const q = body.contact.email
+  r = await admin('POST', '/api/admin/guests/export', { q }); check(r.json?.bookings?.find(b => b.code === code)?.stops[0]?.trip?.to.name === 'Akosombo', `their copy says where (got ${r.status} ${JSON.stringify(r.json?.bookings?.[0]?.stops?.[0])?.slice(0, 200)})`)
+  const found = (await admin('POST', '/api/admin/guests/find', { q })).json
+  r = await admin('POST', '/api/admin/guests/forget', { q, expect: { bookings: found?.bookings?.length ?? found?.counts?.bookings ?? 2, signups: 0 } })
+  const gone = await one(`SELECT label, trip, amount_pesewas FROM booking_line WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [code])
+  check(r.status === 200 && !/Tema|Akosombo/.test(JSON.stringify(gone)) && gone.trip.roads.trip > 80 && gone.amount_pesewas === kept.amount_pesewas, `forgotten, the places go and the price stays (got ${r.status} ${r.text.slice(0, 100)} ${JSON.stringify(gone).slice(0, 200)})`)
 
   console.log('== a host\'s own')
   made.hostTerms = await one('SELECT * FROM ride_terms WHERE organization_id = $1', [host])
