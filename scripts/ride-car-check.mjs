@@ -55,6 +55,7 @@ const [GUEST, PARTNER] = ['+233240000091', '+233205550191']
 const KWAME = '+233240000093'
 const s = randomUUID().slice(0, 6)
 const NAME = `Ridecar Guest ${s}`
+const CODE = `RC${s.toUpperCase()}`
 const adminEmail = adminEmails.split(',')[0].trim()
 
 /* Arkesel */
@@ -150,8 +151,8 @@ async function makeProduct(p, slug, name, vehicle, seats, o = {}) {
   return id
 }
 /** Booked and paid for. `time`: when its car goes, which a host would have agreed */
-async function book(stops, date, guests, time) {
-  const r = await admin('POST', '/api/bookings', { theme: 'lake-day-out', date, guests, stops, idempotencyKey: randomUUID(), contact: { name: NAME, phone: GUEST }, acceptTerms: true }, guestIp())
+async function book(stops, date, guests, time, promo) {
+  const r = await admin('POST', '/api/bookings', { theme: 'lake-day-out', date, guests, stops, ...(promo ? { code: promo } : {}), idempotencyKey: randomUUID(), contact: { name: NAME, phone: GUEST }, acceptTerms: true }, guestIp())
   if (r.status !== 201) throw new Error(`booking returned ${r.status}: ${r.text.slice(0, 300)}`)
   made.codes.push(r.json.code)
   const c = await admin('POST', `/api/bookings/${r.json.code}/pay`, { token: r.json.token }, guestIp())
@@ -282,6 +283,32 @@ async function work() {
   check(after.net === net && after.price === line5.price && !(await q('SELECT 1 FROM payment_refund WHERE booking_id = (SELECT id FROM booking WHERE code = $1)', [b5.code])).length && !paystack.state.refunds?.length, `its owner is paid that car's price, and no money has moved (${after.net})`)
   check((await rideOf(b5)).cars[0].words === 'Black Toyota Highlander', 'and the guest reads the smaller car now')
   r = await owner('GET', at(b5)); check(of(r, cars.small).fit === 'same' && of(r, cars.a).fit === 'bigger' && r.json.paidNow === net, 'anything from its size up can go now, at that price')
+  const no = await admin('POST', `/api/admin/approvals/${waiting[0].id}/decline`, { reason: 'Ride car check' })
+  const told5 = await waitFor(() => q(`SELECT kind, amount_pesewas FROM money_attention WHERE booking_code = $1`, [b5.code]), x => x.length > 0)
+  check(no.status === 200 && told5.length === 1 && told5[0].kind === 'refund_not_started' && told5[0].amount_pesewas === small.back, `somebody declines it: the team is told the guest was promised it (${no.status}, ${JSON.stringify(told5)})`)
+
+  console.log('== a second smaller one, and a price with an offer code')
+  const b12 = await book([TRIP], inDays(15), 4, '07:00')
+  const sayYes = async (b, car) => {
+    const c = of(await owner('GET', at(b)), car)
+    const sent = await owner('PUT', at(b), { ...kwame, vehicle: car, back: c.back })
+    const q1 = (await rideOf(b))?.ask
+    const a = await answer(b, q1?.id, true); await idle()
+    return { back: c.back, ok: sent.status === 200 && a.status === 200 }
+  }
+  const refundsOf = async b => (await q(`SELECT (input->>'amountPesewas')::int AS n FROM approval WHERE kind = 'refund' AND created_at >= $1 AND input->>'reference' LIKE $2 ORDER BY created_at`, [startedAt, `${b.code}%`])).map(x => x.n)
+  // The 4-seat car alone, asked of a booking that never had the other
+  const b13 = await book([TRIP], inDays(16), 4, '07:00')
+  const alone = of(await owner('GET', at(b13)), cars.tiny).back
+  const [first, second] = [await sayYes(b12, cars.small), await sayYes(b12, cars.tiny)]
+  const gone = await refundsOf(b12)
+  check(first.ok && second.ok && gone.length === 2 && first.back + second.back === alone && gone[0] + gone[1] === alone, `a big car, then a smaller one yet: together what the small one alone gives back (${gone} = ${alone})`)
+  await q(`INSERT INTO promo_code (id, code, label, amounts, max_uses) VALUES (gen_random_uuid(), $1, 'Ride car check', '{"lake-day-out": 50000}', 9)`, [CODE])
+  const b14 = await book([TRIP], inDays(17), 4, '07:00', CODE)
+  const paid14 = await one('SELECT total_pesewas AS total, discount_pesewas AS off FROM booking WHERE code = $1', [b14.code])
+  const part = of(await owner('GET', at(b14)), cars.tiny).back
+  const want = alone * paid14.total / (paid14.total + paid14.off)
+  check(paid14.off === 50_000 && Math.abs(part - want) <= 1, `with GH₵500 off by a code they get back the part they paid (got ${part}, want ${Math.round(want)} of ${alone})`)
 
   console.log('== the question closes')
   const b6 = await book([{ product: SLUG.mini }], inDays(9), 5, '07:00')
@@ -315,10 +342,30 @@ async function work() {
   const live = await anon('GET', `/api/bookings/${b1.code}/live?token=${b1.token}`, undefined, guestIp())
   const stop1 = live.json?.stops?.find(x => x.lineId === b1.line)
   check(stop1?.cars?.[0]?.plate === PLATE(1001) && stop1.cars[0].phone === KWAME && stop1.cars[0].driver === 'Kwame', `the live day has the plate and the number (${JSON.stringify(stop1?.cars)})`)
+  const staff = await hostAdmin('GET', `/api/host/senchi/bookings/${b1.code}`)
+  check(staff.status === 200 && staff.text.includes(b1.code) && !/RC ?1001|240000093/.test(staff.text), `nor does a host's own page of the booking (${staff.status})`)
   const link = await anon('POST', `/api/bookings/${b1.code}/share`, { token: b1.token, on: true }, guestIp())
   const family = await anon('GET', `/api/live/${String(link.json?.path ?? '').split('/').pop()}`, undefined, guestIp())
   check(family.status === 200 && !/RC ?1001|Kwame|240000093/.test(family.text), `the family link has neither (${family.status})`)
   const late = await view(b3); check(!/RC ?1001|240000093/.test(late.text), 'nor has another trip of the same car')
+
+  console.log('== a car that can\'t go any more')
+  const b15 = await book([TRIP], inDays(3), 6, '12:00')
+  await owner('PUT', at(b15), { ...yaw, vehicle: cars.b }); await idle()
+  check((await rideOf(b15))?.cars.length === 1, 'chosen, and on the guest\'s page')
+  // The morning of the trip: its day is here, and the car broke down
+  const toDay = async () => { await moveTo(b15, 'current_date', soon); await q('UPDATE ride_car SET for_date = current_date WHERE booking_line_id = $1', [b15.line]) }
+  await toDay()
+  await q('UPDATE vehicle SET off_road_since = now() WHERE id = $1', [cars.b])
+  const kick = async () => { await q(`UPDATE pgboss.job SET start_after = now() WHERE name = 'tripdays.next' AND state = 'created' AND data->>'line' = $1`, [b15.line]); await wakeWorker(db, 'tripdays.next'); await idle() }
+  const mailed = () => q(`SELECT id FROM activity_event WHERE action = 'ride.car_cant_go_emailed' AND subject_id = $1 AND at >= $2`, [mine.id, startedAt])
+  await kick(); await kick()
+  const board15 = (await owner('GET', D)).json.pickups.find(p => p.lineId === b15.line)
+  const live15 = await anon('GET', `/api/bookings/${b15.code}/live?token=${b15.token}`, undefined, guestIp())
+  check(!driverTexts(b15.code).length && (await mailed()).length === 1 && board15.ride.needsCar && !/RC ?1002|240000094/.test(live15.text) && !(await rideOf(b15)), `broken down that morning: the guest isn't sent it and doesn't read it, and its owner hears once (${driverTexts(b15.code).length}, ${(await mailed()).length}, ${board15.ride.cars[0]?.problem})`)
+  await q('UPDATE vehicle SET off_road_since = NULL WHERE id = $1', [cars.b])
+  await kick()
+  check(driverTexts(b15.code).length === 1 && driverTexts(b15.code)[0].includes(PLATE(1002)), 'mended: the guest is sent it, with nobody choosing again')
 
   console.log('== the evening before')
   const b9 = await book([TRIP], inDays(1), 6, '12:00')
@@ -375,6 +422,11 @@ async function work() {
   const tap = await browser.newContext({ viewport: { width: 390, height: 844 }, baseURL: H })
   const page = await tap.newPage()
   await page.goto(`/booking/${b10.code}?token=${encodeURIComponent(b10.token)}`, { waitUntil: 'networkidle' })
+  await page.route('**/api/bookings/**', x => x.abort())
+  await page.getByRole('button', { name: 'Yes, the smaller car is fine' }).click()
+  await page.getByText('Check your signal and try again').waitFor({ timeout: 20_000 })
+  check(await page.getByText('Is a smaller car all right').count() === 1 && await page.getByText(b10.code).count() > 0, 'with no signal the question and the page stay, and say so')
+  await page.unroute('**/api/bookings/**')
   await page.getByRole('button', { name: 'Yes, the smaller car is fine' }).click()
   await page.getByText('Yaw is driving').waitFor({ timeout: 20_000 })
   check(!(await page.getByText('Is a smaller car all right').count()), 'tapped on the phone: the question goes and the car is there')
@@ -409,6 +461,7 @@ finally {
   for (const t of ['payment_refund', 'hold', 'payment']) await q(`DELETE FROM ${t} WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [made.codes])
   await q('DELETE FROM booking WHERE code = ANY($1)', [made.codes])
   await q('DELETE FROM payment_event WHERE event_key = ANY($1)', [made.eventKeys])
+  await q('DELETE FROM promo_code WHERE code = $1', [CODE])
   await q('DELETE FROM slot WHERE product_id = ANY($1)', [made.products])
   await q('DELETE FROM product WHERE id = ANY($1)', [made.products])
   for (const t of ['vehicle_paper', 'vehicle', 'file']) await q(`DELETE FROM ${t} WHERE organization_id = ANY($1)`, [made.orgs])

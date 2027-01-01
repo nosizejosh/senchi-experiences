@@ -5,8 +5,8 @@ import { idParam } from '../../../../../../utils/tripDayInput'
 /**
  * GET /api/partner/:slug/drivers/:id/cars?no= — the cars and drivers that can
  * go for one booked ride, and why the others can't (#1123, D533). Whoever runs
- * it, or its host when that one has no login; its owners and admins, since
- * plates and numbers are in it. Another business's ride is 404.
+ * it, or its host when that one has no login; its owners and admins, who
+ * are the ones that choose; members read what was chosen on Drivers. Another business's ride is 404.
  */
 export default defineEventHandler(async (event) => {
   const access = await requirePickupAccess(event, { write: true })

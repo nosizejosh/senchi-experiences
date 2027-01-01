@@ -8,7 +8,7 @@ import { withholdingOn } from '../../../catalogue/shared/utils/tax'
 import type { PartnerTier } from '../../../catalogue/shared/utils/cancellation'
 import { usePayoutService } from '../../../payments/server/utils/payouts'
 import type { VerifyTransactionResult } from '../../../payments/server/utils/paystack'
-import { accraDate } from '../../shared/utils/payouts'
+import { accraDate, lineNetPesewas } from '../../shared/utils/payouts'
 import { PARTNER_PAYOUT_RULES } from '../../shared/utils/partnerPayoutRules'
 import { bySubaccount, fitShares, splittable, takeCredits, type SplitLine, type SplitShare } from '../../shared/utils/splitCheckout'
 import { feeRate, PAYSTACK_RULES } from '../../shared/utils/termsFeesRules'
@@ -35,7 +35,7 @@ export async function planShares(tx: Tx, b: { id: string, organizationId: string
   if (!service.enabled || service.resolveProvider('GH') !== 'paystack') return []
   if ((await rulesNow(PARTNER_PAYOUT_RULES)).splitAtCheckout !== 'on') return []
   const rows = (await tx.execute(sql`
-    select l.id, l.supplier_organization_id as partner_id, l.organization_id as host_id, l.status, l.on_date::text as on_date, l.units, l.unit_net_pesewas, l.partner_terms, l.swapped_at,
+    select l.id, l.supplier_organization_id as partner_id, l.organization_id as host_id, l.status, l.on_date::text as on_date, l.units, l.unit_net_pesewas, l.net_pesewas, l.partner_terms, l.swapped_at,
       case when pp.payout_usable_from is null or pp.payout_usable_from <= now() then pp.payout_subaccount_ref end as subaccount,
       -- An earlier checkout's link may still be paid, so its share counts too: this stop then waits for the list, never goes out twice
       (exists (select 1 from payment_split s join payment p on p.id = s.payment_id where s.booking_line_id = l.id and (s.status in ('settled', 'unclear') or (s.status = 'pending' and p.status in ('initialized', 'success', 'mismatch')))) or exists (select 1 from payout_item i where i.booking_line_id = l.id)) as already
@@ -50,6 +50,7 @@ export async function planShares(tx: Tx, b: { id: string, organizationId: string
     onDate: String(r.on_date),
     units: r.units == null ? null : Number(r.units),
     unitNetPesewas: r.unit_net_pesewas == null ? null : Number(r.unit_net_pesewas),
+    netPesewas: r.net_pesewas == null ? null : Number(r.net_pesewas),
     partnerTerms: (r.partner_terms ?? null) as PartnerTier[] | null,
     swapped: r.swapped_at != null,
     alreadySplit: Boolean(r.already)
@@ -63,7 +64,8 @@ export async function planShares(tx: Tx, b: { id: string, organizationId: string
     if (!subaccount) continue
     const partnerId = l.partnerId!
     if (!years.has(partnerId)) years.set(partnerId, await payeeYear(tx, { partnerId }) + await sharedAhead(tx, partnerId))
-    const due = l.units! * l.unitNetPesewas!
+    const due = lineNetPesewas(l)!
+    if (due <= 0) continue
     const w = withholdingOn(due, { partnerId }, years.get(partnerId)!, wht)
     years.set(partnerId, years.get(partnerId)! + due)
     shares.push({ lineId: l.id, partnerId, subaccount, amountPesewas: w.paidPesewas })
@@ -74,7 +76,7 @@ export async function planShares(tx: Tx, b: { id: string, organizationId: string
 /** What a partner had at checkout and no paid payout holds yet, before tax: it counts towards the year's withholding threshold too */
 async function sharedAhead(tx: Tx, partnerId: string): Promise<number> {
   const [r] = (await tx.execute(sql`
-    select coalesce(sum(l.units * l.unit_net_pesewas), 0)::int as n from payment_split s join booking_line l on l.id = s.booking_line_id
+    select coalesce(sum(coalesce(l.net_pesewas, l.units * l.unit_net_pesewas)), 0)::int as n from payment_split s join booking_line l on l.id = s.booking_line_id
     where s.partner_organization_id = ${partnerId}::uuid and s.status in ('settled', 'unclear') and s.created_at >= date_trunc('year', now())
       and not exists (select 1 from payout_item i join payout p on p.id = i.payout_id where i.booking_line_id = l.id and p.status = 'paid')`)).rows as { n: number }[]
   return Number(r?.n ?? 0)

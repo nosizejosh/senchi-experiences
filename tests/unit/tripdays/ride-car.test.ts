@@ -32,6 +32,8 @@ describe('how long a car is out', () => {
   })
   it('is gone for the day when it is hired by the day, and past midnight when the drive is', () => {
     expect(outFor(ride({ byDay: true }), o).until).toBe(at('2027-01-17T00:00'))
+    // From the start of it too: nothing at six that is hired from seven
+    expect(outFor(ride({ byDay: true }), o).from).toBe(at('2027-01-16T00:00'))
     expect(outFor(ride({ byDay: true, time: '22:00' }), o).until).toBe(at('2027-01-17T02:10'))
   })
   it('takes the product\'s length, then the setting, where no road was measured; and the whole day with no time', () => {

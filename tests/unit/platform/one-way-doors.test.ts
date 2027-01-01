@@ -648,10 +648,12 @@ describe('what the app may do by itself (#1089, D449)', () => {
     const kinds = at('approvals/kinds.ts').replace(/\/\*[\s\S]*?\*\//g, '')
     const reach = [...kinds.matchAll(/^import (?:type )?\{([^}]*)\} from '([^']*)'/gm)].filter(m => !/^(drizzle-orm|\.\/seal|~~\/server\/database\/schema)$|shared\//.test(m[2]!)).flatMap(m => m[1]!.split(',').map(n => n.trim()))
     expect(kinds.match(/^import /gm)!.length).toBe([...kinds.matchAll(/^import (?:type )?\{[^}]*\} from '[^']*'/gm)].length)
-    expect(reach.sort()).toEqual(['ACTIONS', 'ACTION_KEYS', 'BookingError', 'contentKind', 'getAdminDB', 'nameOf', 'playbook', 'prepareRefund', 'RefundUnclear', 'reviewReplyKind', 'rulesNow', 'salesDraftKind', 'sendRefund', 'approveRunFor', 'type ActionKey', 'type Door', 'type PreparedRefund'].sort())
+    expect(reach.sort()).toEqual(['ACTIONS', 'ACTION_KEYS', 'BookingError', 'carMoneyRefused', 'contentKind', 'getAdminDB', 'nameOf', 'playbook', 'prepareRefund', 'RefundUnclear', 'reviewReplyKind', 'rulesNow', 'salesDraftKind', 'sendRefund', 'approveRunFor', 'type ActionKey', 'type Door', 'type PreparedRefund'].sort())
     expect(kinds.match(/sendRefund\(/g)).toHaveLength(1)
     expect(kinds).toMatch(/const refund: Kind = \{\n {2}label: '[^']*',\n {2}door: 'money',[\s\S]*sendRefund\(held!\.prepared/)
     expect(kinds).toMatch(/door: ACTIONS\[key\]\.door,/)
+    // A no to a smaller car's refund only tells the team (#1123)
+    expect(readFileSync(join(root, 'layers/tripdays/server/utils/rideCarRead.ts'), 'utf8')).toMatch(/export async function carMoneyRefused\([^\n]*\n[^\n]*\.select\([^\n]*\n {2}if \(r\) await raiseAttention\([^\n]*\n\}/)
     // What was reserved is what was sealed, or the yes is given back
     expect(kinds).toMatch(/async hold\(tx, a, by\) \{\n[^\n]*reserve\(tx, a\.input,[^\n]*\n[^\n]*inOrder\(r\.now\) !== inOrder\(a\.now\)\) throw new ChangedSince\(\)/)
     // A sales draft (#1096, D472) is a message to someone, so only ever level 3; a yes marks it ready, and everything it reaches is on this list
@@ -726,10 +728,10 @@ describe('trip days write only to who is already on the trip (#1112)', () => {
 
   it('every send is one of these, and each says who by the server\'s own record', () => {
     const lines = files.flatMap(f => f.text.split('\n').filter(l => SENDS.test(l) && !/^\s*(\*|\/\/|import )/.test(l)).map(l => `${f.file.split('/').pop()}: ${SENDS.exec(l)![1]}`))
-    expect(lines.sort()).toEqual(['chasers.ts: oneEmail', 'chasers.ts: oneEmail', 'chasers.ts: oneEmail', 'chasers.ts: sendToPhone', 'dutyCalls.ts: oneEmail', 'dutyCalls.ts: sendToPhone', 'dutyCalls.ts: tellTeam', 'incidents.ts: notifyGuest', 'rideCars.ts: emailAboutOrg', 'rideCars.ts: notifyGuest', 'tripDrivers.ts: notifyGuest'])
+    expect(lines.sort()).toEqual(['chasers.ts: oneEmail', 'chasers.ts: oneEmail', 'chasers.ts: oneEmail', 'chasers.ts: sendToPhone', 'dutyCalls.ts: oneEmail', 'dutyCalls.ts: sendToPhone', 'dutyCalls.ts: tellTeam', 'incidents.ts: notifyGuest', 'rideCars.ts: emailAboutOrg', 'rideCars.ts: notifyGuest', 'tripDrivers.ts: emailAboutOrg', 'tripDrivers.ts: notifyGuest'])
     // Which car is coming (#1123): the booking's own guest is asked, and the owners of whoever sends the car hear the answer
     expect(read('utils/rideCars.ts')).toMatch(/contactEmail: b\.contactEmail, contactPhone: b\.contactPhone \}, payer: \{ isOrganiser: true, email: null, phone: null \}/)
-    expect(read('utils/rideCars.ts')).toMatch(/emailAboutOrg\(await ownersAndAdmins\(s\.hasLogin \|\| s\.own \? s\.runById : s\.hostId\)/)
+    for (const f of ['utils/rideCars.ts', 'utils/tripDrivers.ts']) expect(read(f), f).toMatch(/emailAboutOrg\(await ownersAndAdmins\(s\.hasLogin \|\| s\.own \? s\.runById : s\.hostId\)/)
     // A partner: the number on its own page, its own owners, or the host's people who ring it
     const chasers = read('utils/chasers.ts')
     expect(chasers).toMatch(/sendToPhone\(target, s\.phone, /)
@@ -790,8 +792,8 @@ describe('trip days write only to who is already on the trip (#1112)', () => {
     expect(code).not.toMatch(/\b(cancelBooking|moveBooking|prepareRefund|sendRefund|createRefund|paymentRefund|refundIfOwed)\b|(insert|update|delete)\((payment|booking)\)/)
     expect(code.match(/askAsPerson\(/g)).toHaveLength(1)
     // Asked for with what was worked out as the car was chosen, and only after the yes
-    expect(code).toMatch(/if \(!r \|\| r\.status !== 'chosen' \|\| !r\.backPesewas\) return null/)
-    expect(code).toMatch(/await refundParts\(tx, b!, r\.backPesewas\)/)
+    expect(code).toMatch(/if \(!found \|\| found\.r\.status !== 'chosen' \|\| !found\.r\.backPesewas \|\| !found\.r\.approvals\) return/)
+    expect(code).toMatch(/if \(yes && r!\.backPesewas\) \{[\s\S]{0,200}await refundParts\(tx, b!, r!\.backPesewas, now\)/)
     // What the page says goes back is compared and never written
     expect(code.match(/input\.back/g)).toHaveLength(1)
     expect(code).toMatch(/if \(ask && input\.back !== c\.back\) throw/)

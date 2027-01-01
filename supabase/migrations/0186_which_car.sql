@@ -12,6 +12,7 @@ CREATE TABLE "ride_car" (
 	"status" text NOT NULL,
 	"net_pesewas" integer,
 	"back_pesewas" integer,
+	"off_pesewas" integer,
 	"ask_until" timestamp with time zone,
 	"answered_at" timestamp with time zone,
 	"approvals" text,
@@ -21,7 +22,7 @@ CREATE TABLE "ride_car" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "ride_car_fit_check" CHECK ("ride_car"."fit" in ('same', 'bigger', 'smaller') and "ride_car"."status" in ('chosen', 'asked', 'declined') and "ride_car"."no" between 1 and 50),
 	CONSTRAINT "ride_car_driver_check" CHECK (("ride_car"."driver_name" is null) = ("ride_car"."driver_phone" is null) and ("ride_car"."driver_name" is null or (char_length("ride_car"."driver_name") between 2 and 80 and "ride_car"."driver_phone" ~ '^\+[1-9][0-9]{7,14}$'))),
-	CONSTRAINT "ride_car_smaller_check" CHECK (("ride_car"."fit" = 'smaller') = ("ride_car"."ask_until" is not null) and ("ride_car"."fit" = 'smaller') = ("ride_car"."back_pesewas" is not null) and coalesce("ride_car"."back_pesewas", 0) >= 0 and coalesce("ride_car"."net_pesewas", 0) >= 0 and ("ride_car"."status" = 'chosen' or "ride_car"."fit" = 'smaller') and ("ride_car"."fit" <> 'smaller' or ("ride_car"."status" = 'asked') = ("ride_car"."answered_at" is null)))
+	CONSTRAINT "ride_car_smaller_check" CHECK (("ride_car"."fit" = 'smaller') = ("ride_car"."ask_until" is not null) and ("ride_car"."fit" = 'smaller') = ("ride_car"."back_pesewas" is not null) and ("ride_car"."fit" = 'smaller') = ("ride_car"."off_pesewas" is not null) and coalesce("ride_car"."off_pesewas", 0) >= 0 and coalesce("ride_car"."back_pesewas", 0) >= 0 and coalesce("ride_car"."net_pesewas", 0) >= 0 and ("ride_car"."status" = 'chosen' or "ride_car"."fit" = 'smaller') and ("ride_car"."fit" <> 'smaller' or ("ride_car"."status" = 'asked') = ("ride_car"."answered_at" is null)))
 );
 --> statement-breakpoint
 ALTER TABLE "ride_car" ADD CONSTRAINT "ride_car_organization_id_organization_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint

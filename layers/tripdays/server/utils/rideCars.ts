@@ -8,6 +8,8 @@ import { gsmText } from '~~/server/utils/sms'
 import { trace } from '../../../activity/server/utils/trace'
 import { bookingToken } from '../../../booking/server/utils/bookingLink'
 import { linkKeep } from '../../../booking/server/utils/retentionPeriods'
+import { raiseAttention } from '../../../booking/server/utils/attention'
+import { tripTotal } from '../../../booking/shared/utils/payments'
 import { lineNetPesewas } from '../../../booking/shared/utils/payouts'
 import { shortDay } from '../../../booking/shared/utils/partnerPortal'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
@@ -27,7 +29,8 @@ import { TRIP_DAY_RULES } from '../../shared/utils/tripDayRules'
 import { newsMessage } from '../../shared/utils/tripDayWords'
 import { accraDay, dayStop, dayStops, GOING_AHEAD, isPickup, ON_IT, plannedTimes, type DayStop } from './dayStops'
 import { next } from './followUps'
-import { refundParts } from './remedies'
+import { paidForStop } from '../../shared/utils/paidForStop'
+import { refundParts, type Part } from './remedies'
 import { standingCars, type StandingCar } from './rideCarRead'
 import { driverSettled, entersDriver, keepDriver, partnerPickups, secondsToTell, tellTimes } from './tripDrivers'
 import { driversOf } from './driverRead'
@@ -36,7 +39,9 @@ import { driversOf } from './driverRead'
  * Which car goes for a booked ride (#1123, D533, D534): what its owner can
  * send, the choice, a smaller car's question to the guest and its answer, and
  * the rides with no car yet. The only writer of `ride_car`. A car or a driver
- * out at that time is refused here whatever the page showed. No amount, size
+ * out at that time is refused here whatever the page showed. Elsewhere a
+ * choice is only ended (a driver typed over it) or a driver's name cleared,
+ * both in `tripDrivers.ts`. No amount, size
  * or fit is taken from a request: each is worked out again.
  */
 type Db = ReturnType<typeof getAdminDB>
@@ -53,13 +58,13 @@ async function soldOf(lineIds: string[]): Promise<Map<string, Sold>> {
 }
 const kindOf = (v: string | null): VehicleKind => VEHICLE_KINDS.find(k => k === v) ?? 'car'
 
-/** What each of a ride's cars may be no smaller than: what was booked, or the smaller one its guest has said yes to already, whose price they pay */
+/** What each of a ride's cars may be no smaller than: what was booked, or the smaller one its guest has said yes to already, whose price they pay. `off`: how much less that is, so a second yes gives back only what is new */
 async function sizesOf(lineIds: string[], types: Awaited<ReturnType<typeof fleetSettings>>['types']) {
   const rows = lineIds.length
-    ? await getAdminDB().select({ line: rideCar.bookingLineId, no: rideCar.no, type: vehicle.type, seats: vehicle.seats, net: rideCar.netPesewas }).from(rideCar).innerJoin(vehicle, eq(vehicle.id, rideCar.vehicleId))
+    ? await getAdminDB().select({ line: rideCar.bookingLineId, no: rideCar.no, type: vehicle.type, seats: vehicle.seats, net: rideCar.netPesewas, off: rideCar.offPesewas }).from(rideCar).innerJoin(vehicle, eq(vehicle.id, rideCar.vehicleId))
         .where(and(inArray(rideCar.bookingLineId, lineIds), eq(rideCar.fit, 'smaller'), eq(rideCar.status, 'chosen'))).orderBy(rideCar.answeredAt)
     : []
-  return new Map(rows.map(r => [`${r.line} ${r.no}`, { kind: typeOf(types, r.type).kind, seats: r.seats, net: r.net }]))
+  return new Map(rows.map(r => [`${r.line} ${r.no}`, { kind: typeOf(types, r.type).kind, seats: r.seats, net: r.net, off: r.off ?? 0 }]))
 }
 
 /** How long each ride has its car out, by the time the guest's own plan has now */
@@ -71,7 +76,7 @@ async function spansOf(stops: DayStop[], sold: Map<string, Sold>): Promise<Map<s
   }))
 }
 
-interface Out { line: string, no: number, vehicleId: string, phone: string | null, name: string | null, span: Span }
+interface Out { line: string, no: number, vehicleId: string, phone: string | null, name: string | null, span: Span, /** Chosen when */ at: number }
 /** This owner's cars and drivers that are out around a day, whichever host's ride they are on */
 async function outAround(ownerId: string, from: string, to = from): Promise<Out[]> {
   const near = await getAdminDB().selectDistinct({ line: rideCar.bookingLineId }).from(rideCar).where(and(eq(rideCar.ownerId, ownerId), isNull(rideCar.endedAt), gte(rideCar.forDate, addDays(from, -2)), lte(rideCar.forDate, addDays(to, 2))))
@@ -80,12 +85,12 @@ async function outAround(ownerId: string, from: string, to = from): Promise<Out[
   const ids = stops.map(s => s.lineId)
   const [cars, sold] = [await standingCars(ids), await soldOf(ids)]
   const spans = await spansOf(stops, sold)
-  return cars.filter(c => c.state !== 'lapsed').map(c => ({ line: c.bookingLineId, no: c.no, vehicleId: c.vehicleId, phone: c.driverPhone, name: c.driverName, span: spans.get(c.bookingLineId)! }))
+  return cars.filter(c => c.state !== 'lapsed').map(c => ({ line: c.bookingLineId, no: c.no, vehicleId: c.vehicleId, phone: c.driverPhone, name: c.driverName, span: spans.get(c.bookingLineId)!, at: c.createdAt.getTime() }))
 }
 const until = (o: Out, day: string) => asDate(new Date(o.span.until).toISOString()) > day ? 'all day' : `until ${clockOf(o.span.until)}`
 
-export interface CarChoice { id: string, plate: string, words: string, kind: VehicleKind, seats: number, bigBags: number, fit: CarFit, /** Why it can't go; null when it can */ why: string | null, /** Chosen for this ride now */ now: boolean, /** A smaller car's: what its owner is paid and the guest gets back */ paid: number | null, back: number | null }
-interface Ready { s: DayStop, sold: Sold, no: number, people: number, booked: { kind: VehicleKind, seats: number, net: number | null }, choices: CarChoice[], out: Out[], /** Every choice that stood as this was read */ standing: Set<string>, span: Span, mine: StandingCar[], askUntil: number, whyNotAsk: string | null, lineNet: number | null }
+export interface CarChoice { id: string, plate: string, words: string, kind: VehicleKind, seats: number, bigBags: number, fit: CarFit, /** Why it can't go; null when it can */ why: string | null, /** Chosen for this ride now */ now: boolean, /** A smaller car's: what its owner is paid and the guest gets back */ paid: number | null, back: number | null, /** Before any offer code, all its yeses together */ off: number | null }
+interface Ready { s: DayStop, sold: Sold, no: number, people: number, booked: { kind: VehicleKind, seats: number, net: number | null, off: number }, choices: CarChoice[], out: Out[], /** Every choice that stood as this was read */ standing: Set<string>, span: Span, mine: StandingCar[], askUntil: number, whyNotAsk: string | null, lineNet: number | null }
 
 /** When a question to the guest closes: the evening before, at R27's own time */
 async function askCloses(date: string) {
@@ -93,6 +98,28 @@ async function askCloses(date: string) {
   return Date.parse(`${addDays(date, -1)}T00:00:00Z`) + Number(eveAt) * 60_000
 }
 const fewer = (n: number) => `${n} ${n === 1 ? 'seat' : 'seats'}`
+
+const unknown = 'We can\'t work out what this ride costs in it, so ring us first'
+/**
+ * What a smaller car changes (D534): its owner's pay, never more than now, and
+ * what goes back to the guest, which is only what is new since an earlier yes,
+ * and of an offer code's price the part they paid. In words when it can't be
+ * asked: no price, or money that couldn't be sent back as the booking stands.
+ */
+async function smallerSum(db: Db, b: typeof booking.$inferSelect, sold: Sold, was: { net: number | null, off: number }, v: typeof vehicle.$inferSelect, now: Date): Promise<{ paid: number | null, off: number, back: number } | string> {
+  const unit = sold.line.unitPricePesewas
+  const price = unit == null ? null : await priceInCar({ product: sold.product, trip: sold.line.trip, car: { type: v.type, seats: v.seats, price: v.price } })
+  if (!price) return unknown
+  const paid = was.net == null || price.netPesewas == null ? null : Math.min(was.net, price.netPesewas)
+  const off = Math.max(was.off, unit! - price.guestPesewas)
+  if (off === was.off) return { paid, off, back: 0 }
+  const [{ orders }] = (await db.execute(sql`select coalesce(sum(amount_pesewas) filter (where stay_order_id is not null and status = 'accepted'), 0)::int as orders from booking_line where booking_id = ${b.id}::uuid`)).rows as [{ orders: number }]
+  const back = paidForStop({ amountPesewas: off - was.off }, { totalPesewas: tripTotal(b), discountPesewas: b.discountPesewas, ordersPesewas: orders - b.inStayPesewas, onDate: b.onDate }, accraDay(now))
+  // The same look the yes takes: asked only for what could go back today
+  try { await refundParts(db, b, back, now) }
+  catch { return 'What the guest has paid so far couldn\'t be sent back for it, so ring us first' }
+  return { paid, off, back }
+}
 
 async function readyFor(lineId: string, no: number, orgId: string, now: Date): Promise<Ready> {
   const s = await dayStop(lineId)
@@ -111,34 +138,36 @@ async function readyFor(lineId: string, no: number, orgId: string, now: Date): P
     fleetCars(db, [owner.id]), db.select().from(vehicle).where(and(eq(vehicle.organizationId, owner.id), isNull(vehicle.retiredAt))),
     standingCars([lineId], now), sizesOf([lineId], settings.types), outAround(owner.id, s.onDate), spansOf([s], new Map([[lineId, sold]]))
   ])
-  const booked = sizes.get(`${lineId} ${no}`) ?? { kind: kindOf(sold.product.vehicle), seats: sold.product.maxGuests ?? 1, net: sold.line.unitNetPesewas }
+  const booked = sizes.get(`${lineId} ${no}`) ?? { kind: kindOf(sold.product.vehicle), seats: sold.product.maxGuests ?? 1, net: sold.line.unitNetPesewas, off: 0 }
   const span = spans.get(lineId)!
   // Everyone still has a seat: this car and the ride's others, chosen or as booked
   const others = Array.from({ length: units }, (_, i) => i + 1).filter(n => n !== no).reduce((n, i) => n + (mine.find(c => c.no === i && c.state !== 'lapsed')?.seats ?? sizes.get(`${lineId} ${i}`)?.seats ?? sold.product.maxGuests ?? 1), 0)
   const needs = sold.guests - others
   const askUntil = await askCloses(s.onDate)
-  const [b] = await db.select({ credit: booking.onCreditAt }).from(booking).where(eq(booking.id, s.bookingId)).limit(1)
-  const whyNotAsk = askUntil <= now.getTime() ? 'Too late to ask the guest about a smaller one' : b?.credit ? 'A company pays for this ride on its account: ring us about a smaller one' : null
+  const [b] = await db.select().from(booking).where(eq(booking.id, s.bookingId)).limit(1)
+  const whyNotAsk = askUntil <= now.getTime() ? 'Too late to ask the guest about a smaller one' : b?.onCreditAt ? 'A company pays for this ride on its account: ring us about a smaller one' : null
   const unitNow = sold.line.unitPricePesewas
+  // Alike cars cost the same, and an owner may have two hundred
+  const sums = new Map<string, Promise<{ paid: number | null, off: number, back: number } | string>>()
+  const sumIn = (v: typeof rows[number]) => {
+    const key = JSON.stringify([v.type, v.seats, v.price])
+    if (!sums.has(key)) sums.set(key, smallerSum(db, b!, sold, booked, v, now))
+    return sums.get(key)!
+  }
   const choices: CarChoice[] = []
   for (const v of [...rows].sort((a, c) => a.seats - c.seats || a.plateKey.localeCompare(c.plateKey))) {
     const kind = typeOf(settings.types, v.type).kind
     const fit = fitOf(booked, { kind, seats: v.seats })
     const busy = out.find(o => o.vehicleId === v.id && !(o.line === lineId && o.no === no) && overlaps(o.span, span))
     const goes = carGoes(cars.find(c => c.id === v.id)!, settings.needs, s.onDate)
-    let [paid, back]: [number | null, number | null] = [null, null]
+    let [paid, back, off]: [number | null, number | null, number | null] = [null, null, null]
     let why = !goes.ok ? whyNotWords(goes, shortDay) : busy ? `Out ${until(busy, s.onDate)}` : v.seats < needs ? `${fewer(v.seats)}, and they need ${needs}` : null
     if (!why && fit === 'smaller') {
-      const price = whyNotAsk ? null : await priceInCar({ product: sold.product, trip: sold.line.trip, car: { type: v.type, seats: v.seats, price: v.price } })
-      if (whyNotAsk) why = whyNotAsk
-      else if (!price || unitNow == null) why = 'We can\'t work out what this ride costs in it, so ring us first'
-      else {
-        // Never more than they are paid now for a smaller one, and never less back than nothing
-        paid = booked.net == null || price.netPesewas == null ? null : Math.min(booked.net, price.netPesewas)
-        back = Math.max(0, unitNow - price.guestPesewas)
-      }
+      const sum = whyNotAsk ?? await sumIn(v)
+      if (typeof sum === 'string') why = sum
+      else ({ paid, back, off } = sum)
     }
-    choices.push({ id: v.id, plate: v.plate, words: rideCarWords(v), kind, seats: v.seats, bigBags: v.bigBags, fit, why, now: mine.some(c => c.no === no && c.vehicleId === v.id && c.state !== 'lapsed'), paid, back })
+    choices.push({ id: v.id, plate: v.plate, words: rideCarWords(v), kind, seats: v.seats, bigBags: v.bigBags, fit, why, now: mine.some(c => c.no === no && c.vehicleId === v.id && c.state !== 'lapsed'), paid, back, off })
   }
   return { s, sold, no, people: sold.guests, booked, choices, out, standing, span, mine, askUntil, whyNotAsk, lineNet: lineNetPesewas(sold.line) }
 }
@@ -198,7 +227,7 @@ export async function chooseCar(lineId: string, input: ChooseInput, by: { userId
     await tx.update(rideCar).set({ endedAt: now }).where(and(eq(rideCar.bookingLineId, lineId), eq(rideCar.no, input.no), isNull(rideCar.endedAt)))
     const [row] = await tx.insert(rideCar).values({
       organizationId: r.s.hostId, bookingLineId: lineId, no: input.no, ownerId: r.s.runById, vehicleId: c.id, driverName: name, driverPhone: phone, forDate: r.s.onDate, fit: c.fit, chosenBy: by.userId,
-      status: ask ? 'asked' : 'chosen', ...(ask ? { netPesewas: c.paid, backPesewas: c.back, askUntil: new Date(r.askUntil) } : {})
+      status: ask ? 'asked' : 'chosen', ...(ask ? { netPesewas: c.paid, backPesewas: c.back, offPesewas: c.off, askUntil: new Date(r.askUntil) } : {})
     }).returning()
     await trace({ action: ask ? 'ride.car_asked' : 'ride.car_chosen', userId: by.userId, subject: { type: 'booking', id: r.s.code }, facts: { line: lineId, no: input.no, fit: c.fit } }, tx)
     if (ask) await next({ do: 'ask-guest-car', car: row!.id }, 0, tx)
@@ -260,13 +289,22 @@ export async function answerCar(bookingId: string, id: string, yes: boolean, now
   const wait = await secondsToTell(s, now)
   const done = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`ride-cars:${was.owner}`}))`)
+    // The booking first, as every path that moves its money or its day takes them
+    await tx.execute(sql`select id from booking where id = ${bookingId}::uuid for update`)
     await tx.execute(sql`select id from booking_line where id = ${was.line}::uuid for update`)
     const [r] = await tx.select().from(rideCar).where(eq(rideCar.id, id)).for('update').limit(1)
     // The same tap again
     if (r!.answeredAt && (r!.status === 'chosen') === yes) return null
     const [line] = await tx.select().from(bookingLine).where(eq(bookingLine.id, was.line)).limit(1)
     if (r!.status !== 'asked' || r!.endedAt || r!.askUntil! <= now || asDate(r!.forDate) !== asDate(line!.onDate) || !isPickup(s)) throw problem(409, 'This question is closed. The car you booked stays.')
-    await tx.update(rideCar).set({ status: yes ? 'chosen' : 'declined', answeredAt: now, ...(yes ? {} : { endedAt: now }) }).where(eq(rideCar.id, id))
+    // Which payments it comes back from, kept with the yes: nobody is promised money that can't go
+    let parts: Part[] = []
+    if (yes && r!.backPesewas) {
+      const [b] = await tx.select().from(booking).where(eq(booking.id, bookingId)).limit(1)
+      try { parts = await refundParts(tx, b!, r!.backPesewas, now) }
+      catch { throw problem(409, 'What was paid on this booking has changed since you were asked, so I can\'t take your yes here. The car you booked stays for now: message me.') }
+    }
+    await tx.update(rideCar).set({ status: yes ? 'chosen' : 'declined', answeredAt: now, ...(yes ? parts.length ? { approvals: JSON.stringify({ parts, asked: [] }) } : {} : { endedAt: now }) }).where(eq(rideCar.id, id))
     if (yes) {
       const [agreed] = await tx.select({ net: rideCar.netPesewas }).from(rideCar).where(and(eq(rideCar.bookingLineId, was.line), eq(rideCar.no, r!.no), eq(rideCar.fit, 'smaller'), eq(rideCar.status, 'chosen'), ne(rideCar.id, id))).orderBy(sql`${rideCar.answeredAt} desc`).limit(1)
       const [total, one] = [lineNetPesewas(line!), agreed?.net ?? line!.unitNetPesewas]
@@ -287,24 +325,28 @@ export async function answerCar(bookingId: string, id: string, yes: boolean, now
   return { yes }
 }
 
-/** The difference, asked for in System → Approvals as the person who sent the smaller car: somebody else says yes (D451). Once */
+/**
+ * The difference, asked for in System → Approvals as the person who sent the
+ * smaller car: somebody else says yes (D451). Once. The guest was promised it,
+ * so one that can't be asked for is a person's to settle, never lost.
+ */
 export async function askCarMoneyBack(id: string): Promise<string> {
   const db = getAdminDB()
-  const press = await db.transaction(async (tx) => {
-    const [r] = await tx.select().from(rideCar).where(eq(rideCar.id, id)).for('update').limit(1)
-    if (!r || r.status !== 'chosen' || !r.backPesewas) return null
-    const [line] = await tx.select({ bookingId: bookingLine.bookingId, label: bookingLine.label }).from(bookingLine).where(eq(bookingLine.id, r.bookingLineId)).limit(1)
-    await tx.execute(sql`select id from booking where id = ${line!.bookingId}::uuid for update`)
-    const [b] = await tx.select().from(booking).where(eq(booking.id, line!.bookingId)).limit(1)
-    const kept: { parts: { reference: string, amountPesewas: number }[], asked: string[] } = r.approvals ? JSON.parse(r.approvals) : { parts: await refundParts(tx, b!, r.backPesewas), asked: [] }
-    if (!r.approvals) await tx.update(rideCar).set({ approvals: JSON.stringify(kept) }).where(eq(rideCar.id, id))
-    return { kept, by: r.chosenBy, label: line!.label }
-  })
-  if (!press) return 'nothing to give back'
-  const { kept, by, label } = press
-  if (!by) throw new Error('whoever sent the smaller car has gone, so nobody can ask for the money back')
+  const [found] = await db.select({ r: rideCar, label: bookingLine.label, code: booking.code }).from(rideCar).innerJoin(bookingLine, eq(bookingLine.id, rideCar.bookingLineId)).innerJoin(booking, eq(booking.id, bookingLine.bookingId)).where(eq(rideCar.id, id)).limit(1)
+  if (!found || found.r.status !== 'chosen' || !found.r.backPesewas || !found.r.approvals) return 'nothing to give back'
+  const { r, label, code } = found
+  const kept = JSON.parse(r.approvals!) as { parts: Part[], asked: string[] }
+  const tellUs = (why: string) => raiseAttention({ kind: 'refund_not_started', key: `ride-car:${id}`, bookingCode: code, amountPesewas: kept.parts.slice(kept.asked.length).reduce((n, p) => n + p.amountPesewas, 0), detail: `The guest said yes to a smaller car and is owed the difference, which couldn't be asked for in System → Approvals: ${why} Look there first, then send it.` })
+  if (!r.chosenBy) {
+    await tellUs('whoever sent the car no longer has an account.')
+    return 'whoever sent the smaller car has gone: the team was told'
+  }
   for (const p of kept.parts.slice(kept.asked.length)) {
-    kept.asked.push((await askAsPerson('refund', p, `The guest said yes to a smaller car for ${label}, and it costs less.`.slice(0, 300), by)).id)
+    try { kept.asked.push((await askAsPerson('refund', p, `The guest said yes to a smaller car for ${label}, and it costs less.`.slice(0, 300), r.chosenBy)).id) }
+    catch (e) {
+      await tellUs('it was refused.')
+      throw e
+    }
     await db.update(rideCar).set({ approvals: JSON.stringify(kept) }).where(eq(rideCar.id, id))
   }
   return `${kept.asked.length} asked for`
@@ -331,8 +373,9 @@ export async function rideStates(ownerId: string, stops: DayStop[], now = new Da
       const goes = cars.find(x => x.id === c.vehicleId)
       const g = goes ? carGoes(goes, settings.needs, s.onDate) : null
       const span = out.find(o => o.line === s.lineId && o.no === c.no)?.span
-      // A trip that moved within the day may now cross another: whoever chose last has to choose again
-      const clash = span && out.some(o => (o.line !== s.lineId || o.no !== c.no) && (o.vehicleId === c.vehicleId || (!!o.phone && o.phone === c.driverPhone)) && overlaps(o.span, span))
+      // A trip that moved within the day may now cross another: the one chosen last has to be chosen again, and the other still goes
+      const first = (o: Out) => o.at < c.createdAt.getTime() || (o.at === c.createdAt.getTime() && `${o.line} ${o.no}` < `${s.lineId} ${c.no}`)
+      const clash = span && out.some(o => (o.line !== s.lineId || o.no !== c.no) && first(o) && (o.vehicleId === c.vehicleId || (!!o.phone && o.phone === c.driverPhone)) && overlaps(o.span, span))
       return { no: c.no, vehicle: c.vehicleId, plate: c.plate, words: rideCarWords(c), kind: c.kind, driver: c.driverName, phone: c.driverPhone, state: c.state, askedAt: c.state === 'chosen' ? null : c.createdAt.toISOString(), back: c.backPesewas, problem: !g ? 'It is off your list' : !g.ok ? whyNotWords(g, shortDay) : clash ? 'It is on another ride then' : null }
     })
     const good = here.filter(c => c.state === 'chosen' && !c.problem).length
@@ -343,20 +386,27 @@ export async function rideStates(ownerId: string, stops: DayStop[], now = new Da
   }))
 }
 
-/** R27's other measure: tomorrow's rides whose owner keeps a list of cars and hasn't chosen one, or chose one that can't go now */
+/** Of these rides, those whose owner keeps a list of cars and hasn't chosen one, or chose one that can't go now */
+export async function carsNeeded(stops: DayStop[], now = new Date()): Promise<Set<string>> {
+  const out = new Set<string>()
+  for (const [owner, theirs] of Map.groupBy(stops, s => s.runById)) for (const [line, r] of await rideStates(owner, theirs, now)) if (r.needsCar) out.add(line)
+  return out
+}
+/** R27's other measure: tomorrow's rides with no car */
 export async function ridesWithoutCar(now = new Date()): Promise<DayStop[]> {
   const tomorrow = addDays(accraDay(now), 1)
   const stops = await dayStops(sql`l.on_date = ${tomorrow}::date and ${GOING_AHEAD} and ${ON_IT} and p.kind = 'transfer' and b.forgotten_at is null`)
-  const out: DayStop[] = []
-  for (const [owner, theirs] of Map.groupBy(stops, s => s.runById)) {
-    const states = await rideStates(owner, theirs, now)
-    out.push(...theirs.filter(s => states.get(s.lineId)?.needsCar))
-  }
-  return out
+  const need = await carsNeeded(stops, now)
+  return stops.filter(s => need.has(s.lineId))
 }
 /** Whether one ride still needs a car chosen, for its chaser and the note to its host */
-export async function needsCar(s: DayStop, now = new Date()): Promise<boolean> {
-  return !!(await rideStates(s.runById, [s], now)).get(s.lineId)?.needsCar
+export const needsCar = async (s: DayStop, now = new Date()): Promise<boolean> => (await carsNeeded([s], now)).has(s.lineId)
+/** Each chosen car that can't go as things are now, as "line no" */
+export async function carProblems(lineIds: string[], now = new Date()): Promise<Set<string>> {
+  const out = new Set<string>()
+  const stops = lineIds.length ? await dayStops(sql`l.id in (${sql.join(lineIds.map(i => sql`${i}::uuid`), sql`, `)})`) : []
+  for (const [owner, theirs] of Map.groupBy(stops, s => s.runById)) for (const [line, r] of await rideStates(owner, theirs, now)) for (const c of r.cars) if (c.problem) out.add(`${line} ${c.no}`)
+  return out
 }
 
 /** For the host: rides its partners run that have no car or driver yet, soonest first */

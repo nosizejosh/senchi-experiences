@@ -45,7 +45,7 @@ export function outFor(r: RideOut, o: { gapMinutes: number, unknownMinutes: numb
   // Waiting, it drives the guest back and goes home from where it picked them up
   const drive = r.waitHours == null ? trip + (r.road?.home ?? 0) : 2 * trip + r.waitHours * 60 + (r.road?.out ?? 0)
   const back = at + (drive + o.gapMinutes) * MINUTE
-  return { from, until: r.byDay ? Math.max(back, day + DAY) : back }
+  return r.byDay ? { from: Math.min(from, day), until: Math.max(back, day + DAY) } : { from, until: back }
 }
 export const overlaps = (a: Span, b: Span) => a.from < b.until && b.from < a.until
 

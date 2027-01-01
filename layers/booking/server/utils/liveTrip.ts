@@ -17,7 +17,7 @@ import { stopPlaces, type StopGate } from '../../../gates/server/utils/gates'
 import { BookingError } from './submitBooking'
 import { isSurprisePlan } from './bookingView'
 import { driversOf } from '../../../tripdays/server/utils/driverRead'
-import { standingCars } from '../../../tripdays/server/utils/rideCarRead'
+import { goingCars } from '../../../tripdays/server/utils/rideCarRead'
 import { guestCar, plateOpen, type GuestCar } from '../../../tripdays/shared/utils/rideCar'
 
 /**
@@ -71,7 +71,7 @@ export async function liveStops(b: { id: string, onDate: string, nights: number 
     : new Map<string, string | null>()
   const rides = o.driversAt ? kept.filter(l => byId.get(l.productId ?? '')?.kind === 'transfer').map(l => l.id) : []
   const pickups = rides.length && (await rulesNow(LIVE_DAY_RULES)).drivers === 'on' ? rides : []
-  const cars = (await standingCars(rides, o.driversAt)).filter(c => c.state === 'chosen')
+  const cars = await goingCars(rides, o.driversAt)
   const drivers = new Map((await driversOf(pickups)).map(d => [d.bookingLineId, { name: d.name, phone: d.phone, car: d.car }]))
 
   // An airport pick-up's arrivals open the day as in the plan (#540); each arrival keeps its own line

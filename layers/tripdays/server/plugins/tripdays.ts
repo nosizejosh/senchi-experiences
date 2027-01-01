@@ -21,7 +21,7 @@ export default defineNitroPlugin((nitroApp) => {
       if (!(await boss.getQueue(TIDY_QUEUE))) await boss.createQueue(TIDY_QUEUE, { policy: 'singleton' })
       await boss.work<FollowUp>(FOLLOW_UPS_QUEUE, async (jobs) => {
         for (const { data: j } of jobs) {
-          const said = j.do === 'call' ? await callNext(j.call, j.step) : j.do === 'chase' ? await chaseAgain(j.line, j.run, j.n) : j.do === 'ask-guest-car' ? await askGuestAboutCar(j.car) : j.do === 'car-money-back' ? await askCarMoneyBack(j.car) : await tellGuestOfDriver(j.line, j.version)
+          const said = j.do === 'call' ? await callNext(j.call, j.step) : j.do === 'chase' ? await chaseAgain(j.line, j.run, j.n) : j.do === 'ask-guest-car' ? await askGuestAboutCar(j.car) : j.do === 'car-money-back' ? await askCarMoneyBack(j.car) : await tellGuestOfDriver(j.line, j.version, j.waits)
           console.log(`[tripdays] ${j.do}: ${said}`)
         }
       })

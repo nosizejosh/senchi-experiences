@@ -6,6 +6,7 @@
   - **The guest sees the car, its colour and the driver's first name** on their booking as soon as it is chosen. The number plate and the driver's phone number show from two hours before the pick-up to two hours after it, D205's own window, and the server leaves them out of everything before.
   - **One message, at two hours before,** in place of the one the evening before (D474): the plate, the name and the number, for every car of the ride. Chosen later than that, it goes at once. This holds for a driver typed by a partner or by whoever is on duty too.
   - **Not chosen by 18:00 the evening before:** its owner is asked, every hour and three times at most, and at 20:00 the ride's host is told. Both are playbooks of R27 (`cars-chase`, `cars-host`), off until switched on, with R27's own times.
+- **A car that can't go any more isn't sent to the guest.** Off the road on the morning, a paper that ran out, or on another ride since one moved: the page stops showing it, its owner is emailed when the guest's message was due, and R27 counts the ride as having no driver.
 - **A choice is for one day.** A ride that moves needs its car chosen again, and nobody is told of the car it had.
 - **A ride sold from the list takes a car from the list.** Its owner can't type another one in. Whoever is on duty still can, for the day something else has to come.
 - **"Guests see their driver's own number"** (System → Reminders, D475) is about drivers somebody typed in. A car chosen from a list always shows its plate and number in the window: Josh's rule is the window.

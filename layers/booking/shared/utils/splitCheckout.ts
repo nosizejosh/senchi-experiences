@@ -17,6 +17,8 @@ export interface SplitLine {
   onDate: string
   units: number | null
   unitNetPesewas: number | null
+  /** Its whole pay, where that isn't units times the rate: nights at their own rates, or a smaller car agreed since (D534) */
+  netPesewas?: number | null
   partnerTerms: PartnerTier[] | null
   swapped: boolean
   /** A share for this stop already went out, or may have */

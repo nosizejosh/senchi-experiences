@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { booking, gate, product, rideCar, tripDriver } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { emailAboutOrg, ownersAndAdmins } from '~~/server/utils/orgEmail'
 import { MessageRetry, notifyGuest, type DispatchResult } from '~~/server/utils/notify'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { gsmText } from '~~/server/utils/sms'
@@ -19,7 +20,8 @@ import { accraDay, accraMinute, dayStop, dayStops, GOING_AHEAD, isPickup, minute
 import { endCalls } from './dutyCalls'
 import { next } from './followUps'
 import { driverOf, type TripDriver } from './driverRead'
-import { standingCars } from './rideCarRead'
+import { goingCars } from './rideCarRead'
+import { carsNeeded, needsCar } from './rideCars'
 import { driverLine, tellAt } from '../../shared/utils/rideCar'
 
 /**
@@ -47,7 +49,8 @@ export async function tellTimes(stops: DayStop[]): Promise<Map<string, number>> 
 const tellIn = async (s: DayStop, now: Date): Promise<number> => Math.max(0, Math.round(((await tellTimes([s])).get(s.lineId)! - now.getTime()) / 1000))
 /** Nobody has to do anything: the guest has these details, or they are known and go at their time */
 export const driverSettled = (d: TripDriver | null, onDate: string, tellsAt: number, now = new Date()) => withTheGuest(d, onDate) || (!!d && now.getTime() < tellsAt)
-export const isSettled = async (s: DayStop, now = new Date()) => driverSettled(await driverOf(s.lineId), s.onDate, (await tellTimes([s])).get(s.lineId)!, now)
+/** A car chosen that can't go any more settles nothing, whoever was told of it */
+export const isSettled = async (s: DayStop, now = new Date()) => !await needsCar(s, now) && driverSettled(await driverOf(s.lineId), s.onDate, (await tellTimes([s])).get(s.lineId)!, now)
 
 /** Whoever runs it says who drives. For its own pick-ups, and a partner's that has no login, that is the host */
 export const entersDriver = (s: DayStop, orgId: string) => s.runById === orgId || (s.hostId === orgId && !s.hasLogin)
@@ -90,11 +93,13 @@ export async function keepDriver(tx: Tx, s: DayStop, d: DriverInput, by: { userI
 }
 export const secondsToTell = tellIn
 
+/** A car that can't go is looked at again this often until its day is over, or another is chosen */
+const LOOK_AGAIN_SECONDS = 15 * 60
 const REACHED = new Set(['sent', 'unclear', 'held'])
 const wentTo = (o: DispatchResult['outcomes']) => Object.values(o).some(x => REACHED.has(String(x)))
 
 /** Sends the guest their driver, once for each version. Thrown again when a channel refused and none took it, so the job tries later */
-export async function tellGuestOfDriver(lineId: string, version: number): Promise<string> {
+export async function tellGuestOfDriver(lineId: string, version: number, waits = false): Promise<string> {
   const db = getAdminDB()
   const [s, d] = [await dayStop(lineId), await driverOf(lineId)]
   if (!s || !d || d.version !== version || withTheGuest(d, s.onDate) || !isPickup(s) || s.onDate < accraDay()) return 'nothing to tell'
@@ -104,12 +109,20 @@ export async function tellGuestOfDriver(lineId: string, version: number): Promis
     await next({ do: 'tell-driver', line: lineId, version }, wait)
     return 'told two hours before'
   }
+  // Off the road since, a paper out of date, or on another ride by now: its owner hears once, and the guest is sent nothing that won't come
+  if (await needsCar(s)) {
+    if (!waits) await emailAboutOrg(await ownersAndAdmins(s.hasLogin || s.own ? s.runById : s.hostId), `The car for ${s.label} can't go now (${s.code})`, [
+      'The guest is waiting to hear which car is coming, and the one you chose can\'t go. Choose another now.', '', `{base}/admin/${s.hasLogin || s.own ? s.runBySlug : s.hostSlug}/partner/drivers`
+    ], { orgId: s.runById, action: 'ride.car_cant_go_emailed' })
+    await next({ do: 'tell-driver', line: lineId, version, waits: true }, LOOK_AGAIN_SECONDS)
+    return 'its car can\'t go: its owner was asked for another'
+  }
   const [b] = await db.select().from(booking).where(eq(booking.id, s.bookingId)).limit(1)
   if (!b || b.forgottenAt) return 'nobody to tell'
   const r = receiptSettings()
   const at = (await plannedTimes([s])).get(lineId)
   // Chosen from the owner's list: every car of the ride, each with its plate and who drives it
-  const cars = (await standingCars([lineId])).filter(c => c.state === 'chosen')
+  const cars = await goingCars([lineId])
   const m = driverMessage({ code: b.code, link: `${r.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate, await linkKeep()))}`, onDate: at?.date ?? s.onDate, pickup: pickupWords(at), driver: cars.length ? driverLine(cars) : d, brand: r.brand })
   const target = { bookingId: b.id, code: b.code, audience: 'guest' as const, kind: 'driver_details' as const, subject: `${lineId}:${version}:${s.onDate}` }
   const smsMissing = r.missing.filter(x => x !== 'NUXT_APP_NOTIFY_EMAIL')
@@ -162,8 +175,8 @@ export async function driversWaiting(now = new Date()): Promise<{ today: PickupW
   const [today, tomorrow, minute] = [accraDay(now), addDays(accraDay(now), 1), accraMinute(now)]
   const { by } = await ruleLimits('R27')
   const stops = (await dayStops(sql`l.on_date between ${today}::date and ${tomorrow}::date and ${GOING_AHEAD} and ${ON_IT} and p.kind = 'transfer' and b.forgotten_at is null`))
-  const [times, tells] = [await plannedTimes(stops), await tellTimes(stops)]
-  const settled = async (s: DayStop) => driverSettled(await driverOf(s.lineId), s.onDate, tells.get(s.lineId)!, now)
+  const [times, tells, need] = [await plannedTimes(stops), await tellTimes(stops), await carsNeeded(stops, now)]
+  const settled = async (s: DayStop) => !need.has(s.lineId) && driverSettled(await driverOf(s.lineId), s.onDate, tells.get(s.lineId)!, now)
   const out = { today: [] as PickupWait[], early: [] as PickupWait[], late: [] as PickupWait[], pickups: 0 }
   for (const s of stops) {
     const at = times.get(s.lineId)

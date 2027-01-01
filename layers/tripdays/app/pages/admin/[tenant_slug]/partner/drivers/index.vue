@@ -14,7 +14,8 @@ interface Waiting { lineId: string, code: string, label: string, date: string, t
 const route = useRoute()
 const toast = useToast()
 const slug = computed(() => route.params.tenant_slug as string)
-const { data, error, refresh } = await useFetch<{ canEdit: boolean, by: number, eveAt: number, today: string, pickups: Pickup[], waiting: Waiting[] }>(() => `/api/partner/${slug.value}/drivers`)
+const { data: fresh, error, refresh } = await useFetch<{ canEdit: boolean, by: number, eveAt: number, today: string, pickups: Pickup[], waiting: Waiting[] }>(() => `/api/partner/${slug.value}/drivers`)
+const { shown: data, stale } = useLastGood(fresh, error)
 
 const waits = (p: Pickup) => p.ride ? p.ride.needsCar : !p.driver
 const noCar = computed(() => (data.value?.pickups ?? []).filter(waits).length)
@@ -95,7 +96,8 @@ async function save() {
     </template>
     <template #body>
       <div class="flex max-w-xl flex-col gap-4">
-        <UAlert v-if="error" color="error" variant="subtle" title="Could not load your pick-ups" :description="error.statusMessage || error.message" />
+        <UAlert v-if="stale" color="warning" variant="subtle" title="No signal, or no answer. This is as it was before."><template #actions><UButton label="Try again" color="neutral" variant="outline" @click="refresh()" /></template></UAlert>
+        <UAlert v-if="error && !data" color="error" variant="subtle" title="Could not load your pick-ups" :description="error.statusMessage || error.message" />
         <template v-else-if="data">
           <p v-if="noCar" class="text-lg font-semibold text-highlighted">{{ noCar === 1 ? '1 ride has no car yet' : `${noCar} rides have no car yet` }}</p>
           <p class="text-sm text-muted">Say which car goes and who is driving by {{ ruleClockWords(data.eveAt) }} the evening before. After that we remind you. The guest gets the number plate and the driver's number two hours before the pick-up.</p>

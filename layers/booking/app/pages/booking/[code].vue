@@ -309,6 +309,11 @@ async function check() {
   poll = setTimeout(check, Date.now() - started < 120_000 ? 4_000 : 20_000)
 }
 /** Back online: fetch the latest at once, then keep watching if it still needs it */
+/** Read again after a tap. A read that fails leaves the page as it is: `refresh()` would empty it */
+async function reread() {
+  try { view.value = await $fetch<View>(`/api/bookings/${code}`, { query: { token } }) }
+  catch { /* the next look has it */ }
+}
 async function catchUp() {
   try {
     view.value = await $fetch<View>(`/api/bookings/${code}`, { query: { token, check: '1' } })
@@ -452,7 +457,7 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
       <LazyLiveDay v-if="liveOn" :code="v.code" :token="token" :occasion="title" :ask="ask" :quiet="quiet" />
 
       <!-- Which car is coming (#1123), and a smaller one's question: today's is on the Now card -->
-      <LazyGuestRideCar v-for="r in rides" :key="`${r.product}-${r.day}-${r.date}`" :ride="r" :code="v.code" :token="token" class="mt-3" @changed="refresh()" />
+      <LazyGuestRideCar v-for="r in rides" :key="`${r.product}-${r.day}-${r.date}`" :ride="r" :code="v.code" :token="token" class="mt-3" @changed="reread()" />
 
       <!-- Next up: the one thing to do now (the Now card takes its place on the day, unless money is still owed) -->
       <section v-if="!liveOn || next.action === 'pay'" class="next mt-3" aria-labelledby="next-h">

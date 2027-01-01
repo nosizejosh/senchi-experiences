@@ -1,5 +1,5 @@
 {
-  "id": "e4f0475d-c575-42b0-8153-3ce3706acf37",
+  "id": "6a60860e-4d18-42cd-9d98-8872ae352968",
   "prevId": "01ded810-1c00-45fd-90ae-e641fc14f2f0",
   "version": "7",
   "dialect": "postgresql",
@@ -30142,6 +30142,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "off_pesewas": {
+          "name": "off_pesewas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "ask_until": {
           "name": "ask_until",
           "type": "timestamp with time zone",
@@ -30304,7 +30310,7 @@
         },
         "ride_car_smaller_check": {
           "name": "ride_car_smaller_check",
-          "value": "(\"ride_car\".\"fit\" = 'smaller') = (\"ride_car\".\"ask_until\" is not null) and (\"ride_car\".\"fit\" = 'smaller') = (\"ride_car\".\"back_pesewas\" is not null) and coalesce(\"ride_car\".\"back_pesewas\", 0) >= 0 and coalesce(\"ride_car\".\"net_pesewas\", 0) >= 0 and (\"ride_car\".\"status\" = 'chosen' or \"ride_car\".\"fit\" = 'smaller') and (\"ride_car\".\"fit\" <> 'smaller' or (\"ride_car\".\"status\" = 'asked') = (\"ride_car\".\"answered_at\" is null))"
+          "value": "(\"ride_car\".\"fit\" = 'smaller') = (\"ride_car\".\"ask_until\" is not null) and (\"ride_car\".\"fit\" = 'smaller') = (\"ride_car\".\"back_pesewas\" is not null) and (\"ride_car\".\"fit\" = 'smaller') = (\"ride_car\".\"off_pesewas\" is not null) and coalesce(\"ride_car\".\"off_pesewas\", 0) >= 0 and coalesce(\"ride_car\".\"back_pesewas\", 0) >= 0 and coalesce(\"ride_car\".\"net_pesewas\", 0) >= 0 and (\"ride_car\".\"status\" = 'chosen' or \"ride_car\".\"fit\" = 'smaller') and (\"ride_car\".\"fit\" <> 'smaller' or (\"ride_car\".\"status\" = 'asked') = (\"ride_car\".\"answered_at\" is null))"
         }
       },
       "isRLSEnabled": false

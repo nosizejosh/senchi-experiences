@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { booking, bookingLine, organization, product, rideCar, vehicle } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { raiseAttention } from '../../../booking/server/utils/attention'
 import { fleetList } from '../../../catalogue/server/utils/fleetLists'
 import { typeOf } from '../../../catalogue/shared/utils/fleet'
 import type { VehicleKind } from '../../../catalogue/shared/utils/vehicles'
@@ -30,6 +31,26 @@ export async function standingCars(lineIds: string[], now = new Date()): Promise
   return rows.map(({ r, v }) => ({ ...r, ...v, kind: typeOf(types, v.type).kind, state: r.status === 'asked' && r.askUntil && r.askUntil <= now ? 'lapsed' : r.status === 'asked' ? 'asked' : 'chosen' }))
 }
 
+/**
+ * The chosen cars that can still go: none off the road or the list, short of a
+ * paper, or on another ride by now. What a guest reads, and is sent, comes
+ * from here. Loaded when there is a car to ask about, so the booking layer
+ * doesn't carry what chooses and sends
+ */
+export async function goingCars(lineIds: string[], now = new Date()): Promise<StandingCar[]> {
+  const chosen = (await standingCars(lineIds, now)).filter(c => c.state === 'chosen')
+  if (!chosen.length) return []
+  const { carProblems } = await import('./rideCars')
+  const bad = await carProblems([...new Set(chosen.map(c => c.bookingLineId))], now)
+  return chosen.filter(c => !bad.has(`${c.bookingLineId} ${c.no}`))
+}
+
+/** Somebody said no to money a guest was promised with a smaller car (D534): a person has to look, because the guest said yes to both */
+export async function carMoneyRefused(approvalId: string, amountPesewas: number): Promise<void> {
+  const [r] = await getAdminDB().select({ id: rideCar.id, code: booking.code }).from(rideCar).innerJoin(bookingLine, eq(bookingLine.id, rideCar.bookingLineId)).innerJoin(booking, eq(booking.id, bookingLine.bookingId)).where(sql`${rideCar.approvals} like ${`%${approvalId}%`}`).limit(1)
+  if (r) await raiseAttention({ kind: 'refund_not_started', key: `ride-car-refused:${approvalId}`, bookingCode: r.code, amountPesewas, detail: 'The refund for a smaller car was declined in System → Approvals. The guest said yes to the smaller car for this money back, so send it, or agree something else with them.' })
+}
+
 /** What the guest reads of a ride before its day, and the question they have to answer */
 export interface GuestRide {
   product: string, day: number, date: string, time: string, label: string, by: string
@@ -50,10 +71,10 @@ export async function guestRides(b: { id: string, guests: number }, times: (line
   const lines = await db.select({ id: bookingLine.id, slug: bookingLine.productSlug, day: bookingLine.day, onDate: bookingLine.onDate, startTime: bookingLine.startTime, label: bookingLine.label, guests: bookingLine.guests, units: bookingLine.units, amountPesewas: bookingLine.amountPesewas, trip: bookingLine.trip, arrival: bookingLine.arrival, by: organization.name, kind: product.vehicle })
     .from(bookingLine).innerJoin(booking, eq(booking.id, bookingLine.bookingId)).innerJoin(product, eq(product.id, bookingLine.productId)).leftJoin(organization, eq(organization.id, bookingLine.supplierOrganizationId))
     .where(and(eq(bookingLine.bookingId, b.id), eq(product.kind, 'transfer'), inArray(bookingLine.status, ['held', 'quoted', 'accepted']), inArray(booking.status, ['confirmed', 'balance_due', 'paid'])))
-  const cars = await standingCars(lines.map(l => l.id), now)
+  const ids = lines.map(l => l.id)
+  const [going, asking] = [await goingCars(ids, now), (await standingCars(ids, now)).filter(c => c.state === 'asked')]
   return lines.flatMap((l): GuestRide[] => {
-    const mine = cars.filter(c => c.bookingLineId === l.id)
-    const [chosen, asked] = [mine.filter(c => c.state === 'chosen'), mine.find(c => c.state === 'asked')]
+    const [chosen, asked] = [going.filter(c => c.bookingLineId === l.id), asking.find(c => c.bookingLineId === l.id)]
     if (!chosen.length && !asked) return []
     const at = times(l.id) ?? { date: String(l.onDate), time: (l.startTime ?? '').slice(0, 5) }
     return [{

@@ -53,8 +53,8 @@ export async function chaseReady(lineId: string, kind: ChaseKind, byHand = false
   if (kind === 'partner') return waitsForAnswer(s) ? { will: `${whom} ${s.phone || s.hasLogin ? 'is' : 'are'} asked for a yes or no by ${answerBy(s.dueAt!)}, ${again}.` } : { will: '', nothing: 'It has been answered, or its time to answer has run out.' }
   if (!isPickup(s) || s.onDate < accraDay()) return { will: '', nothing: 'This pick-up isn\'t going ahead.' }
   const d = await driverOf(lineId)
-  if (await isSettled(s) && !await needsCar(s)) return { will: '', nothing: 'The driver is known, and the guest has the details or is sent them two hours before.' }
-  return { will: d ? 'The guest is sent the driver\'s name, number and car.' : `${whom} ${s.phone || s.hasLogin ? 'is' : 'are'} asked who is driving, ${again}. The guest hears as soon as we know.` }
+  if (await isSettled(s)) return { will: '', nothing: 'The driver is known, and the guest has the details or is sent them two hours before.' }
+  return { will: d && !await needsCar(s) ? 'The guest is sent the driver\'s name, number and car.' : `${whom} ${s.phone || s.hasLogin ? 'is' : 'are'} asked who is driving, ${again}. The guest hears as soon as we know.` }
 }
 
 /** Sends one, the `n`th for this stop. Throws when nothing went, so nobody reads that they were asked */
@@ -111,7 +111,7 @@ export async function chaseNow(lineId: string, kind: ChaseKind, runId: string, n
   }
   const { chaseMinutes, chaseTimes } = await rulesNow(TRIP_DAY_RULES)
   // Two playbooks can want the same driver (an early pick-up with no car yet): the owner hears once
-  const just = kind === 'driver' ? (await getAdminDB().execute(sql`select 1 from message_log where kind = 'driver_ask' and line_id = ${lineId}::uuid and subject not like ${`%:${runId.slice(-12)}-%`} and created_at > now() - make_interval(mins => ${Math.floor(chaseMinutes / 2)}) limit 1`)).rows.length > 0 : false
+  const just = kind === 'driver' ? (await getAdminDB().execute(sql`select 1 from message_log where kind = 'driver_ask' and line_id = ${lineId}::uuid and subject not like '%:host:%' and subject not like ${`%:${runId.slice(-12)}-%`} and created_at > now() - make_interval(mins => ${Math.floor(chaseMinutes / 2)}) limit 1`)).rows.length > 0 : false
   // The run in the name: a new breach asks again, and a job run twice doesn't
   if (!just) await ask(s, kind, `${runId.slice(-12)}-${n}`)
   if (n < chaseTimes) await next({ do: 'chase', line: lineId, n: n + 1, run: runId }, chaseMinutes * 60)
@@ -127,14 +127,14 @@ export async function chaseAgain(lineId: string, runId: string, n: number): Prom
 export async function chaseByHand(lineId: string, kind: ChaseKind, userId: string): Promise<string> {
   const ready = await chaseReady(lineId, kind, true)
   if (ready.nothing) throw createError({ statusCode: 409, statusMessage: ready.nothing })
-  if (kind === 'driver' && await driverOf(lineId)) throw createError({ statusCode: 409, statusMessage: 'The driver is known: it is on its way to the guest.' })
+  if (kind === 'driver' && await driverOf(lineId) && !await needsCar((await dayStop(lineId))!)) throw createError({ statusCode: 409, statusMessage: 'The driver is known: it is on its way to the guest.' })
   const { handMinutes } = await rulesNow(TRIP_DAY_RULES)
   const name = kind === 'partner' ? 'partner_chase' : 'driver_ask'
   const db = getAdminDB()
   // One at a time for a stop, so two people on duty at once send one
   const stamp = await db.transaction(async (tx) => {
     await tx.execute(sql`select id from booking_line where id = ${lineId}::uuid for update`)
-    const [last] = (await tx.execute(sql`select max(created_at) as at from message_log where kind = ${name} and line_id = ${lineId}::uuid and status in ('sending', 'sent', 'delivered', 'read', 'unclear', 'held')`)).rows as Array<{ at: string | Date | null }>
+    const [last] = (await tx.execute(sql`select max(created_at) as at from message_log where kind = ${name} and line_id = ${lineId}::uuid and subject not like '%:host:%' and status in ('sending', 'sent', 'delivered', 'read', 'unclear', 'held')`)).rows as Array<{ at: string | Date | null }>
     if (last?.at && Date.now() - new Date(last.at).getTime() < handMinutes * 60_000) throw createError({ statusCode: 409, statusMessage: `They were asked less than ${handMinutes} minutes ago. Ring them instead, or wait a little.` })
     return Math.floor(Date.now() / (handMinutes * 60_000))
   })

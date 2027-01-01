@@ -18,19 +18,29 @@ const driver = computed(() => r.value.cars[0]?.driver ?? 'Your driver')
 const opens = computed(() => `${r.value.opensAt.slice(11, 16)} on ${weekday(r.value.opensAt)}`)
 const id = useId()
 
+const toast = useGuestToast()
 const busy = ref(false)
 const problem = ref<string | null>(null)
 async function answer(yes: boolean) {
   busy.value = true
   problem.value = null
+  const kept = `The ${one.value} you booked stays.`
   try {
     await $fetch(`/api/bookings/${props.code}/ride-car`, { method: 'POST', body: { token: props.token, id: r.value.ask!.id, yes } })
+    // Said beside the page: the question goes once it is read again, and this card with it when no car is chosen yet
+    toast.add({ title: yes ? 'Thank you. The smaller car is coming.' : kept, tone: 'info', duration: 8000 })
+    emit('changed')
   }
   catch (e) {
-    problem.value = (e as { data?: { statusMessage?: string } })?.data?.statusMessage ?? 'That didn\'t go through. Check your signal and try again.'
+    const said = e as { statusCode?: number, data?: { statusMessage?: string } }
+    problem.value = said.data?.statusMessage ?? 'That didn\'t go through. Check your signal and try again.'
+    // Closed meanwhile: the page shows how it stands now. With no signal it stays as it is, to try again
+    if (said.statusCode === 404 || said.statusCode === 409) {
+      toast.add({ title: problem.value, tone: 'warning', duration: 8000 })
+      emit('changed')
+    }
   }
   busy.value = false
-  emit('changed')
 }
 </script>
 

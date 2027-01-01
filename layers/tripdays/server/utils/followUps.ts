@@ -14,7 +14,8 @@ export type FollowUp =
   | { do: 'call', call: string, step: number }
   /** `run`: the playbook's run it belongs to; undone or over, nothing more goes */
   | { do: 'chase', line: string, n: number, run: string }
-  | { do: 'tell-driver', line: string, version: number }
+  /** `waits`: its car can't go, its owner knows, and this is a look whether that is put right */
+  | { do: 'tell-driver', line: string, version: number, waits?: boolean }
   /** A smaller car (#1123): the guest is told there is a question, then the money back is asked for once they say yes */
   | { do: 'ask-guest-car', car: string }
   | { do: 'car-money-back', car: string }

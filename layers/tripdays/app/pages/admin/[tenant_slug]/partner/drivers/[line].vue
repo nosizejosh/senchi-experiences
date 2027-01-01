@@ -14,7 +14,9 @@ const slug = route.params.tenant_slug as string
 const no = Math.max(1, Number(route.query.no) || 1)
 const at = `/api/partner/${slug}/drivers/${route.params.line}/cars`
 const back = `/admin/${slug}/partner/drivers`
-const { data, error, refresh } = await useFetch<Ready>(at, { query: { no } })
+const { data: fresh, error, refresh } = await useFetch<Ready>(at, { query: { no } })
+// The choice on screen stays when the signal goes (#1271)
+const { shown: data, stale } = useLastGood<Ready>(fresh, error)
 
 const car = ref<string | null>(data.value?.choices.find(c => c.now && !c.why)?.id ?? null)
 const driver = ref<string | null>(data.value?.driver?.phone ?? null)
@@ -66,7 +68,8 @@ async function send() {
     </template>
     <template #body>
       <div class="flex w-full max-w-xl flex-col gap-5">
-        <UAlert v-if="error" color="warning" variant="subtle" :title="fetchProblem(error).message" />
+        <UAlert v-if="stale" color="warning" variant="subtle" title="No signal, or no answer. This is as it was before."><template #actions><UButton label="Try again" color="neutral" variant="outline" @click="refresh()" /></template></UAlert>
+        <UAlert v-if="error && !data" color="warning" variant="subtle" :title="fetchProblem(error).message"><template #actions><UButton label="Try again" color="neutral" variant="outline" @click="refresh()" /></template></UAlert>
         <template v-else-if="data">
           <div>
             <p class="text-sm text-muted">{{ boardDay(data.date) }}{{ data.time ? `, ${data.time}` : '' }}{{ data.units > 1 ? ` · car ${data.no} of ${data.units}` : '' }}</p>

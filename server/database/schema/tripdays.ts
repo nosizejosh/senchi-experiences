@@ -151,6 +151,8 @@ export const rideCar = pgTable('ride_car', {
   /** A smaller car's: what its owner is paid for it, what the guest gets back, and when the question closes */
   netPesewas: integer('net_pesewas'),
   backPesewas: integer('back_pesewas'),
+  /** How much less than the booking's own price the ride costs its guest in this car, before any offer code, earlier yeses counted in: a second smaller car gives back only what is new */
+  offPesewas: integer('off_pesewas'),
   askUntil: timestamp('ask_until', { withTimezone: true }),
   answeredAt: timestamp('answered_at', { withTimezone: true }),
   /** The requests in System → Approvals the money back waits in */
@@ -176,7 +178,7 @@ export const rideCar = pgTable('ride_car', {
   check('ride_car_fit_check', sql`${t.fit} in ('same', 'bigger', 'smaller') and ${t.status} in ('chosen', 'asked', 'declined') and ${t.no} between 1 and 50`),
   check('ride_car_driver_check', sql`(${t.driverName} is null) = (${t.driverPhone} is null) and (${t.driverName} is null or (char_length(${t.driverName}) between 2 and 80 and ${t.driverPhone} ~ '^\\+[1-9][0-9]{7,14}$'))`),
   // A smaller car always has its price and its question; a question is only ever about one, and a smaller car goes only once answered
-  check('ride_car_smaller_check', sql`(${t.fit} = 'smaller') = (${t.askUntil} is not null) and (${t.fit} = 'smaller') = (${t.backPesewas} is not null) and coalesce(${t.backPesewas}, 0) >= 0 and coalesce(${t.netPesewas}, 0) >= 0 and (${t.status} = 'chosen' or ${t.fit} = 'smaller') and (${t.fit} <> 'smaller' or (${t.status} = 'asked') = (${t.answeredAt} is null))`)
+  check('ride_car_smaller_check', sql`(${t.fit} = 'smaller') = (${t.askUntil} is not null) and (${t.fit} = 'smaller') = (${t.backPesewas} is not null) and (${t.fit} = 'smaller') = (${t.offPesewas} is not null) and coalesce(${t.offPesewas}, 0) >= 0 and coalesce(${t.backPesewas}, 0) >= 0 and coalesce(${t.netPesewas}, 0) >= 0 and (${t.status} = 'chosen' or ${t.fit} = 'smaller') and (${t.fit} <> 'smaller' or (${t.status} = 'asked') = (${t.answeredAt} is null))`)
 ])
 
 /** What a runbook is about: a kind of trouble, or the numbers for an emergency */

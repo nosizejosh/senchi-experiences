@@ -53,8 +53,8 @@ Reading an owner's terms: its members, and sys-admins. Changing them: its owners
 | What | Where |
 | --- | --- |
 | Same, bigger or smaller; how long a car is out; when the plate shows; the words | `layers/tripdays/shared/utils/rideCar.ts` (pure; `tests/unit/tripdays/ride-car.test.ts`) |
-| What can go, choosing, the question and its answer, the money back, rides with no car | `layers/tripdays/server/utils/rideCars.ts`, the only writer of `ride_car` |
-| Reading a ride's cars, and what its guest may read | `layers/tripdays/server/utils/rideCarRead.ts` (`standingCars()`, `guestRides()`); the booking layer imports only this |
+| What can go, choosing, the question and its answer, the money back, rides with no car | `layers/tripdays/server/utils/rideCars.ts`. Only `tripDrivers.ts` writes `ride_car` besides: a driver typed over a choice ends it, and old drivers' names go |
+| Reading a ride's cars, and what its guest may read | `layers/tripdays/server/utils/rideCarRead.ts` (`standingCars()`, `goingCars()`, `guestRides()`); the booking layer imports only this |
 | What the ride costs in another car | `priceInCar()` in `ridePriceQuote.ts` |
 | Pages | `partner/drivers/index.vue`, `partner/drivers/[line].vue`; the guest's `GuestRideCar` with `RideDrawing`, and "Look for" in `LiveDay` |
 
@@ -70,13 +70,15 @@ owner picks a car and a driver ─▶ chooseCar(): one owner at a time, what is 
 - **A row stands** while `ended_at` is empty. It counts only while `for_date` is the ride's day, and an unanswered question only until `ask_until`; `standingCars()` says which (`chosen`, `asked`, `lapsed`). Nothing has to run for a question to close or a moved ride to need its car again.
 - **`no`** is which of the ride's cars: a booking for two has 1 and 2, each chosen by itself.
 - **A question holds its car:** it isn't offered elsewhere until it is answered or closes.
+- **A car can stop being able to go** (off the road, a paper out of date, its ride at another time): `carProblems()` says so, and then the ride needs a car again. The guest doesn't read or get that car, its owner is emailed once when the message was due, and R27 counts the ride as not settled. Two rides that cross after one moved: the car stays with the one it was chosen for first.
+- **Money back:** `smallerSum()`. What is new since an earlier yes (`off_pesewas` keeps all of it), and the part of it they paid when an offer code took some off. The payments it comes from are fixed with the yes, and a yes that couldn't be paid back is refused. One that can't be asked for, or that somebody declines, is an attention item.
 - **No amount, size or fit comes from the request.** `back` is what the page showed, and another amount now is a 409.
 - **Adding a place that shows a driver or a car to a guest:** read it from `guestRides()` or `driversOf()`, never `ride_car`, and never put a plate in an address, an email, an event, an error or a log. A chosen car's plate goes to the guest by the one message, which is kept out of the log like its number.
 
 | Route | Who | Does |
 | --- | --- | --- |
 | `GET /api/partner/:slug/drivers` | its members | The rides, their cars, what each needs; a host's partners' rides with no car |
-| `GET /api/partner/:slug/drivers/:id/cars?no=` | its members | What can go, what can't and why, and who can drive |
+| `GET /api/partner/:slug/drivers/:id/cars?no=` | its owners and admins | What can go, what can't and why, and who can drive |
 | `PUT …/cars` | its owners and admins | The choice, or the question |
 | `POST /api/bookings/:code/ride-car` | the guest's signed link | Yes or no |
 

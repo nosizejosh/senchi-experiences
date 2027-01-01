@@ -9,6 +9,7 @@ import { daysBetween } from '../../../booking/shared/utils/payouts'
 import { countsAsUse } from '../../../catalogue/server/utils/planQuote'
 import { isQuiet } from '../../../themes/shared/utils/occasions'
 import { FAULT_WORDS, TROUBLE_WORDS, type IncidentFault, type IncidentKind } from '../../../tripdays/shared/utils/runbooks'
+import { driversWaiting } from '../../../tripdays/server/utils/tripDrivers'
 import { unanswered } from '../../../booking/server/utils/reviewReplyRead'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
 import { liveEntries } from '../entries/entries'
@@ -269,6 +270,15 @@ const SOURCES: Record<string, (a: Ask) => Promise<Found>> = {
   },
   driver_details_by: async (a) => {
     const on = addDays(a.day, 1)
+    // Today's list is the measure's own: nobody named, a guest not told, a ride that moved, a car that can't go
+    if (a.day === accraToday()) {
+      const w = await driversWaiting()
+      const ids = [...w.today, ...w.early].map(x => x.lineId)
+      const now = ids.length ? await rowsOf<{ code: string, slug: string, by: string, on: string }>(sql`
+        select b.code, h.slug, o.name as by, l.on_date::text as on from booking_line l join booking b on b.id = l.booking_id join organization h on h.id = b.organization_id join organization o on o.id = coalesce(l.supplier_organization_id, l.organization_id)
+        where l.id in (${sql.join(ids.map(i => sql`${i}::uuid`), sql`, `)}) order by l.on_date, b.code`) : []
+      return { dates: { from: a.day, to: on }, sections: [section('Pick-ups whose driver isn\'t settled', now.map(r => ({ label: r.code, note: `${r.by} · ${r.on}`, pesewas: null, to: bookingAt(r.slug, r.code) })))], more: [{ label: 'Trip days', to: '/admin/82brands/trip-days' }] }
+    }
     const rows = await rowsOf<{ code: string, slug: string, by: string, on: string }>(sql`
       select b.code, h.slug, o.name as by, l.on_date::text as on from booking_line l join booking b on b.id = l.booking_id join product p on p.id = l.product_id join organization h on h.id = b.organization_id join organization o on o.id = coalesce(l.supplier_organization_id, l.organization_id)
       where p.kind = 'transfer' and l.on_date between ${a.day}::date and ${on}::date and l.status in ('held', 'quoted', 'accepted') and b.status in ('confirmed', 'balance_due', 'paid') and b.forgotten_at is null

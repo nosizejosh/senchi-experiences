@@ -439,7 +439,7 @@ async function work() {
   await due('tell-driver'); await idle()
   const again = driverTexts().filter(t => t.includes('Ato Check'))
   mine8 = { before: mine8?.driver.withGuest, after: (await owner('GET', D)).json.pickups.find(p => p.lineId === b8.line)?.driver.withGuest }
-  check(mine8.before === false && again.length === 2 && again[0] !== again[1] && mine8.after, `moved to another day: the guest hasn't it, and is told the new day (${JSON.stringify(mine8)}, ${again.length})`)
+  check(mine8.before === false && again.length === 2 && mine8.after, `moved to another day: the guest hasn't it, and is told again on the new day (${JSON.stringify(mine8)}, ${again.length})`)
 
   const b9 = await book([SLUG.own], inDays(1))
   await q('UPDATE booking SET on_date = current_date WHERE code = $1', [b9.code])
