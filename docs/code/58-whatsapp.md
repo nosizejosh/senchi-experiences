@@ -91,9 +91,10 @@ Someone who hides their number arrives with Meta's id for them (`from_user_id`) 
 We write to their number; what they send may come under Meta's id alone. A notice that carries both (`contacts[]` on a message or a delivery notice, or `from` with `from_user_id` on a message) says they're one person, and `keepIdPairs()` (`server/utils/whatsappIds.ts`) keeps the pair **before** the notice's messages are read: a row in `platform_setting` for each id, `whatsapp.id:<hash of the id>` → `{ number: <hash of the number> }`, both keyed hashes (`contactHash()`).
 
 - **STOP and START** are written for all of them (`sameContact()`), so `hasStopped()` and every other reader of `whatsapp_stop` stay as they were: one hash, one look.
-- **A STOP before we knew:** one kept under an id alone is copied to the number when a notice first links the two.
+- **A STOP before we knew:** one kept under an id alone is copied to the number when a notice links the two.
+- **Replies** end their come-back rules under all of them too ([93](93-come-back-messages.md)).
 - **What isn't covered:** a STOP from an id no notice has ever linked counts for the id only, until one does. Delivery notices carry the link, so a number we have written to since this shipped is normally known.
-- **Kept** as long as a guest's details are (**System → Guests and data**), counted from the last notice that carried the pair; the daily `whatsapp.retention` job drops older ones. Forgetting a guest drops theirs; a STOP stays, under both.
+- **Kept** as long as a guest's details are (**System → Guests and data**), counted from the last notice that carried the pair, by the months in force then; the daily `whatsapp.retention` job drops older ones. Forgetting a guest drops theirs. A pair with a STOP on either side stays with it, through both, so that their START still finds the number. The privacy notice says so.
 
 **A tip** (#1110, D507): after STOP and a duty tap, `takeTip()` sees a message first, from anyone. When it is about a tip it is written down at once and stored as `type: 'tip'`, with no words in it; else, and always while tips are off, it goes on as below. A shared pin, a photo's id, its caption and the first number on a contact card are read for this alone ([92](92-spotter-tips.md)).
 
