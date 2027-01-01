@@ -120,7 +120,7 @@ export default defineEventHandler(async (event) => {
     if (kind !== undefined && kind !== was) {
       newKind = { before: was }
       // Who needs a copy is 82Brands' to say, and it goes by the kind: a host can't step out of it (#1436)
-      if (!isSystemAdmin(user.role) && copyNeeded(null, was, copyRules) && !copyNeeded(null, kind, copyRules)) throw createError({ statusCode: 403, statusMessage: 'Type: 82Brands asks for a copy of the agreement from this kind of partner, so only 82Brands can change it to one it doesn\'t ask' })
+      if (!isSystemAdmin((user as { role?: string | null }).role) && copyNeeded(null, was, copyRules) && !copyNeeded(null, kind, copyRules)) throw createError({ statusCode: 403, statusMessage: 'Type: 82Brands asks for a copy of the agreement from this kind of partner, so only 82Brands can change it to one it doesn\'t ask' })
     }
     // Locked, so nobody archives it in Files at that moment
     if (newFile && fileId && !(await tx.select({ id: file.id }).from(file).where(and(eq(file.id, fileId), eq(file.organizationId, org.id), eq(file.isActive, true))).for('update').limit(1)).length) throw createError({ statusCode: 400, statusMessage: 'That copy isn\'t in your Files' })

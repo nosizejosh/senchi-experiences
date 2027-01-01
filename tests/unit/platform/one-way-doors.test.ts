@@ -1005,14 +1005,14 @@ describe('the partner agreement signed on a phone (#1105, D505, D506): a contrac
   it('a paper agreement\'s copy is asked for where 82Brands says so, and only a sys-admin says so (#1436, D538)', () => {
     expect(Object.values(PAPER_COPY_RULES.defaults).every(v => v === 'no')).toBe(true)
     const put = at('layers/catalogue/server/api/host/[slug]/partners/[id]/paper-copy.put.ts')
-    expect(put).toMatch(/requireHostAccess\(event\)\n {2}if \(!isSystemAdmin\(user\.role\)\) throw[^\n]*\n {2}await requireTwoStep\(/)
+    expect(put).toMatch(/requireHostAccess\(event\)\n {2}if \(!isSystemAdmin\(\(user as \{ role\?: string \| null \}\)\.role\)\) throw[^\n]*\n {2}await requireTwoStep\(/)
     const patch = at('layers/catalogue/server/api/host/[slug]/partners/[id].patch.ts')
     // The exception is no field of the page's own save, and a copy is the host's own file
     expect(patch.split('export default')[0]).not.toContain('paperCopy:')
     expect(patch).toMatch(/if \(newFile\) \{\n {4}await requireTwoStep\(/)
     expect(patch).toMatch(/if \(newFile && fileId && [^\n]*eq\(file\.organizationId, org\.id\), eq\(file\.isActive, true\)[^\n]*for\('update'\)[^\n]*throw/)
     // Nor does a host step out of it by changing what kind of partner it is
-    expect(patch).toMatch(/if \(!isSystemAdmin\(user\.role\) && copyNeeded\(null, was, copyRules\) && !copyNeeded\(null, kind, copyRules\)\) throw/)
+    expect(patch).toMatch(/if \(!isSystemAdmin\(\(user as \{ role\?: string \| null \}\)\.role\) && copyNeeded\(null, was, copyRules\) && !copyNeeded\(null, kind, copyRules\)\) throw/)
     expect(serverFiles().filter(f => /set\(\{ paperCopy/.test(f.text)).map(f => f.file)).toEqual([expect.stringContaining('utils/paperCopy.ts')])
     expect(at(`${U}agreementGate.ts`)).toMatch(/else if \(noCopy\.has\(p\.partnershipId!\)\) out\.set\(p\.id, AGREEMENT_WAITS\.copy\)/)
   })

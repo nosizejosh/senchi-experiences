@@ -30,7 +30,7 @@ export default defineEventHandler(async (event) => {
     .from(product).where(and(eq(product.organizationId, org.id), eq(product.partnershipId, deal.id))).orderBy(product.name)
   const [copy] = deal.agreementFileId ? await db.select({ id: file.id, name: file.originalName }).from(file).where(eq(file.id, deal.agreementFileId)).limit(1) : []
   const copyRules = await rulesNow(PAPER_COPY_RULES)
-  const sysAdmin = isSystemAdmin(user.role)
+  const sysAdmin = isSystemAdmin((user as { role?: string | null }).role)
   const warn = await rulesNow(REMINDER_RULES)
   const window = await rulesNow(PARTNER_ANSWER_RULES, org.id)
 
@@ -57,7 +57,7 @@ export default defineEventHandler(async (event) => {
     answer: {
       own: deal.answerHours, host: window.answerHours, min: PARTNER_HOURS_MIN, max: partnerHoursMax(window),
       openHour: window.openHour, closeHour: window.closeHour, nextMorningHour: window.nextMorningHour,
-      canEdit: isSystemAdmin(user.role) || role === 'owner', history: await partnerHoursHistory(deal.id)
+      canEdit: sysAdmin || role === 'owner', history: await partnerHoursHistory(deal.id)
     },
     /** How far a commission and what a partner keeps can go (#1084) */
     percents: await rulesNow(PERCENT_RULES),

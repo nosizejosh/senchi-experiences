@@ -15,7 +15,7 @@ const body = z.strictObject({ own, was: own, reason: z.string().trim().min(3).ma
  */
 export default defineEventHandler(async (event) => {
   const { org, user } = await requireHostAccess(event)
-  if (!isSystemAdmin(user.role)) throw createError({ statusCode: 403, statusMessage: 'Only 82Brands can change whether a copy is needed' })
+  if (!isSystemAdmin((user as { role?: string | null }).role)) throw createError({ statusCode: 403, statusMessage: 'Only 82Brands can change whether a copy is needed' })
   await requireTwoStep(user.id, 'change whether a copy of the agreement is needed')
   const b = body.safeParse(await readBody(event).catch(() => null))
   if (!b.success) throw createError({ statusCode: 400, statusMessage: 'Send what it needs, what you read and a reason (3 to 300 characters)' })
