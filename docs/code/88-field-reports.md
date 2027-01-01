@@ -1,6 +1,6 @@
 # 88 Field reports, and a scout's day out
 
-Decisions D495 and D496 (#1108). Everything is in `layers/field/`, in files that start with `fieldReport`, `checkIn`, `FieldReport` or `CheckIn`; the tables are in `server/database/schema/fieldReports.ts`. The scout's side is part of scout mode ([74](74-scouts.md)), the calls are trip days' ([82](82-trip-days.md)). Manual: [43 Scouts](../manual/43-scouts.md) and [82 Trip days](../manual/82-trip-days.md#from-the-field). Test plan: `docs/test-plans/scouts.md`, D and E.
+Decisions D495 and D496 (#1108), and D540 (#1328). Everything is in `layers/field/`, in files that start with `fieldReport`, `checkIn`, `FieldReport` or `CheckIn`; the tables are in `server/database/schema/fieldReports.ts`. The scout's side is part of scout mode ([74](74-scouts.md)), the calls are trip days' ([82](82-trip-days.md)). Manual: [43 Scouts](../manual/43-scouts.md) and [82 Trip days](../manual/82-trip-days.md#from-the-field). Test plan: `docs/test-plans/scouts.md`, D and E.
 
 | File | What it is |
 | --- | --- |
@@ -10,6 +10,8 @@ Decisions D495 and D496 (#1108). Everything is in `layers/field/`, in files that
 | `server/utils/fieldReports.ts` | A report: sent, told, late, answered, closed, made an issue; what the phone keeps (`fieldHome()`); the desk (`fieldDesk()`) |
 | `server/utils/checkIns.ts` | In, out, missed, and said to be safe |
 | `server/utils/fieldReportCalls.ts` | Calling whoever is on duty, and what trip days asks to know if anyone is still needed |
+| `shared/utils/fieldReportGroups.ts` | Pure: the week in groups: what the Supply desk is given, and what is kept of its answer |
+| `server/utils/fieldReportWeek.ts` | The sorting: Monday's, one asked for, what the page shows, read, and its end |
 | `server/utils/fieldReportOwnersNow.ts` | Whose each kind is, and their address |
 | `server/utils/fieldReportPhotos.ts` | The photo, and what goes each night |
 | `server/utils/fieldReportJobs.ts`, `server/plugins/fieldReports.ts` | The queue `field.reports`, and `field.reports-tidy` at 04:19 |
@@ -52,6 +54,16 @@ A check-in ends the open one only if it was made after it (`in_at`, by the phone
 
 A call's words have the scout's first name and a time. What was typed, and where they went, are on the page only: a call is kept longer than either.
 
+## The week in groups (#1328)
+
+`sortWeek()` runs in the queue `field.reports-week`, Mondays at 04:43 for Monday to Sunday, or when a sys-admin asks, for the seven days to then.
+
+- **`KINDS_SORTED`** is what a model may read: `partner` and `site`. Add a kind only with a decision (D540).
+- **`reportLines()`** is all the desk gets: one line a report, so a note can't pass for another report, with the names we know taken out (`withoutNames()`, `layers/shared/shared/utils/knownNames.ts`). Its test set asks with the same function.
+- **`readGroups()`** holds the answer to the reports: a number it wasn't given goes, one used twice stays in its first group, and one it put nowhere is in `left`. `headingOf()` is what a heading may say.
+- **Kept:** `platform_setting`, `field-reports.week@<organisation id>`: `SortKept`, ids and headings. The page reads each report as it is now, so one cleared since shows nothing. `dropOldSorting()` deletes it after 28 days, in the nightly tidy.
+- **Never put a word a scout typed in it,** or it would outlive the report's own.
+
 ## Who may do what
 
 | Route | Who |
@@ -60,6 +72,7 @@ A call's words have the scout's first name and a time. What was typed, and where
 | `GET /api/trip-days/field`, `GET …/reports/:id/photo`, `POST …/reports/:id/take`, `…/close` | on duty, what `mayRead()` lets them; sys-admins, all |
 | `POST /api/trip-days/field/check-ins/:id/safe` | on duty |
 | `POST /api/trip-days/field/reports/:id/issue` | sys-admins |
+| `POST /api/trip-days/field/sorting` | sys-admins: `{ do: 'sort' }` (202), or `{ do: 'read', madeAt }` for the one they were shown |
 | `GET`, `PUT /api/admin/scouts/report-owners` | sys-admins; to change, two-step sign-in |
 
 Refusals to the phone carry `data.reason`: `off`, `check`, `id`, `day`.
@@ -72,4 +85,4 @@ Refusals to the phone carry `data.reason`: `off`, `check`, `id`, `day`.
 
 ## Checks
 
-`tests/unit/field/field-reports.test.ts`, `check-ins.test.ts`, `phone-queue.test.ts`; "field reports" in `one-way-doors.test.ts`; `scripts/field-report-check.mjs` on its own server (off, each way in, each kind to its person, a safety report called at once and by a taken call answered, late, closing refused, the issue, a missed check-out, what goes when its time is up, no word in a log); `scripts/lib/field-phone.mjs`, part of `scripts/offline-check.mjs` (`--only=field` alone: a report and a check-in with no signal, before the photos that waited longer, in a real browser).
+`tests/unit/field/field-reports.test.ts`, `field-report-groups.test.ts`, `check-ins.test.ts`, `phone-queue.test.ts`; "field reports" in `one-way-doors.test.ts`; `scripts/field-report-check.mjs` on its own server (off, each way in, each kind to its person, a safety report called at once and by a taken call answered, late, closing refused, the issue, a missed check-out, what goes when its time is up, no word in a log); `scripts/lib/field-phone.mjs`, part of `scripts/offline-check.mjs` (`--only=field` alone: a report and a check-in with no signal, before the photos that waited longer, in a real browser). `scripts/field-week-check.mjs` with a stand-in model (smoke, company group): what reaches it and what never does, the groups, an answer that is no use, Monday to Sunday, its end, and the page with axe.
