@@ -105,7 +105,6 @@ const made = { entries: [], areas: [], products: [], users: [], prospects: [] }
 const A = '/api/admin/atlas', G = '/api/admin/guide'
 let ip = 0
 const guest = (method, path, body) => anon(method, path, body, `10.151.${Math.floor(ip / 250)}.${ip++ % 250 + 1}`)
-const settle = ms => new Promise(r => setTimeout(r, ms))
 const setRules = (group, change) => withTwoStep(db, adminEmail, async () => {
   const now = (await admin('GET', `/api/admin/rules/${group}`)).json
   const r = await admin('PUT', `/api/admin/rules/${group}`, { settings: { ...now.settings, ...change }, reason: `Guide check ${s}`, basedOn: now.updatedAt })
@@ -417,7 +416,6 @@ try {
     await p1.getByText('No signal, so I\'ve kept it on this phone').waitFor({ timeout: 20_000 })
     if (SHOTS) await p1.screenshot({ path: `${SHOTS}/guide-kept-phone.png` })
     const sent = Date.now()
-    await settle(3000)
     await ctx.setOffline(false)
     const kept = await waitFor(async () => (await waits(secondSlug)).find(x => x.email === `guide-later-${s}@example.test`), Boolean, { ceilingMs: 60_000 })
     check(kept && Math.abs(new Date(kept.consent_at).getTime() - sent) < 30_000, `one sent with no signal waits on the phone and goes by itself, with the time they agreed (${kept?.consent_at?.toISOString() ?? 'never came'})`)
