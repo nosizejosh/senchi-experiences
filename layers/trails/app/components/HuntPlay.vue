@@ -10,6 +10,7 @@ import { flagWords, resultWords, standings, standingWords } from '../../shared/u
 import type { HuntView } from '../../server/utils/huntData'
 
 const props = defineProps<{ view: HuntView }>()
+const emit = defineEmits<{ film: [] }>()
 const shown = defineModel<'hunt' | 'board'>('shown', { required: true })
 
 const over = computed(() => props.view.state === 'over')
@@ -21,6 +22,11 @@ const open = computed(() => props.view.treasures.filter(t => !holders(t.id).leng
 const headline = computed(() => over.value ? resultWords(order.value, mine.value) : shown.value === 'hunt' ? flagWords(open.value, props.view.total) : standingWords(order.value, mine.value))
 const flagsOf = (id: string) => holders(id).map(t => t.id === mine.value ? 'you' : t.name)
 const listWords = (n: string[]) => n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0] ?? ''
+
+/* A clip (#1337): once their team has a flag, and at the end; nothing at all on a phone that can't make one */
+const camera = ref(false)
+onMounted(() => { camera.value = 'mediaDevices' in navigator && typeof MediaRecorder !== 'undefined' })
+const films = computed(() => camera.value && !!mine.value && (over.value || count.value > 0))
 
 const picked = ref<string | null>(null)
 const pick = computed(() => props.view.treasures.find(t => t.id === picked.value) ?? null)
@@ -81,6 +87,12 @@ const count = computed(() => props.view.teams.find(t => t.id === mine.value)?.fi
         <p>{{ t.found!.story }}</p>
       </details>
     </section>
+
+    <section v-if="films" class="film mt-6" aria-labelledby="hunt-film">
+      <h2 id="hunt-film" class="text-lg font-extrabold">{{ over ? 'Film your team' : 'Film where you found it' }}</h2>
+      <p class="mt-1">Up to {{ view.clipSeconds }} seconds, no sound. It stays on your phone until you share it.</p>
+      <button type="button" class="film-btn mt-3" @click="emit('film')"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="12" height="10" rx="2" /><path d="M15 11l6-3v8l-6-3z" /></svg>Film a clip</button>
+    </section>
   </div>
 </template>
 
@@ -104,6 +116,9 @@ const count = computed(() => props.view.teams.find(t => t.id === mine.value)?.fi
 .beads i[class] { border-color: transparent; }
 .beads .is-0 { background: var(--ds-sun); } .beads .is-1 { background: var(--ds-lagoon-deep); } .beads .is-2 { background: var(--ds-hibiscus-deep); }
 .beads .is-3 { background: var(--ds-ink); } .beads .is-4 { background: var(--ds-mango); } .beads .is-5 { background: var(--ds-focus); }
+.film { padding: 0.875rem 1rem 1rem; border-radius: var(--ds-radius-l); background: var(--ds-calm); color: var(--ds-ink); }
+.film-btn { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 3rem; padding: 0 1rem; border: 1px solid var(--ds-line-strong); border-radius: 999px; background: #fff; font-weight: 700; }
+.film-btn svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 .story { border-bottom: 1px solid var(--ds-line); }
 .story summary { display: flex; align-items: center; min-height: 48px; font-weight: 700; cursor: pointer; }
 .story p { padding-bottom: 0.875rem; }

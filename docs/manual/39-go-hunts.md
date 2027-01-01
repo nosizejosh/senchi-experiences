@@ -24,6 +24,7 @@ Only 82Brands' admins can open one for now, in **System → Hunts**.
 - The group finds the hunt on their plan's page. Each person picks a team and says yes to four safety lines. The hunt starts for everyone at the same second.
 - Each team waits between finds, 10 minutes by default, so running gains nothing.
 - The players see the marshals' names, where not to go and who stands at the road, and can call every marshal, until it ends.
+- Once a team has found something, and again at the end, its players can **film a clip** and share it from their own phones. We get a number of clips shared and nothing else.
 - **Call the marshals, then Call it off,** if you need to: rain, dusk, someone hurt. Phones with the hunt open show it within 15 seconds, with your reason; a phone in a pocket shows nothing. Don't name anyone in the reason. It can't be started again, but the plan can have a new one.
 
 ## Sell a public hunt by the ticket
@@ -70,7 +71,7 @@ Every ticket has a place on a team from then. Friends from one booking are toget
 
 Its name is never on a receipt, a booking or a message. A hunt whose product has the sponsor's name in it is refused: rename the product first.
 
-A few minutes after the hunt ends its **report** is there to copy: how many played, how many finished, and clips shared (not counted yet). With fewer than 5 players, by default, it gives no numbers, and if only one or two finished, or didn't, it leaves that number out. Never send a sponsor a list of who came.
+A few minutes after the hunt ends its **report** is there to copy: how many played, how many finished, and how many clips were shared, which goes up as people share them afterwards (a hunt from before this was counted says "not counted"). With fewer than 5 players, by default, it gives no numbers, and if only one or two finished, or didn't, it leaves that number out. Never send a sponsor a list of who came.
 
 ## What it won't let you do
 

@@ -417,7 +417,7 @@ const away = computed(() => !practice.value && now.value.awayMetres != null && n
         <audio v-if="story.audio" class="mt-3 w-full" controls preload="none" :src="story.audio" :aria-label="`Hear ${story.name}`" />
         <button type="button" class="btn-main mt-4" @click="story = null">Keep looking</button>
       </div>
-      <LazyTrailClip v-if="clip" :clip="clip" :trail="trail" :near-water="cover === 'water'" :inert="cover === 'walking'" @close="clip = null" />
+      <LazyTrailClip v-if="clip" :clip="clip" :name="`${trail.slug}-treasure`" :words="`Look what I found on ${trail.title}`" :path="`/experiences/${trail.slug}`" :near-water="cover === 'water'" :inert="cover === 'walking'" @close="clip = null" />
       <!-- Over everything, a story and a clip too -->
       <div v-if="cover === 'walking'" class="cover" role="status">
         <p class="text-3xl font-extrabold leading-tight">Eyes up while you walk</p>

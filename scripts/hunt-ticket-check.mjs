@@ -380,6 +380,9 @@ try {
   await q(`UPDATE hunt SET ends_at = now() - interval '1 second' WHERE id = $1`, [h.id])
   await job()
   check(JSON.stringify(await report()) === JSON.stringify({ few: false, held: true, clips: null, players: 6, finishers: 3 }) || (r = await report(), r?.players === 6 && r.finishers === 3 && r.clips === null), `counts: six played, three finished, clips not counted (${JSON.stringify(await report())})`)
+  await q('UPDATE hunt SET clips_shared = 4 WHERE id = $1', [h.id])
+  check((await report())?.clips === 4, 'and its clips, as they stand now (#1337)')
+  await q('UPDATE hunt SET clips_shared = NULL WHERE id = $1', [h.id])
   const all = (await admin('GET', '/api/admin/hunts/sponsors')).text
   check(!/Efuamark|Teammark|\+23324|WORD /.test(all) && all.includes(SPONSOR), 'and nobody who played is in anything the page is given')
   await q('DELETE FROM hunt_player WHERE hunt_id = $1', [h.id])
