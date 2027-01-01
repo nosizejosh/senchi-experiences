@@ -785,6 +785,11 @@ jobs:
             -d '{"email":"plain@example.com","password":"Plain-Passw0rd!"}' $H/api/auth/sign-in/email
           [ "$code" = 200 ]
           for p in /admin/82brands/system /admin/82brands/system/payments /admin/82brands/system/users /admin/82brands/system/themes /admin/82brands/system/themes/lake-day-out /admin/82brands/system/suggestions /admin/82brands/system/ai-traffic /admin/82brands/system/pipeline; do check -b /tmp/cjp $H$p; [ "$code" = 404 ]; nogrep -q 'Paystack test console' /tmp/body; done
+          echo "== an invitation id that isn't a UUID names no invitation: 404 from every route that takes one, never 500 (#1391)"
+          I=$H/api/org/invitations/not-a-uuid
+          check $I; [ "$code" = 404 ]
+          check -X DELETE -H "origin: $H" $I; [ "$code" = 403 ]; check -X DELETE -b /tmp/cj -H "origin: $H" $I; [ "$code" = 404 ]
+          for a in accept decline; do check -X POST -H "origin: $H" $I/$a; [ "$code" = 401 ]; check -X POST -b /tmp/cjp -H "origin: $H" $I/$a; [ "$code" = 404 ]; done
           check -b /tmp/cjp $H/api/admin/list/user; [ "$code" = 403 ]
           check -b /tmp/cjp $H/api/admin/suggestions; [ "$code" = 403 ]
           check -b /tmp/cjp $H/api/admin/ai-traffic; [ "$code" = 403 ]
