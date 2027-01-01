@@ -13,7 +13,7 @@ Decisions D503 and D504 (#1107). The files are `scoutPay*` in `layers/field/`; t
 | `first_booking` | the partner's first completed booking | partner | its last day |
 | `claw_back` | a sys-admin | fee | that day |
 
-A line is never changed after it is made, but for the payout it joins. Unique indexes hold one of each, whatever runs twice. It copies what a statement says and keeps no name: `prospect_id` goes null when the business is cleared, and `payLineWords()` then says so. A line has no state of its own: `payout_id` says which payout, and that payout says whether it is paid.
+A line is never changed after it is made, but for the payout it joins. One that took a fee back goes when it is undone ([D537](../decisions/D537-a-fee-taken-back-by-mistake-is-undone.md)). Unique indexes hold one of each, whatever runs twice. It copies what a statement says and keeps no name: `prospect_id` goes null when the business is cleared, and `payLineWords()` then says so. A line has no state of its own: `payout_id` says which payout, and that payout says whether it is paid.
 
 Row-level security is on with no policy: only the server reads it.
 
@@ -26,7 +26,7 @@ Row-level security is on with no policy: only the server reads it.
 - a business cleared at its request, just before it goes;
 - an account being deleted (`scoutPayBeforeRemoval()`), which waits when this month's base is earned already.
 
-**Locks:** the payout list's first, then a business or a fee. `clear()` takes them in that order too.
+**Locks:** the payout list's first, then a business or a fee. `clear()` takes them in that order too. `lockFees()` is the last: `earnFee()` and `undoTakeBack()` take it, so two fees for one business never both stand.
 
 Off means nothing new is earned, not that nothing is owed: it stops only when pay was never on (`scoutPayEver()`), and each line asks for its own moment.
 
@@ -50,6 +50,7 @@ What tells a scout's payout from an affiliate's is a line of theirs, not `scout_
 | --- | --- |
 | `GET /api/admin/scout-pay` | each scout, what is owed, and their lines |
 | `POST /api/admin/scout-pay/lines/:id/take-back` | `{ why, expectPesewas, note, confirm }`, two-step sign-in. The amount is only compared |
+| `POST /api/admin/scout-pay/lines/:id/undo` | `{ reason, confirm }`, two-step sign-in, by the id of the line that took the fee. 409 once its payout is being sent or paid, or when the business has earned a fee since |
 | `PUT /api/admin/scout-pay/people/:id` | `{ recipient }`: Paystack's code, two-step sign-in |
 | `/api/host/82brands/payouts/…` | the list itself |
 
@@ -65,7 +66,7 @@ What tells a scout's payout from an affiliate's is a line of theirs, not `scout_
 
 ## What happened
 
-`scout_pay.worked_out` (how many lines, their sum), `.taken_back` (the line, why, the amount), `.account_set`. Platform only. A note goes beside its event; an account code is never in one.
+`scout_pay.worked_out` (how many lines, their sum), `.taken_back` (the line, why, the amount), `.take_back_undone` (the same, for the fee that stands again), `.account_set`. Platform only. A note goes beside its event; an account code is never in one.
 
 ## Checks
 
