@@ -613,7 +613,7 @@ export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: 
             },
             gate: {
               type: ['object', 'null'],
-              description: 'The gate guests go to, as somebody pinned it there. Send people `url`: it needs no sign-in, tells them the way, and shows the gate as it is now, so don\'t keep the pin or the photo. Null until one is pinned, and for what comes to the guest (a transfer, an extra). Only while the product is on sale. Added in 1.10.0',
+              description: 'The gate guests go to, as the business, its host or a scout pinned it. Send people `url`: it needs no sign-in, tells them the way, and shows the gate as it is now, so don\'t keep the pin or the photo. Null until one is pinned, and for what comes to the guest (a transfer, an extra). Only while the product is on sale. Added in 1.10.0',
               properties: {
                 url: { type: 'string', format: 'uri', description: 'The page with the way to the gate' },
                 pin: { type: 'object', description: 'Decimal degrees (WGS 84): the gate itself, for a maps app', properties: { lat: { type: 'number', minimum: -90, maximum: 90 }, lng: { type: 'number', minimum: -180, maximum: 180 } }, required: ['lat', 'lng'] },

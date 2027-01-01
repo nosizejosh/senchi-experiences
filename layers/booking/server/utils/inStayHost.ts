@@ -10,6 +10,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { trace } from '../../../activity/server/utils/trace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { instantPaused } from '../../../catalogue/server/utils/instantPause'
+import { clearPublicCaches } from '../../../catalogue/server/utils/publicCache'
 import { addDaysIso } from '../../../catalogue/shared/utils/quote'
 import { CANT_WORDS, CHANGE_WHY, clampTap, forPeople, guestChange, stayWindow, tapItem, type CantReason, type HostDay, type HostItem, type HostStay, type HostStop, type ItemStatus, type ItemTap, type StayTapKind } from '../../shared/utils/inStay'
 import { groupShares } from '../../shared/utils/groupShares'
@@ -447,5 +448,7 @@ export async function setOnMenu(organizationId: string, productId: string, inSta
     if (t) throw new BookingError(409, `${p.name} is part of ${t.name}, so it has to stay on the site too.`)
   }
   await db.update(product).set({ inStay }).where(eq(product.id, p.id))
+  // Off the site, or back on it, for the lists, the sitemap and the public API too (#1359)
+  await clearPublicCaches()
   await trace({ action: 'in_stay.menu_set', userId, subject: { type: 'product', id: p.slug }, facts: { from: p.inStay, to: inStay } })
 }
