@@ -365,12 +365,12 @@ export async function partnerPaidDays(a: Ask): Promise<Worked[]> {
   if (!rows.length) return [no('', 'days', 'no_stops')]
   return [is('', 'days', Math.max(...rows.map(r => Number(r.days)))), ...rows.map(r => is(`partner:${r.id}`, 'days', Number(r.days)))]
 }
-/** R21: bookings each active partner had a stop on in the last whole month, 0 included, and the fewest */
+/** R21: bookings each active partner had a stop on in the last whole month, 0 included, and the fewest. A car owner works with 82Brands itself and has nothing on sale of their own yet (#1120, until #1121), so they aren't counted */
 export async function bookingsPerPartner(a: Ask): Promise<Worked[]> {
   const { from, to } = wholeMonths(a.day, 1)
   const rows = await rowsOf<{ id: string, n: string }>(sql`
     select s.partner_organization_id as id, (select count(distinct l.booking_id) from booking_line l join booking b on b.id = l.booking_id where l.supplier_organization_id = s.partner_organization_id and l.on_date between ${from}::date and ${to}::date and ${STANDS}) as n
-    from partnership s where s.status = 'active' and s.created_at < ${from}::date and s.partner_organization_id <> s.host_organization_id group by 1`)
+    from partnership s join organization h on h.id = s.host_organization_id and not h.is_platform where s.status = 'active' and s.created_at < ${from}::date and s.partner_organization_id <> s.host_organization_id group by 1`)
   if (!rows.length) return [no('', 'count', 'no_stops')]
   return [is('', 'count', Math.min(...rows.map(r => Number(r.n)))), ...rows.map(r => is(`partner:${r.id}`, 'count', Number(r.n)))]
 }

@@ -618,7 +618,7 @@ try {
     await minute()
     const heardFirst = Object.values(c).map(x => sentTo(x, 'Booked:').length).join()
     // The host's own no: the server dies with the email half sent
-    mails.killOn = c.off.code
+    killOnEmail('Not needed')(c.off.code)
     const lost = await callOff(c.off)
     await restart()
     const atStop = [(await itemRow(c.off)).status, (await itemRow(c.off)).tell_partner, await row(c.off, 'in_stay_off')]

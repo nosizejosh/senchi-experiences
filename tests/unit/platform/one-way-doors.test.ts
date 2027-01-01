@@ -270,7 +270,8 @@ describe('hard blocks in the code (D88)', () => {
     expect(util).toMatch(/transaction\(look\)[\s\S]*\.transaction\([\s\S]*const now = await look\(tx\)\s+if \('no' in now\) return now/)
     expect(util).toMatch(/const look = async \(tx: Tx\)[\s\S]*\.for\('update'\)[\s\S]*isPlatform \|\| org\.isHost \|\| org\.isPartner[\s\S]*'waiting'[\s\S]*'address_mismatch'[\s\S]*heldBy\(tx, 'organization', orgId, [\s\S]*store\.delete\(f\.path\)[\s\S]*tx\.delete\(organization\)/)
     // Only what an applicant can have goes with it: anything else that points at the business refuses it
-    expect(util).toMatch(/organization: \['file', 'invitation', 'member', 'org_application', 'organiser_profile', 'session'\],\s*user: \['account', 'member', 'session', 'two_factor'\]/)
+    // (a car owner's list, whose cars were never on sale: #1120)
+    expect(util).toMatch(/organization: \['file', 'invitation', 'member', 'org_application', 'organiser_profile', 'session', 'vehicle', 'vehicle_paper'\],\s*user: \['account', 'member', 'session', 'two_factor'\]/)
     // A tour organiser taken on (#1071, D459): paused first, with nobody on a trip still to come, and their plans let go of only after every refusal
     expect(util).toMatch(/const organiser = a\?\.kind === 'organiser' && a\.status === 'approved'\s+if \(org\.isPlatform \|\| org\.isHost \|\| org\.isPartner \|\| \(a\?\.status === 'approved' && !organiser\)\) return/)
     expect(util).toMatch(/if \(organiser && !page\?\.pausedAt\) return[\s\S]*if \(trips\.toCome\) return[\s\S]*heldBy\(tx, 'organization', orgId, [\s\S]*forgetAlbumPeople\(first\.trips\.members[\s\S]*const now = await look\(tx\)[\s\S]*await leavePlans\(tx, trips, org\.name\)[\s\S]*store\.delete\(f\.path\)/)
@@ -867,7 +868,7 @@ describe('spotters\' tips (#1110, D507, D508)', () => {
     expect(late.indexOf('sendToPhone(')).toBeGreaterThan(late.indexOf('(await templateStatuses())?.tip_late !== \'APPROVED\') return 0'))
     expect(late).toContain('(await templateStatuses())?.tip_late !== \'APPROVED\') return 0')
     expect(late).toContain('ruleLimitsOn(\'R24\', day)')
-    expect(ledger).toMatch(/\['occasion_open', 'tip_news', 'tip_late'\]\.includes\(row\.kind\) && await hasStopped\(phone\)/)
+    expect(ledger).toMatch(/\[\.\.\.OPENING_KINDS, 'tip_news', 'tip_late'\]\.includes\(row\.kind\) && await hasStopped\(phone\)/)  // the guide's opening joined the list (#1128)
   })
 
   it('no route takes an amount but what a payout showed, nor a number or words to send', () => {

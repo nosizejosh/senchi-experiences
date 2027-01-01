@@ -235,7 +235,7 @@ try {
   delete had.ratings
   check(!beforeFewer && fewer?.average === 3.7 && fewer.count === 3 && !(await inList(walk))?.rating, `three needed instead of five: the one with three shows at once, and goes again at five (got ${JSON.stringify(beforeFewer)}, ${JSON.stringify(fewer)})`)
   // The migration leaves what guests see as it was: in where it shows, not where too few have rated
-  const backfill = readFileSync(new URL('../supabase/migrations/0176_ratings_shown_and_order_changes.sql', import.meta.url), 'utf8').split('--> statement-breakpoint').at(-1)
+  const backfill = readFileSync(new URL('../supabase/migrations/0181_ratings_shown_and_order_changes.sql', import.meta.url), 'utf8').split('--> statement-breakpoint').at(-1)
   await db.query('BEGIN')
   await db.query(`UPDATE trip_rating SET shown_stars = NULL`)
   await db.query(backfill)

@@ -1,6 +1,6 @@
 # 97 Cars for hire
 
-Decisions D527 and D528 (#1118), and D529 (#1119). The files are `fleet*` and `vehicle*` in `layers/catalogue/`; the tables are in `server/database/schema/fleet.ts`. Test plan: `docs/test-plans/rides.md`.
+Decisions D527 and D528 (#1118), D529 (#1119) and D530 (#1120). The files are `fleet*` and `vehicle*` in `layers/catalogue/`; the tables are in `server/database/schema/fleet.ts`. Test plan: `docs/test-plans/rides.md`.
 
 **The rule:** nobody is sent a car that can't go today, and nobody outside reads its plate.
 
@@ -52,6 +52,20 @@ the page's own sheet ───────────── rows ────�
 - The page's checks are for the owner. `saveSheet()` runs every rule again and answers row by row; places are counted and 82Brands told once, at the end.
 - A new column: `SHEET_FIELDS`, a line in `HEADINGS` (the particular before the general), `OUR_COLUMNS`, and a row in the tests.
 
+## Somebody who applies with cars (#1120)
+
+```
+/signup ─▶ apply: "Cars for hire" ─▶ FleetApply: about ▸ cars ▸ left ▸ sent      org_application.kind = 'rides'
+                                        │ the same routes, cars page and sheet     (home_area, reach)
+                                        ▼
+            System → Organisations: person, cars, papers ─▶ decideApplication()
+                 clearApplicantCars(): each as it was read, or 409 ─▶ partner of 82Brands ─▶ papers checked ─▶ it can go
+```
+
+- `requireFleet()` lets an applicant in through `carApplicant()`: change cars while the application is theirs to edit, add papers until there is an answer, nothing once declined. The switch `ownersApply` is asked on every write, on sending and on the yes.
+- An applicant's list is in no count: `syncFleetProducts()` reads only products a partner supplies, and `fleetWaiting()` only hosts and partners. Taking a car off deletes it, since it has no past.
+- `carOwner` in `GET /api/org/profile` is a partner who applied with cars and works with no host; the menu, Home and Settings read it.
+
 ## Who may
 
 | | Their own cars | Any owner's |
@@ -60,6 +74,7 @@ the page's own sheet ───────────── rows ────�
 | Owner, admin | everything; a host's price, type or seats with two-step sign-in and a reason | nothing |
 | Sys-admin who isn't a member | reads | reads what waits, answers with two-step sign-in |
 | A host whose partner it is, a scout, a guest | nothing | nothing |
+| Somebody applying with cars: their owners and admins | change them until sent, papers until answered | nothing |
 
 Routes: `/api/org/vehicles…?slug=` and `/api/admin/vehicles…`, `/api/admin/fleet/types|areas`. A paper's file is opened by 82Brands through its own route, which writes `file.opened`. RLS: members read their organisation's rows; only the server writes. A paper's file must be in its owner's own store, and the database refuses another's.
 
@@ -69,4 +84,4 @@ Routes: `/api/org/vehicles…?slug=` and `/api/admin/vehicles…`, `/api/admin/f
 
 ## Checks
 
-`scripts/fleet-check.mjs` (all of the above, with a phone), `scripts/fleet-sheet-check.mjs` (a spreadsheet saved by a real program, in a browser), `rls-cross-tenant.mjs`, `api-cross-tenant.mjs`.
+`scripts/fleet-check.mjs` (all of the above, with a phone), `scripts/fleet-sheet-check.mjs` (a spreadsheet saved by a real program, in a browser), `scripts/car-owner-check.mjs` (signing up with cars, on a phone, to the yes), `rls-cross-tenant.mjs`, `api-cross-tenant.mjs`.

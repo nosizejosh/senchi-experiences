@@ -1,4 +1,5 @@
 import type { CarPaperKind, CountryAreas, FleetChoice, Goes, Sold, VehiclePrice, VehicleType } from '../../shared/utils/fleet'
+import type { ApplicationStatus } from '../../../shared/shared/utils/orgApplication'
 import type { FleetRules } from '../../shared/utils/fleetRules'
 import type { ListedCar, SheetContext, SheetSave } from '../../shared/utils/fleetSheet'
 
@@ -9,10 +10,19 @@ export interface FleetCarData {
   papers: { id: string, kind: CarPaperKind, expiresOn: string, fileId: string, state: 'waiting' | 'checked' | 'refused', note: string | null, sentAt: string, checkedOn: string | null }[]
 }
 export interface FleetData {
-  canEdit: boolean, today: string, warnDays: number, ownYes: boolean, types: VehicleType[], areas: CountryAreas, area: string | null, limits: FleetRules, needed: CarPaperKind[]
+  canEdit: boolean, /** …and its papers: an applicant adds them while 82Brands reads (#1120) */ canPaper: boolean, /** Where their application stands, for somebody who isn't a partner yet */ applying: ApplicationStatus | null, today: string, warnDays: number, ownYes: boolean, types: VehicleType[], areas: CountryAreas, area: string | null, limits: FleetRules, needed: CarPaperKind[]
   cars: FleetCarData[], choices: FleetChoice[]
 }
+/** An owner's cars. What we last had stays when they can't be read again, so nothing typed over them goes; `error` says so (#1119) */
+export function useFleetList(slug: Ref<string>, immediate = true) {
+  const got = useFetch<FleetData>('/api/org/vehicles', { query: computed(() => ({ slug: slug.value })), immediate })
+  const data = shallowRef<FleetData | null>(null)
+  watch(got.data, (d) => { if (d) data.value = d }, { immediate: true, flush: 'sync' })
+  return got.then(() => ({ data, error: got.error, refresh: () => got.refresh() }))
+}
 export const fleetCarName = (c: Pick<FleetCarData, 'colour' | 'make' | 'model' | 'year'>) => `${c.colour} ${c.make} ${c.model}, ${c.year}`
+/** What a day price leaves unsaid: that the driver is in it */
+export const fleetDriving = (p: VehiclePrice | null) => p?.mode === 'day' && p.driver === 'always' ? ', with a driver' : ''
 /** "3 May 2027" */
 export const fleetDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 

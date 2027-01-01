@@ -115,7 +115,6 @@ const shown = (r: CheckedRow, f: typeof SHOWN[number]) => f === 'type' ? typeOf(
 const was = (r: CheckedRow, f: SheetField) => r.changed.find(c => c.field === f)?.before
 const more = (r: CheckedRow) => r.changed.filter(c => !(SHOWN as readonly string[]).includes(c.field) && c.field !== 'mode')
 const title = (r: CheckedRow) => [r.car.colour, r.car.make, r.car.model].filter(Boolean).join(' ') || 'A car'
-const driving = (r: CheckedRow) => r.car.price?.mode === 'day' && r.car.price.driver === 'always' ? ', with a driver' : ''
 const cars = (n: number) => `${n} ${n === 1 ? 'car' : 'cars'}`
 </script>
 
@@ -330,7 +329,7 @@ const cars = (n: number) => `${n} ${n === 1 ? 'car' : 'cars'}`
             <b class="text-highlighted">{{ r.car.plate }}</b>
             <span class="col-start-1 lg:col-start-auto">{{ title(r) }}, {{ r.car.year }}</span>
             <span class="col-start-1 lg:col-start-auto">{{ typeOf(data.types, r.car.type).name }}, {{ r.car.seats }} {{ r.car.seats === 1 ? 'seat' : 'seats' }}{{ r.car.airCon ? ', air con' : '' }}</span>
-            <span class="col-start-1 lg:col-start-auto">{{ carPriceWords(r.car.price) }}{{ driving(r) }}</span>
+            <span class="col-start-1 lg:col-start-auto">{{ carPriceWords(r.car.price) }}{{ fleetDriving(r.car.price) }}</span>
             <UButton label="Leave this one out" :aria-label="`Leave this one out: ${r.car.plate}`" size="xs" color="neutral" variant="ghost" class="col-start-2 row-span-4 row-start-1 lg:col-start-auto lg:row-span-1 lg:row-start-auto" @click="out(r.row.key)" />
             <p v-if="refused[r.row.key]" class="col-span-full font-semibold text-error" role="alert">
               {{ refused[r.row.key] }}

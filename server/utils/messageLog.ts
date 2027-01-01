@@ -198,7 +198,7 @@ export async function coverBySms (logId: string): Promise<string> {
     throw err
   }
   // Replied STOP since: nothing goes in place of a message that isn't about their booking (#715)
-  if (phone && (OPENING_KINDS.includes(row.kind) || row.kind === 'tip_news' || row.kind === 'tip_late') && await hasStopped(phone)) phone = null
+  if (phone && [...OPENING_KINDS, 'tip_news', 'tip_late'].includes(row.kind) && await hasStopped(phone)) phone = null
   const r = phone ? await sendSms(phone, gsmText(row.text), nameOf(row)) : { status: 'no_address' as const, error: 'The number changed, was removed or replied STOP' }
   await db.update(messageLog).set({ cover: r.status, ...(r.status === 'failed' ? {} : { coverText: null }) }).where(eq(messageLog.id, logId))
   await auditMessage({ bookingId: row.booking_id, code: row.code ?? '', audience: row.audience, kind: row.kind, subject: row.subject }, 'sms', r.status, r.error)

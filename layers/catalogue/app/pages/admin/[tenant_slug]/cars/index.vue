@@ -8,11 +8,7 @@
 import type { FleetGrid, FleetUpload } from '#components'
 
 const slug = computed(() => String(useRoute().params.tenant_slug))
-const toast = useToast()
-const { data: latest, error, refresh } = await useFetch<FleetData>('/api/org/vehicles', { query: computed(() => ({ slug: slug.value })) })
-/** What we last had: a refresh that fails says so, and takes nothing typed with it */
-const data = shallowRef(latest.value)
-watch(latest, (d) => { if (d) data.value = d })
+const { data, error, refresh } = await useFleetList(slug)
 const now = (c: FleetCarData) => fleetCarNow(c, data.value!)
 const to = (c: FleetCarData) => `/admin/${slug.value}/cars/${c.id}`
 
@@ -20,42 +16,7 @@ const tab = ref<'cars' | 'prices'>('cars')
 const TABS = [{ value: 'cars', label: 'Cars' }, { value: 'prices', label: 'Prices' }]
 
 // ---- A file, or rows pasted with their headings (#1119)
-const source = ref<{ n: number, cells: string[][], more: boolean, name: string } | null>(null)
-let opened = 0
-const reading = ref(false)
-const fileFailed = ref('')
-function upload() {
-  // The phone's or the computer's own picker, as for photos: the page carries no file field
-  const el = document.createElement('input')
-  el.type = 'file'
-  el.accept = '.xlsx,.csv,.tsv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-  el.hidden = true
-  el.addEventListener('change', () => { const f = el.files?.[0]; el.remove(); if (f) void read(f) })
-  el.addEventListener('cancel', () => el.remove())
-  document.body.append(el)
-  el.click()
-}
-async function read(file: File) {
-  reading.value = true
-  fileFailed.value = ''
-  // A part of its own: no other page has it
-  const { readSheetFile, SheetFileError } = await import('../../../../lib/fleetFile')
-  try { source.value = { n: ++opened, ...await readSheetFile(file, { rows: data.value!.limits.sheetRows, mb: data.value!.limits.sheetMb }), name: file.name } }
-  catch (e) { fileFailed.value = e instanceof SheetFileError ? e.message : 'We couldn\'t read that file. Save it again as .xlsx or .csv, or copy the rows and paste them in.' }
-  finally { reading.value = false }
-}
-/** Our sheet, with their cars already in it: change it, upload it, and only what changed is saved */
-async function ourSheet() {
-  const d = data.value!
-  const { writeSheetFile } = await import('../../../../lib/fleetFile')
-  const rows = d.cars.length ? fleetListed(d.cars).map(c => rowFor(c, d.types)) : exampleRows(d.types, d.area ?? d.areas.cities[0] ?? '')
-  const url = URL.createObjectURL(new Blob([writeSheetFile([OUR_COLUMNS.map(c => c.heading), ...rows]).slice().buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
-  const a = Object.assign(document.createElement('a'), { href: url, download: `${slug.value}-cars.xlsx` })
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
-  if (!d.cars.length) toast.add({ title: 'Our sheet is in your downloads', description: 'Write over the two examples, then upload it here.', color: 'success' })
-}
-const pasted = (cells: string[][]) => { const most = data.value!.limits.sheetRows; source.value = { n: ++opened, cells: cells.slice(0, most + 1), more: cells.length > most + 1, name: 'What you pasted' } }
+const { source, reading, failed: fileFailed, upload, ourSheet, pasted } = useFleetFile(data, slug, useToast())
 
 const grid = useTemplateRef<InstanceType<typeof FleetGrid>>('grid')
 const sheet = useTemplateRef<InstanceType<typeof FleetUpload>>('sheet')
@@ -91,6 +52,7 @@ function close() {
       <p v-if="fileFailed" class="text-sm font-semibold text-error" role="alert">
         {{ fileFailed }}
       </p>
+      <FleetApplying v-if="data?.applying && !source" :slug="slug" :status="data.applying" :can-edit="data.canEdit" :can-paper="data.canPaper" />
       <LazyFleetUpload v-if="data && source" ref="sheet" :key="source.n" :data="data" :slug="slug" :source="source" :refresh="refresh" @done="source = null" @another="upload" />
       <!-- Kept while a file is open over it, so what was typed in the sheet is there after -->
       <div v-if="data" v-show="!source" class="flex flex-col gap-8">
@@ -99,7 +61,7 @@ function close() {
           Add your first car
         </h1>
         <p class="text-muted">
-          Say what it is, what it costs, and add its insurance and roadworthy certificate. {{ data.ownYes ? 'It can go as soon as its papers are in.' : '82Brands checks the papers, then it can go.' }}
+          Say what it is, what it costs, and add its insurance and roadworthy certificate. {{ data.ownYes ? 'It can go as soon as its papers are in.' : data.applying ? 'It can go once 82Brands has said yes to you and checked its papers.' : '82Brands checks the papers, then it can go.' }}
         </p>
         <div v-if="data.canEdit" class="flex flex-wrap gap-2">
           <UButton :to="`/admin/${slug}/cars/new`" icon="i-lucide-plus" label="Add a car" size="lg" />
@@ -112,7 +74,8 @@ function close() {
           Your owners and admins can add cars.
         </p>
         </div>
-        <section v-else class="flex flex-col gap-3" aria-labelledby="yard">
+        <!-- Nothing of somebody who is applying can be chosen yet: their list and its papers come first -->
+        <section v-else-if="!data.applying" class="flex flex-col gap-3" aria-labelledby="yard">
           <div>
             <h2 id="yard" class="font-semibold text-highlighted">
               What guests can choose

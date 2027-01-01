@@ -1,12 +1,12 @@
 ---
 title: "Your cars: what you hire out, prices and papers"
 order: 97
-audience: [partner, host]
+audience: [partner, host, applicant]
 ---
 
 # 97 Your cars
 
-If you hire out cars, minibuses or buses, **Your cars** in the menu is your list (#1118). Owners and admins change it; everyone else in your team can read it. Guests never see a number plate until the day of their trip.
+If you hire out cars, minibuses or buses, **Your cars** in the menu is your list (#1118). Owners and admins change it; everyone else in your team can read it. New here? [Sign up with your cars](33-signing-up-to-sell.md#if-you-have-cars-for-hire). Guests never see a number plate until the day of their trip.
 
 ## What guests can choose
 
