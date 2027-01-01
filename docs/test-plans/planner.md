@@ -2361,8 +2361,8 @@ People on one trip who land on different flights can share cars when that takes 
 
 **Expected:** The lake day-out opens as laid out, with its own stops, and nothing says a stop is missing.
 
-### AR3. All of it still works with no signal · 5 min · guest
-**Steps:** On a phone, in a private tab:
+### AR3. A plan from a link, changed with no signal · 5 min · guest
+**Steps:** On a phone, in an ordinary window (a private one may keep nothing):
 1. Open `/plan/lake-day-out?with=test-kotoka-pickup&guests=3`, wait ten seconds, and reload the page once.
 2. Turn on flight mode.
 3. In the talk box type `4 people` and send it.

@@ -172,9 +172,10 @@ Under the day, **Share this plan** and **Add to my calendar**; occasion pages ha
 
 ## What it downloads (#1081)
 
-Opened from a shared link the planner is the heaviest guest page: 179,344 bytes of JavaScript in 19 files, of the 204,800 a page may have (D53). It was 201,444 in 47. `node scripts/guest-scripts.mjs` measures it in a minute and says what is left.
+Opened from a shared link the planner is the heaviest guest page: 180,615 bytes of JavaScript in 21 files, of the 204,800 a page may have (D53). It was 201,444 in 47. `node scripts/guest-scripts.mjs` measures it in a minute and says what is left.
 
-- **A new shared module** goes in a list in `guest-chunk.ts` ([30](30-quality-gates.md)): on its own it costs about 350 bytes more than its code.
-- **A new piece that only some days show** (a ride offer, #1122) is a `Lazy…` component with a `v-if`, as the pick-up's card and the vehicle list are: a day without one downloads nothing. What it shares with the page stays in a `.ts` file.
-- **What changes the plan is not loaded on a tap.** The sheets for a stop and for free time are in the page's own file because a day is shaped with no signal (#31), and only files already fetched are kept for that. Loading them once the page is idle saves nothing: it counts the same.
+- **Room for a ride offer (#1122):** 24,185 bytes. Ride prices (#1121) built with this added nothing to the page. A guess for the offer, from what the planner has: the pick-up's card is 2.8 KB and the list of vehicles 1.4 KB, so 4 to 8 KB with its words and sums. Measure it on a day that shows the offer: a `Lazy…` piece with a `v-if` costs nothing on other days and all of itself on that one.
+- **A new shared module** goes in a list in `guest-chunk.ts` ([30](30-quality-gates.md)): on its own it costs about 350 bytes more than its code. What only the planner uses goes in `plan`; what a light page wants one line of doesn't.
+- **With no signal** only files already fetched are there, and a day is shaped with no signal (#31). So the sheets for a stop and for free time are in the page's own file. A `Lazy…` piece that first shows with no signal doesn't appear: that is so today for the offer to share cars after a second arrival (`PickupShare`). A ride offer needs a price, so a signal, and can be one.
+- **Loading something once the page is idle saves nothing:** it counts the same.
 - **Not `hydrate-on-visible`** for anything tapped: it drops a tap made before it wakes ([30](30-quality-gates.md)).

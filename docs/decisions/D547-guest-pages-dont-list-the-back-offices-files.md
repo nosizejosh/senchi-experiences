@@ -1,7 +1,8 @@
-## 2027-01-02 — D547: Guest pages don't list the back office's files
+## 2027-01-02 — D547: A guest's first script doesn't list the scripts of `/admin` pages
 
 - **Decision (#1081):** the first script of every page names every page of the app, and beside each the files to fetch with it. For `/admin` pages those lists are left out, so a guest no longer downloads them: about 3 KB, compressed, on every guest page. Stylesheets stay listed.
 - **What it costs staff:** moving to a back-office page fetches the page's file, then its pieces, where both used to go together. On a line with 150 ms each way and nothing kept yet, that is 20 to 170 ms more (five pages, median of five: 477 to 636 ms for Bookings, 1,095 to 1,267 for System → Planner). Only the first time after a release, and not for a link the mouse has rested on, which is fetched ahead. Opening a page by its address is as it was.
-- **Not touched:** guest pages, the host app and scout mode keep their lists, and so does everything the back office loads from inside its own files.
+- **Not touched:** guest pages, sign-in, the lab, the host app and scout mode keep their lists, and so does everything the back office loads from inside its own files.
+- **Asked for and not done, for Josh to confirm:** the order for #1081 was also to move pieces below the fold to `Lazy…` components with `hydrate-on-visible`. None were. What is down there is tapped (share, calendar, the night), and `hydrate-on-visible` drops a tap made before the piece wakes (`docs/code/30-quality-gates.md`); or it changes the plan, which must work with no signal (#31); or it is a few lines, where a file of its own costs more than it saves. Sharing files and this list gave the 20 KB without that.
 - **Why:** the limit is a guest's, on a phone (D53). Staff are on laptops, where the files are kept after the first look.
 - **Builds on:** D52, D53, D58.
