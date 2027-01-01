@@ -177,6 +177,8 @@ export const interestSignup = pgTable('interest_signup', {
  * e.g. `stay_suggest.weights` (the points the stay suggestions give).
  * Platform-wide; only sys-admins change it, through /api/admin routes that
  * audit every change. RLS on with no policies, like interest_signup.
+ * One kind of row isn't a setting: `whatsapp.id:<hash>` joins a guest's number
+ * to Meta's id for them, both as keyed hashes, written by the webhook (D520).
  */
 export const platformSetting = pgTable('platform_setting', {
   key: text('key').primaryKey(),

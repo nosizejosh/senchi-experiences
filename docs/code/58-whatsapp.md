@@ -24,7 +24,7 @@ Messages by Meta's WhatsApp Cloud API, called directly. It ships **off**: until 
 - **`sendTemplate()`** (`server/utils/messageLog.ts`) claims a `message_log` row (unique kind, subject and channel) before it sends, so a message goes once however often its job runs. The row holds the outcome, Meta's id and a keyed hash of the number, never the number.
 - **One text covers it.** Refused at once: `notifyGuest()` goes on to SMS. After that `coverBySms()` sends the text kept in `cover_text`, once, to the same number if the booking still has it: on a `failed` status; when the answer was unclear and Meta says nothing for 10 minutes; and when Meta took the message but hasn't delivered it (a phone with no data), after 30 minutes for an ask, weather news, an alert or the morning message (`URGENT_KINDS`) and 12 hours, in the day's hours, for the rest. Both waits are settings and those are the defaults. A text Arkesel clearly refuses keeps its words and is tried again, less and less often. An ask already answered or out of time gets no text. The kept words are cleared when it is delivered or covered, or after two days. Templates tell Meta to drop what it can't deliver in 12 hours (1 for urgent ones).
 - **`notifyGuest()`** (`server/utils/notify.ts`, D148) keeps its order: WhatsApp, SMS if that didn't reach, email as the copy. Receipts, split reminders and weather messages keep their own ledgers for SMS and email; WhatsApp's is always `message_log`. A ledger whose job looks for work in it also implements `noteWhatsApp()`, called once WhatsApp has the message and the other channels have had their turn (weather messages, #817, D349; split reminders, #830, D373); without it the job takes the message up again every run.
-- **STOP** keeps a keyed hash in `whatsapp_stop`; from then on WhatsApp is skipped for that number and texts and emails carry on. **START** removes it.
+- **STOP** keeps a keyed hash in `whatsapp_stop`; from then on WhatsApp is skipped for that number and texts and emails carry on. **START** removes it. Both count for every way we know the person, their number and Meta's id for them ([below](#somebody-who-hides-their-number-1350-d520)).
 
 ## Templates
 
@@ -86,6 +86,16 @@ Written once in `layers/messaging/shared/utils/templates.ts`, all in English and
 
 Someone who hides their number arrives with Meta's id for them (`from_user_id`) and no `from`; chats answer to that id. A partner is known only by number.
 
+### Somebody who hides their number (#1350, D520)
+
+We write to their number; what they send may come under Meta's id alone. A notice that carries both (`contacts[]` on a message or a delivery notice, or `from` with `from_user_id` on a message) says they're one person, and `keepIdPairs()` (`server/utils/whatsappIds.ts`) keeps the pair **before** the notice's messages are read: a row in `platform_setting` for each id, `whatsapp.id:<hash of the id>` → `{ number: <hash of the number> }`, both keyed hashes (`contactHash()`).
+
+- **STOP and START** are written for all of them (`sameContact()`), so `hasStopped()` and every other reader of `whatsapp_stop` stay as they were: one hash, one look.
+- **A STOP before we knew:** one kept under an id alone is copied to the number when a notice links the two.
+- **Replies** end their come-back rules under all of them too ([93](93-come-back-messages.md)).
+- **What isn't covered:** a STOP from an id no notice has ever linked counts for the id only, until one does. Delivery notices carry the link, so a number we have written to since this shipped is normally known.
+- **Kept** as long as a guest's details are (**System → Guests and data**), counted from the last notice that carried the pair, by the months in force then; the daily `whatsapp.retention` job drops older ones. Forgetting a guest drops theirs. A pair with a STOP on either side stays with it, through both, so that their START still finds the number. The privacy notice says so.
+
 **A tip** (#1110, D507): after STOP and a duty tap, `takeTip()` sees a message first, from anyone. When it is about a tip it is written down at once and stored as `type: 'tip'`, with no words in it; else, and always while tips are off, it goes on as below. A shared pin, a photo's id, its caption and the first number on a contact card are read for this alone ([92](92-spotter-tips.md)).
 
 ## Partners' Yes and No (#507, D301)
@@ -97,7 +107,7 @@ The ask (`partner_ask`) has **Yes**, **No** and a link. A tap counts only from t
 - A guest's words go to `answerGuest()`: a person if one has the chat, if they ask for one, or if the concierge is off; else `conciergeWhatsAppTurn()` ([53](53-concierge.md)), under the same monthly cap and limits, with each reply counted at Meta's rate from System → Concierge. Before the first answer in a chat a fixed line says an AI answers, whose and in which country, and how to get a person (D239). Every line carries its notice's id, so a job run again after a crash says nothing twice.
 - A person gets it after two misses in a row (a setting), at a limit, or on an error. It shows on the host's Today and Inbox, and their owners and admins get one email with the link and no words of the guest's; another when the guest writes again and still waits, once an hour at most by default.
 - **Inbox** (`layers/inbox`): the host's owners and admins, and sys-admins, read the chat and reply for 24 hours after the guest's last message (Meta's rule for words outside a template), never after a STOP. The list shows no words or numbers; opening a chat and replying are audited, without the words.
-- `whatsapp_chat` holds the number, up to 60 messages (contact details taken out) and who has it. It is deleted 30 days after the last message, and with the concierge's record of it when the guest asks to be forgotten, and is in the copy of what we hold.
+- `whatsapp_chat` holds the number, up to 60 messages (contact details taken out) and who has it. It is deleted 30 days after the last message (`CHAT_KEEP_DAYS`, by the daily `whatsapp.retention` job, with Meta's notices as old), and with the concierge's record of it when the guest asks to be forgotten, and is in the copy of what we hold.
 
 ## Tables
 

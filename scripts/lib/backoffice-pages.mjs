@@ -1,9 +1,12 @@
 /**
- * The back-office pages the axe gate checks signed in (#471): every page a host
- * or sys-admin uses. tests/unit/platform/backoffice-pages.test.ts fails a page
+ * The back-office pages the axe gate checks signed in (#471) and the UI sweep
+ * opens (scripts/ui-sweep.mjs, #1378): every page a host or sys-admin uses. tests/unit/platform/backoffice-pages.test.ts fails a page
  * file under pages/admin that isn't here, in RECORD_PAGES or in SKIPPED.
  */
 export const BACKOFFICE_PAGES = [
+  '/admin/82brands',
+  '/admin/82brands/help',
+  '/admin/82brands/help/payments-console',
   '/admin/82brands/settings/audit-log',
   '/admin/82brands/settings/organizations',
   '/admin/82brands/settings/roles',
@@ -55,6 +58,7 @@ export const BACKOFFICE_PAGES = [
   '/admin/82brands/trip-days/field',
   '/admin/82brands/trip-days/incidents',
   '/admin/82brands/trip-days/runbooks',
+  '/admin/82brands/whats-new',
   '/admin/senchi',
   '/admin/senchi/bookings',
   '/admin/senchi/calendar',
@@ -65,6 +69,7 @@ export const BACKOFFICE_PAGES = [
   '/admin/senchi/guests',
   '/admin/senchi/help',
   '/admin/senchi/help/bookings',
+  '/admin/senchi/help/catalogue',
   '/admin/senchi/in-stay',
   '/admin/senchi/inbox',
   '/admin/senchi/partner/drivers',
@@ -73,10 +78,13 @@ export const BACKOFFICE_PAGES = [
   '/admin/senchi/reports',
   '/admin/senchi/settings',
   '/admin/senchi/settings/activity',
+  '/admin/senchi/settings/audit-log',
   '/admin/senchi/settings/booking-rules',
   '/admin/senchi/settings/brand',
   '/admin/senchi/settings/members',
   '/admin/senchi/settings/organization',
+  '/admin/senchi/settings/organizations',
+  '/admin/senchi/settings/roles',
   '/admin/senchi/settings/security',
   '/admin/senchi/whats-new',
 ]

@@ -1,4 +1,5 @@
 import { traceContext } from '../../layers/activity/server/utils/traceContext'
+import { maskPath } from '../utils/keyedPaths'
 
 export default defineEventHandler(async (event) => {
   const start = performance.now()
@@ -22,7 +23,7 @@ export default defineEventHandler(async (event) => {
       second: '2-digit',
       hour12: false
     })
-    // Access Log. A company's booking link is a key (#585, D256): its token never reaches the log. Nor does a partner's link to sign its agreement or open its copy (#1105)
-    console.log(`[${timestamp}] ${method} ${String(url).replace(/(\/(?:c|api\/company-links|sign\/copy|sign|api\/agreement|pin|gate|private)\/)(?!copy\/)[A-Za-z0-9_.-]+/g, '$1…')} ${statusCode} - ${duration}ms${requestId ? ` ${requestId}` : ''}`)
+    // Access Log. An address that holds a key is written without it (server/utils/keyedPaths.ts, #1383)
+    console.log(`[${timestamp}] ${method} ${maskPath(String(url))} ${statusCode} - ${duration}ms${requestId ? ` ${requestId}` : ''}`)
   })
 })

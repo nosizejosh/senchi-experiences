@@ -12,7 +12,8 @@
  * others, so a rename needs nothing approved again; callers don't pass it.
  */
 import type { WhatsAppTemplate } from '../../../../server/utils/whatsapp'
-import { siteBrand } from '../../../themes/shared/utils/siteBrand'
+// With its ending, so that plain node (scripts/whatsapp-check.mjs, #1378) can load this file
+import { siteBrand } from '../../../themes/shared/utils/siteBrand.ts'
 
 export interface TemplateDefinition {
   to: 'guest' | 'partner' | 'team'
