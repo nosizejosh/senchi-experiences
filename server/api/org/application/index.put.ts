@@ -6,7 +6,7 @@ import { requireOrgAccess } from '../../../utils/orgKinds'
 const text = (max: number) => z.string().trim().max(max).nullable().transform(v => v || null)
 const body = z.object({
   slug: z.string().min(1).max(80),
-  kind: z.enum(['host', 'creator']),
+  kind: z.enum(['host', 'creator', 'rides']),
   businessType: z.enum(['person', 'registered']).nullable(),
   registrationNumber: text(MAX.registrationNumber),
   about: text(MAX.about),
@@ -14,7 +14,9 @@ const body = z.object({
   contactName: text(MAX.contactName),
   contactPhone: text(MAX.contactPhone),
   licence: z.enum(['have', 'applied', 'none']).nullable(),
-  licenceFileId: z.uuid().nullable()
+  licenceFileId: z.uuid().nullable(),
+  homeArea: text(MAX.area).default(null),
+  reach: z.enum(['town', 'region', 'anywhere']).nullable().default(null)
 })
 
 /**

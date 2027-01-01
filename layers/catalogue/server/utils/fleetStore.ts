@@ -18,6 +18,8 @@ import { CAR_PAPERS, carGoes, carNeeds, cleanPlate, clearedWords, FLEET_HOME, fl
 import { FLEET_RULES } from '../../shared/utils/fleetRules'
 import { LISTING_PHOTO_LEAST_WIDTH, LISTING_PHOTO_WORDS } from '../../shared/utils/listingPhoto'
 import { OWN_PHOTO_WIDTHS } from '../../shared/utils/photos'
+import { canEditApplication } from '../../../shared/shared/utils/orgApplication'
+import { carApplicant, NOT_TAKING_CARS } from './fleetApplicant'
 import { fleetList } from './fleetLists'
 import { syncFleetProducts } from './fleetSale'
 
@@ -32,20 +34,33 @@ type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]
 const fail = (statusCode: number, statusMessage: string, data?: unknown) => createError({ statusCode, statusMessage, data })
 
 /**
- * Whose cars: the organisation in `?slug=`, which must be a host or a
- * partner. Its members read, its owners and admins write; a sys-admin who
- * isn't a member reads only, and answers in System.
+ * Whose cars: the organisation in `?slug=`, which must be a host, a partner,
+ * or somebody who has applied to hire theirs out (#1120): they list cars while
+ * they fill it in, and add papers until they have an answer. Its members
+ * read, its owners and admins write; a sys-admin who isn't a member reads
+ * only, and answers in System.
  */
-export async function requireFleet(event: H3Event, o: { write?: boolean } = {}) {
+export async function requireFleet(event: H3Event, o: { write?: boolean | 'papers' | 'photos' } = {}) {
   const slug = String(getQuery(event).slug ?? '')
   if (!/^[a-z0-9-]{1,64}$/.test(slug)) throw fail(400, 'Which organisation? Add ?slug=')
   const access = await requireOrgAccess(event, slug)
   setHeader(event, 'cache-control', 'private, no-store')
-  if (!access.org.isHost && !access.org.isPartner) throw fail(404, 'No cars here')
-  const canEdit = access.role === 'owner' || access.role === 'admin'
-  if (o.write && !canEdit) throw fail(403, 'Only its owners and admins can change its cars')
-  return { ...access, canEdit }
+  const applicant = takenOn(access.org) ? null : await carApplicant(access.org.id)
+  if (!takenOn(access.org) && !applicant) throw fail(404, 'No cars here')
+  const runs = access.role === 'owner' || access.role === 'admin'
+  if (o.write && !runs) throw fail(403, 'Only its owners and admins can change its cars')
+  if (!applicant) return { ...access, applicant, canEdit: runs, canPaper: runs }
+  const open = (await rulesNow(FLEET_RULES)).ownersApply === 'yes'
+  const canEdit = runs && open && canEditApplication(applicant.status)
+  const canPaper = runs && open && (canEdit || applicant.status === 'submitted')
+  if (o.write) {
+    if (!open) throw fail(409, NOT_TAKING_CARS)
+    if (o.write === 'photos') throw fail(409, 'Add photos once 82Brands has said yes to you.')
+    if (o.write === 'papers' ? !canPaper : !canEdit) throw fail(409, applicant.status === 'submitted' ? 'You can\'t change your cars while we read your application, but you can add papers.' : 'Your application is closed, so its cars can\'t be changed.')
+  }
+  return { ...access, applicant, canEdit, canPaper }
 }
+const takenOn = (org: Pick<Org, 'isHost' | 'isPartner'>) => org.isHost || org.isPartner
 
 /** A host answers for its own cars; a partner's wait for 82Brands */
 const ownYes = (org: Pick<Org, 'isHost'>) => org.isHost
@@ -79,11 +94,11 @@ async function rowsOf(orgId: string) {
   ])
 }
 
-export async function fleetView(org: Org) {
+export async function fleetView(org: Org, home: string | null = null) {
   const [[cars, papers], s, { checkWarnDays }] = await Promise.all([rowsOf(org.id), fleetSettings(org), rulesNow(REMINDER_RULES)])
   const today = ghanaToday()
   return {
-    today, warnDays: checkWarnDays, ownYes: ownYes(org), types: s.types, areas: s.areas ?? { name: '', cities: [], regions: [] }, area: org.placeRegion && [...(s.areas?.cities ?? []), ...(s.areas?.regions ?? [])].includes(org.placeRegion) ? org.placeRegion : null,
+    today, warnDays: checkWarnDays, ownYes: ownYes(org), types: s.types, areas: s.areas ?? { name: '', cities: [], regions: [] }, area: [home, org.placeRegion].find(a => a && [...(s.areas?.cities ?? []), ...(s.areas?.regions ?? [])].includes(a)) ?? null,
     limits: s.rules, needed: s.needs.papers, cars: cars.map(v => carView(v, papers, s.needs, today)),
     choices: fleetChoices(cars.map(v => asCar(v, papers)), s.needs, today)
   }
@@ -136,7 +151,8 @@ export async function addVehicle(org: Org, input: VehicleInput, userId: string, 
     // Locked, so two saves side by side can't pass the most, nor put one plate on twice
     await tx.select({ id: organization.id }).from(organization).where(eq(organization.id, org.id)).for('update')
     const [held] = await tx.select({ n: count() }).from(vehicle).where(and(eq(vehicle.organizationId, org.id), isNull(vehicle.retiredAt)))
-    if ((held?.n ?? 0) >= s.rules.mostCars) throw fail(409, `A list holds ${s.rules.mostCars} cars. Take one off it first, or ask 82Brands for more room.`)
+    const most = takenOn(org) ? s.rules.mostCars : Math.min(s.rules.mostCars, s.rules.applicantCars)
+    if ((held?.n ?? 0) >= most) throw fail(409, takenOn(org) ? `A list holds ${most} cars. Take one off it first, or ask 82Brands for more room.` : `List up to ${most} cars for now. Add the rest once 82Brands has said yes to you.`)
     if (await plateTaken(tx, org.id, car.plateKey)) throw fail(409, PLATE_TWICE, { problems: [{ field: 'plate', message: PLATE_TWICE }] })
     await tx.insert(vehicle).values({ id, organizationId: org.id, ...car, createdBy: userId, ...(ownYes(org) ? { clearedAt: new Date(), clearedBy: userId } : {}) })
   })
@@ -248,7 +264,9 @@ export async function saveSheet(org: Org, rows: { key: string, id?: string, seen
 export async function retireVehicle(org: Org, id: string, userId: string) {
   await getAdminDB().transaction(async (tx) => {
     await theirs(tx, org.id, id, true)
-    await tx.update(vehicle).set({ retiredAt: new Date(), asked: null, askedAt: null }).where(eq(vehicle.id, id))
+    // An applicant's car has no past trips to keep it for
+    if (takenOn(org)) await tx.update(vehicle).set({ retiredAt: new Date(), asked: null, askedAt: null }).where(eq(vehicle.id, id))
+    else await tx.delete(vehicle).where(eq(vehicle.id, id))
   })
   await trace({ action: 'vehicle.retired', userId, subject: { type: 'vehicle', id } })
   await syncFleetProducts({ ownerId: org.id, userId, reason: 'cars changed' })
@@ -340,6 +358,8 @@ export async function isVehiclePhoto(orgId: string, photoId: string): Promise<bo
 
 /** One email an hour about one owner, however many cars it adds: the page lists them all */
 async function tellUs(org: Org) {
+  // An applicant's cars are read with its application, which says so by itself when it is sent
+  if (!takenOn(org)) return
   if (!allowRequest(`fleet-told:${org.id}`, 1, 3_600_000)) return
   await emailAboutOrg(attentionRecipients(), `${org.name}: cars to check`, [`${org.name} has sent something about its cars for you to look at.`, '', 'Open System, Cars for hire:', '{base}/admin/82brands/system/fleet'], { orgId: org.id, action: 'vehicle.platform_told' })
 }
@@ -349,7 +369,7 @@ export async function fleetWaiting() {
   const db = getAdminDB()
   const rows = (await db.execute(sql`
     select v.organization_id as org, min(least(case when v.cleared_at is null and v.price is not null then v.created_at end, v.asked_at, p.since)) as since
-    from vehicle v
+    from vehicle v join organization o on o.id = v.organization_id and (o.is_host or o.is_partner)
     left join lateral (select min(p.created_at) as since from vehicle_paper p where p.vehicle_id = v.id and p.checked_at is null and p.refused_at is null and p.archived_at is null) p on true
     where v.retired_at is null and ((v.cleared_at is null and v.price is not null) or v.asked_at is not null or p.since is not null)
     group by 1 order by 2 limit 50`)).rows as { org: string, since: string | Date }[]
@@ -437,4 +457,38 @@ export async function carPaperFile(paperId: string) {
   const [row] = await getAdminDB().select({ organizationId: vehiclePaper.organizationId, fileId: vehiclePaper.fileId }).from(vehiclePaper).where(eq(vehiclePaper.id, paperId)).limit(1)
   if (!row) throw fail(404, 'Paper not found')
   return row
+}
+
+// ---- Somebody applying to hire their cars out (#1120, D530)
+
+/** How far their list has come: what the application still asks for, and how many papers are in */
+export async function applicantCars(orgId: string) {
+  const [[cars, papers], rules] = await Promise.all([rowsOf(orgId), rulesNow(FLEET_RULES)])
+  const needed = carNeeds(rules).papers
+  const has = (v: VehicleRow, kind: CarPaperKind) => papers.some(p => p.vehicleId === v.id && p.kind === kind && !p.archivedAt && !p.refusedAt)
+  return { open: rules.ownersApply === 'yes', count: cars.length, unpriced: cars.filter(v => !v.price).length, papersIn: cars.reduce((n, v) => n + needed.filter(k => has(v, k)).length, 0), papersNeeded: cars.length * needed.length }
+}
+
+/** Their cars as 82Brands reads them beside the application: everything one yes covers, on one screen */
+export async function applicantFleet(org: Pick<Org, 'id' | 'placeCountry'>) {
+  const [[cars, papers], s] = await Promise.all([rowsOf(org.id), fleetSettings(org)])
+  return { types: s.types, dayFuel: s.rules.dayFuel, cars: cars.map(v => carView(v, papers, s.needs, ghanaToday())) }
+}
+
+/**
+ * 82Brands' yes to the owner is its yes to the cars read with them, each as
+ * it was read (409 when one changed or came since). In the approval's own
+ * transaction. Papers still have to be checked before any of them goes.
+ */
+export async function clearApplicantCars(tx: Tx, orgId: string, read: { id: string, seenAt: string }[], by: string) {
+  const cars = await tx.select().from(vehicle).where(and(eq(vehicle.organizationId, orgId), isNull(vehicle.retiredAt))).orderBy(asc(vehicle.id)).for('update')
+  if (!cars.length) throw fail(409, 'They have no cars on their list')
+  if (cars.length !== read.length || cars.some(v => !read.some(r => r.id === v.id && new Date(r.seenAt).toISOString() === v.updatedAt.toISOString()))) throw fail(409, 'Their cars changed since you opened the page. Reload it and read them again.')
+  if (cars.some(v => !v.price)) throw fail(409, 'One of their cars has no price')
+  const now = new Date()
+  for (const v of cars) {
+    await keepSold(tx, v.id, null, soldAs(v), 'First yes', by)
+    await tx.update(vehicle).set({ clearedAt: now, clearedBy: by }).where(eq(vehicle.id, v.id))
+  }
+  return cars.length
 }

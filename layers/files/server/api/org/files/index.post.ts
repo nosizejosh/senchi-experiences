@@ -2,10 +2,10 @@ import { Buffer } from 'node:buffer'
 import { format } from 'date-fns'
 import { count, eq } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
-import { file, organization } from '~~/server/database/schema'
+import { file, organization, vehicle } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { isApplying } from '~~/server/utils/orgApplications'
-import { APPLICANT_FILES_MAX } from '~~/layers/shared/shared/utils/orgApplication'
+import { APPLICANT_FILES_A_CAR, APPLICANT_FILES_MAX } from '~~/layers/shared/shared/utils/orgApplication'
 import { trace } from '~~/layers/activity/server/utils/trace'
 import { UploadRateLimiter } from '~~/server/services/file/rateLimiter'
 import { generateRuntimeConfig } from '~~/server/utils/runtimeConfig'
@@ -20,7 +20,7 @@ import { generateRuntimeConfig } from '~~/server/utils/runtimeConfig'
 export default defineEventHandler(async (event) => {
   const { org, user } = await requireOrgFiles(event)
   // A business 82Brands hasn't approved keeps its licence and little else (#68): anyone may sign up
-  const cap = await isApplying(org.id) ? APPLICANT_FILES_MAX : null
+  const cap = await isApplying(org.id) ? APPLICANT_FILES_MAX + APPLICANT_FILES_A_CAR * await getAdminDB().$count(vehicle, eq(vehicle.organizationId, org.id)) : null
   const full = () => createError({ statusCode: 409, statusMessage: `You can keep ${cap} files until 82Brands approves your business` })
   const keptBy = async (tx: Pick<ReturnType<typeof getAdminDB>, 'select'>) => (await tx.select({ n: count() }).from(file).where(eq(file.organizationId, org.id)))[0]?.n ?? 0
   if (cap && await keptBy(getAdminDB()) >= cap) throw full()
