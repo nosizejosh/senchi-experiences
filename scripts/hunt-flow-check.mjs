@@ -175,7 +175,7 @@ try {
   await filming.waitForFunction(() => !document.querySelector('.rec')?.disabled)
   expect(!await dark(), 'thrown away, it is on again')
   await filming.getByRole('button', { name: 'Close the camera' }).click()
-  expect(await dark(), 'and off once it closes')
+  expect(await filming.waitForFunction(() => window.lastStream.getTracks().every(t => t.readyState === 'ended'), null, { timeout: 5000 }).then(() => true, () => false), 'and off once it closes')
   expect(await h1(filming, 'Film where you found it').isVisible() && await filming.evaluate(() => document.activeElement?.textContent?.includes('Film a clip')), 'closed: back at the hunt, where they were')
 
   const lap = await phone(tokens[0], { width: 1280, height: 860 })
