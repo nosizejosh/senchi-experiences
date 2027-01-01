@@ -49,7 +49,7 @@ A photo stops at once, approved or not, when whoever added it takes it back or r
 
 ## A launch kit for a new partner
 
-A partner comes to **New partners without a launch kit** once something of theirs is on sale. Tap **Make their kit**, choose what it is about and one of the photos they uploaded, and say whether AI was used. You get a message in their voice with a link to their page. Approve it, then give them the picture and the words yourself. Bookings from their link are counted as theirs.
+A partner comes to **New partners without a launch kit** once something of theirs is on sale. Tap **Make their kit**, choose what it is about and one of the photos they uploaded, and say whether AI was used. You get a message in their voice with a link to their page. Once you approve it, the partner's owner and admins find it on their own Home under **Tell your customers**, and you can still give it to them yourself. Nobody is told, so let them know. It leaves their Home when what it is about goes off sale, its photo is taken down, you take the kit out, or the queue is switched off. Bookings from their link are counted as theirs.
 
 A photo by link can't be used. Ask them to upload one in **Experiences**.
 

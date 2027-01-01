@@ -47,6 +47,16 @@ Only your owners and admins can tap; members see what's been tapped. Taps never 
 
 Write an experience of your own, or change one you supply, under **Your experiences** in the menu. Change its days and times or close dates there too: see [34 Writing and changing your experiences](34-your-experiences.md).
 
+## Tell your customers
+
+When you are new here, 82Brands may make you a launch kit: one picture of yours and a message for your own customers. Once it is approved, your organisation's owners and admins see it on **Home** (**To answer**, if you are a host too), under **Tell your customers** (#1364).
+
+- **Share both** opens your phone's own share sheet, with the picture and the message. It shows only on a phone or computer that can share files.
+- **Download the picture**, then send it as you like. Where AI made or changed it, its file name and the message say so: leave that in.
+- **Copy the message** has your link at the end. **Copy your link** is the link alone. Bookings that come from it are counted as yours.
+
+Nothing goes out from here: you send it. The kit goes when what it is about is off sale or its photo is taken down. Ask 82Brands for another.
+
 ## Your trips
 
 **Trips** lists your stops by day: **Coming up** from today, **Past** before today. An airport pick-up shows the flight, when it lands and who's on it ("Flight KL 589, lands 16:20 · 3 people, 1 children's seat, 4 big bags"), on Home's asks and Coming up too: track the flight, and meet it at arrivals. Each says where it stands:

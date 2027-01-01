@@ -455,6 +455,8 @@ try {
   for (const path of [`${pBase}/home`, `${pBase}/trips`, `${pBase}/money`, `${pBase}/statement?host=${senchi.id}&month=2027-01&format=csv`]) {
     r = await b.call('GET', path); check(r.status === 403 && !r.text.includes(made.bookingCode), `GET ${path} as host B's owner → 403 (got ${r.status})`)
   }
+  // Its launch kit (#1364): approved for that business alone
+  for (const path of [`${pBase}/launch-kit`, `${pBase}/launch-kit/picture`]) { r = await b.call('GET', path); check(r.status === 403, `GET ${path} as host B's owner → 403 (got ${r.status})`) }
   // Who is driving (#1112, D474): another organisation's owner neither reads nor says it
   const aDriver = { name: 'Kofi Check', phone: '024 000 0086', car: 'White Hiace' }
   r = await b.call('GET', `${pBase}/drivers`); check(r.status === 403 && !r.text.includes(made.bookingCode), `read Senchi's partner's pick-ups → 403 (got ${r.status})`)
