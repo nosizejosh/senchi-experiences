@@ -4,6 +4,7 @@ import { whatsappSettings } from '~~/server/utils/whatsapp'
 import { coverTimes, runNotices } from '../utils/notices'
 import { sendComeBacks } from '../utils/comeBackSend'
 import { tellOpenings } from '../utils/openings'
+import { deleteOldIdPairs } from '../utils/whatsappIds'
 import { deleteOldChats, tellHostsAgain } from '../utils/whatsappChats'
 import { processEvent, requeueEvents, WHATSAPP_CHAT_QUEUE, WHATSAPP_EVENT_QUEUE, WHATSAPP_SWEEP_QUEUE } from '../utils/whatsappEvents'
 
@@ -23,6 +24,9 @@ export default defineNitroPlugin((nitroApp) => {
     try {
       if (!(await boss.getQueue(RETENTION_QUEUE))) await boss.createQueue(RETENTION_QUEUE, { policy: 'singleton' })
       await boss.work(RETENTION_QUEUE, async () => {
+        // First, so a failure in the chats' clear-out below can't hold this one up
+        const pairs = await deleteOldIdPairs()
+        if (pairs) console.log(`[whatsapp] ${pairs} numbers no longer joined to Meta's ids, past the months a guest's details are kept`)
         const r = await deleteOldChats()
         if (r.chats || r.events) console.log(`[whatsapp] ${r.chats} chats and ${r.events} notices past 30 days deleted`)
       })

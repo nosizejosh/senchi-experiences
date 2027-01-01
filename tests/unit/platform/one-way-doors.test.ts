@@ -1072,7 +1072,7 @@ describe('come-back messages go only to guests who agreed to offers (#1099)', ()
     expect(getTableConfig(schema.comeBack).uniqueConstraints.map(u => u.columns.map(c => c.name))).toEqual([['rule', 'person_hash']])
     // A message from them is noted as it is stored, before any job reads it
     const events = readFileSync(join(dir, 'whatsappEvents.ts'), 'utf8')
-    expect(events).toMatch(/if \(stop !== 'start' && !n\.payload\) await noteComeBackReply\(n\.from, n\.contextId, stop === 'stop'\)[\s\S]*insert\(whatsappEvent\)/)
+    expect(events).toMatch(/if \(stop !== 'start' && !n\.payload\) await noteComeBackReply\(await sameContact\(them\), n\.contextId, stop === 'stop'\)[\s\S]*insert\(whatsappEvent\)/)
   })
 
   it('each rule\'s first waits for a yes, whatever the level: perform() asks before it acts, and the runner starts it at 3', () => {

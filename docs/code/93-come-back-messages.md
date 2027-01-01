@@ -46,6 +46,6 @@ Once a year a person a rule; only with a dated yes to offers from that number; t
 
 ## Not yet
 
-- Somebody who hides their number is known only by what they quote: a STOP or a reply that quotes our message counts for the number we wrote to; one that doesn't is kept for Meta's id alone (#1350).
+- Somebody who hides their number: a STOP or a reply counts for the number we wrote to once a notice has linked it to Meta's id ([58](58-whatsapp.md#somebody-who-hides-their-number-1350-d520), D520), or when it quotes our message.
 - A box for offers at booking (#1331): until then few guests have said yes.
 - Meta sending marketing templates through its own limits: one it won't deliver shows in `message_log`, and nothing tells a person.
