@@ -78,7 +78,7 @@ The last card on the page (#664, D282). A change needs two-step sign-in and a re
 | A shared plan's names, numbers, comments and wishes for the host, after the trip | 60 days | 30 to 180 days |
 | A booking's link and trip card work after the trip (for a company on credit, the link works that long after the due day) | 60 days | 30 to 180 days |
 | A booking's link works for at least | 14 days | 7 to 60 days |
-| The AI helper's conversations, after the last message | 30 days | 7 to 60 days |
+| The AI helper's conversations, after the last message (one from WhatsApp goes with its chat there, after 30 days at the latest) | 30 days | 7 to 60 days |
 | A tester's screenshot not sent with a report | 2 days | 1 to 14 days |
 | A tester's screenshots, after the report is reviewed | 60 days | 30 to 180 days |
 | A business a scout found, after the last visit or change ([43 Scouts](43-scouts.md#how-long-a-business-is-kept)) | 12 months | 3 to 24 months |

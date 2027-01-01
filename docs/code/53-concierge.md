@@ -61,7 +61,7 @@ Help's "Ask how to do something" uses this provider, key, model, stand-in and th
 
 ## On WhatsApp (D238, D302)
 
-`conciergeWhatsAppTurn()` answers a guest's chat with the same tools, model, cap and limits (`answerAndRecord()`), its own instructions (`guests.whatsapp`: this site's trips only, short plain words, a link to plan and pay) and tools (`conciergeWhatsAppTools()`: no `change_plan`, since a chat has no plan on screen; `price_plan` names its occasion; `not_understood` counts a miss towards a person). It can't see bookings: a question about one goes to a person. Conversations are kept with `theme` `whatsapp`. Off unless `NUXT_CONCIERGE_WHATSAPP_ENABLED=true`. The chat, the handover and the Inbox: [58](58-whatsapp.md).
+`conciergeWhatsAppTurn()` answers a guest's chat with the same tools, model, cap and limits (`answerAndRecord()`), its own instructions (`guests.whatsapp`: this site's trips only, short plain words, a link to plan and pay) and tools (`conciergeWhatsAppTools()`: no `change_plan`, since a chat has no plan on screen; `price_plan` names its occasion; `not_understood` counts a miss towards a person). It can't see bookings: a question about one goes to a person. Conversations are kept with `theme` `whatsapp`, for the same days as the planner's but never longer than the chat (30 days, #1398, D546). Off unless `NUXT_CONCIERGE_WHATSAPP_ENABLED=true`. The chat, the handover and the Inbox: [58](58-whatsapp.md).
 
 ## What it couldn't find (D500)
 
