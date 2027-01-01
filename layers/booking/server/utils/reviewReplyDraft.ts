@@ -17,7 +17,7 @@ import type { replyEras, Unanswered } from './reviewReplyRead'
  */
 
 /** One turn of the job: the desk isn't asked again after it couldn't, nor once it has had this long, well inside the job's own ten minutes */
-const A_TURN_MS = 4 * 60_000
+const A_TURN_MS = 240_000
 export interface DeskTurn { until: number, stopped: boolean }
 export const deskTurn = (): DeskTurn => ({ until: Date.now() + A_TURN_MS, stopped: false })
 
