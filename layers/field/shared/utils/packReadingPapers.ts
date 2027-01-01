@@ -97,7 +97,7 @@ export function readPaperLines(reply: string): PaperRead | null {
 
 /** What a person should mind about a reading, or about what was confirmed: in the order to look */
 export function paperLooks(r: PaperRead, under: FieldPhotoKind, today: string): string[] {
-  const kinds: Record<FieldPhotoKind, readonly PackPaper[] | null> = { photo: null, licence: ['gta_licence', 'boat_registration', 'vehicle_roadworthy', 'food_hygiene'], insurance: ['insurance'] }
+  const kinds: Record<FieldPhotoKind, readonly PackPaper[] | null> = { photo: null, gate: null, licence: ['gta_licence', 'boat_registration', 'vehicle_roadworthy', 'food_hygiene'], insurance: ['insurance'] }
   const fits = !r.paper || r.paper === 'other' || kinds[under]?.includes(r.paper)
   return [
     ...r.look.map(k => PAPER_LOOKS[k]),

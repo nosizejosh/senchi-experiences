@@ -15,7 +15,7 @@ import type { ContentQueueRules } from '../../shared/utils/contentQueueRules'
 import { CARD_TITLE_WORDS } from '../../shared/utils/contentQueue'
 
 export type ContentPrompt = Extract<DeskPromptId, 'growth.photo' | 'growth.kit'>
-export interface ContentAsk { prompt: ContentPrompt, question: string, outside: OutsideContent[], /** Every number the words may hold comes from here */ known: string }
+export interface ContentAsk { prompt: ContentPrompt, question: string, /** Words only: this queue shows the desk no photo */ outside: Extract<OutsideContent, { text: string }>[], /** Every number the words may hold comes from here */ known: string }
 export interface AskedPlace { name: string, description: string | null, included: string[] }
 
 const clean = (s: string) => scrubContact(s).text
