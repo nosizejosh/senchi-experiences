@@ -1,6 +1,6 @@
 # 87 Review replies: answering what guests write, and the Google step
 
-Decision D492 (#1098). Ratings themselves are in [34](34-bookings.md#ratings-after-the-trip-742-d334-d335), the inbox in [76](76-playbooks.md#the-approvals-inbox), the clock's limit is rule R29's ([71](71-rulebook.md)). For people: [09 Ratings](../manual/09-catalogue.md#ratings).
+Decisions D492 (#1098) and D541 (#1361). Ratings themselves are in [34](34-bookings.md#ratings-after-the-trip-742-d334-d335), the inbox in [76](76-playbooks.md#the-approvals-inbox), the clock's limit is rule R29's ([71](71-rulebook.md)). For people: [09 Ratings](../manual/09-catalogue.md#ratings).
 
 ## Files
 
@@ -11,6 +11,8 @@ All in `layers/booking/`, beside the ratings.
 | `shared/utils/reviewReply.ts` | Pure: the settings (`rules.review-replies`), `googleLink()`, `offersGoogle()`, `draftReply()`, `replyProblem()`, `fillReply()`, `replyState()` |
 | `server/utils/reviewReplyRead.ts` | `unanswered()`: what guests wrote that nobody has answered. The one place that says so, for the drafts, the inbox, R29's measure and the control room |
 | `server/utils/reviewReplyWork.ts` | The job `lookAtReviews()`, `markReplySent()`, `askReplyAgain()`, what the ratings page shows |
+| `shared/utils/reviewReplyDesk.ts` | Pure: what the Growth desk is asked, and what its words are held to (`deskReplyProblem()`) |
+| `server/utils/reviewReplyDraft.ts` | `deskDraft()`: the one place that asks a model, or null for our own words |
 | `server/utils/reviewReplyApproval.ts` | The inbox's kind `review_reply` |
 | `server/utils/reviewReplyNudge.ts` | `afterRating()`: what a saved rating wakes |
 | `server/utils/reviewReplyLink.ts` | A host's Google link, and `googleStep()` for the guest's page |
@@ -33,6 +35,15 @@ Nothing in these files sends or writes to `trip_rating`: `review-reply.test.ts` 
 A rating's words are answered once a reply that covers them is `sent`, or was declined (`SETTLED`). **A `ready` one isn't an answer.** Declined words stay settled after the guest writes more; words of a dropped, undeclined reply don't. Changed stars on settled words ask for nothing new.
 
 `draftFor()` takes the booking's row lock, the one `rateTrip()` takes, and reads what waits under it, so a word saved at that moment is either in the draft or makes the next one. `copy()` asks `stillAbout()` once more.
+
+## The desk's draft (#1361)
+
+`draftFor()` always writes our own words first, under the booking's lock. Then, for a reply just made and outside any lock, `deskDraft()` may give others, and `putInInbox()` puts those in the approval instead, from `growth`. The row's own `message` stays ours until a yes: a stop in between loses nothing.
+
+- **Null is the answer to everything that goes wrong,** and our own words wait: the setting on `ours` when any of the words were written, the desk off, refused, down, or broken twice. `otherwise: true` keeps `askDesk()` from leaving a task.
+- **One turn** stops asking after a refusal or an outage, or after 4 minutes, so the job ends inside its 10.
+- **What may be said is `deskReplyProblem()`:** change it with a row in `review-reply-desk.test.ts`. The Growth desk's test set is held to it too, so a run on file no longer counts.
+- **Asked for again,** a reply has the words and the writer its last approval had.
 
 ## When it runs
 
@@ -65,4 +76,4 @@ Approving, changing, declining and copying are the inbox's own routes.
 
 ## Checks
 
-`tests/unit/booking/review-reply.test.ts`; "a yes does what was shown" in `one-way-doors.test.ts` (what the kind may reach); `scripts/review-reply-check.mjs` (smoke, rules group), with axe at both sizes.
+`tests/unit/booking/review-reply.test.ts` and `review-reply-desk.test.ts`; `tests/ai/sets/growthReply.ts` in the Growth desk's test set; "a yes does what was shown" in `one-way-doors.test.ts` (what the kind may reach); `scripts/review-reply-check.mjs` (smoke, rules group), with axe at both sizes and a stand-in model for the desk's part.
