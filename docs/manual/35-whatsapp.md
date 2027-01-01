@@ -46,7 +46,7 @@ When a guest asks to move or change a stop because of the weather, the partner g
 | Whoever is on duty | A call about a trip, with **I've got it** |
 | Your team | Alerts, to the numbers 82Brands sets |
 
-News about the weather that WhatsApp says to send later is tried again every 10 minutes while it still matters, since no text of ours reaches a number outside Ghana. When WhatsApp takes a message but the phone doesn't get it, a text goes after 30 minutes for an ask, weather news, an alert or the morning message, and after 12 hours for the rest. These times are by default; change them in System → Reminders → **WhatsApp messages**. A guest who replies **STOP** gets no more WhatsApp messages, only texts and emails; **START** turns it back on.
+News about the weather that WhatsApp says to send later is tried again every 10 minutes while it still matters, since no text of ours reaches a number outside Ghana. When WhatsApp takes a message but the phone doesn't get it, a text goes after 30 minutes for an ask, weather news, an alert or the morning message, and after 12 hours for the rest. These times are by default; change them in System → Reminders → **WhatsApp messages**. A guest who replies **STOP** gets no more WhatsApp messages, only texts and emails; **START** turns it back on. This holds too for a guest who hides their number on WhatsApp, once a delivery notice or a message has told us which number is theirs.
 
 ## When an occasion opens <!-- for: sys-admin -->
 
