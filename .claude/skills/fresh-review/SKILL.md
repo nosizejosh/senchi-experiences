@@ -114,6 +114,7 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - A `catch` that swallows a refusal as "nothing to do" looks for that one reason, and logs every other. (#1098)
 
 Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
+  - A job that cancels, moves or refunds: what happens to a payment on its way at that moment, and is a hand-over to a person written in the same transaction as the state that stops the job looking again? (#1354, #1339)
 
 ## 3. Act on it
 
