@@ -1,4 +1,4 @@
-## 2027-01-02 — The concierge's cap, read while it was being saved (#1135)
+## 2027-01-01 — The concierge's cap, read while it was being saved (#1135)
 
 | What happened | Why | Fix | Check |
 |---|---|---|---|
