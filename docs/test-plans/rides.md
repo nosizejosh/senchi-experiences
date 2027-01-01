@@ -100,3 +100,48 @@ Cars for hire: an owner's list, prices and papers, 82Brands' yes, and a ride sol
 **Steps:** System → Cars for hire → **Areas**. Take Accra off and save with a reason. Undo. Add the city `Ho` and save with a reason.
 
 **Expected:** Accra is refused while a car is priced by it: "Still used by a car: Accra. Its owner picks another first." Ho is in the owner's **Which area?** list afterwards.
+
+## E. A spreadsheet of cars
+
+### E1. Twenty cars in under five minutes · 10 min · backoffice
+**Steps:**
+1. As an owner with no cars, on a laptop, have a list of 20 cars in Excel or Google Sheets with your own column names: one row with seats `14+1`, one year `2109`, one row whose How many is `3`, one price `call`, and a column of drivers' phone numbers.
+2. Start a stopwatch. **Upload a spreadsheet**, choose it, look down **Do these match?** and tap **Check the … cars**.
+3. Save the ready ones, put the others right, and save them. Stop the watch and write the time in your report.
+
+**Expected:** 2: the phone column is **Leave it out** and says "Not read". 3: each bad cell is red with its reason: "Guests only, not the driver" with **Use 14**, "That year hasn't come yet", "The file says 3 of these. Type this one's plate" twice, and "An amount in cedis". All 20 are on the list in under five minutes.
+
+### E2. Upload it again · 5 min · backoffice
+**Steps:** Change one car's colour and another's day price in the file, add one car, take one out. Upload it.
+
+**Expected:** "2 change" with the old words struck through beside the new, "1 is new", the rest "are the same", and "1 isn't in your file. It stays as it is". After saving there is one more car and none twice.
+
+### E3. A new number plate · 3 min · backoffice
+**Steps:** In the file, change a car's plate to one that isn't on the list. Upload it and tap **Same car, new plate**.
+
+**Expected:** "It looks like your …, which isn't in this file." After saving, the same car has the new plate, and the list is no longer.
+
+### E4. Our sheet and back · 3 min · backoffice
+**Steps:** **Get our sheet**, open it in Excel or Google Sheets, save it without a change, and upload it.
+
+**Expected:** It has every car. "Every car in it is as it is on your list."
+
+### E5. Type and paste · 5 min · backoffice
+**Steps:** On a laptop, change a colour in the sheet and press Enter. Copy two rows without headings from Excel (type, seats, make, model, year, colour, plate), the second with no plate, and paste them in the last row's first cell. Save.
+
+**Expected:** Enter goes down to the next car's colour. "Row … needs its number plate before it saves". The changed car and the first new one are saved; the second is still there.
+
+### E6. One price for several · 3 min · backoffice
+**Steps:** **Prices**, pick three cars, **By distance**, `8` and `120`, save.
+
+**Expected:** All three say "GH₵8 a kilometre, GH₵120 at least". Cars 82Brands has said yes to say "A change is waiting for 82Brands" and keep their old price.
+
+### E7. Not a spreadsheet · 2 min · backoffice
+**Steps:** Upload a photo, then a file over 2 MB.
+
+**Expected:** "Choose an .xlsx or .csv file…", then "That file is over 2 MB. Save only the sheet with your cars."
+
+### E8. On a phone · 5 min · backoffice
+**Steps:** On a phone, **Your cars** → **Upload a spreadsheet** with two or three cars, one of them with seats `14+1`.
+
+**Expected:** The same two looks, one under the other, nothing wider than the screen. Only the cells that are wrong are shown to fill in.
