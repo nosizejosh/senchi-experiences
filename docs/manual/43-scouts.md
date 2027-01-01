@@ -100,13 +100,15 @@ Never tick, type or sign for them. If a line is wrong, stop, change the pack and
 
 ## Switching signing on
 
-It is off. **Leave it off on the live site until the lawyer has said that the words, and this way of signing, are enough.** Until then sign on paper, and put the day under **Signed on** on the partner's page.
+It is off. **Leave it off on the live site until the lawyer has said that the words, and this way of signing, are enough.** Until then sign on paper, and put the day under **Signed on** on the partner's page. That needs two-step sign-in, and can't be a day still to come.
 
 1. Open **System → Agreements**. Under **Scouts' own numbers**, add each scout's mobile. Ring it first, so you know it is theirs. A partner's code never goes to one of these, or to one they had before. No partner of a scout with no number here can sign, and you can't sign for anyone until every scout has one.
 2. At the bottom set **Sign on a phone** to **On**, and save with a reason. You need two-step sign-in.
 3. On the live site, also set **The lawyer has said yes** to **Yes**. It still stays off while the words are marked a draft: that mark goes with an update, once the lawyer has read them.
 
 While it is on, nothing new of any partner goes on sale without an agreement both have signed, here or on paper.
+
+A product made from a pack also has to pay the partner a price that was signed. To change what we pay, have the scout change the pack and the partner sign again, sign it yourself, and then change the rate on the product. The same goes for a price the partner sent from its own login, before the product goes back on sale once it has come off. How we pay a partner, net rate or commission, can't be changed while something it signed for here is on sale.
 
 ## Signing for us
 
@@ -123,6 +125,7 @@ When a scout leaves, their number stays refused. **Forget** under **No longer sc
 ## When an agreement looks wrong
 
 - **A product won't go on sale.** Its page says why: who hasn't signed, or that what they offer changed since. One that didn't come from a scout's pack needs the paper agreement.
+- **"What we pay isn't what the partner signed".** The product's rate, or what it is per, isn't one in the agreement. Put back the one it names, or have them sign the new price.
 - **"Their agreement in Catalogue says something else".** Put the cancellation terms, the day the price holds until, or the days they keep guests' details right on the partner's page, or sign on paper.
 - **Nothing in the list to choose.** Add the partner in Catalogue, with an agreement in force and paid by net rate. A partner paid by commission signs on paper.
 - **Their copy didn't go.** Tap **Text their copy again**, or send them the PDF.

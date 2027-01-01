@@ -73,7 +73,7 @@ const r = await askDesk({
 - **Give it a photo we drew ourselves** (`layers/files`): one straight from a phone can hold where it was taken.
 - Nothing can be scrubbed out of it, so the desk's instructions say what may be written down, and your code keeps only what it knows how to read.
 - It goes between marks of its own, before the words, and `outside-photo.v1.ts` is added after `outside-content.v1.ts`.
-- **Refused before the model is asked:** `no_photos` (not that desk), `photos_off`, `photo_limits` (more, or larger, than System → AI desks allows), `not_a_photo`, `photo_in_question`.
+- **Refused before the model is asked:** `no_photos` (not that desk), `photos_off`, `photo_limits` (more, or larger, than System → AI desks allows), `not_a_photo`, `photo_in_question`. R34 counts the first and the last: the rest are settings and bad files, not a desk reaching past its list (#1330).
 - `messages` comes back without it. On a call that follows, pass it again.
 - `deskSees(desk)` says why it can't be shown one now, for a page that offers it.
 - Its tokens are in the provider's own count, so they are under the desk's cap like the rest.
