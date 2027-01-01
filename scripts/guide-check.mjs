@@ -220,7 +220,7 @@ try {
   check(!/maps\.google|google\.com\/maps|\/at\/|geo:|"GeoCoordinates"|Directions/.test(page), 'nor a map link, a gate link or directions')
   const data = seen[`/api/guide/places/${slug}`].json
   check(data.town === 'Senchi' && !data.book && !data.price && !('lat' in data), `it says only the nearest town (${data.town})`)
-  const town = seen[`/api/guide/in/${areaSlug}`].json.map.towns[0]
+  const town = seen[`/api/guide/in/${areaSlug}`].json.map.towns.find(t => t.name === 'Senchi') ?? { name: '', lat: 0, lng: 0 }  // the towns come in the places' order, which other areas' places can change
   check(town.name === 'Senchi' && Math.abs(town.lat - PIN.lat) > 0.001 && !seen[`/api/guide/in/${areaSlug}`].json.map.pins.length, `its glow is the town's own middle, and it has no pin (${town.lat}, ${town.lng})`)
   check(page.includes(TITLE) && page.indexOf('Go out on the Volta after dark') < page.indexOf('What happens') && /can't book it yet|can&#39;t book it yet/.test(page), 'the page answers first, and says it can\'t be booked yet')
   const ld = [...page.matchAll(/<script[^>]*ld\+json[^>]*>(.*?)<\/script>/gs)].flatMap(m => JSON.parse(m[1])['@graph'])
@@ -401,7 +401,7 @@ try {
     await ctx.setOffline(true)
     await p1.goto(`${H}/guide/in/${areaSlug}`)
     await p1.getByText(/No signal\. This is the guide as I had it at \d{1,2}:\d\d (this|yesterday|on)/).waitFor({ timeout: 15_000 })
-    check(await p1.getByText('I need a signal to check a day and book it.').isVisible() && await p1.getByText('I keep your number on this phone and send it later.').isVisible(), 'the guide opens from the phone, says how old it is, and what needs a signal')
+    check(await p1.getByText('I need a signal to check a day and book it.').isVisible() && await p1.getByText('I keep your number on this phone and send it later.').first().isVisible(), 'the guide opens from the phone, says how old it is, and what needs a signal (the line is once per place kept on the phone)')
     if (SHOTS) await p1.screenshot({ path: `${SHOTS}/guide-offline-phone.png`, fullPage: true })
     await p1.getByRole('button', { name: /on the map/ }).click()
     await p1.getByText('The map didn\'t load').waitFor()
