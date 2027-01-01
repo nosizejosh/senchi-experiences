@@ -72,6 +72,8 @@ export const COVERED = [
   'partner/[slug]/lines/[id]/contact.get.ts',
   'partner/[slug]/drivers/index.get.ts',
   'partner/[slug]/drivers/[id].put.ts',
+  'partner/[slug]/drivers/[id]/cars/index.get.ts',
+  'partner/[slug]/drivers/[id]/cars/index.put.ts',
   'partner/[slug]/drivers/[id]/gate.post.ts',
   'partner/[slug]/gate/index.get.ts',
   'partner/[slug]/gate/index.post.ts',
