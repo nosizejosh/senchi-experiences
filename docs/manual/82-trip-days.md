@@ -76,6 +76,14 @@ What people typed is removed after the guest asks to be forgotten or their detai
 
 **Open an issue**, for a sys-admin, turns a problem with our site into a GitHub issue. Read the words first and take out any name: more people see an issue than this page. The scout, the place and the photo stay here.
 
+**What came up this week**, for sys-admins, puts reports that are about the same thing together. The Supply desk (AI) does it each Monday for the week before, once you switch on **Sort the week's reports by what they are about** in **System → Scouts** and the Supply desk in **System → AI desks**.
+
+1. Read the groups. Tap a report to go to it.
+2. **Sort again** does it now, for the last 7 days.
+3. **I've read it** folds it away.
+
+It is a draft, and it changes nothing. Reports about a guest or safety are never given to the AI: they are under **Not read by AI**.
+
 Somebody on duty who isn't a sys-admin sees safety reports, the kinds that go to whoever is on duty, and any they were called about.
 
 ## Runbooks

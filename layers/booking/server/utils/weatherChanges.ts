@@ -54,6 +54,7 @@ import { linkKeep } from './retentionPeriods'
 import { refreshBookingTaxes } from './bookingTaxes'
 import { changesOwedBack } from './changesOwedBack'
 import { getSplitSettings } from './splitSettings'
+import { rewardAfter, type TripChange } from '../../../organisers/server/utils/organiserReward'
 import { prepareRefund, refundTooSmall, sendPlan, sendRefund, type PreparedRefund } from './refundPayment'
 import { changeTemplate } from '../../../messaging/shared/utils/partnerMessages'
 import { BookingError } from './submitBooking'
@@ -167,7 +168,7 @@ export interface NextDayOffer { toDate: string, toTime: string, toDay: number, e
 /** This stop and the others of the last day the weather hits, moved in one change with the one more night (#1008, D463) */
 export interface TogetherOffer { stops: Array<{ product: string, label: string, toTime: string, count: Count | null }>, addedPesewas: number, refundPesewas: number, differencePesewas: number, yourPartPesewas: number | null, suppliers: string[] }
 export interface SwapOffer { product: string, label: string, toTime: string, pricePesewas: number, refundPesewas: number, differencePesewas: number, yourPartPesewas: number | null, supplier: string }
-export interface ChangeOffers { why: string | null, /** A booking paid in shares (#642, D288): who pays what is more; null for any other */ shares: 'organiser' | 'everyone' | null, nextDay: NextDayOffer | null, swaps: SwapOffer[], nextDayWhy: string | null, /** Another stop's change is adding the night this one needs too (#901, D397): said on the guest's card */ nextDayWaits: boolean }
+export interface ChangeOffers { why: string | null, /** A booking paid in shares (#642, D288): who pays what is more; null for any other */ shares: 'organiser' | 'everyone' | null, nextDay: NextDayOffer | null, swaps: SwapOffer[], nextDayWhy: string | null, /** Another stop's change is adding the night this one needs too (#901, D397): or nothing can be offered without a person (#1334). Said on the guest's card */ nextDayWaits: boolean }
 
 interface Loaded { b: BookingRow, l: LineRow, outdoors: boolean, lat: number | null, lng: number | null, minutes: number | null, rain: number | null, wind: number | null, kind: string | null }
 
@@ -243,6 +244,21 @@ async function staysOf(db: Db | Tx, b: BookingRow): Promise<Array<{ line: LineRo
   return staysOnLastNight(lines, b.nights ?? 0).map(line => ({ line, share: few.get(line.productSlug) ?? null }))
 }
 
+/** A choice left out because the organiser's place leaves no room for it (#1334): a person has to arrange it. In the guest's words, with nothing in them about our margin */
+const ASK_A_PERSON = 'There are other ways to keep this stop dry, but I can\'t change this trip\'s price by that much on my own. Ask us, and we\'ll arrange it.'
+
+/** What a choice would do to the organiser's place on a shared plan (#1334, D493): one that would leave the trip under what is owed, or take back what the plan promised, isn't offered */
+async function leavesRoom(db: Db | Tx, s: Loaded, o: { stops: Array<{ lineId: string, price: Priced }>, added: Priced[], swapRefundPesewas?: number, differencePesewas: number }): Promise<boolean> {
+  const change: TripChange = {
+    // A moved stop keeps its partner's rate, as `applyChange()` saves it
+    lines: new Map(o.stops.map(x => [x.lineId, { units: x.price.units, amountPesewas: x.price.amountPesewas }])),
+    added: o.added.map(p => ({ amountPesewas: p.amountPesewas, units: p.units, unitNetPesewas: p.unitNetPesewas, netPesewas: null, supplierOrganizationId: p.supplierId, productId: p.productId })),
+    ...(o.swapRefundPesewas == null ? {} : { swapped: { lineId: s.l.id, refundPesewas: o.swapRefundPesewas } }),
+    totalPesewas: Math.max(100, (tripTotal(s.b) ?? 0) + o.differencePesewas)
+  }
+  return !await rewardAfter(db, s.b, change)
+}
+
 /**
  * The two kinds of choice for a weather-hit stop, each priced by the server
  * (D261). The next day: the same departure the day after, under the lines
@@ -275,6 +291,7 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
   // One more night is added once (#901, D397): while another stop's change is adding it, this one waits, then moves inside the longer trip
   const adding = nd?.kind === 'extend' ? await addingNight(db, b.id) : null
   let waits = false
+  let leftOut = false
   if (!nd) {
     nextDayWhy = rules.nextDayMoves === 0
       ? 'Moving to the next day isn\'t offered here. Ask us if you\'d like to change the date.'
@@ -321,17 +338,22 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
         const supplierIds = [l.supplierOrganizationId ?? b.organizationId, ...nights.map(x => x.supplierId)]
         const n = await orgNames(supplierIds)
         // The other stops of the last day the weather hits, with the same one more night (#1008, D463)
-        const also = nd.kind === 'extend' ? await alsoMoving(db, s, toDate, now, rules) : []
+        let also = nd.kind === 'extend' ? await alsoMoving(db, s, toDate, now, rules) : []
+        const fits = (list: AlsoMoved[], differencePesewas: number) => leavesRoom(db, s, { stops: [{ lineId: l.id, price: newStop }, ...list], added: nights.map(x => x.price), differencePesewas })
         const allAdded = added + also.reduce((n, a) => n + a.price.amountPesewas, 0)
         const allRefund = refund + also.reduce((n, a) => n + a.wasPesewas, 0)
         const allMoney = changeMoney({ totalBeforePesewas: total, addedPesewas: allAdded, refundPesewas: allRefund, netPaidPesewas: paid })
+        if (also.length && !await fits(also, allMoney.differencePesewas)) also = []
         const alsoNames = await orgNames(also.map(a => a.supplierId))
         const together: TogetherOffer | null = also.length
           ? { stops: also.map(a => ({ product: a.product, label: a.label, toTime: a.time, count: a.count })), addedPesewas: allAdded, refundPesewas: allRefund, differencePesewas: allMoney.differencePesewas, yourPartPesewas: partOf(allMoney.differencePesewas), suppliers: [...new Set([...supplierIds.map(id => n.get(id) ?? ''), ...also.map(a => alsoNames.get(a.supplierId) ?? '')])] }
           : null
         if (also.length) priced.set('together', { stop: newStop, nights, also })
-        nextDay = { together, toDate, toTime: time, toDay: nd.toDay, extraNight: nd.kind === 'extend', stayLabel: nights.length ? names(nights.map(x => x.label)) : null, severalStays: nights.length > 1, rainMm: weather.rainMm, windKmh: weather.windKmh, addedPesewas: added, refundPesewas: refund, differencePesewas: money.differencePesewas, yourPartPesewas: partOf(money.differencePesewas), count: countOf(l, newStop), nightCount: nightCountOf(nights), suppliers: [...new Set(supplierIds.map(id => n.get(id) ?? ''))] }
-        priced.set('next_day', { stop: newStop, nights })
+        if (await fits([], money.differencePesewas)) {
+          nextDay = { together, toDate, toTime: time, toDay: nd.toDay, extraNight: nd.kind === 'extend', stayLabel: nights.length ? names(nights.map(x => x.label)) : null, severalStays: nights.length > 1, rainMm: weather.rainMm, windKmh: weather.windKmh, addedPesewas: added, refundPesewas: refund, differencePesewas: money.differencePesewas, yourPartPesewas: partOf(money.differencePesewas), count: countOf(l, newStop), nightCount: nightCountOf(nights), suppliers: [...new Set(supplierIds.map(id => n.get(id) ?? ''))] }
+          priced.set('next_day', { stop: newStop, nights })
+        }
+        else leftOut = true
       }
     }
   }
@@ -362,8 +384,17 @@ export async function changeOffers(bookingId: string, stop: { product: string, d
   const sn = await orgNames(picked.map(p => p.supplierId))
   for (const p of picked) {
     const money = changeMoney({ totalBeforePesewas: total, addedPesewas: p.pricePesewas!, refundPesewas: refund, netPaidPesewas: paid })
+    if (!await leavesRoom(db, s, { stops: [], added: [p.priced!], swapRefundPesewas: refund, differencePesewas: money.differencePesewas })) {
+      leftOut = true
+      continue
+    }
     swaps.push({ product: p.slug, label: p.name, toTime: time, pricePesewas: p.pricePesewas!, refundPesewas: refund, differencePesewas: money.differencePesewas, yourPartPesewas: partOf(money.differencePesewas), supplier: sn.get(p.supplierId) ?? '' })
     priced.set(`swap:${p.slug}`, { swap: p.priced! })
+  }
+  // Nothing it can offer by itself (#1334): the guest is told to ask, where the card says what waits
+  if (leftOut && !nextDay && !waits && !swaps.length) {
+    nextDayWhy = ASK_A_PERSON
+    waits = true
   }
   return { why: null, shares, nextDay, nextDayWhy, nextDayWaits: waits, swaps, loaded: s, rules, priced }
 }

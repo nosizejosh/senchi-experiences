@@ -23,6 +23,8 @@ import { leftFor } from './owed'
 import { changesOwedBack, changesUnsent, owedBackPesewas } from './changesOwedBack'
 import { cantMove, moveMoney, netAfterMove, staffPriced } from '../../shared/utils/move'
 import { daysBetween, lineNetPesewas } from '../../shared/utils/payouts'
+import { rewardAfter } from '../../../organisers/server/utils/organiserReward'
+import { rewardChangeKey } from '../../../organisers/shared/utils/organiserReward'
 import { BookingError } from './submitBooking'
 import { groupLooksAgain } from './weatherPlans'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -43,7 +45,9 @@ export const moveBody = z.object({
   /** The in-stay orders the box said will be cancelled and refunded (#793, D366), by id: any others, and nothing moves */
   ordersOff: z.array(z.string().uuid()).max(200).optional(),
   /** The shares the box said will change (#965, D393), payer number to pesewas more or less: anything else, and nothing moves */
-  shares: z.record(z.string().regex(/^\d{1,3}$/), z.number().int()).optional()
+  shares: z.record(z.string().regex(/^\d{1,3}$/), z.number().int()).optional(),
+  /** What the box said the new day does to the organiser's reward, ticked by staff (#1334): without it, or if it has changed, nothing moves */
+  reward: z.string().max(40).optional()
 })
 export type MoveBody = z.infer<typeof moveBody>
 
@@ -148,6 +152,18 @@ export async function planMove(organizationId: string, code: string, input: { da
   // A group paying in shares (#965, D393): the shares follow the new total, by the host's rule of the day it is moved
   const sharesBy: SharesBy | null = b.split && booked ? { by: (await rulesNow(HOST_BOOKING_RULES, b.organizationId)).groupMoves, min: (await getSplitSettings()).minSharePesewas } : null
   const shares = sharesBy && result.totalPesewas != null ? await movedShares(db, b.id, result.totalPesewas, sharesBy, payments, refunds, off) : null
+  // The organiser's place, given or promised (#1334, D493): staff are told when the new day has no room for it. A kept price keeps what everyone is paid too
+  const rewardNow = keepPrice || !plan || result.totalPesewas == null
+    ? null
+    : await rewardAfter(db, b, {
+        lines: new Map(lines.flatMap((l) => {
+          const p = planned.get(l.id)
+          return p ? [[l.id, { units: p.units, amountPesewas: p.amountPesewas, ...p.pay }] as const] : []
+        })),
+        totalPesewas: result.totalPesewas,
+        priceOffPesewas: priceOff,
+        organiserChangePesewas: shares?.parts.find(c => c.number === 1)?.changePesewas
+      })
   const withPartner = (id: string | null) => !!id && id !== b.organizationId
   const partners = lines.some(l => withPartner(l.supplierOrganizationId)) || [...orders.going.map(g => g.item), ...orders.off].some(i => withPartner(i.supplierOrganizationId))
   return {
@@ -182,6 +198,8 @@ export async function planMove(organizationId: string, code: string, input: { da
       counts: countChanges(lines, planned).map(({ label, from, to }) => ({ label, from, to })),
       /** Paid in shares (#965, D393): whose share changes, and by how much. First names, for staff */
       shares: (shares?.parts ?? []).map(p => ({ number: p.number, name: p.number === 1 ? b.contactName.split(' ')[0] || 'The organiser' : shares!.payers.find(x => x.number === p.number)?.name?.split(' ')[0] || `Payer ${p.number}`, organiser: p.number === 1, changePesewas: p.changePesewas })),
+      /** The organiser's place, given or promised, has no room on the new day (#1334): what staff tick is `key` */
+      reward: rewardNow ? { ...rewardNow, key: rewardChangeKey(rewardNow) } : null,
       /** Partners paid more or less on the new day (#835, D364), for staff to agree with them */
       partnerPay: keepPrice ? [] : lines.flatMap((l) => {
         const p = planned.get(l.id)
@@ -209,6 +227,8 @@ export async function moveBooking(organizationId: string, code: string, input: M
   if (preview.needsPartners && !input.partnersAgreed) throw new BookingError(400, 'Agree the new day with every partner on the booking first, then tick that you have.', { needsPartners: true })
   // Money goes back only for what the box said would
   if ([...input.ordersOff ?? []].sort().join() !== orders.off.map(i => i.id).sort().join()) throw new BookingError(409, 'What happens to the guest\'s orders changed since you looked. Look at the box again, then move it.', { orders: true })
+  // What the plan promised, or what is owed, changes only on a person's word for exactly that (#1334)
+  if ((preview.reward?.key ?? '') !== (input.reward ?? '')) throw new BookingError(409, 'The new day has no room for the organiser\'s reward, or it has room again. Look at the box again, then move it.', { reward: true })
   const delta = daysBetween(b0.onDate, input.date)
   const db = getAdminDB()
   const shareParts = await db.transaction(async (tx) => {
@@ -256,7 +276,9 @@ export async function moveBooking(organizationId: string, code: string, input: M
       depositPesewas: preview.depositPesewas,
       balancePesewas: preview.balancePesewas,
       balanceDueDate: preview.balanceDueDate,
-      quoteValidUntil: preview.quoteValidUntil
+      quoteValidUntil: preview.quoteValidUntil,
+      // So the plan says why the place it promised won't be free (#1334)
+      ...(preview.reward?.kind === 'lost' ? { rules: sql`jsonb_set(${booking.rules}, '{organiser_reward,dayChanged}', '1')` } : {})
     }).where(eq(booking.id, b!.id))
     // New prices on the new date: the taxes in them, under the booking's own terms (#549, D215)
     await refreshBookingTaxes(tx, b!.id)
@@ -268,7 +290,7 @@ export async function moveBooking(organizationId: string, code: string, input: M
     action: 'booking.date_changed',
     userId: by.userId,
     subject: { type: 'booking', id: code },
-    facts: { from: b0.onDate, to: input.date, reason: input.reason, totalFromPesewas: b0.totalPesewas, totalToPesewas: preview.totalPesewas, priceKept: preview.priceKept, ...(preview.priceOffPesewas ? { priceOffPesewas: preview.priceOffPesewas } : {}), ...(shareParts.length ? { payers: shareParts.length } : {}), ...(orders.going.length ? { items: orders.going.length } : {}), ...(orders.off.length ? { refunds: orders.off.length } : {}), ...(preview.status !== b0.status ? { status: preview.status } : {}) },
+    facts: { from: b0.onDate, to: input.date, reason: input.reason, totalFromPesewas: b0.totalPesewas, totalToPesewas: preview.totalPesewas, priceKept: preview.priceKept, ...(preview.priceOffPesewas ? { priceOffPesewas: preview.priceOffPesewas } : {}), ...(preview.reward ? { reward: 'no_longer_fits', ...(preview.reward.kind === 'short' && preview.reward.shortPesewas ? { belowOwedPesewas: preview.reward.shortPesewas } : {}) } : {}), ...(shareParts.length ? { payers: shareParts.length } : {}), ...(orders.going.length ? { items: orders.going.length } : {}), ...(orders.off.length ? { refunds: orders.off.length } : {}), ...(preview.status !== b0.status ? { status: preview.status } : {}) },
     // What the guest had ordered for the stay, by name: what came along and what went back
     words: { about: [...orders.going.map(g => `${g.item.label} moved`), ...orders.off.map(i => `${i.label} off`)].join(', ') }
   })
