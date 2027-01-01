@@ -112,6 +112,24 @@ describe('an affiliate\'s statement (#533, D228)', () => {
     expect(statementCsv(st).split('\r\n')[1]).toBe('2027-03-06,SNCH-AB12CD,Booking by their link,Affiliate share,1,40.00,100,40.00,PO-20270405-02,paid,2027-04-06,Paystack transfer,snch_po_x')
     expect(statementCsv(st).split('\r\n')[2]).toBe('2027-03-29,SNCH-EF34GH,Booking by their link,Affiliate share,1,25.00,100,25.00,,owed,,,')
   })
+  it('a tip\'s reward is a line of its own, whole however long the place\'s name is, and the month adds up to what was paid (#1374)', () => {
+    const tip = { onDate: '2027-03-08', bookingCode: '', label: 'Tip: The Very Long Name Of A Weaving House Beyond Adukrom Junction. Guests can book it', kind: 'tip', units: 1, unitNetPesewas: 5000, keepsPercent: 100, amountPesewas: 5000, payout: 'PO-20270405-02', status: 'paid', paidOn: '2027-04-06', method: 'manual', reference: 'MOMO12345' }
+    const both = { ...st, rows: [...st.rows, tip], totals: { owedPesewas: 11_500, paidPesewas: 9000, stillOwedPesewas: 2500 } }
+    expect(statementCsv(both).split('\r\n')[3]).toBe('2027-03-08,,Tip: The Very Long Name Of A Weaving House Beyond Adukrom Junction. Guests can book it,Tip reward,1,50.00,100,50.00,PO-20270405-02,paid,2027-04-06,mobile money,MOMO12345')
+    const lines = statementLines(both)
+    const at = lines.findIndex(l => l.startsWith('2027-03-08 '))
+    expect(lines.slice(at, at + 4)).toEqual([
+      '2027-03-08 Tip: The Very Long Name Of A Weaving Hous~      1      50.00   100%        50.00',
+      '           e Beyond Adukrom Junction. Guests can book it',
+      '           PO-20270405-02: paid 2027-04-06 by mobile money',
+      '           ref MOMO12345'
+    ])
+    expect(lines.find(l => l.startsWith('2027-03-06 '))!.length).toBe(lines[at]!.length)
+    expect(lines.every(l => l.length <= PDF_LINE)).toBe(true)
+    expect(lines.join('\n')).toContain('dated the day it was given')
+    // Nobody without one reads about tips
+    expect(statementLines(st).join('\n')).not.toMatch(/told us of/)
+  })
   it('a partner\'s statement is unchanged', () => {
     expect(statementLines({ ...st, payee: undefined, partner: 'Dodi World' })[0]).toBe('Partner: Dodi World')
   })

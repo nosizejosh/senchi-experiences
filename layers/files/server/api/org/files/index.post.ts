@@ -1,7 +1,5 @@
 import { Buffer } from 'node:buffer'
-import { format } from 'date-fns'
 import { count, eq } from 'drizzle-orm'
-import { v7 as uuidv7 } from 'uuid'
 import { file, organization } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { isApplying } from '~~/server/utils/orgApplications'
@@ -40,11 +38,8 @@ export default defineEventHandler(async (event) => {
     if (!(await limiter.checkAndIncrement(user.id)).allowed) throw createError({ statusCode: 429, statusMessage: 'Too many uploads; try again in a minute' })
   }
 
-  const storage = await orgFileStorage()
-  const id = uuidv7()
-  const key = `org/${org.id}/${format(new Date(), 'yyyy-MM')}/${id}.${ORG_FILE_TYPES[type]}`
-  const { path } = await storage.upload(Buffer.from(part.data), key, type)
-  const name = safeFileName(part.filename ?? '', type)
+  const kept = await keepOrgFile({ organizationId: org.id, bytes: Buffer.from(part.data), type, name: part.filename ?? '', uploadedBy: user.id })
+  const id = kept.row.id
   let row
   try {
     // Counted again under a lock on the organisation, so uploads side by side can't pass the cap
@@ -53,15 +48,11 @@ export default defineEventHandler(async (event) => {
         await tx.select({ id: organization.id }).from(organization).where(eq(organization.id, org.id)).for('update')
         if (await keptBy(tx) >= cap) throw full()
       }
-      return await tx.insert(file).values({
-      id, organizationId: org.id, originalName: name, fileName: key, mimeType: type,
-      fileType: type.startsWith('image/') ? 'image' : 'application', size: part.data.length,
-      path, url: null, storageProvider: storage.name, uploadedBy: user.id, isActive: true
-      }).returning({ id: file.id, name: file.originalName, type: file.mimeType, size: file.size, createdAt: file.createdAt })
+      return await tx.insert(file).values(kept.row).returning({ id: file.id, name: file.originalName, type: file.mimeType, size: file.size, createdAt: file.createdAt })
     })
   } catch (err) {
     // No row, no file: take the stored copy away again
-    await storage.delete(path).catch(() => {})
+    await kept.undo()
     throw err
   }
 

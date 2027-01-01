@@ -25,6 +25,8 @@ export interface FieldReportRules {
   locationDays: number
   /** What was typed and the photo go this long after a report is closed */
   wordsMonths: number
+  /** Each Monday the Supply desk sorts the week's reports about partners and the site (#1328, D540) */
+  weekly: 'off' | 'on'
 }
 
 export const FIELD_REPORT_RULES: RuleGroup<FieldReportRules> = {
@@ -44,9 +46,10 @@ export const FIELD_REPORT_RULES: RuleGroup<FieldReportRules> = {
     { key: 'backBy', kind: 'number', label: 'A check-in offers to be back by', help: 'The scout can choose another time.', unit: 'time', min: 12 * 60, max: 22 * 60, step: 15 },
     { key: 'graceMinutes', kind: 'number', label: 'Not checked out: call whoever is on duty after', help: 'From the time they said, or from when their check-in reached us if that is later.', unit: 'minutes', min: 5, max: 180 },
     { key: 'locationDays', kind: 'number', label: 'Delete where a scout was after', help: 'The place, where they said they were going and the number to ring them on.', unit: 'days', min: 1, max: 90 },
-    { key: 'wordsMonths', kind: 'number', label: 'Delete what was written, and the photo, after a report is closed by', help: 'What kind it was and how long it took stay.', unit: 'months', min: 1, max: 24 }
+    { key: 'wordsMonths', kind: 'number', label: 'Delete what was written, and the photo, after a report is closed by', help: 'What kind it was and how long it took stay.', unit: 'months', min: 1, max: 24 },
+    { key: 'weekly', kind: 'choice', label: 'Sort the week\'s reports by what they are about', help: 'Each Monday the Supply desk (AI) puts reports about partners and the site that go together in groups, for a sys-admin to read. Guests\' and safety reports never go to it. It needs the Supply desk on, in System → AI desks.', options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }] }
   ],
-  defaults: { open: 'off', safetyMinutes: 15, nowMinutes: 30, todayMinutes: 240, laterHours: 48, aDay: 30, backBy: 18 * 60, graceMinutes: 30, locationDays: 30, wordsMonths: 12 },
+  defaults: { open: 'off', safetyMinutes: 15, nowMinutes: 30, todayMinutes: 240, laterHours: 48, aDay: 30, backBy: 18 * 60, graceMinutes: 30, locationDays: 30, wordsMonths: 12, weekly: 'off' },
   cross: s => s.nowMinutes > s.todayMinutes ? '"Right now" can\'t take longer than "Today".' : s.todayMinutes > s.laterHours * 60 ? '"Today" can\'t take longer than "When you can".' : null
 }
 
