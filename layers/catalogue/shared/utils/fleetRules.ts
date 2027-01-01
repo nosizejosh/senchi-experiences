@@ -15,6 +15,9 @@ export interface FleetRules {
   oldestYears: number
   /** Photos of one car */
   mostPhotos: number
+  /** Rows of a spreadsheet read at once, and how big its file may be, in MB (D529) */
+  sheetRows: number
+  sheetMb: number
   /** yes | no: must be on file, checked and in date before a car can go */
   needsInsurance: string
   needsRoadworthy: string
@@ -38,10 +41,12 @@ export const FLEET_RULES: RuleGroup<FleetRules> = {
     { key: 'mostSeats', kind: 'number', label: 'Seats for guests in one vehicle', unit: 'count', min: 10, max: 120 },
     { key: 'oldestYears', kind: 'number', label: 'The oldest a car may be, in years', help: 'Counted from the year it was made.', unit: 'count', min: 5, max: 60 },
     { key: 'mostPhotos', kind: 'number', label: 'Photos of one car', unit: 'count', min: 1, max: 12 },
+    { key: 'sheetRows', kind: 'number', label: 'Rows read from one spreadsheet', unit: 'count', min: 20, max: 1000 },
+    { key: 'sheetMb', kind: 'number', label: 'The biggest spreadsheet, in MB', unit: 'megabytes', min: 1, max: 10 },
     { key: 'needsInsurance', kind: 'choice', label: 'A car needs insurance in date to go', options: YES_NO },
     { key: 'needsRoadworthy', kind: 'choice', label: 'A car needs its DVLA roadworthy certificate in date to go', options: YES_NO },
     { key: 'selfDrive', kind: 'choice', label: 'Guests may hire a car without a driver', help: 'Keep it at No until the insurer has said in writing that guests may drive.', options: YES_NO },
     { key: 'dayFuel', kind: 'choice', label: 'Fuel on a day\'s hire', help: 'Said beside every price by the day, to the owner and the guest. By distance and on a meter, fuel is in the price.', options: [{ value: 'guest', label: 'The guest pays for it' }, { value: 'owner', label: 'It is in the price' }] }
   ],
-  defaults: { mostCars: 200, mostSeats: 80, oldestYears: 30, mostPhotos: 6, needsInsurance: 'yes', needsRoadworthy: 'yes', selfDrive: 'no', dayFuel: 'guest' }
+  defaults: { mostCars: 200, mostSeats: 80, oldestYears: 30, mostPhotos: 6, sheetRows: 300, sheetMb: 2, needsInsurance: 'yes', needsRoadworthy: 'yes', selfDrive: 'no', dayFuel: 'guest' }
 }
