@@ -349,7 +349,8 @@ export const RULEBOOK: BusinessRule[] = [
     limits: [{ key: 'days', kind: 'number', label: 'At most', unit: 'days', min: 1, max: 60 }],
     defaults: { days: 7 },
     checked: 'daily', response: 'Put the tips that wait at the top of the list and tell whoever sent them.',
-    level: [on('level', 'A tip waiting longer', 2)], owner: PLATFORM_OWNER
+    level: [on('level', 'A tip waiting longer', 2)], owner: PLATFORM_OWNER,
+    built: [{ what: 'A tip that waits longer goes to the top of System → Tips; once that is switched on there, whoever sent it is told, once, that we are still looking', code: 'layers/field/server/utils/tipLate.ts', decision: 'D539' }]
   },
   {
     id: 'R25', area: 'atlas', name: 'Tips worth paying for',

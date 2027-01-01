@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askWords, badShareBp, heardWords, howWords, isDone, isHeld, kindTap, mineWords, newsWords, nextAsk, phoneIn, readKindTap, readTipWords, shareTips, TIP_VERDICT_KEYS, tipDays, tipEarned, tipName, tipStands, TIP_NAME_MOST, TIPS_TOLD, type WaitingReward } from '../../../layers/field/shared/utils/tips'
+import { askWords, badShareBp, heardWords, howWords, isDone, isHeld, isLateNews, kindTap, latePlaces, LATE_NEWS_DAYS, mineWords, newsWords, nextAsk, phoneIn, readKindTap, readTipWords, shareTips, TIP_VERDICT_KEYS, tipDays, tipEarned, tipName, tipStands, TIP_NAME_MOST, TIPS_TOLD, type WaitingReward } from '../../../layers/field/shared/utils/tips'
 import { TIP_RULES } from '../../../layers/field/shared/utils/tipRules'
 
 describe('what somebody writes (#1110, D507)', () => {
@@ -80,6 +80,23 @@ describe('what a tip earns (D508)', () => {
   })
   it('starts as the issue says: off, GHS 20, 50 and 100, GHS 600 a month, no cash', () => {
     expect(TIP_RULES.defaults).toMatchObject({ tips: 'off', newPesewas: 2000, livePesewas: 5000, bookedPesewas: 10_000, partnerPesewas: 8000, monthPesewas: 60_000, cash: 'off' })
+  })
+})
+
+describe('our answer is late (#1375, D539)', () => {
+  it('is off to start', () => {
+    expect(TIP_RULES.defaults.late).toBe('off')
+  })
+  it('is told from the day after the limit, for a few days, and never of an old one', () => {
+    const on = (day: string) => isLateNews('2027-01-04', day, 7)
+    // Its seventh day is still in time, as the page has it
+    expect(['2027-01-05', '2027-01-11', '2027-01-12', '2027-01-14', '2027-01-15', '2027-03-01'].map(on)).toEqual([false, false, true, true, false, false])
+    expect(LATE_NEWS_DAYS).toBe(3)
+    expect(isLateNews('2027-01-04', '2027-01-04', 0)).toBe(false)
+  })
+  it('names one place, and counts the others of that day', () => {
+    expect(latePlaces(['Adukrom kente'])).toBe('Adukrom kente')
+    expect(latePlaces(['Adukrom kente', 'B', 'C'])).toBe('Adukrom kente and 2 more you told us of that day')
   })
 })
 

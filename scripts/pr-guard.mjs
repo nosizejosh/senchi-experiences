@@ -210,7 +210,7 @@ export const DOORS = [
   },
   {
     door: 'Messages to real people',
-    paths: [/^layers\/gates\/(server\/utils\/gateAsk|shared\/utils\/gateMessages)\.ts$/, /^server\/utils\/(drivers|outbox|sms|push|notify|whatsapp|messageLog|orgEmail|teamAlert|attentionPhones|codeCover|changeEmail)\.ts$/, /^layers\/messaging\/(server|shared)\//, /^layers\/tripdays\/(server|shared)\//, /^layers\/field\/server\/utils\/(tips|tipInbound)\.ts$/, /^layers\/field\/server\/utils\/agreement(Sign|Office)\.ts$/, /^public\/push\/sw\.js$/, /^layers\/booking\/server\/utils\/(pushReminders|companyReminders|sendOnce)\.ts$/, /^layers\/booking\/shared\/utils\/(reminderRules|tryAgain)\.ts$/],
+    paths: [/^layers\/gates\/(server\/utils\/gateAsk|shared\/utils\/gateMessages)\.ts$/, /^server\/utils\/(drivers|outbox|sms|push|notify|whatsapp|messageLog|orgEmail|teamAlert|attentionPhones|codeCover|changeEmail)\.ts$/, /^layers\/messaging\/(server|shared)\//, /^layers\/tripdays\/(server|shared)\//, /^layers\/field\/server\/utils\/(tips|tipInbound|tipLate)\.ts$/, /^layers\/field\/server\/utils\/agreement(Sign|Office)\.ts$/, /^public\/push\/sw\.js$/, /^layers\/booking\/server\/utils\/(pushReminders|companyReminders|sendOnce)\.ts$/, /^layers\/booking\/shared\/utils\/(reminderRules|tryAgain)\.ts$/],
     lines: /resendInstance|emails\.send\(|emailAboutOrg\(|sendSms\(|sendPush\(|sendWhatsApp\(|sendTemplate\(|sendToPhone\(|coverBySms\(|sweepCovers\(|applyStatus\(|notifyGuest\(|alertTeam\(|sendChangeLink\(|afterEmailChanged\(|NUXT_ATTENTION_|arkesel|graph\.facebook\.com|api\.twilio\.com|NUXT_MESSAGES_|NUXT_SMS_|NUXT_WHATSAPP_|NUXT_PUSH_/i,
     within: /^(server|layers\/[^/]+\/(server|shared))\//
   },

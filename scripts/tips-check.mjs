@@ -21,6 +21,9 @@
  * - cash refused while it is off; on, on 82Brands' payout list, with tax, paid
  *   by a sys-admin at the amount shown, and refused again once it is off;
  * - the news, once each, and none after a STOP; MY TIPS and FOUND BY;
+ * - that our answer is late: nothing while it is off; on, once for the tips of
+ *   one day, never of an old one, one answered or after a STOP, and no text in
+ *   its place once they are answered (#1375);
  * - R24 and R25's measures; forgetting a number; the night's clear-out;
  * - both pages with axe at two sizes; no number, name or word in the log.
  *
@@ -517,6 +520,46 @@ try {
   const behind = await admin('GET', `/api/admin/control-room/behind?measure=tip_verdict_days&part=&day=${yesterday}`)
   check(behind.status === 200 && behind.text.includes(`Slow stew ${s}`), `the control room lists the tips that wait (${behind.status})`)
 
+  console.log('== our answer is late')
+  const lateTo = to => wa.filter(m => m.to === to && m.body.template?.name === 'tip_late')
+  const lateTexts = to => texts.filter(m => m.to === to && /still looking at/.test(m.words))
+  const since = async (ids, days) => q(`UPDATE tip SET received_at = now() - make_interval(days => $2) WHERE id = ANY($1)`, [ids, days])
+  // Two of one day, one from long ago, one by somebody who said STOP, one answered
+  const [drum, mat] = [await tipFrom(KOFI, `Late drum ${s}`, { kind: 'craft' }), await tipFrom(KOFI, `Late mat ${s}`, { kind: 'craft' })]
+  await since([drum.id], 8); await since([mat.id], 8)
+  await q(`UPDATE tip SET received_at = date_trunc('day', received_at) + interval '9 hours' WHERE id = $1`, [drum.id])
+  await q(`UPDATE tip SET received_at = date_trunc('day', received_at) + interval '10 hours' WHERE id = $1`, [mat.id])
+  const ancient = await tipFrom(CASHER, `Ancient pot ${s}`, { kind: 'craft' })
+  await since([ancient.id], 30)
+  const stopped = await tipFrom(STOPPER, `Stopped pot ${s}`, { kind: 'craft' })
+  await since([stopped.id], 8)
+  const inTime = await tipFrom(CASHER, `In time ${s}`, { kind: 'craft' })
+  await since([inTime.id], 7)
+  await look()
+  check((await admin('GET', '/api/admin/rules/tips')).json.settings.late === 'off' && !wa.some(m => m.body.template?.name === 'tip_late'), 'off, as it ships: late ones are on the page and nobody is written to')
+  await setTips({ late: 'on' })
+  await look()
+  const got2 = lateTo(KOFI)
+  check(got2.length === 1 && got2[0].text.includes(`Late drum ${s} and 1 more you told us of that day`) && lateTexts(KOFI).length === 0, `on, one message for both of that day (${got2.length}: ${got2[0]?.text.slice(0, 160)})`)
+  check(lateTo(ESI).length === 1 && lateTo(ESI)[0].text.includes(`Slow stew ${s}`), 'and one to whoever has waited nine days')
+  check(!lateTo(CASHER).length && !lateTexts(CASHER).length, 'none about one a month old, nor one on its seventh day')
+  check(!lateTo(STOPPER).length && !lateTexts(STOPPER).length, 'none after a STOP, by WhatsApp or by text')
+  await look(); await look()
+  check(lateTo(KOFI).length === 1 && lateTo(ESI).length === 1, 'the job again says nothing more')
+  await answer(drum.id, { verdict: 'wrong' })
+  check(lateTo(KOFI).length === 1, 'nor when the one it named is answered and the other still waits')
+  // Meta says afterwards that neither could be delivered: a text stands in while one waits, and not once all are answered
+  const undelivered = async (to) => {
+    const row = await one(`SELECT m.id, m.provider_id AS wamid FROM message_log m WHERE m.kind = 'tip_late' AND m.channel = 'whatsapp' AND m.subject LIKE ANY($1)`, [(await q('SELECT t.id FROM tip t JOIN tip_spotter s ON s.id = t.spotter_id WHERE s.contact = $1', [to])).map(x => `${x.id}%`)])
+    const raw = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: '1', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { phone_number_id: PHONE_ID }, statuses: [{ id: row.wamid, status: 'failed', timestamp: String(Math.floor(Date.now() / 1000)), recipient_id: to.slice(1), biz_opaque_callback_data: row.id, errors: [{ code: 131026, title: 'Message undeliverable' }] }] } }] }] })
+    await fetch(`${H}/api/whatsapp/webhook`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-signature-256': `sha256=${createHmac('sha256', SECRET).update(raw).digest('hex')}` }, body: raw })
+    return (await waitFor(() => one('SELECT cover FROM message_log WHERE id = $1', [row.id]), x => x?.cover && x.cover !== 'sending', { ceilingMs: 60_000 }))?.cover
+  }
+  await answer(mat.id, { verdict: 'wrong' })
+  const covers = [await undelivered(ESI), await undelivered(KOFI)]
+  check(lateTexts(ESI).length === 1 && lateTexts(ESI)[0].words.includes(`Slow stew ${s}`) && !lateTexts(KOFI).length, `one not delivered is covered by a text while they still wait, and not once all are answered (${covers})`)
+  await setTips({ late: 'off' })
+
   console.log('== the pages')
   browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--no-sandbox'] })
   const errors = []
@@ -634,7 +677,7 @@ finally {
   await undo('chats', 'DELETE FROM whatsapp_chat WHERE contact = ANY($1)', [PEOPLE])
   await undo('notices', 'DELETE FROM whatsapp_event WHERE event_key LIKE $1', [`wamid.in-${s}-%`])
   await undo('stops', `DELETE FROM whatsapp_stop WHERE stopped_at >= $1`, [started])
-  await undo('messages', `DELETE FROM message_log WHERE kind = 'tip_news' AND created_at >= $1`, [started])
+  await undo('messages', `DELETE FROM message_log WHERE kind IN ('tip_news', 'tip_late') AND created_at >= $1`, [started])
   await undo('measures', `DELETE FROM rule_measure WHERE measure IN ('tip_verdict_days', 'tip_bad_share')`)
   await undo('settings', `DELETE FROM platform_setting WHERE key IN ('rules.tips', 'rules.r25')`)
   for (const x of before) await undo('settings', 'INSERT INTO platform_setting (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = excluded.value', [x.key, JSON.stringify(x.value)])

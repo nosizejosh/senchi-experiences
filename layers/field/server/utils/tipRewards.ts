@@ -14,6 +14,7 @@ import { whatsappSettings } from '~~/server/utils/whatsapp'
 import { TIP_RULES, type TipRules } from '../../shared/utils/tipRules'
 import { tipEntries } from './atlas'
 import { platformOrg } from './scoutAccess'
+import { tellLate } from './tipLate'
 import { givenIn, lockRewards, prospectsVerified, spotterCounts, tellSpotter, tipLimits } from './tips'
 
 /**
@@ -175,5 +176,6 @@ export async function runTips(now = new Date()): Promise<string> {
   const earned = await earn(org.id, rules)
   const g = await give(org.id, rules, unsettled)
   const told = await tellNews(org.id)
-  return `${earned} earned, ${g.cards} cards, ${g.cash} for the payout list, ${g.waiting} waiting, ${told} pieces of news are out`
+  const late = await tellLate(org.id, now)
+  return `${earned} earned, ${g.cards} cards, ${g.cash} for the payout list, ${g.waiting} waiting, ${told} pieces of news are out, ${late} told that we are late`
 }
