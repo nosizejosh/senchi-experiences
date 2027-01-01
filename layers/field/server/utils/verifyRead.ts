@@ -1,9 +1,10 @@
-import { and, asc, desc, eq, inArray, isNotNull, ne, or } from 'drizzle-orm'
-import { fieldPhoto, fieldVerify, user } from '~~/server/database/schema'
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
+import { fieldPhoto, fieldVerify, organization, partnerCheck, partnership, product, user } from '~~/server/database/schema'
 import { checkStatus } from '../../../catalogue/shared/utils/trust'
-import { PACK_PAPERS, paperLooks, type PackPaper, type PaperRead } from '../../shared/utils/packReadingPapers'
+import { PACK_PAPERS, paperCheck, paperLooks, type PackPaper, type PaperFacts, type PaperRead } from '../../shared/utils/packReadingPapers'
 import type { FieldPhotoKind } from '../../shared/utils/packs'
-import { backWords, type ScoutCheck, type VerifyStage } from '../../shared/utils/verify'
+import { backWords, type ScoutCheck, type TestAnswer, type TestKey, type VerifyStage } from '../../shared/utils/verify'
 import type { FieldTx } from './prospects'
 
 /** Where each pack stands with us (#1106, D456), as its scout reads it: never who called or tested, nor what was written down for ourselves */
@@ -24,8 +25,22 @@ export async function checksHeld(prospectId: string, db: Pick<FieldTx, 'select'>
     .from(fieldVerify).where(eq(fieldVerify.prospectId, prospectId)).orderBy(desc(fieldVerify.sentAt))).map(({ failed, ...r }) => ({ ...r, why: backWords(failed) }))
 }
 
+/** The agreement its product is sold under, and the checks that host keeps for the partner now; null without one */
+export async function checkPlace(db: Pick<FieldTx, 'select'>, productId: string | null) {
+  if (!productId) return null
+  const [host, partner] = [alias(organization, 'check_host'), alias(organization, 'check_partner')]
+  const [deal] = await db.select({ id: partnership.id, hostId: partnership.hostOrganizationId, host: host.slug, partnerId: partnership.partnerOrganizationId, partner: partner.name }).from(product)
+    .innerJoin(partnership, eq(partnership.id, product.partnershipId)).innerJoin(host, eq(host.id, partnership.hostOrganizationId)).innerJoin(partner, eq(partner.id, partnership.partnerOrganizationId)).where(eq(product.id, productId)).limit(1)
+  if (!deal) return null
+  const onFile = await db.select({ kind: partnerCheck.kind, expiresOn: partnerCheck.expiresOn, checkedOn: partnerCheck.checkedOn }).from(partnerCheck)
+    .where(and(eq(partnerCheck.organizationId, deal.hostId), eq(partnerCheck.partnerOrganizationId, deal.partnerId), isNull(partnerCheck.archivedAt))).orderBy(desc(partnerCheck.createdAt))
+  return { deal, onFile }
+}
+/** What is said of each confirmed paper: that it can be recorded, that it is, or why not */
+export const checkFacts = (r: { testedOn: string | null, answers: unknown }, onFile: PaperFacts['onFile'], today: string): PaperFacts => ({ testedOn: r.testedOn, sawPapers: (r.answers as Partial<Record<TestKey, TestAnswer>> | null)?.papers === 'yes', onFile, today })
+
 /** The photos of papers a pack came with, what the Supply desk read off each, and what a person confirmed (#1104, D489) */
-export async function papersOf(prospectId: string, warnDays: number, today: string, db: Pick<FieldTx, 'select'>) {
+export async function papersOf(prospectId: string, warnDays: number, today: string, db: Pick<FieldTx, 'select'>, /** Once it is a product under an agreement: what a paper needs to be the partner's check (#1346) */ facts: PaperFacts | null = null) {
   const rows = await db.select({ p: fieldPhoto, by: user.name }).from(fieldPhoto).leftJoin(user, eq(user.id, fieldPhoto.confirmedBy))
     .where(and(eq(fieldPhoto.prospectId, prospectId), ne(fieldPhoto.kind, 'photo'))).orderBy(asc(fieldPhoto.createdAt), asc(fieldPhoto.id))
   return rows.map(({ p, by }) => {
@@ -33,7 +48,8 @@ export async function papersOf(prospectId: string, warnDays: number, today: stri
     return {
       id: p.id, kind: p.kind as Exclude<FieldPhotoKind, 'photo'>, deskMayRead: p.deskMayRead,
       reading: reading && { ...reading, mind: paperLooks(reading, p.kind as FieldPhotoKind, today) },
-      confirmed: p.confirmedAt && { paper: p.paper as PackPaper, expiresOn: p.expiresOn, status: checkStatus(p.expiresOn, today, warnDays), at: p.confirmedAt.toISOString(), by }
+      confirmed: p.confirmedAt && { paper: p.paper as PackPaper, expiresOn: p.expiresOn, status: checkStatus(p.expiresOn, today, warnDays), at: p.confirmedAt.toISOString(), by },
+      check: facts && p.confirmedAt ? paperCheck({ paper: p.paper as PackPaper, expiresOn: p.expiresOn }, facts) : null
     }
   })
 }

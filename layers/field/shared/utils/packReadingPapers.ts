@@ -39,6 +39,20 @@ export const PAPER_YEARS = 6
 export const paperTooFar = (day: string, today: string) => day > `${Number(today.slice(0, 4)) + PAPER_YEARS}${today.slice(4)}`
 export const isPaperDay = (v: string) => /^20\d{2}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v)
 
+/** What is asked before a confirmed paper can become the partner's check (#1346) */
+export interface PaperFacts { /** The day of the test in person */ testedOn: string | null, /** Its checklist says that somebody saw the papers themselves */ sawPapers: boolean, /** The partner's checks that the host keeps now, the newest first */ onFile: Array<{ kind: string, expiresOn: string, checkedOn: string }>, today: string }
+export type PaperCheck = { state: 'offered' } | { state: 'recorded', /** The day it says it was seen */ on: string } | { state: 'not', why: string }
+/** Whether it can, or is one already, by whoever: the same kind with the same last day. Null for another paper, which is no kind of check (D166) */
+export function paperCheck(p: { paper: PackPaper, expiresOn: string | null }, f: PaperFacts): PaperCheck | null {
+  if (p.paper === 'other') return null
+  const had = f.onFile.find(c => c.kind === p.paper && c.expiresOn === p.expiresOn)
+  if (had) return { state: 'recorded', on: had.checkedOn }
+  if (!p.expiresOn) return { state: 'not', why: 'A partner check needs a last day, and it shows none. Ask them for one.' }
+  if (p.expiresOn < f.today) return { state: 'not', why: 'It ran out. Ask them for the new one.' }
+  if (!f.testedOn || !f.sawPapers) return { state: 'not', why: 'The test doesn\'t say that somebody saw it themselves. Once somebody has, record it on the partner\'s page.' }
+  return { state: 'offered' }
+}
+
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 /** What papers and models put round a day: a label, the day of the week, another keyboard's dashes and quotes */
 const bare = (s: string) => s.replace(/[\u2010-\u2015\u2212]/g, '-').replace(/["'\u2018-\u201D]/g, '').trim()

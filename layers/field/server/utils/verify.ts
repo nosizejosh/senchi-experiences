@@ -23,7 +23,7 @@ import { atlasCategories, notToSell, photoRights, sameBusiness, tieProduct } fro
 import { packView, prospectRest, type FieldTx } from './prospects'
 import { heardBy, toldThem } from './tips'
 import { platformOrg } from './scoutAccess'
-import { papersOf } from './verifyRead'
+import { checkFacts, checkPlace, papersOf } from './verifyRead'
 
 /**
  * From a sent pack to a product (#1106, D456): the call, the test in person,
@@ -107,7 +107,8 @@ export async function verifyPage(id: string, me: string) {
   const desk = listing && pack.words ? await deskState('supply') : null
   const draft = r.draft as ListingDraft | null
   const [made] = r.productId ? await db.select({ id: product.id, name: product.name, status: product.status, photos: product.photos, host: organization.slug, here: sql<boolean>`exists (select 1 from ${partnerListing} l where l.product_id = ${product.id} and l.kind = 'new')` }).from(product).innerJoin(organization, eq(organization.id, product.organizationId)).where(eq(product.id, r.productId)).limit(1) : []
-  const papers = rules.papersKept === 'on' ? await papersOf(line.prospectId, checkWarnDays, today(), db) : []
+  const place = rules.papersKept === 'on' && line.stage === 'passed' ? await checkPlace(db, r.productId) : null
+  const papers = rules.papersKept === 'on' ? await papersOf(line.prospectId, checkWarnDays, today(), db, place && checkFacts(r, place.onFile, today())) : []
   const sees = papers.length ? await deskSees('supply') : null
   // Offered while there is a draft to make, and after, while the draft made here has none
   const offered = rules.photos === 'on' && line.stage === 'passed' && (!line.listed || (made?.here && made.status === 'draft' && !made.photos?.length))
@@ -126,6 +127,8 @@ export async function verifyPage(id: string, me: string) {
     product: made ? { id: made.id, name: made.name, status: made.status, host: made.host } : null,
     /** The papers' photos, what the Supply desk read off each and what was confirmed (#1104), and why it can't read now */
     papers, papersOff: sees && AI_REFUSALS[sees],
+    /** Whose checks a confirmed paper can join (#1346): the partner's page at the host its product is sold by */
+    checksAt: place && { partner: place.deal.partner, host: place.deal.host, partnershipId: place.deal.id },
     /** The pack's own photos for its draft product (#1266); null when they aren't offered */
     offer: offered ? { most: rules.mostPhotos, ...await photosFor(db, org.id, line.prospectId) } : null
   }
