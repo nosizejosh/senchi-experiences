@@ -27,8 +27,10 @@
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { BACKOFFICE_PAGES } from './lib/backoffice-pages.mjs'
+import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { scanBottom, scanSheetTitle, scanSqueezedClipped } from './lib/sweep-scan.mjs'
 const H = 'http://localhost:3000'
+requireFreshBuild(H)
 const [email, password] = process.argv.slice(2)
 const allPages = BACKOFFICE_PAGES
 /** The button that opens a sheet on a page: a slideover, then a modal */

@@ -53,6 +53,8 @@ if (!adminEmails || !adminPassword || !dbUrl) {
 const PORT = process.env.EMAIL_CHECK_PORT ?? '3019'
 const MAIL_PORT = 4019
 const H = `http://localhost:${PORT}`
+// A server left on this port would answer in the new one's place (#1362)
+requireFreshBuild(H)
 const RUN = randomUUID().slice(0, 6)
 const at = who => `ce-${who}-${RUN}@example.com`
 const OLD = at('old')

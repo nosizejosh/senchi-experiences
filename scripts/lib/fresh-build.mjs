@@ -55,16 +55,16 @@ export function builtAt(dir = root) {
 }
 
 // Run by another node, so that requireFreshBuild() stays a plain call in every check
-const ASK = `try { const r = await fetch(process.argv[1], { signal: AbortSignal.timeout(10_000) }); process.stdout.write(JSON.stringify({ status: r.status, body: await r.json().catch(() => null) })) } catch {}`
+const ASK = `try { const r = await fetch(process.argv[1], { signal: AbortSignal.timeout(10_000) }); process.stdout.write(JSON.stringify({ status: r.status, body: await r.json().catch(() => null) })) } catch (e) { const c = e.cause; process.stdout.write(JSON.stringify({ error: c?.code ?? c?.errors?.[0]?.code ?? c?.message ?? e.name })) }`
 
-/** What the server answers at /api/health, or null when nothing does */
+/** What the server answers at /api/health, or `{ error }`: why it didn't */
 function askHealth(baseUrl) {
   // Not the check's own preloads (scripts/lib/leftovers.mjs), and never through a proxy
   const env = { ...process.env }
   delete env.NODE_OPTIONS
   delete env.NODE_USE_ENV_PROXY
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', ASK, new URL('/api/health', baseUrl).href], { encoding: 'utf8', env, timeout: 15_000 })
-  try { return JSON.parse(r.stdout) } catch { return null }
+  try { return JSON.parse(r.stdout) } catch { return { error: r.error?.code ?? 'it couldn\'t be asked' } }
 }
 
 /**
@@ -74,8 +74,10 @@ function askHealth(baseUrl) {
  */
 function staleServerMessage(baseUrl, built) {
   const health = askHealth(baseUrl)
-  if (!health) return null
+  // Only a refused connection means nothing is there
+  if (health.error === 'ECONNREFUSED') return null
   const where = `the server on ${baseUrl.replace(/\/$/, '')}`
+  if (health.error) return `${where} didn't answer /api/health (${health.error}): restart it`
   // It always answers 200; built over, it can't load what it hasn't used yet
   if (health.status >= 500) return `${where} answers /api/health with ${health.status}: restart it`
   if (health.body?.ok !== true) return null
