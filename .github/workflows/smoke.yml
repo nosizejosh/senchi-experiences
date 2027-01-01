@@ -1427,7 +1427,7 @@ jobs:
           NODE_ENV=test node scripts/activity-check.mjs http://localhost:3000 # what happened, in the one event log (#990)
 
       - name: The job worker keeps its minutes without asking the database all day (#1241, D465)
-        # About 65 seconds with nothing else using the server: the count is of every statement
+        # About three and a half minutes with nothing else using the server: the count is of every statement, in three minutes (#1442)
         if: matrix.group == 'admin'
         run: NODE_ENV=test node scripts/job-pace-check.mjs
 

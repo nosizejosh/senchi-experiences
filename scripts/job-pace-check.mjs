@@ -8,6 +8,12 @@
  * together run one after another, not one every 25 seconds; and the database answers a few hundred statements a minute, not the 1,100 of
  * pg-boss's own 2-second asking, which was 440 MB a day out of Supabase.
  *
+ * That count is of three minutes, and the lowest is judged (#1442): what asks
+ * all day is in every minute, and what comes now and then is not. pg-boss's
+ * daily upkeep, about 500 statements, falls five minutes after a new
+ * database's first start; and Postgres counts an idle connection's last
+ * statements up to ten seconds late, so the check before this one is in the first.
+ *
  * Usage: node scripts/job-pace-check.mjs
  * Needs NUXT_DATABASE_URL and the server running with pg-boss. Refuses to run
  * when NODE_ENV=production.
@@ -23,8 +29,10 @@ if (process.env.NODE_ENV === 'production' || !url) {
   console.error(url ? 'Refusing to run with NODE_ENV=production' : 'NUXT_DATABASE_URL must be set')
   process.exit(2)
 }
-/** Statements a minute with nobody there: about 250 after D465, 525 just after a first start. Before it never under 1,290, the asking alone */
+/** Statements a minute with nobody there: about 250 after D465, 400 on a database's first start. Before it never under 1,290, the asking alone */
 const MOST = 800
+/** Minutes counted, and the lowest judged: a burst now and then leaves one quiet, asking too often leaves none */
+const MINUTES = 3
 const REFERENCE = 'JOB-PACE-CHECK-1'
 const db = new pg.Client({ connectionString: url })
 await db.connect()
@@ -37,7 +45,7 @@ try {
   const { rows: asleep } = await db.query(`SELECT name FROM pgboss.queue WHERE NOT notify AND name NOT LIKE '\\_\\_pgboss%'`)
   check(asleep.length === 0, `every queue wakes its worker when a job arrives (${asleep.length ? `not: ${asleep.map(q => q.name).join(', ')}` : 'all'})`)
 
-  // Statements each count as one transaction here; the counts reach the view within a second or so of each
+  // Statements each count as one transaction here; an idle connection's reach the view up to ten seconds after
   const commits = async () => (await db.query(`SELECT xact_commit::float AS n, extract(epoch FROM clock_timestamp())::float AS at, now() AS t FROM pg_stat_database WHERE datname = current_database()`)).rows[0]
   const from = await commits()
   const { rows: every } = await db.query(`SELECT name FROM pgboss.schedule WHERE cron = '* * * * *' ORDER BY name`)
@@ -51,10 +59,15 @@ try {
   check(!missing.length, `each ran again (${missing.length ? `not: ${missing.join(', ')}` : `${ran.length} of ${every.length}`})`)
   const latest = Math.max(...ran.map(r => r.late))
   check(ran.length > 0 && latest < 60, `and within its minute: the latest started ${latest.toFixed(1)} s into it`)
-  // At least a minute of it, however soon they ran
-  const to = await waitFor(commits, c => c.at - from.at >= 60, { ceilingMs: 70_000, everyMs: 5_000 })
-  const perMinute = Math.round((to.n - from.n) / (to.at - from.at) * 60)
-  check(perMinute < MOST, `the database answered ${perMinute} statements a minute with nobody there (under ${MOST})`)
+  // At least a minute each, one after the other, the first from before they ran
+  const minutes = []
+  for (let last = from; minutes.length < MINUTES;) {
+    const to = await waitFor(commits, c => c.at - last.at >= 60, { ceilingMs: 70_000, everyMs: 5_000 })
+    minutes.push(Math.round((to.n - last.n) / (to.at - last.at) * 60))
+    last = to
+  }
+  const lowest = Math.min(...minutes)
+  check(lowest < MOST, `the database answered ${lowest} statements a minute with nobody there (under ${MOST}; the lowest of ${minutes.join(', ')})`)
 
   // The payment check a guest waits on, and a sweep asked only every 25 s: under 2 s there is the wake-up, not luck.
   // Neither finds anything to do: a reference that is nobody's, and the every-minute sweep once more
