@@ -17,9 +17,11 @@
  *   of the day; never for a product older than the tip, one we knew, one that
  *   isn't there or their own; held over R25's share; waiting past the month's
  *   most and past one person's; an answer stands once something was given;
- * - a partner earns the scout's fee instead, when the other one passes our call;
+ * - a partner earns the scout's fee instead, from scouts' pay's own setting, when
+ *   the other one passes our call;
  * - cash refused while it is off; on, on 82Brands' payout list, with tax, paid
- *   by a sys-admin at the amount shown, and refused again once it is off;
+ *   by a sys-admin at the amount shown, and refused again once it is off; on the
+ *   payee's statement for the month (#1374);
  * - the news, once each, and none after a STOP; MY TIPS and FOUND BY;
  * - R24 and R25's measures; forgetting a number; the night's clear-out;
  * - both pages with axe at two sizes; no number, name or word in the log.
@@ -158,7 +160,7 @@ async function onSale(name, at = null) {
 }
 const inAtlas = async id => (await admin('GET', `/api/admin/atlas/${id}`)).json
 let browser
-const before = await q(`SELECT key, value FROM platform_setting WHERE key IN ('rules.tips', 'rules.r24', 'rules.r25')`)
+const before = await q(`SELECT key, value FROM platform_setting WHERE key IN ('rules.tips', 'rules.r24', 'rules.r25', 'rules.scout-pay')`)
 
 try {
   await waitFor(() => fetch(`${H}/api/health`).catch(() => null), r => r?.ok, { ceilingMs: 90_000 })
@@ -437,9 +439,16 @@ try {
   const hello = (await admin('GET', `/api/admin/verify/${pack}`)).json.script[0].say
   check(hello.includes('We heard of you from somebody who knows'), 'the call to them begins with how we heard of them')
   check((await admin('POST', `/api/admin/atlas/${brought.atlas_entry_id}/contact`)).json.heard?.say.includes('We heard of you') && (await admin('POST', `/api/admin/scouts/prospects/${prospect}/contact`)).json.heard?.tipId === brought.id, 'and so does their number, wherever it is opened')
+  const tipSettings = (await admin('GET', '/api/admin/rules/tips')).json.settings
+  check(!('partnerPesewas' in tipSettings), 'tips have no fee of their own to set')
+  // Scouts' pay stays off: the fee is its setting all the same, and is read on the day it is earned
+  await setRules('scout pay', '/api/admin/rules/scout-pay', { partnerPesewas: 9000 })
   r = await admin('POST', `/api/admin/verify/${pack}/call`, { answered: true, points: { rates: true, days: true, agreed: true } })
   await look()
-  check(r.status === 200 && await brief(brought.id) === 'partner 8000 card' && (await tipOf(`Brought beads ${s}`)).told_on, `passing our call earns the scout's fee, GH₵80, and they have been told (${r.status}, ${await brief(brought.id)})`)
+  check(r.status === 200 && await brief(brought.id) === 'partner 9000 card' && (await tipOf(`Brought beads ${s}`)).told_on, `passing our call earns the scout's fee as System → Scouts' pay has it, GH₵90 that day, and they have been told (${r.status}, ${await brief(brought.id)})`)
+  await setRules('scout pay', '/api/admin/rules/scout-pay', { partnerPesewas: 8000 })
+  await look()
+  check(await brief(brought.id) === 'partner 9000 card', `and keeps its amount when the fee changes (${await brief(brought.id)})`)
   check(!(await admin('GET', `/api/admin/verify/${pack}`)).json.script[0].say.includes('We heard of you') && (await admin('POST', `/api/admin/atlas/${brought.atlas_entry_id}/contact`)).json.heard === null, 'and nobody tells them twice')
 
   console.log('== cash')
@@ -453,6 +462,12 @@ try {
   await setTips({ cash: 'on' })
   r = await withTwoStep(db, adminEmail, () => admin('PUT', `${T}/spotters/${casher}`, { payeeId: aff }))
   check(r.status === 200, `on, a sys-admin sets who is paid (${r.status})`)
+  const scoutRow = randomUUID()
+  made.affiliates.push(scoutRow)
+  await q(`INSERT INTO affiliate (id, slug, name, active, scout_id) VALUES ($1, $2, $3, false, $4)`, [scoutRow, `s-tips-${s}`, `Tips scout ${s}`, (await one('SELECT id FROM "user" WHERE email = $1', [adminEmail])).id])
+  const offered = (await admin('GET', T)).json.payees.map(p => p.id)
+  r = await withTwoStep(db, adminEmail, () => admin('PUT', `${T}/spotters/${casher}`, { payeeId: scoutRow }))
+  check(r.status === 422 && offered.includes(aff) && !offered.includes(scoutRow) && (await one('SELECT payee_id FROM tip_spotter WHERE id = $1', [casher])).payee_id === aff, `but never as a scout, whose own payouts leave tips out (${r.status})`)
   const cash1 = await tipOf(`Cash one ${s}`)
   await answer(cash1.id, { verdict: 'new' })
   check(await brief(cash1.id) === 'new 2000 cash' && !texts.some(m => m.to === CASHER), 'then a reward waits for the payout list, with no card')
@@ -487,6 +502,22 @@ try {
   check(String(wrong) === '409,409,403', `not at another amount, not while cash is off, not without two-step sign-in (${wrong})`)
   r = await pay({ reference: 'MOMO12345', expectPesewas: list2.toPayPesewas })
   check(r.status === 200 && (await one('SELECT status, reference FROM payout WHERE id = $1', [list2.id])).status === 'paid' && (await pay({ reference: 'MOMO99999', expectPesewas: list2.toPayPesewas })).status === 409, `paid by hand, once (${r.status})`)
+  // Their statement for the month has the reward: what was paid and what it says are one sum (#1374)
+  const LIST = '/api/host/82brands/payouts'
+  const month = new Date().toISOString().slice(0, 7)
+  const statement = (format, who = admin, aff2 = aff, m = month) => who('GET', `${LIST}/statement?affiliate=${aff2}&month=${m}&format=${format}`)
+  r = await statement('csv')
+  const row = r.text.split('\r\n').find(l => l.includes(`Cash three ${s}`)) ?? ''
+  check(r.status === 200 && row.includes(`Tip: Cash three ${s}. New to us,Tip reward,1,20.00,100,20.00,${list2.code},paid,`) && row.endsWith(',mobile money,MOMO12345') && r.text.includes('total paid,,,,,,,20.00') && !r.text.includes(`Cash two ${s}`), `the payee's statement has the reward, its payout and the reference, and adds up to what was paid (${r.status} ${row})`)
+  check((await statement('pdf')).text.startsWith('%PDF') && (await admin('GET', LIST)).json.affiliates?.some(a => a.id === aff), 'as a PDF too, and they are on the list to choose from')
+  check((await statement('csv', admin, aff, '2026-01')).text.split('\r\n')[1].startsWith('total owed') && (await statement('csv', admin, randomUUID())).status === 404, 'another month has none of it, and somebody never paid has no statement')
+  check([403, 404].includes((await statement('csv', staff)).status) && (await admin('GET', `/api/host/senchi/payouts/statement?affiliate=${aff}&month=${month}&format=csv`)).status === 404, 'nobody else on 82Brands\' team reads it, and it is no host\'s')
+  // The same payee as a partner that is an affiliate too: their own page lists the month and opens the same file
+  await q('UPDATE affiliate SET partner_organization_id = $2 WHERE id = $1', [aff, partnerOrg])
+  await q(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES (gen_random_uuid(), $1, $2, 'owner', now())`, [partnerOrg, staffId])
+  const own = (await staff('GET', `/api/partner/tips-partner-${s}/money`)).json?.affiliate
+  const theirFile = await staff('GET', `/api/partner/tips-partner-${s}/statement?host=${platform.id}&affiliate=${aff}&month=${month}&format=csv`)
+  check(own?.statements.some(x => x.affiliateId === aff && x.month === month) && own.payouts.find(p => p.code === list2.code)?.tips === 1 && theirFile.status === 200 && theirFile.text.includes(`Cash three ${s}`), `a partner paid for a tip finds the same statement on their own page (${theirFile.status})`)
   await setTips({ cash: 'off' })
 
   console.log('== STOP, and how long we take')
@@ -592,7 +623,8 @@ try {
   check((await one('SELECT contact FROM tip_spotter WHERE id = $1', [t.spotter_id])).contact === null, 'and one quiet for two years isn\'t')
   check(stuck === 'new 2000 waiting size' && await brief(never.id) === 'new 2000 lapsed', `nor is a number kept for a reward that waits for ever (${stuck}, then ${await brief(never.id)})`)
 
-  const out = readFileSync(LOG, 'utf8').slice(logFrom)
+  // The partner's own pages have its address in theirs, which this run's letters are part of
+  const out = readFileSync(LOG, 'utf8').slice(logFrom).replaceAll(`/api/partner/tips-partner-${s}/`, '/api/partner/…/')
   const all = await q('SELECT a::text AS x FROM activity_event a WHERE at >= $1', [started])
   const secret = [...PEOPLE, BUSINESS, OTHER].flatMap(p => [p, p.slice(4)]).concat(s, TOKEN, card.code)
   check(out.length > 100 && !secret.some(w => out.includes(w)), `no number, name, word or code in the server's log (${secret.filter(w => out.includes(w)).length} found)`)
@@ -636,7 +668,7 @@ finally {
   await undo('stops', `DELETE FROM whatsapp_stop WHERE stopped_at >= $1`, [started])
   await undo('messages', `DELETE FROM message_log WHERE kind = 'tip_news' AND created_at >= $1`, [started])
   await undo('measures', `DELETE FROM rule_measure WHERE measure IN ('tip_verdict_days', 'tip_bad_share')`)
-  await undo('settings', `DELETE FROM platform_setting WHERE key IN ('rules.tips', 'rules.r25')`)
+  await undo('settings', `DELETE FROM platform_setting WHERE key IN ('rules.tips', 'rules.r25', 'rules.scout-pay')`)
   for (const x of before) await undo('settings', 'INSERT INTO platform_setting (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = excluded.value', [x.key, JSON.stringify(x.value)])
   await undo('settings history', 'DELETE FROM setting_change WHERE reason = $1', [`Tips check ${s}`])
   await db.end()

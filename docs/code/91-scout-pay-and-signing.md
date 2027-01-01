@@ -13,7 +13,7 @@ Decisions D503 and D504 (#1107). The files are `scoutPay*` in `layers/field/`; t
 | `first_booking` | the partner's first completed booking | partner | its last day |
 | `claw_back` | a sys-admin | fee | that day |
 
-A line is never changed after it is made, but for the payout it joins. Unique indexes hold one of each, whatever runs twice. It copies what a statement says and keeps no name: `prospect_id` goes null when the business is cleared, and `payLineWords()` then says so. A line has no state of its own: `payout_id` says which payout, and that payout says whether it is paid.
+A line is never changed after it is made, but for the payout it joins. One that took a fee back goes when it is undone ([D537](../decisions/D537-a-fee-taken-back-by-mistake-is-undone.md)). Unique indexes hold one of each, whatever runs twice. It copies what a statement says and keeps no name: `prospect_id` goes null when the business is cleared, and `payLineWords()` then says so. A line has no state of its own: `payout_id` says which payout, and that payout says whether it is paid.
 
 Row-level security is on with no policy: only the server reads it.
 
@@ -26,7 +26,7 @@ Row-level security is on with no policy: only the server reads it.
 - a business cleared at its request, just before it goes;
 - an account being deleted (`scoutPayBeforeRemoval()`), which waits when this month's base is earned already.
 
-**Locks:** the payout list's first, then a business or a fee. `clear()` takes them in that order too.
+**Locks:** the payout list's first, then a business or a fee. `clear()` takes them in that order too. `lockFees()` is the last: `earnFee()` and `undoTakeBack()` take it, so two fees for one business never both stand.
 
 Off means nothing new is earned, not that nothing is owed: it stops only when pay was never on (`scoutPayEver()`), and each line asks for its own moment.
 
@@ -50,6 +50,7 @@ What tells a scout's payout from an affiliate's is a line of theirs, not `scout_
 | --- | --- |
 | `GET /api/admin/scout-pay` | each scout, what is owed, and their lines |
 | `POST /api/admin/scout-pay/lines/:id/take-back` | `{ why, expectPesewas, note, confirm }`, two-step sign-in. The amount is only compared |
+| `POST /api/admin/scout-pay/lines/:id/undo` | `{ reason, confirm }`, two-step sign-in, by the id of the line that took the fee. 409 once its payout is being sent or paid, or when `whyNotStand()` says no: another fee stands for the business, or it was cleared. The page asks it too, and offers no Undo then |
 | `PUT /api/admin/scout-pay/people/:id` | `{ recipient }`: Paystack's code, two-step sign-in |
 | `/api/host/82brands/payouts/…` | the list itself |
 
@@ -59,13 +60,13 @@ What tells a scout's payout from an affiliate's is a line of theirs, not `scout_
 
 ## To change something
 
-- **An amount or a period:** `SCOUT_PAY_RULES` (`rules.scout-pay`).
+- **An amount or a period:** `SCOUT_PAY_RULES` (`rules.scout-pay`). `partnerPesewas` is also what a partner whose tip brings another earns ([92](92-spotter-tips.md)).
 - **Another thing that earns:** a `kind` in the table's checks, a unique index that holds it to one, a function in `scoutPay.ts`, and its words in `payLineWords()`.
 - **What a day in the field is:** `fieldDays()`. Field check-ins (#1108) may be the better record.
 
 ## What happened
 
-`scout_pay.worked_out` (how many lines, their sum), `.taken_back` (the line, why, the amount), `.account_set`. Platform only. A note goes beside its event; an account code is never in one.
+`scout_pay.worked_out` (how many lines, their sum), `.taken_back` (the line, why, the amount), `.take_back_undone` (the same, for the fee that stands again), `.account_set`. Platform only. A note goes beside its event; an account code is never in one.
 
 ## Checks
 
@@ -107,6 +108,10 @@ Decisions D505 and D506 (#1105). The files are `agreement*` in `layers/field/`; 
 ## Going on sale
 
 `products/[id].patch.ts` is the one place that puts a product on sale, and it asks `agreementBlocks()` when a product goes on. The product's page and the list ask it too, for what isn't on sale. A product from a pack (`field_verify.product_id`) goes by its business's newest agreement that hasn't ended, whatever the switch says: open or signed blocks it, and so does one both signed when the pack says something else now (`packMoved()`). Any other product of a partner needs, while signing is on, the paper one (`partnership.signed_on` or `agreement_file_id`). Countersigning writes neither of those.
+
+**What the product pays (#1381, [D538](../decisions/D538-a-paper-agreements-day-and-a-signed-price.md)):** `rateNotSigned()` (pure) holds its net, weekend and peak rates, and what they are per, to the schedule's `rate-` lines, in the schedule's own words. `agreementBlocks()` asks it as a product goes on sale. `newRateBlocks()` asks it when a save changes a rate of one that stays on sale, by the newest agreement both signed, whatever waits beside it. On commission no rate is a signed one (`partnership.rate_basis`), and `partners/[id].patch.ts` refuses to change that basis while `signedOnSale()` names something. `applyChange()`, a partner's own written change, doesn't ask; publishing it again later does.
+
+**The paper one's day** is written by `partners/[id].patch.ts` alone: two-step sign-in, a real day, never one to come. The gate leaves one to come out as well.
 
 ## Routes
 

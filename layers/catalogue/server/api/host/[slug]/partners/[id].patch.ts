@@ -6,6 +6,8 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { trace } from '~~/layers/activity/server/utils/trace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { whatsappOn } from '~~/server/utils/whatsapp'
+import { signedOnSale } from '../../../../../../field/server/utils/agreementGate'
+import { requireTwoStep } from '../../../../../../booking/server/utils/twoStep'
 import { PERCENT_RULES, percentProblem, scaleProblem } from '../../../../../shared/utils/percentRules'
 
 /**
@@ -13,6 +15,8 @@ import { PERCENT_RULES, percentProblem, scaleProblem } from '../../../../../shar
  * partner's operating details (#28). In Phase 0 partners don't sign in, so
  * the host keeps their profile. Where a partner is paid is never changed
  * here: only `savePayoutAccount()` does, with two-step sign-in (#67, D290).
+ * The day a paper agreement was signed needs two-step sign-in too, and is never
+ * one still to come: it lets the partner's products on sale (#1381, D538).
  */
 // Whole percents inside System → Bookings' bounds: `percentProblem()` says so in words (#1084)
 const tier = z.object({ minDaysBefore: z.number().int().min(0).max(365), partnerKeepsPercent: z.number().min(0).max(100) })
@@ -37,6 +41,9 @@ const body = z.object({
     status: z.enum(['onboarding', 'active', 'paused', 'ended']).optional()
   }).optional()
 })
+
+/** 2027-02-31 looks like one and isn't */
+const isRealDay = (d: string) => { const t = new Date(`${d}T00:00:00Z`); return !Number.isNaN(t.getTime()) && t.toISOString().startsWith(d) }
 
 export default defineEventHandler(async (event) => {
   const { org, user } = await requireHostAccess(event, { write: true })
@@ -78,6 +85,21 @@ export default defineEventHandler(async (event) => {
     if ((now?.phone ?? null) !== input.profile.whatsappContact && !me?.on) throw createError({ statusCode: 403, statusMessage: 'Two-step sign-in required to change this number', message: 'Turn on two-step sign-in in Settings → Security first: a tap from this number can refund a guest' })
   }
 
+  // What they signed on a phone says a price, and what is on sale pays it (#1381, D538)
+  if (next.basis !== deal.rateBasis) {
+    const held = await signedOnSale(deal.id)
+    if (held.length) throw createError({ statusCode: 422, statusMessage: `They signed the price we pay for what is on sale: ${held.slice(0, 3).join(', ')}${held.length > 3 ? ` and ${held.length - 3} more` : ''}. Take it off sale before you change how we pay` })
+  }
+
+  // Their products go on sale by this day while agreements are signed on a phone (D506), so it is written down as money is
+  const signedOn = input.agreement?.signedOn
+  const newDay = signedOn !== undefined && signedOn !== deal.signedOn
+  if (newDay) {
+    if (signedOn && !isRealDay(signedOn)) throw createError({ statusCode: 400, statusMessage: 'Signed on: that isn\'t a day' })
+    if (signedOn && signedOn > ghanaToday()) throw createError({ statusCode: 422, statusMessage: 'Signed on: a day still to come can\'t be when it was signed' })
+    await requireTwoStep(user.id, 'change the day a paper agreement was signed')
+  }
+
   await db.transaction(async (tx) => {
     if (input.name) await tx.update(organization).set({ name: input.name }).where(eq(organization.id, deal.partnerOrganizationId))
     if (input.agreement && Object.keys(input.agreement).length) await tx.update(partnership).set(input.agreement).where(eq(partnership.id, deal.id))
@@ -91,7 +113,9 @@ export default defineEventHandler(async (event) => {
     action: 'partner.update',
     userId: user.id,
     subject: { type: 'partnership', id: deal.id },
-    change: [...(input.name ? ['name'] : []), ...Object.keys(input.agreement ?? {}), ...Object.keys(input.profile ?? {})].map(field => ({ field }))
+    change: [...(input.name ? ['name'] : []), ...Object.keys(input.agreement ?? {}), ...Object.keys(input.profile ?? {})]
+      // Which day, and the one before it: the rest says only that it changed
+      .map(field => field === 'signedOn' && newDay ? { field, before: deal.signedOn, after: signedOn } : { field })
   })
   // Guests see the change on their next page load (#177)
   await clearPublicCaches()

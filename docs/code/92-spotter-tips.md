@@ -54,15 +54,17 @@ Row-level security is on with no policy: only the server reads them.
 `runTips()` has four steps, each safe to run twice: `unearn()`, `earn()`, `give()`, `tellNews()`. It runs at 41 past each hour and after each answer, inside the reminders' hours.
 
 - **unearn** takes off a first booking's reward that still waits when all its money has gone back. With a refund on its way, `give()` passes it by.
-- **earn** reads what is true now, for the first tip of each experience, and only when no report of it is older than the tip. `live` and `booked` need a product made after the tip came in. `booked` uses the referrals' own `TRIP_DONE` and `TRIP_KEPT`, and waits while a refund is on its way.
+- **earn** takes each amount from `amountsNow()`: the tips' settings, and for a partner who brings another the scout's fee, `SCOUT_PAY_RULES.partnerPesewas`, also while scouts' pay is off (#1373). It reads what is true now, for the first tip of each experience, and only when no report of it is older than the tip. `live` and `booked` need a product made after the tip came in. `booked` uses the referrals' own `TRIP_DONE` and `TRIP_KEPT`, and waits while a refund is on its way.
 - **give** goes oldest first through `shareTips()` (pure), under one lock, and issues with `issueRewardCard()` in `referrals.ts`: the one place a card nobody paid for is made.
 - **tellNews** claims each piece of news in `message_log` (`tip_news`), so it goes once. After a STOP none goes, nor a card's text: its page is in MY TIPS.
 
-**A new thing to reward** is a line in `TIP_EARNS` and `tipEarned()`, a setting in `TIP_RULES`, a line in `AMOUNT` and in `newsWords()`, and a migration for the check on `tip_reward.what`.
+**A new thing to reward** is a line in `TIP_EARNS` and `tipEarned()`, a setting in `TIP_RULES`, a line in `amountsNow()` and in `newsWords()`, and a migration for the check on `tip_reward.what`.
 
 ## Cash: `tipPayouts.ts`
 
-`addTipRewards()` runs in every build of the payout list, before withholding is worked out. The payout is the platform organisation's own, to an `affiliate`, so tax and the year's threshold are the list's own ([38](38-payouts.md)). `POST /api/admin/tips/payouts/:id/paid` is `markPaid()` with one more check: cash is on, and the payout has a tip on it.
+`addTipRewards()` runs in every build of the payout list, before withholding is worked out. The payout is the platform organisation's own, to an `affiliate`, so tax and the year's threshold are the list's own ([38](38-payouts.md)). It is never a tour organiser's row or a scout's (`canBePaid`, #1407): a scout's payout is added up from their pay alone. `POST /api/admin/tips/payouts/:id/paid` is `markPaid()` with one more check: cash is on, and the payout has a tip on it.
+
+**On the payee's statement (#1374):** `affiliateStatement()` adds `tipStatementRows()`: each reward on one of this organisation's payouts to them, by the day it was given, with the payout's own state and reference. It goes by the payout's payee, not the spotter's now. One no list has taken isn't on it, as it may still be trip credit. The payees are on the platform's list to choose from, and a partner that is the payee finds the month on **Your money**.
 
 Cash switched off: a reward the list hasn't taken is trip credit at the next look. One on a payout nobody has paid comes off it at the next build, and is then trip credit too; a payout with nothing left on it is deleted.
 

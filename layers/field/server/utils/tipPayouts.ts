@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, between, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { affiliate, payout, tip, tipReward, tipSpotter } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -51,10 +51,25 @@ export async function addTipRewards(tx: FieldTx, o: { orgId: string | null, week
   return touched
 }
 
+const rewardWords = (name: string, what: string) => `Tip: ${name}. ${TIP_EARNS[what as TipEarns]}`
+
+/**
+ * The rewards a payout pays an affiliate, for their monthly statement (#1374),
+ * by the day each was given. By the payout's own payee, so a spotter paid as
+ * somebody else since, or forgotten, changes no statement. One no list has
+ * taken isn't there: until then it may still be trip credit (D508).
+ */
+export async function tipStatementRows(orgId: string | null, affiliateId: string, range: { from: string, to: string }) {
+  return (await getAdminDB().select({ what: tipReward.what, name: tip.name, on: tipReward.givenOn, amountPesewas: tipReward.amountPesewas, payout: payout.code, status: payout.status, paidAt: payout.paidAt, method: payout.method, reference: payout.reference })
+    .from(tipReward).innerJoin(tip, eq(tip.id, tipReward.tipId)).innerJoin(payout, eq(payout.id, tipReward.payoutId))
+    .where(and(eq(payout.affiliateId, affiliateId), orgId ? eq(payout.organizationId, orgId) : undefined, between(tipReward.givenOn, range.from, range.to))).orderBy(tipReward.givenOn, tipReward.id))
+    .map(({ what, name, on, ...r }) => ({ ...r, onDate: on!, label: rewardWords(name, what) }))
+}
+
 /** The rewards on one payout, as its lines */
 export async function tipLines(payoutId: string) {
   return (await getAdminDB().select({ what: tipReward.what, name: tip.name, on: tipReward.givenOn, amountPesewas: tipReward.amountPesewas }).from(tipReward).innerJoin(tip, eq(tip.id, tipReward.tipId)).where(eq(tipReward.payoutId, payoutId)).orderBy(tipReward.givenOn))
-    .map(r => ({ kind: 'tip', bookingCode: '', label: `Tip: ${r.name}. ${TIP_EARNS[r.what as TipEarns]}`, onDate: r.on!, units: 1, unitNetPesewas: r.amountPesewas, keepsPercent: 100, amountPesewas: r.amountPesewas, rateFromToday: false }))
+    .map(r => ({ kind: 'tip', bookingCode: '', label: rewardWords(r.name, r.what), onDate: r.on!, units: 1, unitNetPesewas: r.amountPesewas, keepsPercent: 100, amountPesewas: r.amountPesewas, rateFromToday: false }))
 }
 
 /** Every payout with a reward on it, those to pay first, for System → Tips */

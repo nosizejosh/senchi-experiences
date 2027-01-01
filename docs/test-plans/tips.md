@@ -90,6 +90,16 @@ Tests for places people tell us of by WhatsApp: what we ask, what we answer, wha
 
 **Expected:** 1: **This looks like their own business**. 2: refused: the number on it is their own. 3: it stays in the atlas and earns nothing.
 
+### B7. A partner who brings another · 8 min · sysadmin
+**Steps:**
+1. Read the settings at the foot of **System → Tips**, then those of **System → Scouts' pay**. Leave scouts' pay off.
+2. In Scouts' pay set **For each verified partner** to GH₵90, with a reason.
+3. From a phone whose number is on a partner's page in Catalogue, write `TIP Test Bead House`, choose **Craft** and answer DONE twice. Give it **New to us**.
+4. In **System → Atlas** put it together with a scout's pack that waits in **Packs to check**, and pass that pack's call.
+5. Open the tip again within the hour. Set the fee back to GH₵80 and open it once more.
+
+**Expected:** 1: only Scouts' pay has an amount for a verified partner. Tips' own words say that a partner who brings another earns it. 3: nothing is earned. 5: GH₵90 of trip credit, and still GH₵90 after the fee changed.
+
 ## C. What waits
 
 ### C1. The month's most · 4 min · sysadmin
@@ -112,7 +122,7 @@ Tests for places people tell us of by WhatsApp: what we ask, what we answer, wha
 1. Look at **Who sent them**.
 2. Switch on **Rewards in cash** and look again. Switch it off.
 
-**Expected:** 1: nobody can be set to cash. 2: each has a choice between trip credit and the names in Affiliates. Off, the choice goes. Leave it off: it waits for the accountant.
+**Expected:** 1: nobody can be set to cash. 2: each has a choice between trip credit and the names in Affiliates, and no scout's name that isn't there too. Off, the choice goes. Leave it off: it waits for the accountant.
 
 ### D2. Forget a spotter · 4 min · sysadmin
 **Steps:**
@@ -125,3 +135,13 @@ Tests for places people tell us of by WhatsApp: what we ask, what we answer, wha
 1. Switch tips off. Set R25 back to 15%.
 
 **Expected:** the page says **Tips are off**. TIP is an ordinary chat again.
+
+### D4. What was paid for tips, on a statement · 8 min · sysadmin
+**Steps:**
+1. On staging only, with tips on: add yourself in **System → Gift cards and codes → Affiliates**. Switch **Rewards in cash** on and choose your name beside your own phone under **Who sent them**.
+2. Send `TIP Test Statement House`, choose **Craft**, answer DONE twice, and give it **New to us**.
+3. In **System → Scouts' pay** tap **Build the list now**. In **System → Tips** press **Mark paid** on it with `TEST-4321`.
+4. In **System → Scouts' pay**, under **Monthly statement**, choose your name and this month. Open the CSV, then the PDF.
+5. Switch **Rewards in cash** and tips off again.
+
+**Expected:** 3: GH₵20 to pay, then paid. 4: your name is on the list with "(affiliate)". Each file has one line, "Tip: Test Statement House. New to us", 20.00, with the payout's code, the day and TEST-4321. **Total paid** is 20.00, the same as the payout.
