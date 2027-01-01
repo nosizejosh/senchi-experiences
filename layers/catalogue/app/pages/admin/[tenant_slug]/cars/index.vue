@@ -49,6 +49,11 @@ const to = (c: FleetCarData) => `/admin/${slug.value}/cars/${c.id}`
             </p>
           </div>
           <FleetYard :choices="data.choices" :types="data.types" />
+          <!-- Where the cars start, how far they go and fixed prices (#1121, D531) -->
+          <NuxtLink :to="`/admin/${slug}/cars/trips`" class="flex min-h-16 items-center gap-3 rounded-xl border border-default bg-default p-4">
+            <span class="min-w-0 flex-1"><b class="block text-highlighted">What a trip costs</b><span class="block text-sm text-muted">Where your cars start, how far they go, and fixed prices for routes.</span></span>
+            <UIcon name="i-lucide-chevron-right" class="size-5 shrink-0 text-muted" />
+          </NuxtLink>
         </section>
 
         <section class="flex flex-col gap-3" aria-labelledby="every-car">
