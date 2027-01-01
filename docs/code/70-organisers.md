@@ -47,7 +47,11 @@ Whoever books a shared plan, a tour organiser's or anyone's, gets their place fr
 - **What the organiser had paid** goes back by `refundOrganiserPlace()` (`settleCharge.ts`), after the receipt is queued, for a gift card's payment too. It reserves what is over their share in one transaction, asks for it once, never throws, and leaves a refused one to a person.
 - `organiser_reward_pesewas` is part of `discount_pesewas`. `booking_discount_check` wants a reason beside money off, so a booking with no code gets `ORGANISER_PLACE` as its `promo_code`: lower case with a hyphen, which no code can be. Anything that adds up what codes gave away takes `organiser_reward_pesewas` off first (R10 does).
 - **The plan's page** gets `reward` in `groupView()`, for people in the plan only: a state and counts, never an amount. `rewardWords()` is all it says.
-- **Checks:** `tests/unit/organisers/organiser-reward.test.ts`, `scripts/organiser-reward-check.mjs`.
+- **A new day or stop (#1334).** `rewardAfter()` says what a change would do to it, before anything is saved: `short` (it is off the price, and the new price is under what is owed, by so much), `lost` (the plan promises it, and it no longer fits), or nothing when it is as safe as it was. It takes the change as `TripChange` and works the trip out as it would be, its taxes too. A stop swapped for the weather counts as what whoever ran it keeps, as their payout does.
+  - **Changing the date:** the preview's `reward` has it, and `moveBooking()` moves nothing unless `reward` in the body is the same `key` (409 with `data.reward`). A kept price has nothing to say. A lost promise sets `dayChanged` in the booking's terms, and the plan says why. `booking.date_changed` has `belowOwedPesewas`.
+  - **For the weather:** `changeOffers()` leaves out a choice that would do either, since nobody of ours reads it before the guest asks. With nothing else to offer, the card says to ask us.
+  - **Not covered:** a change asked for before the eighth person paid, or two asked for at once that fit one by one. Each applies as it was asked.
+- **Checks:** `tests/unit/organisers/organiser-reward.test.ts`, `scripts/organiser-reward-check.mjs`, and `scripts/weather-shares-check.mjs` for the weather.
 
 ## Pages
 

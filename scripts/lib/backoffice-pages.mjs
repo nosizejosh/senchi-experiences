@@ -27,6 +27,7 @@ export const BACKOFFICE_PAGES = [
   '/admin/82brands/system/corrective-actions',
   '/admin/82brands/system/costs',
   '/admin/82brands/system/db-stats',
+  '/admin/82brands/system/fleet',
   '/admin/82brands/system/gift-cards',
   '/admin/82brands/system/guests',
   '/admin/82brands/system/host-payouts',
@@ -62,6 +63,8 @@ export const BACKOFFICE_PAGES = [
   '/admin/senchi',
   '/admin/senchi/bookings',
   '/admin/senchi/calendar',
+  '/admin/senchi/cars',
+  '/admin/senchi/cars/new',
   '/admin/senchi/catalogue',
   '/admin/senchi/catalogue?tab=ratings',
   '/admin/senchi/companies',
@@ -106,6 +109,8 @@ export const RECORD_PAGES = [
 export const PARTNER_ORG = 'dodi-world'
 export const PARTNER_PAGES = [
   `/admin/${PARTNER_ORG}`,
+  `/admin/${PARTNER_ORG}/cars`,
+  `/admin/${PARTNER_ORG}/cars/new`,
   `/admin/${PARTNER_ORG}/files`,
   `/admin/${PARTNER_ORG}/help`,
   `/admin/${PARTNER_ORG}/partner`,
@@ -125,6 +130,7 @@ export const PARTNER_PAGES = [
 export const SKIPPED = {
   '/admin': 'only for someone in no organisation; the sys-admin is in two',
   '/admin/[tenant_slug]/apply': 'only for a business that signed itself up; scripts/host-signup-check.mjs runs axe on it, on a server with the switch on',
+  '/admin/[tenant_slug]/cars/[id]': 'needs a car; scripts/fleet-check.mjs runs axe on one at both widths (#1118)',
   '/admin/[tenant_slug]/partner/experiences/[id]': 'needs a listing of the partner\'s own; scripts/creator-check.mjs runs axe on one it makes',
   '/admin/[tenant_slug]/partner/experiences/days/[id]': 'needs a product with days of its own: scripts/partner-photos-days-check.mjs draws it at both widths with axe (#745)',
   '/admin/[tenant_slug]/system/atlas/[id]': 'needs an entry; scripts/atlas-check.mjs runs axe on one at both widths (#1109)',

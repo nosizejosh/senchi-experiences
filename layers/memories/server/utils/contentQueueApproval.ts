@@ -86,7 +86,7 @@ export const contentKind: Kind = {
       title,
       will: [
         d.kind === 'post' ? `By approving you say that ${contentPeopleWords(d)}, and that it is "${PICTURE_MADE_WORDS[d.made]}".` : `By approving you say that the picture is "${PICTURE_MADE_WORDS[d.made]}".`,
-        `It is then ready to download and copy. Nothing is posted or sent: ${d.kind === 'kit' ? 'you give it to the partner yourself' : 'you post it yourself'}.`
+        `It is then ready to download and copy. Nothing is posted or sent: ${d.kind === 'kit' ? 'the partner\'s owner and admins can take it from their own Home, or you give it to them' : 'you post it yourself'}.`
       ].join('\n\n'),
       now
     }

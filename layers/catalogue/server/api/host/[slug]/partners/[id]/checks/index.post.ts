@@ -1,10 +1,8 @@
 import { and, eq } from 'drizzle-orm'
-import { v7 as uuidv7 } from 'uuid'
-import { file, partnerCheck, partnership } from '~~/server/database/schema'
+import { file, partnership } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { REMINDER_RULES } from '~~/layers/booking/shared/utils/reminderRules'
-import { trace } from '~~/layers/activity/server/utils/trace'
 import { z } from 'zod'
 import { noteProblem } from '~~/layers/booking/shared/utils/notes'
 
@@ -54,16 +52,9 @@ export default defineEventHandler(async (event) => {
     if (problem) throw createError({ statusCode: 400, statusMessage: problem })
   }
 
-  const checkId = uuidv7()
-  await db.insert(partnerCheck).values({
-    id: checkId, organizationId: org.id, partnershipId: deal.id, partnerOrganizationId: deal.partnerOrganizationId,
-    kind: input.kind, checkedOn: input.checkedOn, expiresOn: input.expiresOn, fileId: input.fileId ?? null, note, checkedBy: user.id
-  })
-  await trace({
-    action: 'partner_check.add',
-    userId: user.id,
-    subject: { type: 'partnership', id: deal.id },
-    facts: { host: org.slug, check: checkId, kind: input.kind, expiresOn: input.expiresOn, document: !!input.fileId }
+  const checkId = await addPartnerCheck({
+    hostId: org.id, host: org.slug!, partnershipId: deal.id, partnerId: deal.partnerOrganizationId,
+    kind: input.kind, checkedOn: input.checkedOn, expiresOn: input.expiresOn, fileId: input.fileId ?? null, note, by: user.id
   })
   // Guests see the new line on their next page load (#177)
   await clearPublicCaches()

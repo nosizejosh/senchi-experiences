@@ -43,6 +43,7 @@ export const LOOKS: Look[] = [
   { method: 'GET', path: /^\/api\/partner\/([^/]+)\/statement$/, event: (m, q) => ({ action: 'statement.exported', subject: org(m[1]!), facts: { host: q.get('host'), affiliate: q.get('affiliate'), month: q.get('month') } }) },
   { method: 'GET', path: /^\/api\/host\/([^/]+)\/invoices\/([^/]+)$/, event: m => ({ action: 'invoice.exported', subject: { type: 'invoice', id: m[2]!.toUpperCase() }, facts: { invoice: m[2]!.toUpperCase() } }) },
   { method: 'GET', path: /^\/api\/host\/([^/]+)\/brand\/invoices\/([^/]+)$/, event: m => ({ action: 'invoice.exported', subject: org(m[1]!), facts: { invoice: m[2]!.toUpperCase() } }) },
+  { method: 'GET', path: /^\/api\/admin\/hunts\/sponsored\/[^/]+\/invoices\/([^/]+)$/, event: m => ({ action: 'invoice.exported', facts: { invoice: m[1]!.toUpperCase() } }) },
   { method: 'GET', path: /^\/api\/host\/([^/]+)\/reports\/monthly$/, file: true, event: (m, q) => ({ action: 'report.exported', subject: org(m[1]!), facts: { from: firstOf(q.get('from')), to: firstOf(q.get('to')) } }) },
   { method: 'GET', path: /^\/api\/admin\/(?:gift-cards\/monthly|withheld)$/, file: true, event: (_m, q) => ({ action: 'report.exported', facts: { from: firstOf(q.get('from')), to: firstOf(q.get('to')) } }) }
 ]

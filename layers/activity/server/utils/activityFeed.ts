@@ -1,6 +1,6 @@
 import { and, desc, eq, gte, inArray, lt, not, or, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
-import { activityEvent, corporateAccount, organization, partnerListing, partnership, product, stayUnit, user } from '../../../../server/database/schema'
+import { activityEvent, corporateAccount, organization, partnerListing, partnership, product, stayUnit, user, vehicle } from '../../../../server/database/schema'
 import { getAdminDB } from '../../../../server/utils/db-admin'
 import type { ActivityActorKind, ActivityKind, ActivityOutcome } from '../../shared/utils/activity'
 import { isActivityId } from '../../shared/utils/activity'
@@ -144,7 +144,7 @@ async function namesFor(org: ActivityOrg, rows: Named[]) {
   const orgs = [...new Set([...rows.flatMap(r => [r.supplierId, r.organizationId]).filter((v): v is string => !!v), ...uuids('organization'), ...rows.map(r => r.facts?.partner).filter(isActivityId)])]
   const people = [...new Set(rows.map(r => r.facts?.person).filter(isActivityId))]
   const ids = (q: string[], run: (v: string[]) => PromiseLike<Array<{ id: string, name: string }>>) => q.length ? run(q) : Promise.resolve([])
-  const [prod, businesses, deals, listings, companies, flats, persons, platform, hosts] = await Promise.all([
+  const [prod, businesses, deals, listings, companies, flats, cars, persons, platform, hosts] = await Promise.all([
     products.length
       ? db.select({ id: product.id, slug: product.slug, name: product.name, organizationId: product.organizationId }).from(product)
           .where(and(or(eq(product.organizationId, org.id), eq(product.supplierOrganizationId, org.id)), or(inArray(product.slug, products), inArray(product.id, products.filter(isActivityId)))))
@@ -154,11 +154,13 @@ async function namesFor(org: ActivityOrg, rows: Named[]) {
     ids(uuids('partner_listing'), v => db.select({ id: partnerListing.id, name: sql<string>`coalesce(${partnerListing.details}->>'name', '')` }).from(partnerListing).where(and(inArray(partnerListing.id, v), or(eq(partnerListing.organizationId, org.id), eq(partnerListing.partnerOrganizationId, org.id))))),
     ids(uuids('corporate_account'), v => db.select({ id: corporateAccount.id, name: corporateAccount.name }).from(corporateAccount).where(and(inArray(corporateAccount.id, v), eq(corporateAccount.organizationId, org.id)))),
     ids(uuids('stay_unit'), v => db.select({ id: stayUnit.id, name: stayUnit.label }).from(stayUnit).where(and(inArray(stayUnit.id, v), eq(stayUnit.organizationId, org.id)))),
+    // A car by its make and model: never its plate (#1118)
+    ids(uuids('vehicle'), v => db.select({ id: vehicle.id, name: sql<string>`${vehicle.make} || ' ' || ${vehicle.model}` }).from(vehicle).where(and(inArray(vehicle.id, v), eq(vehicle.organizationId, org.id)))),
     ids(people, v => db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, v))),
     platformName(),
     org.isPartner ? db.$count(partnership, eq(partnership.partnerOrganizationId, org.id)) : 0
   ])
-  const byId = new Map([...businesses, ...deals, ...listings, ...companies, ...flats, ...persons].map(x => [x.id, x.name]))
+  const byId = new Map([...businesses, ...deals, ...listings, ...companies, ...flats, ...cars, ...persons].map(x => [x.id, x.name]))
   const productName = (host: string | null, ref: unknown) => prod.find(p => p.organizationId === host && (p.id === ref || p.slug === ref))?.name
   return {
     platform,
@@ -169,7 +171,7 @@ async function namesFor(org: ActivityOrg, rows: Named[]) {
         e.subjectType === 'product' ? productName(e.organizationId, e.subjectId) : null,
         e.bookingCode,
         e.subjectType === 'payout' && !isActivityId(e.subjectId) ? e.subjectId : null,
-        ['partnership', 'partner_listing', 'corporate_account', 'stay_unit'].includes(e.subjectType ?? '') || (e.subjectType === 'organization' && e.subjectId !== org.id) ? byId.get(e.subjectId ?? '') : null,
+        ['partnership', 'partner_listing', 'corporate_account', 'stay_unit', 'vehicle'].includes(e.subjectType ?? '') || (e.subjectType === 'organization' && e.subjectId !== org.id) ? byId.get(e.subjectId ?? '') : null,
         // A person in the team, on this organisation's own events alone
         own ? byId.get(String(e.facts?.person ?? '')) : null,
         // Whose statement, on the host's own

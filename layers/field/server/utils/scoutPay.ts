@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm'
 import { affiliate, fieldVerify, scoutPayLine, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesEras } from '~~/server/utils/ruleSettings'
@@ -155,6 +155,23 @@ export async function scoutPayBeforeRemoval(userId: string, today = new Date().t
 
 /** The payout list's own lock (`lockList()` in layers/booking/server/utils/payoutList.ts, which reads this file) */
 export const lockPayoutList = (tx: Pick<FieldTx, 'execute'>) => tx.execute(sql`select pg_advisory_xact_lock(hashtext('payouts.build'))`)
+
+/** Fees are earned (`earnFee()`), and one taken back is undone (#1332), one at a time, so two for one business never both stand. The last lock either takes: after the payout list's, or a business's row */
+export const lockFees = (tx: Pick<FieldTx, 'execute'>, orgId: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`field_fee:${orgId}`}))`)
+
+/**
+ * Why a fee taken back can't stand again beside what there is (D504, D537):
+ * another one stands for the same business, whichever came first, or the
+ * business was cleared, and nothing is left to tell by. Null when it can. The
+ * page asks this too, so Undo isn't offered where it would be refused.
+ */
+export async function whyNotStand(tx: Parameters<typeof sameBusiness>[0], orgId: string, fee: { verifyId: string | null, prospectId: string | null }): Promise<string | null> {
+  if (!fee.prospectId) return 'The business was cleared, so nothing says whether its fee was earned again. Pay the scout back by hand.'
+  const another = (await tx.select({ id: fieldVerify.id }).from(fieldVerify).where(and(
+    inArray(fieldVerify.prospectId, await sameBusiness(tx, orgId, fee.prospectId)), isNotNull(fieldVerify.feeEarnedAt), fee.verifyId ? ne(fieldVerify.id, fee.verifyId) : undefined,
+    sql`not exists (select 1 from scout_pay_line f join scout_pay_line b on b.takes_back_id = f.id where f.verify_id = ${fieldVerify.id})`)).limit(1)).length > 0
+  return another ? 'Another fee stands for this business, so this one stays taken back. If that is the wrong one, take it back first.' : null
+}
 
 export interface WaitingLine { id: string, affiliateId: string, kind: ScoutPayKind, amountPesewas: number }
 /** Lines on no payout yet, the oldest first */
