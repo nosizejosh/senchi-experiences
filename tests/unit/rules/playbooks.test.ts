@@ -29,9 +29,9 @@ describe('a playbook is data', () => {
     expect(playbookProblems({ ...p, when: [{ ...p.when[0]!, over: 'days' }] })).toEqual(['refunds-pause: R5 has no limit days'])
     expect(playbookProblems({ ...p, when: [{ ...p.when[0]!, measure: 'cash_reserve' }] })).toEqual(['refunds-pause: cash_reserve isn\'t R5\'s measure'])
   })
-  it('the ones there are: R5 and R18 pause, R6 blocks credit, R2, R3 and R31 put up a banner, R26 and R27 chase and call, R8 pauses ads, R11 writes to guests who agreed to offers', () => {
+  it('the ones there are: R5 and R18 pause, R6 blocks credit, R2, R3 and R31 put up a banner, R26 and R27 chase and call, R27 tells a host its ride has no car, R8 pauses ads, R11 writes to guests who agreed to offers', () => {
     expect(PLAYBOOKS.map(p => `${p.rule} ${p.action}`).sort()).toEqual([
-      'R11 send_come_back', 'R11 send_come_back', 'R11 send_come_back', 'R18 pause_instant_booking', 'R2 raise_flag', 'R26 call_duty_partner', 'R26 chase_partner', 'R27 call_duty_driver', 'R27 chase_driver', 'R28 call_duty_incident', 'R3 raise_flag', 'R31 raise_flag', 'R5 pause_instant_booking', 'R6 block_credit', 'R8 pause_ad_set'])
+      'R11 send_come_back', 'R11 send_come_back', 'R11 send_come_back', 'R18 pause_instant_booking', 'R2 raise_flag', 'R26 call_duty_partner', 'R26 chase_partner', 'R27 call_duty_driver', 'R27 chase_driver', 'R27 chase_driver', 'R27 tell_host_car', 'R28 call_duty_incident', 'R3 raise_flag', 'R31 raise_flag', 'R5 pause_instant_booking', 'R6 block_credit', 'R8 pause_ad_set'])
   })
   it('one held to a time of day counts from that minute, and names a time its rule has (#1112)', () => {
     const [chase, call] = [playbook('stops-chase')!, playbook('stops-call')!]
