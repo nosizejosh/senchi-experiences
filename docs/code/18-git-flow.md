@@ -152,7 +152,7 @@ The repository is private on GitHub Free: **2,000 Actions minutes a month**, res
 | CI at tips and releases, 7 each | 11 and 7.6: 130 | 35 and 4.3: 275 |
 | The guards, once when ready | 580 | 1,085 |
 | The guards again, for each pull request in a chain | 130 | 400 |
-| Migrations, 2 each | 265 | 490 |
+| Migrations and seeds, 2 each | 280 | 515 |
 | Backup, security scan, release, AI desk tests | 110 | 110 |
 | **Total** | **about 2,400** | **about 3,000** |
 
