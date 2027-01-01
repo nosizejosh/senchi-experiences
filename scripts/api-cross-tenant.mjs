@@ -205,6 +205,8 @@ try {
   await q(`UPDATE "user" SET two_factor_enabled = true WHERE id = $1`, [ownerId])
   r = await b.call('PUT', `/api/host/senchi/partners/${sDeal.id}/answer-hours`, { hours: 2, was: null, reason: 'Taken over' }); check(r.status === 403, `PUT Senchi's partner's time to answer under Senchi's address → 403 (got ${r.status})`)
   r = await b.call('PUT', `${base}/partners/${sDeal.id}/answer-hours`, { hours: 2, was: null, reason: 'Taken over' }); check(r.status === 404, `…and under host B's own address → 404 (got ${r.status})`)
+  r = await b.call('PUT', `/api/host/senchi/partners/${sDeal.id}/paper-copy`, { own: 'not_needed', was: null, reason: 'Taken over' }); check(r.status === 403, `PUT whether Senchi's partner needs a copy of its agreement under Senchi's address → 403 (got ${r.status})`)
+  r = await b.call('PUT', `${base}/partners/${sDeal.id}/paper-copy`, { own: 'not_needed', was: null, reason: 'Taken over' }); check(r.status === 403, `…and under host B's own address, a sys-admin's alone to say → 403 (got ${r.status})`)
   await q(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [ownerId])
   r = await b.call('POST', `${base}/products`, { partnershipId: sDeal.id, name: 'Borrowed partner', slug: `xt-borrow-${suffix}`, kind: 'meal', priceBasis: 'per_person' })
   check(r.status === 404, `POST a product under Senchi's partnership → 404 (got ${r.status})`)
