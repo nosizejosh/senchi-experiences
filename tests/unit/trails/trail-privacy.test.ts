@@ -48,7 +48,7 @@ describe('nothing leaves the phone', () => {
   })
   it('a hunt sends what its player typed or tapped, to its own route, and never where the phone is (#934, D386)', () => {
     const s = code(read('layers/trails/app/composables/useHunt.ts'))
-    expect(s.match(/\$fetch[^(]*\(`([^`]+)`/g)?.map(m => m.split('`')[1])).toEqual(['/api/hunts/${code}', '/api/hunts/${code}/act', '/api/hunts/${code}/join'])
+    expect(s.match(/\$fetch[^(]*\(`([^`]+)`/g)?.map(m => m.split('`')[1])).toEqual(['/api/hunts/${code}', '/api/hunts/${code}/act', '/api/hunts/${code}/join', '/api/hunts/${code}/clip'])
     expect(s).not.toMatch(/geolocation|coords|\blat\b|\blng\b|trailSensors/)
     const route = code(read('layers/trails/server/api/hunts/[code]/act.post.ts'))
     expect(route.match(/z\.literal\('(\w+)'\)/g)).toHaveLength(5)
@@ -61,6 +61,22 @@ describe('nothing leaves the phone', () => {
     const ticket = code(read('layers/trails/app/composables/useHuntTicket.ts'))
     expect(ticket.match(/body: [^)]+/g)).toEqual(['body: { token } ', 'body: request '].map(b => expect.stringContaining(b.trim())))
     for (const s of [join, ticket]) expect(s).not.toMatch(/phone|email|geolocation|coords|\blat\b|\blng\b/)
+  })
+  it('a clip shared in a hunt is a number, and nothing of the clip or of who (#1337, D526)', () => {
+    expect(code(read('layers/trails/app/composables/useHunt.ts'))).toContain('$fetch(`/api/hunts/${code}/clip`, { method: \'POST\', headers: headers() })')
+    const route = code(read('layers/trails/server/api/hunts/[code]/clip.post.ts'))
+    expect(route).not.toMatch(/readBody|readRaw|readMultipart|readForm|getQuery|console|trace\(/)
+    expect(route).toContain('await countClip(r.hunt)')
+    const data = code(read('layers/trails/server/utils/huntData.ts'))
+    const count = data.slice(data.indexOf('export async function countClip('), data.indexOf('export async function huntAct('))
+    expect(count).toMatch(/countClip\(h: HuntRow\)/)
+    expect(count.match(/\.set\(\{[^}]*\}/g)).toHaveLength(1)
+    expect(count).not.toMatch(/version|trace\(|new Date|console/)
+    // The camera in a hunt is the trail's: opened by a tap, off when it closes or is hidden, and it sends nothing itself
+    const film = code(read('layers/trails/app/components/HuntFilm.vue'))
+    expect(film).toMatch(/onBeforeUnmount\(\(\) => \{\s*off\(\)/)
+    expect(film).toMatch(/visibilityState === 'hidden'\) off\(\)/)
+    expect(code(read('layers/trails/app/pages/hunt/[code].vue'))).toMatch(/<LazyHuntFilm v-if="filming"/)
   })
   it('the guest route takes a slug and nothing else', () => {
     const r = code(read('layers/trails/server/api/trails/[slug].get.ts'))

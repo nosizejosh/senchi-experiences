@@ -10,6 +10,7 @@ import { cleanTeamName, drawnAt, HUNT_CHECKS, huntBlockers, newWords, nextFindAt
 import { HUNT_RULES, type HuntRules } from '../../shared/utils/huntRules'
 import { huntSafety, ticketRoom } from '../../shared/utils/huntSeats'
 import { momentWords, startsAt } from '../../shared/utils/huntTicket'
+import { TRAIL_RULES } from '../../shared/utils/trailRules'
 import { EMPTY_TRAIL, type TrailDoc, type TreasureKind } from '../../shared/utils/trail'
 import { stateOf, type HuntRow } from './huntPeople'
 import { matchSeatsOf, type HuntPerson } from './huntEntry'
@@ -42,6 +43,8 @@ export interface HuntView {
   /** The server's clock as this was made: a phone's may be wrong */
   now: string
   waitMinutes: number
+  /** How long a clip may be (#1337) */
+  clipSeconds: number
   teamPeople: number
   /** How many treasures there are */
   total: number
@@ -102,6 +105,7 @@ export async function huntView(h: HuntRow, me: HuntPerson): Promise<HuntView> {
     endsAt: h.endsAt.toISOString(),
     now: new Date(now).toISOString(),
     waitMinutes: rules.waitMinutes,
+    clipSeconds: (await rulesNow(TRAIL_RULES)).clipSeconds,
     teamPeople: rules.teamPeople,
     total: h.treasures.length,
     prize: h.prize,
@@ -183,6 +187,12 @@ function missed(teamId: string, now: number) {
 }
 
 /** One thing a member does. Every change is made under the hunt's row, so two phones in a team can't both find the same card, or find two at once */
+/** One more clip shared from it: a number alone, and no version, event or log line that would say when or who (#1337, D526) */
+export async function countClip(h: HuntRow): Promise<void> {
+  if (!['on', 'over'].includes(stateOf(h))) throw refuse(409, 'There is nothing to count yet.')
+  await getAdminDB().update(hunt).set({ clipsShared: sql`coalesce(${hunt.clipsShared}, 0) + 1` }).where(eq(hunt.id, h.id))
+}
+
 export async function huntAct(h: HuntRow, me: HuntPerson, a: HuntAct): Promise<{ ok: true, found?: string }> {
   const db = getAdminDB()
   return await db.transaction(async (tx) => {
@@ -364,6 +374,8 @@ export async function openHunt(asked: HuntAsk, userId: string): Promise<{ id: st
       startsAt: startsAt(ask.date, ask.from),
       endsAt: startsAt(ask.date, ask.to),
       rules: w.rules,
+      // Counted from nought from now on: a hunt before this has none, which isn't 0 (D518)
+      clipsShared: 0,
       marshals: w.marshals,
       crossingMarshal: ask.crossing && 'marshal' in ask.crossing ? ask.crossing.marshal.trim() : null,
       keepAway: ask.keepAway.replace(/\s+/g, ' ').trim() || null,

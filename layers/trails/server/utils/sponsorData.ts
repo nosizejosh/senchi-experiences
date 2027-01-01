@@ -3,7 +3,7 @@ import { hunt, huntSponsor, huntTicket, organization, product, sponsor } from '~
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
-import { cleanPlaces, namesSponsor, sponsorOn, sponsorProblems, sponsorReport, tidySponsor, type SponsorInput, type SponsorMark, type SponsorPlace, type SponsorReport } from '../../shared/utils/sponsor'
+import { cleanPlaces, namesSponsor, sponsorOn, withClips, sponsorProblems, sponsorReport, tidySponsor, type SponsorInput, type SponsorMark, type SponsorPlace, type SponsorReport } from '../../shared/utils/sponsor'
 import { SPONSOR_RULES } from '../../shared/utils/sponsorRules'
 
 /**
@@ -151,7 +151,7 @@ export async function makeReports(): Promise<number> {
   if (!rows.length) return 0
   const rules = await rulesNow(SPONSOR_RULES)
   for (const r of rows) {
-    // No clip of a hunt reaches the server yet (#890, slice 4): not counted is not 0
+    // Clips are shared after the end too, so their count is read with the report and not kept in it (#1337)
     const report = sponsorReport({ calledOff: r.off, treasures: Number(r.treasures), teams: r.teams, clips: null }, rules)
     const [made] = await db.update(huntSponsor).set({ report, reportedAt: new Date() }).where(and(eq(huntSponsor.id, r.id), isNull(huntSponsor.report))).returning({ id: huntSponsor.id })
     if (made) await trace({ action: 'sponsor.report_made', subject: { type: 'hunt_sponsor', id: r.id }, facts: { ...(report.players != null ? { players: report.players } : {}), ...(report.finishers != null ? { finishers: report.finishers } : {}) } })
@@ -167,14 +167,14 @@ export async function sponsorPage() {
   const [rules, sponsors, rows, hunts, tickets] = await Promise.all([
     rulesNow(SPONSOR_RULES),
     db.select({ id: sponsor.id, kind: sponsor.kind, name: sponsor.name, line: sponsor.line, logoUrl: sponsor.logoUrl, enabled: sponsor.enabled }).from(sponsor).orderBy(asc(sponsor.name)),
-    db.select({ s: huntSponsor, name: sponsor.name }).from(huntSponsor).innerJoin(sponsor, eq(sponsor.id, huntSponsor.sponsorId)).orderBy(desc(huntSponsor.onDate), desc(huntSponsor.id)).limit(100),
+    db.select({ s: huntSponsor, name: sponsor.name, clips: hunt.clipsShared }).from(huntSponsor).innerJoin(sponsor, eq(sponsor.id, huntSponsor.sponsorId)).leftJoin(hunt, or(eq(hunt.id, huntSponsor.huntId), eq(hunt.ticketId, huntSponsor.ticketId))).orderBy(desc(huntSponsor.onDate), desc(huntSponsor.id)).limit(100),
     db.select({ id: hunt.id, title: hunt.title, startsAt: hunt.startsAt }).from(hunt).where(and(isNull(hunt.stoppedAt), isNull(hunt.ticketId), gt(hunt.endsAt, new Date()), sql`not exists (select 1 from hunt_sponsor s where s.hunt_id = ${hunt.id})`)).orderBy(asc(hunt.startsAt)),
     db.select({ id: huntTicket.id, title: product.name, onDate: huntTicket.onDate }).from(huntTicket).innerJoin(product, eq(product.id, huntTicket.productId)).where(and(inArray(huntTicket.status, ['on_sale', 'going']), sql`${huntTicket.onDate} >= current_date`, sql`not exists (select 1 from hunt_sponsor s where s.ticket_id = ${huntTicket.id})`)).orderBy(asc(huntTicket.onDate))
   ])
   return {
     open: rules.open === 'on',
     sponsors: sponsors as SponsorForAdmin[],
-    sponsored: rows.map(({ s, name }): SponsoredForAdmin => ({ id: s.id, sponsor: name, title: s.title, onDate: s.onDate, byTicket: !!s.ticketId, places: s.places, fundsPesewas: s.fundsPesewas, receivedOn: s.receivedOn, report: s.report })),
+    sponsored: rows.map(({ s, name, clips }): SponsoredForAdmin => ({ id: s.id, sponsor: name, title: s.title, onDate: s.onDate, byTicket: !!s.ticketId, places: s.places, fundsPesewas: s.fundsPesewas, receivedOn: s.receivedOn, report: withClips(s.report, clips) })),
     // What can still be sponsored: a hunt opened for a group, or one on sale
     hunts: [...hunts.map(h => ({ hunt: h.id, ticket: null, title: h.title, onDate: h.startsAt.toISOString().slice(0, 10) })), ...tickets.map(t => ({ hunt: null, ticket: t.id, title: t.title, onDate: t.onDate }))]
   }

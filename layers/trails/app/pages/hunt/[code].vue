@@ -18,7 +18,7 @@ const byTicket = HUNT_ENTRY.test(code)
 if (!byTicket && !GROUP_CODE.test(code)) throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
 useThemeSkin(null)
 const appName = useSiteBrand().name
-const { view, entry, why, now, act: send, join, look } = useHunt(code)
+const { view, entry, why, now, act: send, join, look, sharedClip } = useHunt(code)
 const name = byTicket ? 'Your hunt' : 'Your group\'s hunt'
 useSeoMeta({ title: () => `${view.value?.title ?? entry.value?.title ?? name} · ${appName}`, description: byTicket ? 'A treasure hunt on foot, by the ticket.' : 'A treasure hunt for your group, on foot.', robots: 'noindex, nofollow' })
 useHead({ titleTemplate: null, ...(byTicket ? { meta: [{ name: 'referrer', content: 'no-referrer' }] } : {}) })
@@ -32,6 +32,8 @@ const waiting = computed(() => { const n = view.value?.nextFindAt; return n && D
 
 const busy = ref(false)
 const typing = ref(false)
+const filming = ref(false)
+const team = computed(() => view.value?.teams.find(t => t.id === view.value!.me.team)?.name ?? '')
 const refused = ref('')
 const found = ref<string | null>(null)
 async function act(a: HuntAct) {
@@ -65,7 +67,7 @@ function openCard() {
       <p v-if="view.state === 'on'" class="mt-1 font-bold">Ends at {{ time(view.endsAt) }}</p>
       <p v-else class="mt-1.5">{{ longDay(view.startsAt) }}, {{ time(view.startsAt) }} to {{ time(view.endsAt) }}. {{ view.total }} treasures, on foot.</p>
       <p v-if="view.state === 'off'" class="off mt-4" role="status"><b>This hunt was called off.</b> {{ view.stoppedReason }}</p>
-      <HuntPlay v-else-if="playing" v-model:shown="shown" class="mt-4" :view="view" />
+      <HuntPlay v-else-if="playing" v-model:shown="shown" class="mt-4" :view="view" @film="filming = true" />
       <HuntLobby v-else class="mt-4" :view="view" :now="now" :busy="busy" :link="byTicket ? `/hunt/${code}` : undefined" @act="act" />
 
       <section v-if="view.marshals.length && !(playing && view.state === 'on')" class="mt-7" aria-labelledby="hunt-help">
@@ -80,6 +82,7 @@ function openCard() {
         </div>
       </div>
       <LazyHuntWordSheet v-if="typing" :view="view" :busy="busy" :refused="refused" :found="found" @word="w => act({ do: 'word', word: w })" @close="typing = false" />
+      <LazyHuntFilm v-if="filming" :title="view.title" :team="team" :seconds="view.clipSeconds" @shared="sharedClip" @close="filming = false" />
     </template>
 
     <LazyHuntJoin v-else-if="entry" :entry="entry" :join="join" />

@@ -70,7 +70,7 @@ Every ticket has a place on a team from then. Friends from one booking are toget
 
 Its name is never on a receipt, a booking or a message. A hunt whose product has the sponsor's name in it is refused: rename the product first.
 
-A few minutes after the hunt ends its **report** is there to copy: how many played, how many finished, and clips shared (not counted yet). With fewer than 5 players, by default, it gives no numbers, and if only one or two finished, or didn't, it leaves that number out. Never send a sponsor a list of who came.
+A few minutes after the hunt ends its **report** is there to copy: how many played, how many finished, and how many clips were shared, which goes up as people share them afterwards (a hunt from before this was counted says "not counted"). With fewer than 5 players, by default, it gives no numbers, and if only one or two finished, or didn't, it leaves that number out. Never send a sponsor a list of who came.
 
 ## What it won't let you do
 

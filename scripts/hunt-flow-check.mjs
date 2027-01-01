@@ -27,7 +27,7 @@ let failed = 0
 const expect = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++ }
 const SHOTS = process.env.SHOTS
 if (SHOTS) mkdirSync(SHOTS, { recursive: true })
-const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome' })
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] })
 const errors = []
 async function phone(token, size = { width: 390, height: 844 }) {
   const c = await browser.newContext({ viewport: size, hasTouch: size.width < 500, isMobile: size.width < 500, serviceWorkers: 'block' })
@@ -120,6 +120,54 @@ try {
   await p.getByRole('button', { name: 'Hunt', exact: true }).click()
   expect(await h1(p, 'Three treasures have no flag yet').isVisible(), 'and back to Hunt: the same hunt')
   if (SHOTS) await p.screenshot({ path: `${SHOTS}/6-flag.png` })
+
+  // A clip (#1337): filmed with a stand-in camera and shared to a stand-in share sheet
+  const filming = await phone(tokens[0])
+  const sent = []
+  filming.on('request', y => { if (y.method() !== 'GET') sent.push(`${y.method()} ${new URL(y.url()).pathname} ${y.postData() ?? ''}`.trim()) })
+  await filming.addInitScript(() => {
+    window.__shared = []
+    window.__refuse = true
+    navigator.canShare = () => true
+    navigator.share = async (d) => {
+      if (window.__refuse) throw new DOMException('closed', 'AbortError')
+      window.__shared.push({ text: d.text, type: d.files[0].type, name: d.files[0].name, size: d.files[0].size })
+    }
+  })
+  await filming.goto(`${H}/hunt/${code}`, { waitUntil: 'networkidle' })
+  const clips = async () => (await q('SELECT clips_shared AS n FROM hunt WHERE id = $1', [id]))[0].n
+  await h1(filming, 'Film where you found it').waitFor()
+  expect(await clips() === 0, 'a hunt starts its count at nought')
+  await filming.getByRole('button', { name: 'Film a clip' }).scrollIntoViewIfNeeded()
+  await step(filming, 'the way to film', 'c1-film')
+  await filming.getByRole('button', { name: 'Film a clip' }).click()
+  const rec = filming.getByRole('button', { name: 'Record a clip, up to 20 seconds, no sound' })
+  await rec.waitFor()
+  await filming.waitForFunction(() => !document.querySelector('.rec')?.disabled)
+  await rec.click()
+  await filming.getByText('2 of 20 seconds').waitFor({ timeout: 15_000 })
+  await step(filming, 'filming', 'c2-camera')
+  await filming.getByRole('button', { name: 'Stop recording' }).click()
+  await h1(filming, 'Your clip').waitFor()
+  expect(await filming.getByText('I never get the clip, or who shared it.').isVisible() && await filming.getByRole('button', { name: 'Add to our album' }).count() === 0, 'its sheet says what is counted')
+  await step(filming, 'the clip', 'c3-clip')
+  await filming.getByRole('button', { name: 'Share it' }).click()
+  await filming.waitForTimeout(400)
+  expect(await clips() === 0 && !sent.length, 'the share sheet closed again: nothing counted, nothing sent')
+  await filming.evaluate(() => { window.__refuse = false })
+  await filming.getByRole('button', { name: 'Share it' }).click()
+  await filming.waitForFunction(() => window.__shared.length === 1)
+  await filming.getByRole('button', { name: 'Share it' }).click()
+  await filming.waitForFunction(() => window.__shared.length === 2)
+  await filming.waitForTimeout(400)
+  const [went] = await filming.evaluate(() => window.__shared)
+  expect(/^video\//.test(went.type) && went.size > 1000 && went.text.startsWith('Our treasure hunt, Garden hunt: http'), `the phone shares the clip itself (${went.type}, ${went.text})`)
+  expect(await clips() === 1 && sent.join() === `POST /api/hunts/${code}/clip`, `one clip, shared twice, counts once, and only that leaves the phone (${await clips()}; ${sent.join(', ')})`)
+  await filming.getByRole('button', { name: 'Throw it away and go back' }).click()
+  await rec.waitFor()
+  await filming.getByRole('button', { name: 'Close the camera' }).click()
+  expect(await h1(filming, 'Film where you found it').isVisible() && await filming.evaluate(() => document.activeElement?.textContent?.includes('Film a clip')), 'closed: back at the hunt, where they were')
+
   const lap = await phone(tokens[0], { width: 1280, height: 860 })
   await lap.goto(`${H}/hunt/${code}`, { waitUntil: 'networkidle' })
   await h1(lap, 'Three treasures have no flag yet').waitFor()
@@ -129,7 +177,8 @@ try {
   await p.reload({ waitUntil: 'networkidle' })
   await h1(p, 'You win it').waitFor()
   expect(await p.getByText('Lunch').isVisible() && await p.locator('.story').count() === 4, 'the result: who won, the prize and every story')
-  await step(p, 'the result', '8-over')
+  expect(await p.getByRole('heading', { name: 'Film your team' }).isVisible(), 'and a clip of the team')
+  await step(p, 'the result', '8-over', true)
 
   await q(`UPDATE hunt SET ends_at = now() + interval '1 hour', stopped_at = now(), stopped_reason = 'Rain is coming: meet at the gate', version = version + 1 WHERE id = $1`, [id])
   await p.reload({ waitUntil: 'networkidle' })
