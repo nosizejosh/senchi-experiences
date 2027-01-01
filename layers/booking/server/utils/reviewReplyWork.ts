@@ -8,6 +8,7 @@ import { ruleLimits } from '../../../rules/server/utils/rulebook'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 import { draftReply, replyState, stillAbout, type ReplyState } from '../../shared/utils/reviewReply'
 import { starsWords } from '../../shared/utils/ratings'
+import { deskDraft, deskTurn } from './reviewReplyDraft'
 import { afterRating } from './reviewReplyNudge'
 import { COVERS, repliesOn, replyEras, unanswered, type Unanswered } from './reviewReplyRead'
 import { BookingError } from './submitBooking'
@@ -46,14 +47,14 @@ async function draftFor(bookingId: string, eras: Awaited<ReturnType<typeof reply
   })
 }
 
-/** In the inbox, unless it is there. What the guest wrote is read beside it, never put in it. Asked for again, it has the words somebody last gave it */
-async function putInInbox(r: Reply, theirs: Unanswered[]): Promise<boolean> {
+/** In the inbox, unless it is there. What the guest wrote is read beside it, never put in it. Asked for again, it has the words somebody last gave it, and says whose they were. `desk`: the Growth desk's, for one just made; a stop before this leaves our own */
+async function putInInbox(r: Reply, theirs: Unanswered[], desk: string | null): Promise<boolean> {
   const db = getAdminDB()
-  const [last] = await db.select({ id: approval.id, status: approval.status, input: approval.input }).from(approval).where(and(eq(approval.kind, 'review_reply'), sql`${approval.input}->>'reply' = ${r.id}`)).orderBy(desc(approval.createdAt)).limit(1)
+  const [last] = await db.select({ id: approval.id, status: approval.status, input: approval.input, desk: approval.desk }).from(approval).where(and(eq(approval.kind, 'review_reply'), sql`${approval.input}->>'reply' = ${r.id}`)).orderBy(desc(approval.createdAt)).limit(1)
   const { replyHours } = await ruleLimits('R29')
   const why = [`A guest wrote about ${theirs.map(t => `${t.product} (${starsWords(t.stars)})`).join(', ')} on ${theirs[0]!.wordsAt.toISOString().slice(0, 16).replace('T', ' ')}.`, `Rule R29 answers within ${replyHours} hours.`]
-  const words = (last?.input as { messages?: string[] } | undefined)?.messages?.[0] ?? r.message
-  const id = last && ['waiting', 'doing'].includes(last.status) ? last.id : (await askApproval({ kind: 'review_reply', input: { reply: r.id, messages: [words] }, why, source: 'desk', desk: 'app' }))?.id
+  const words = (last?.input as { messages?: string[] } | undefined)?.messages?.[0] ?? desk ?? r.message
+  const id = last && ['waiting', 'doing'].includes(last.status) ? last.id : (await askApproval({ kind: 'review_reply', input: { reply: r.id, messages: [words] }, why, source: 'desk', desk: last ? last.desk ?? 'app' : desk ? 'growth' : 'app' }))?.id
   if (id) await db.update(reviewReply).set({ approvalId: id }).where(and(eq(reviewReply.id, r.id), eq(reviewReply.status, 'written')))
   return !!id
 }
@@ -65,6 +66,7 @@ export async function lookAtReviews(): Promise<{ drafted: number, asked: number 
   const out = { drafted: 0, asked: 0 }
   if (!await repliesOn()) return out
   const eras = await replyEras()
+  const turn = deskTurn()
   let done = 0
   for (const t of new Map((await unanswered(undefined, undefined, eras)).map(t => [t.bookingId, t])).values()) {
     if (done >= A_TURN) break
@@ -75,7 +77,7 @@ export async function lookAtReviews(): Promise<{ drafted: number, asked: number 
       const [was] = d.reply.approvalId ? await getAdminDB().select({ status: approval.status }).from(approval).where(eq(approval.id, d.reply.approvalId)).limit(1) : []
       if (replyState({ status: d.reply.status, approval: was?.status ?? null }) !== 'to_ask') continue
       done++
-      if (await putInInbox(d.reply, d.theirs) && !d.made) out.asked++
+      if (await putInInbox(d.reply, d.theirs, d.made ? await deskDraft(d.theirs, eras, turn) : null) && !d.made) out.asked++
     }
     catch (e) {
       // Nothing left to answer by now: the next turn reads it as it is. Anything else is said, and holds no other guest's up

@@ -11,9 +11,9 @@ import { WHY_NOT } from '../../../layers/rules/shared/measures/sums'
 /** Answering what guests write, and offering Google (#1098, D492). What it does on the running site is scripts/review-reply-check.mjs */
 describe('off until somebody switches it on', () => {
   it('both switches start off, and Google is offered from 4 stars, a setting from 1 to 5', () => {
-    expect(REVIEW_REPLY_RULES.defaults).toEqual({ replies: 'off', google: 'off', googleFrom: 4 })
-    for (const googleFrom of [0, 6]) expect(checkRules(REVIEW_REPLY_RULES, { replies: 'off', google: 'on', googleFrom })).toHaveProperty('error')
-    expect(checkRules(REVIEW_REPLY_RULES, { replies: 'on', google: 'on', googleFrom: 1 })).toHaveProperty('settings')
+    expect(REVIEW_REPLY_RULES.defaults).toEqual({ replies: 'off', google: 'off', googleFrom: 4, writer: 'ours' })
+    for (const googleFrom of [0, 6]) expect(checkRules(REVIEW_REPLY_RULES, { replies: 'off', google: 'on', googleFrom, writer: 'ours' })).toHaveProperty('error')
+    expect(checkRules(REVIEW_REPLY_RULES, { replies: 'on', google: 'on', googleFrom: 1, writer: 'desk' })).toHaveProperty('settings')
   })
   it('whoever switches it on reads what Google says about asking only happy guests', () => {
     expect(REVIEW_REPLY_RULES.reviewNote).toMatch(/Google doesn't allow a business to ask only its happy guests/)
@@ -103,9 +103,18 @@ describe('nothing in it sends or touches a rating (D88)', () => {
   const files = (dir: string): string[] => readdirSync(dir).flatMap((n) => { const f = join(dir, n); return statSync(f).isDirectory() ? files(f) : [f] })
   const mine = files('layers/booking').filter(f => /review-?(reply|replies|link)/i.test(f))
   const code = (f: string) => readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/[^\n]*/g, '')
+  const DRAFT = 'layers/booking/server/utils/reviewReplyDraft.ts'
   it('no file of it reaches an email, a text, WhatsApp, a push, a model or another site', () => {
     expect(mine.length).toBeGreaterThan(12)
-    for (const f of mine) expect(code(f), f).not.toMatch(/resendInstance|emails\.send|notifyGuest|sendToPhone|sendTemplate|sendSms|alertTeam|tellTeam|sendPush|sendWhatsApp|mailto:|wa\.me|askDesk|(?<![$\w])fetch\(|ofetch|https?\.request|\$fetch(?:<[^(]*>)?\(\s*(?!['"`]\/api\/)/)
+    for (const f of mine) expect(f === DRAFT ? code(f).replace(/askDesk/g, '') : code(f), f).not.toMatch(/resendInstance|emails\.send|notifyGuest|sendToPhone|sendTemplate|sendSms|alertTeam|tellTeam|sendPush|sendWhatsApp|mailto:|wa\.me|askDesk|(?<![$\w])fetch\(|ofetch|https?\.request|\$fetch(?:<[^(]*>)?\(\s*(?!['"`]\/api\/)/)
+  })
+  it('but for the draft, which asks one desk through the gateway with no tool, and hands its words to the same approval (#1361)', () => {
+    expect(mine).toContain(DRAFT)
+    const text = code(DRAFT)
+    expect(text.match(/askDesk\(/g)).toHaveLength(1)
+    expect(text).toMatch(/desk: 'growth', prompt: 'growth\.reply',[\s\S]{0,200}outside: \[\{ what: '[^']+', text: ask\.theirs \}\], tools: \[\],/)
+    expect(text).not.toMatch(/\.(?:insert|update|delete)\(|askApproval/)
+    expect(code('layers/booking/server/utils/reviewReplyWork.ts').match(/deskDraft\(/g)).toHaveLength(1)
   })
   it('and none writes to a rating: `trip_rating` is only read', () => {
     for (const f of mine) expect(code(f), f).not.toMatch(/(update|insert|delete)\(tripRating\)|(update|insert into|delete from) trip_rating/i)
