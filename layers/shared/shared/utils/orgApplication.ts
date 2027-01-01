@@ -96,7 +96,7 @@ const RIDES_WORDS: Partial<typeof APPLICATION_WORDS> = {
   draft: { ...APPLICATION_WORDS.draft, title: 'Tell us about you and your cars', text: 'It saves as you go. A person at 82Brands reads it and rings you. Guests see nothing until we\'ve said yes.' },
   submitted: { ...APPLICATION_WORDS.submitted, title: '82Brands is reading it', text: 'You can\'t change your answers while we read them, but you can add papers.' },
   changes: { ...APPLICATION_WORDS.changes, text: 'Read our note, change what it asks and send it again.' },
-  approved: { label: 'Approved', title: 'You\'re in', text: 'Each car can go once its insurance and roadworthy certificate are checked. See what each one needs in Your cars.', color: 'success' }
+  approved: { label: 'Approved', title: 'You\'re in', text: 'Each car can go once its papers are checked: see what each one needs in Your cars. Guests can\'t book a car by itself on the site yet; that comes next.', color: 'success' }
 }
 export const REACH_WORDS: Record<Reach, string> = { town: 'My town', region: 'My region', anywhere: 'Anywhere' }
 
@@ -105,7 +105,7 @@ export const applicationWords = (kind: ApplicationKind, status: ApplicationStatu
 export const KIND_WORDS = {
   host: { label: 'My own place or business', text: 'I run it and look after my own guests: a stay, a farm, a boat company.' },
   creator: { label: 'What I guide, cook or make', text: 'A host sells it with their stays and trips, and I\'m paid for each one.' },
-  rides: { label: 'Cars for hire', text: 'With a driver, or for guests to drive.' },
+  rides: { label: 'Cars for hire', text: 'The cars, minibuses or buses you hire out.' },
   organiser: { label: 'Group trips I organise', text: 'I bring the group; each person pays their own share on the site.' }
 } as const
 

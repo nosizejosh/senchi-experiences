@@ -1,7 +1,7 @@
 import type { H3Event } from 'h3'
 import { and, asc, count, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
-import { file, organization, settingChange, user as userTable, vehicle, vehiclePaper } from '~~/server/database/schema'
+import { file, organization, orgApplication, settingChange, user as userTable, vehicle, vehiclePaper } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { emailAboutOrg, ownersAndAdmins } from '~~/server/utils/orgEmail'
 import { requireOrgAccess } from '~~/server/utils/orgKinds'
@@ -18,7 +18,7 @@ import { CAR_PAPERS, carGoes, carNeeds, cleanPlate, clearedWords, FLEET_HOME, fl
 import { FLEET_RULES } from '../../shared/utils/fleetRules'
 import { LISTING_PHOTO_LEAST_WIDTH, LISTING_PHOTO_WORDS } from '../../shared/utils/listingPhoto'
 import { OWN_PHOTO_WIDTHS } from '../../shared/utils/photos'
-import { canEditApplication } from '../../../shared/shared/utils/orgApplication'
+import { canEditApplication, type ApplicationStatus } from '../../../shared/shared/utils/orgApplication'
 import { carApplicant, NOT_TAKING_CARS } from './fleetApplicant'
 import { fleetList } from './fleetLists'
 import { syncFleetProducts } from './fleetSale'
@@ -61,6 +61,13 @@ export async function requireFleet(event: H3Event, o: { write?: boolean | 'paper
   return { ...access, applicant, canEdit, canPaper }
 }
 const takenOn = (org: Pick<Org, 'isHost' | 'isPartner'>) => org.isHost || org.isPartner
+/** Asked again in each write, under the application's lock: it may have been sent from another phone, or answered, since. First of all locks, as a decision takes them */
+async function stillApplying(tx: Tx, org: Org, what: 'cars' | 'papers' = 'cars') {
+  if (takenOn(org)) return
+  const [a] = await tx.select({ status: orgApplication.status }).from(orgApplication).where(and(eq(orgApplication.organizationId, org.id), eq(orgApplication.kind, 'rides'))).for('update').limit(1)
+  const status = a?.status as ApplicationStatus | undefined
+  if (!status || !(canEditApplication(status) || (what === 'papers' && status === 'submitted'))) throw fail(409, 'Your application was sent or answered meanwhile. Reload the page.')
+}
 
 /** A host answers for its own cars; a partner's wait for 82Brands */
 const ownYes = (org: Pick<Org, 'isHost'>) => org.isHost
@@ -86,8 +93,7 @@ function carView(v: VehicleRow, papers: PaperRow[], needs: CarNeeds, today: stri
 }
 export type CarView = ReturnType<typeof carView>
 
-async function rowsOf(orgId: string) {
-  const db = getAdminDB()
+async function rowsOf(orgId: string, db: Pick<Tx, 'select'> = getAdminDB()) {
   return await Promise.all([
     db.select().from(vehicle).where(and(eq(vehicle.organizationId, orgId), isNull(vehicle.retiredAt))).orderBy(asc(vehicle.seats), asc(vehicle.make), asc(vehicle.model), asc(vehicle.plateKey)),
     db.select().from(vehiclePaper).where(eq(vehiclePaper.organizationId, orgId)).orderBy(desc(vehiclePaper.expiresOn), desc(vehiclePaper.createdAt))
@@ -148,6 +154,7 @@ export async function addVehicle(org: Org, input: VehicleInput, userId: string, 
   const car = tidyCar(input)
   const id = uuidv7()
   await getAdminDB().transaction(async (tx) => {
+    await stillApplying(tx, org)
     // Locked, so two saves side by side can't pass the most, nor put one plate on twice
     await tx.select({ id: organization.id }).from(organization).where(eq(organization.id, org.id)).for('update')
     const [held] = await tx.select({ n: count() }).from(vehicle).where(and(eq(vehicle.organizationId, org.id), isNull(vehicle.retiredAt)))
@@ -175,6 +182,7 @@ export async function changeVehicle(org: Org, id: string, c: VehicleChange, user
   const s = await fleetSettings(org)
   const db = getAdminDB()
   const out = await db.transaction(async (tx) => {
+    await stillApplying(tx, org)
     const v = await theirs(tx, org.id, id, true)
     if (v.updatedAt.toISOString() !== new Date(c.seenAt).toISOString()) throw fail(409, 'This car changed since you opened it. Reload the page, then make your change again.')
     const set: Partial<typeof vehicle.$inferInsert> = {}
@@ -263,6 +271,7 @@ export async function saveSheet(org: Org, rows: { key: string, id?: string, seen
 /** The owner no longer has it: off the list, its past trips kept */
 export async function retireVehicle(org: Org, id: string, userId: string) {
   await getAdminDB().transaction(async (tx) => {
+    await stillApplying(tx, org)
     await theirs(tx, org.id, id, true)
     // An applicant's car has no past trips to keep it for
     if (takenOn(org)) await tx.update(vehicle).set({ retiredAt: new Date(), asked: null, askedAt: null }).where(eq(vehicle.id, id))
@@ -286,6 +295,7 @@ export async function addCarPaper(org: Org, vehicleId: string, p: { kind: CarPap
   const own = ownYes(org)
   const id = uuidv7()
   await getAdminDB().transaction(async (tx) => {
+    await stillApplying(tx, org, 'papers')
     await theirs(tx, org.id, vehicleId, true)
     const [doc] = await tx.select({ id: file.id }).from(file).where(and(eq(file.id, p.fileId), eq(file.organizationId, org.id), eq(file.isActive, true))).limit(1)
     if (!doc) throw fail(400, 'That paper isn\'t in your Files')
@@ -462,11 +472,12 @@ export async function carPaperFile(paperId: string) {
 // ---- Somebody applying to hire their cars out (#1120, D530)
 
 /** How far their list has come: what the application still asks for, and how many papers are in */
-export async function applicantCars(orgId: string) {
-  const [[cars, papers], rules] = await Promise.all([rowsOf(orgId), rulesNow(FLEET_RULES)])
+export async function applicantCars(orgId: string, db?: Pick<Tx, 'select'>) {
+  const rules = await rulesNow(FLEET_RULES)
+  const [cars, papers] = await rowsOf(orgId, db)
   const needed = carNeeds(rules).papers
-  const has = (v: VehicleRow, kind: CarPaperKind) => papers.some(p => p.vehicleId === v.id && p.kind === kind && !p.archivedAt && !p.refusedAt)
-  return { open: rules.ownersApply === 'yes', count: cars.length, unpriced: cars.filter(v => !v.price).length, papersIn: cars.reduce((n, v) => n + needed.filter(k => has(v, k)).length, 0), papersNeeded: cars.length * needed.length }
+  const has = (v: VehicleRow, kind: CarPaperKind) => papers.some(p => p.vehicleId === v.id && p.kind === kind && !p.archivedAt && !p.refusedAt && p.expiresOn >= ghanaToday())
+  return { open: rules.ownersApply === 'yes', most: Math.min(rules.mostCars, rules.applicantCars), count: cars.length, unpriced: cars.filter(v => !v.price).length, papersIn: cars.reduce((n, v) => n + needed.filter(k => has(v, k)).length, 0), papersNeeded: cars.length * needed.length }
 }
 
 /** Their cars as 82Brands reads them beside the application: everything one yes covers, on one screen */
