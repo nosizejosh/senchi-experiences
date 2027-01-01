@@ -1247,6 +1247,9 @@ jobs:
           echo "== cars for hire: an owner's list, 82Brands' yes, a ride's places from real cars (#1118, D527, D528)"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log CHROME_PATH=/usr/bin/google-chrome NODE_ENV=test node scripts/fleet-check.mjs http://localhost:3000
+          echo "== the price of a trip: an owner's terms, 82Brands' yes, the quote, the booking and its move (#1121, D531, D532)"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          CHROME_PATH=/usr/bin/google-chrome NODE_ENV=test node scripts/ride-price-check.mjs http://localhost:3000
 
       - name: "Paystack notices stored, processed by a job, bookings paid; late payments (#37, #42)"
         if: matrix.group == 'money'
