@@ -294,6 +294,15 @@ try {
   const back = (await admin('GET', `/api/host/senchi/bookings/${b20.code}/cancel?why=guest`)).json
   r = await admin('POST', `/api/host/senchi/bookings/${b20.code}/cancel`, { why: 'guest', expectRefundPesewas: back?.refundPesewas })
   check(r.status === 200 && (await places(G, dg)).n === 8, `a group that cancels gives its places back (${r.status}, ${(await places(G, dg)).n})`)
+  // A trip with another stop isn't cancelled when its hunt is called off: its quote still stands, and is paid afterwards
+  const other = await product('Check other outing', { rule: true })
+  const mix = await book(G, dg, 11, [other.slug])
+  const sent = await admin('POST', `/api/host/senchi/bookings/${mix.code}/quote`, { lines: [G.slug, other.slug].map(p => ({ product: p, amountPesewas: 110000, reason: 'Group price' })), validUntil: inDays(9) })
+  await admin('POST', `/api/admin/hunts/tickets/${gid}/off`, { reason: 'Heavy rain all day', players: (await ticket(gid)).sold, confirm: true })
+  await job()
+  const [c, was] = [await checkout(mix), (await places(G, dg)).n]
+  await lands(c)
+  check(sent.status === 200 && (await ticket(gid)).status === 'refunded' && (await row(mix)).status === 'expired' && sentBack([c]) === 1 && (await places(G, dg)).n === was, `paid once its hunt was called off: all of it goes back (${sent.status}, ${(await ticket(gid)).status}, ${(await row(mix)).status})`)
 
   console.log('== a server that stopped half way')
   const S = await product('Check hunt three')

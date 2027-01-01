@@ -155,10 +155,11 @@ export async function nightSlot(db: Db, productId: string, date: string): Promis
   return r?.id ?? null
 }
 
-/** The departure a day's stop is on: the one at its time, or the day's only one; null when it has none, or several and nobody said which */
+/** The departure a day's stop is on: the one at its time, or the day's only one still run (a time taken away keeps its slot, closed), or its only one; null when it has none, or several and nobody said which */
 async function departureSlot(db: Db, productId: string, date: string, time: string | null): Promise<string | null> {
-  const all = (await db.execute(sql`select id, start_time from slot where product_id = ${productId}::uuid and on_date = ${date}::date`)).rows as Array<{ id: string, start_time: string }>
-  return (all.length === 1 ? all[0] : all.find(s => s.start_time === time))?.id ?? null
+  const all = (await db.execute(sql`select id, start_time, closed from slot where product_id = ${productId}::uuid and on_date = ${date}::date`)).rows as Array<{ id: string, start_time: string, closed: boolean }>
+  const open = all.filter(s => !s.closed)
+  return (all.find(s => s.start_time && s.start_time === time) ?? (open.length === 1 ? open[0] : all.length === 1 ? all[0] : null))?.id ?? null
 }
 
 /**
@@ -169,8 +170,9 @@ async function departureSlot(db: Db, productId: string, date: string, time: stri
  * quote stands a night or a departure already sold or closed is counted all
  * the same, and nobody else can buy what it took. Two things need the room to
  * be there, and the answer is false, with nothing taken, when it isn't: a
- * quote that has run out (that agreement is over), and a day that was sold
- * with a most number, a public hunt's (D517). A night the stay has no slot on
+ * quote that has run out (that agreement is over), and a public hunt's
+ * day, which never passes its most and stays closed once the hunt has left it
+ * (D517). A night the stay has no slot on
  * is left out; so is a departure nobody can name: none that day, or several
  * and no time on the line.
  */
@@ -179,9 +181,9 @@ export async function takeQuotedNights(tx: Db, bookingId: string): Promise<boole
     select l.id, l.organization_id, l.product_id, l.on_date::text as from_date, l.price_basis = 'night' as night,
       case when l.arrival is null then l.start_time end as start_time,
       greatest(1, coalesce(b.nights, 1) - l.day) as nights, l.units, b.status = 'expired' as late,
-      exists (select 1 from hunt_ticket t where t.product_id = l.product_id and t.status in ('on_sale', 'going', 'moving', 'refunding')) as most
+      exists (select 1 from hunt_ticket t where t.product_id = l.product_id and l.on_date in (t.on_date, t.moved_from)) as most
     from booking_line l join booking b on b.id = l.booking_id
-    where l.booking_id = ${bookingId}::uuid and l.product_id is not null and l.units is distinct from 0 and l.status not in ('cancelled', 'declined')
+    where l.booking_id = ${bookingId}::uuid and l.product_id is not null and l.units is distinct from 0 and (l.price_basis = 'night' or l.units is not null) and l.status not in ('cancelled', 'declined')
       and not exists (select 1 from hold h where h.booking_line_id = l.id)`)).rows as Array<{ id: string, organization_id: string, product_id: string, from_date: string, night: boolean, start_time: string | null, nights: number, units: number | null, late: boolean, most: boolean }>
   const needs: Array<{ line: typeof lines[number], slotId: string, quantity: number }> = []
   for (const line of lines) {

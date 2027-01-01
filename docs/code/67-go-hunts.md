@@ -62,7 +62,7 @@ Decisions [D383](../decisions/D383-go-hunts-rounds-or-a-town-with-two-views.md) 
 - **The day closes with a closed date, and keeps its start time.** A product with no start times is on request for every day (`availabilityOn()`): taking the time away opened it to everyone.
 - **The booking says whether it was done.** Each row is looked at again before it is acted on: already cancelled by us, or already on the second day, and it is only written down and told.
 - **A row ends** as `done` or `raised`. It is `raised` only when the item is in `money_attention`, since `raiseAttention()` never says it failed. `finish()` waits for every row.
-- **Tickets are counted from booking lines** in a booking that is paid for, so a deposit counts, and so does a group's quote, which has no hold. Holds only say who is paying now.
+- **Tickets are counted from booking lines** in a booking that is paid for, so a deposit counts, and so does a group's quote, which took no places before #1355. Holds only say who is paying now.
 - **The rest of the app asks `huntTicketGuard.ts`** before it changes a product's days, times, name or way of being sold, and `cancelBooking()` asks it whether all of it was promised back. A new route that writes `schedule_rule`, `schedule_exception` or `product` asks too.
 - The switch stops new ones. One on sale is decided, on or off.
 

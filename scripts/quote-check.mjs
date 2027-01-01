@@ -183,23 +183,36 @@ try {
     await quote(b, { lines: [{ product: SLUG, amountPesewas: guests * 14000, reason: 'Group price' }], validUntil: inDays(7) })
     return b
   }
-  const [big, late, over] = [await quoted(25), await quoted(12), await quoted(20)]
+  const [big, late, tooLate, over] = [await quoted(25), await quoted(12), await quoted(11), await quoted(20)]
   check(await places(day) === 0, `sent, a quote holds nothing (${await places(day)})`)
   await payNow(big)
   check((await view(big)).status !== 'quoted' && await places(day) === 25, `paid, its 25 people are on the 09:00 (${await places(day)} booked)`)
-  // 40 places, 25 taken: one that has run out needs the room, and 12 fit in the 15 left
-  const cl = await admin('POST', `/api/bookings/${late.code}/pay`, { token: late.token }, `10.71.0.${++ip}`)
-  await db.query(`UPDATE booking SET status = 'expired', quote_valid_until = current_date - 1 WHERE code = $1`, [late.code])
-  const lid = paystack.state.nextId++
-  paystack.state.charges.set(cl.json.reference, { amount: cl.json.amountPesewas, status: 'success', id: lid })
-  await notify(H, sk, 'charge.success', { id: lid, reference: cl.json.reference, amount: cl.json.amountPesewas, currency: 'GHS', status: 'success' })
-  eventKeys.push(`charge.success:${lid}`)
-  await handled(db, `charge.success:${lid}`)
+  // 40 places, 25 taken: one that has run out needs the room. 12 fit in the 15 left; the next 11 don't fit in the 3 after them
+  const ranOut = async (b) => {
+    const c = await admin('POST', `/api/bookings/${b.code}/pay`, { token: b.token }, `10.71.0.${++ip}`)
+    await db.query(`UPDATE booking SET status = 'expired', quote_valid_until = current_date - 1 WHERE code = $1`, [b.code])
+    const id = paystack.state.nextId++
+    paystack.state.charges.set(c.json.reference, { amount: c.json.amountPesewas, status: 'success', id })
+    await notify(H, sk, 'charge.success', { id, reference: c.json.reference, amount: c.json.amountPesewas, currency: 'GHS', status: 'success' })
+    eventKeys.push(`charge.success:${id}`)
+    await handled(db, `charge.success:${id}`)
+    return id
+  }
+  await ranOut(late)
   check((await view(late)).status !== 'expired' && await places(day) === 37, `paid after it ran out, 12 still fit (${(await view(late)).status}, ${await places(day)} booked)`)
+  const lateId = await ranOut(tooLate)
+  check((await view(tooLate)).status === 'expired' && await places(day) === 37 && paystack.state.refunds.some(y => String(y.transaction) === String(lateId)), `paid after it ran out, 11 don't: refunded, and nothing taken (${(await view(tooLate)).status}, ${await places(day)} booked)`)
   await payNow(over)
   check((await view(over)).status !== 'quoted' && await places(day) === 57, `a quote that stands is the host's yes: 20 more are counted, over the 40 (${await places(day)} booked)`)
   r = await book({ theme: 'anniversary-or-birthday', date: day, guests: 2, stops: [SLUG] })
   check(r.status === 409, `and nobody can buy a place on it any more (${r.status})`)
+  // A time the product had before keeps its slot, closed, while a booking names it
+  const other2 = inDays(48)
+  await db.query(`INSERT INTO slot (id, organization_id, product_id, on_date, start_time, capacity, closed) VALUES (gen_random_uuid(), $1, $2, $3, '07:00', 40, true)`, [host, productId, other2])
+  const moved = await quoted(15, other2)
+  await payNow(moved)
+  const on = (await db.query(`SELECT start_time, booked FROM slot WHERE product_id = $1 AND on_date = $2 ORDER BY 1`, [productId, other2])).rows.map(y => `${y.start_time} ${y.booked}`).join()
+  check(on === '07:00 0,09:00 15', `a time no longer run is left alone: they are on the one that is (${on})`)
 
   console.log('== a quote not paid by its last day expires (up to 75 s)')
   await db.query(`UPDATE booking SET quote_valid_until = current_date - 1 WHERE code = $1`, [w.code])
