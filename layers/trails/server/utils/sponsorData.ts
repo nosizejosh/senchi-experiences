@@ -1,10 +1,11 @@
 import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm'
-import { hunt, huntSponsor, huntTicket, organization, product, sponsor } from '~~/server/database/schema'
+import { hunt, huntSponsor, huntTicket, organization, product, sponsor, sponsorInvoice } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
 import { cleanPlaces, namesSponsor, sponsorOn, withClips, sponsorProblems, sponsorReport, tidySponsor, type SponsorInput, type SponsorMark, type SponsorPlace, type SponsorReport } from '../../shared/utils/sponsor'
 import { SPONSOR_RULES } from '../../shared/utils/sponsorRules'
+import { sponsorMoney, type InvoiceForAdmin } from './sponsorInvoices'
 
 /**
  * Sponsors of hunts (#1114, D518): who they are, what they pay for, and the
@@ -101,9 +102,10 @@ export async function putSponsorOn(ask: PutOnAsk, userId: string): Promise<{ id:
   return made
 }
 
-/** Takes it off a hunt still to come, while no money has arrived for it */
+/** Takes it off a hunt still to come, while no money has arrived for it and no invoice was raised */
 export async function takeSponsorOff(id: string, userId: string): Promise<void> {
   await getAdminDB().transaction(async (tx) => {
+    if (await tx.$count(sponsorInvoice, eq(sponsorInvoice.huntSponsorId, id))) throw refuse(409, 'An invoice was raised for it, so it stays. Switch the sponsor off to take its name away.')
     const [gone] = await tx.delete(huntSponsor).where(and(eq(huntSponsor.id, id), isNull(huntSponsor.receivedOn), isNull(huntSponsor.report))).returning({ id: huntSponsor.id })
     if (!gone) throw refuse(409, 'Its money has arrived or its report is made, so it stays. Switch the sponsor off to take its name away.')
     await trace({ action: 'sponsor.taken_off', userId, subject: { type: 'hunt_sponsor', id } }, tx)
@@ -159,22 +161,24 @@ export async function makeReports(): Promise<number> {
   return rows.length
 }
 
-export interface SponsorForAdmin { id: string, kind: string, name: string, line: string | null, logoUrl: string | null, enabled: boolean }
-export interface SponsoredForAdmin { id: string, sponsor: string, title: string, onDate: string, byTicket: boolean, places: SponsorPlace[], fundsPesewas: number, receivedOn: string | null, report: SponsorReport | null }
+export interface SponsorForAdmin { id: string, kind: string, name: string, line: string | null, logoUrl: string | null, enabled: boolean, billing: { name: string | null, address: string | null, tin: string | null } }
+export interface SponsoredForAdmin { id: string, sponsor: string, title: string, onDate: string, byTicket: boolean, places: SponsorPlace[], fundsPesewas: number, receivedOn: string | null, report: SponsorReport | null, /** The newest first; one at most stands */ invoices: InvoiceForAdmin[], /** Its sponsor has a name to bill */ billable: boolean }
 /** Everything on System → Hunts → Sponsors */
 export async function sponsorPage() {
   const db = getAdminDB()
-  const [rules, sponsors, rows, hunts, tickets] = await Promise.all([
+  const [rules, sponsors, rows, hunts, tickets, money] = await Promise.all([
     rulesNow(SPONSOR_RULES),
-    db.select({ id: sponsor.id, kind: sponsor.kind, name: sponsor.name, line: sponsor.line, logoUrl: sponsor.logoUrl, enabled: sponsor.enabled }).from(sponsor).orderBy(asc(sponsor.name)),
-    db.select({ s: huntSponsor, name: sponsor.name, clips: hunt.clipsShared }).from(huntSponsor).innerJoin(sponsor, eq(sponsor.id, huntSponsor.sponsorId)).leftJoin(hunt, or(eq(hunt.id, huntSponsor.huntId), eq(hunt.ticketId, huntSponsor.ticketId))).orderBy(desc(huntSponsor.onDate), desc(huntSponsor.id)).limit(100),
+    db.select({ id: sponsor.id, kind: sponsor.kind, name: sponsor.name, line: sponsor.line, logoUrl: sponsor.logoUrl, enabled: sponsor.enabled, billing: { name: sponsor.billingName, address: sponsor.billingAddress, tin: sponsor.billingTin } }).from(sponsor).orderBy(asc(sponsor.name)),
+    db.select({ s: huntSponsor, name: sponsor.name, billTo: sponsor.billingName, clips: hunt.clipsShared }).from(huntSponsor).innerJoin(sponsor, eq(sponsor.id, huntSponsor.sponsorId)).leftJoin(hunt, or(eq(hunt.id, huntSponsor.huntId), eq(hunt.ticketId, huntSponsor.ticketId))).orderBy(desc(huntSponsor.onDate), desc(huntSponsor.id)).limit(100),
     db.select({ id: hunt.id, title: hunt.title, startsAt: hunt.startsAt }).from(hunt).where(and(isNull(hunt.stoppedAt), isNull(hunt.ticketId), gt(hunt.endsAt, new Date()), sql`not exists (select 1 from hunt_sponsor s where s.hunt_id = ${hunt.id})`)).orderBy(asc(hunt.startsAt)),
-    db.select({ id: huntTicket.id, title: product.name, onDate: huntTicket.onDate }).from(huntTicket).innerJoin(product, eq(product.id, huntTicket.productId)).where(and(inArray(huntTicket.status, ['on_sale', 'going']), sql`${huntTicket.onDate} >= current_date`, sql`not exists (select 1 from hunt_sponsor s where s.ticket_id = ${huntTicket.id})`)).orderBy(asc(huntTicket.onDate))
+    db.select({ id: huntTicket.id, title: product.name, onDate: huntTicket.onDate }).from(huntTicket).innerJoin(product, eq(product.id, huntTicket.productId)).where(and(inArray(huntTicket.status, ['on_sale', 'going']), sql`${huntTicket.onDate} >= current_date`, sql`not exists (select 1 from hunt_sponsor s where s.ticket_id = ${huntTicket.id})`)).orderBy(asc(huntTicket.onDate)),
+    sponsorMoney()
   ])
   return {
     open: rules.open === 'on',
     sponsors: sponsors as SponsorForAdmin[],
-    sponsored: rows.map(({ s, name, clips }): SponsoredForAdmin => ({ id: s.id, sponsor: name, title: s.title, onDate: s.onDate, byTicket: !!s.ticketId, places: s.places, fundsPesewas: s.fundsPesewas, receivedOn: s.receivedOn, report: withClips(s.report, clips) })),
+    sponsored: rows.map(({ s, name, clips, billTo }): SponsoredForAdmin => ({ id: s.id, sponsor: name, title: s.title, onDate: s.onDate, byTicket: !!s.ticketId, places: s.places, fundsPesewas: s.fundsPesewas, receivedOn: s.receivedOn, report: withClips(s.report, clips), invoices: money.invoices.get(s.id) ?? [], billable: !!billTo })),
+    months: money.months,
     // What can still be sponsored: a hunt opened for a group, or one on sale
     hunts: [...hunts.map(h => ({ hunt: h.id, ticket: null, title: h.title, onDate: h.startsAt.toISOString().slice(0, 10) })), ...tickets.map(t => ({ hunt: null, ticket: t.id, title: t.title, onDate: t.onDate }))]
   }

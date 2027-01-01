@@ -33,7 +33,7 @@ const REFERENCES = [
   /^GC-[0-9A-F]{8}-\d{1,4}$/,
   /^PO-\d{8}-\d{2,4}$/,
   /^snch_po_[a-z0-9_-]{1,60}$/,
-  /^(?:INV|BRD)-\d{4}-\d{4,6}$/,
+  /^(?:INV|BRD|SPN)-\d{4}-\d{4,6}$/,
   // Paystack's own code for a transfer
   /^TRF_[a-z0-9]{8,30}$/i
 ]
@@ -262,7 +262,7 @@ export function activityKind(action: string): ActivityKind {
 /** Keys whose value is often typed, or a provider's own words: one of our words is a fact, anything else is kept beside the event (`trace()`) */
 const BESIDE = { about: ['stop', 'company', 'product', 'label'], reason: ['reason', 'why', 'note'], error: ['error', 'failure', 'result', 'email', 'sms', 'whatsapp'] } as const
 /** Runs of digits that are ours: ids, references and days */
-const OURS = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b(?:INV|BRD)-\d{4}-\d{4,6}\b|\bPO-\d{8}-\d{2,4}\b|\bGC-[0-9A-F]{8}-\d{1,4}\b|\b[A-Z]{2,6}-[A-HJ-NP-Z2-9]{6}(?:-P?\d{1,4}){0,2}\b|\b20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?![\d-])(?:[T ]\d{2}:\d{2}(?::\d{2})?)?|\b\d{1,2}\/\d{1,2}\/20\d{2}\b/g
+const OURS = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b(?:INV|BRD|SPN)-\d{4}-\d{4,6}\b|\bPO-\d{8}-\d{2,4}\b|\bGC-[0-9A-F]{8}-\d{1,4}\b|\b[A-Z]{2,6}-[A-HJ-NP-Z2-9]{6}(?:-P?\d{1,4}){0,2}\b|\b20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?![\d-])(?:[T ]\d{2}:\d{2}(?::\d{2})?)?|\b\d{1,2}\/\d{1,2}\/20\d{2}\b/g
 /** Nine digits or more, however someone spaced them, are a phone */
 const PHONE = /\+?\(?\d(?:[\s()./-]{0,3}\d){8,}/g
 

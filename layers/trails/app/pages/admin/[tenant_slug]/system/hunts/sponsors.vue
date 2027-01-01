@@ -6,6 +6,7 @@
  * only; switching one on and writing down money need two-step sign-in.
  * docs/manual/39-go-hunts.md
  */
+import { sponsorMonthsText } from '../../../../../../shared/utils/sponsorInvoice'
 import { SPONSOR_KINDS, SPONSOR_PLACES, reportWords, type SponsorKind } from '../../../../../../shared/utils/sponsor'
 import type { SponsorForAdmin, sponsorPage } from '../../../../../../server/utils/sponsorData'
 import { fetchProblem, staffCedis } from '../../../../../../../booking/shared/utils/staff'
@@ -78,6 +79,41 @@ async function paid() {
     Object.assign(p, { on: '', reference: '', seen: false })
   }
 }
+const billing = ref<SponsorForAdmin | null>(null)
+const b = reactive({ name: '', address: '', tin: '' })
+function bill(x: SponsorForAdmin) {
+  billing.value = x
+  Object.assign(b, { name: x.billing.name ?? '', address: x.billing.address ?? '', tin: x.billing.tin ?? '' })
+}
+async function saveBilling() {
+  if (await act('billing', 'Saved', () => $fetch(`/api/admin/hunts/sponsors/${billing.value!.id}/billing`, { method: 'PUT', body: { ...b } }))) billing.value = null
+}
+const raising = ref<Sponsored | null>(null)
+const po = ref('')
+async function raise() {
+  const x = raising.value!
+  if (await act('raise', 'Invoice raised. Download it and send it to them', () => $fetch(`/api/admin/hunts/sponsored/${x.id}/invoices`, { method: 'POST', body: { amountPesewas: x.fundsPesewas, po: po.value, confirm: true } }))) {
+    raising.value = null
+    po.value = ''
+  }
+}
+const voiding = ref<{ id: string, number: string } | null>(null)
+const voidWhy = ref('')
+async function voidIt() {
+  const x = voiding.value!
+  if (await act('void', `${x.number} is void`, () => $fetch(`/api/admin/hunts/sponsored/${x.id}/invoices/void`, { method: 'POST', body: { number: x.number, reason: voidWhy.value } }))) {
+    voiding.value = null
+    voidWhy.value = ''
+  }
+}
+const standing = (x: Sponsored) => x.invoices.find(i => !i.void)
+async function copyMonths() {
+  try {
+    await navigator.clipboard.writeText(sponsorMonthsText(data.value!.months))
+    toast.add({ title: 'Copied, ready to paste into a sheet', color: 'success' })
+  }
+  catch { toast.add({ title: 'Could not copy it: select the table instead', color: 'error' }) }
+}
 const placeNames = (keys: string[]) => SPONSOR_PLACES.filter(x => keys.includes(x.key)).map(x => x.label.toLowerCase()).join(', ')
 async function copyReport(x: Sponsored) {
   try {
@@ -129,6 +165,7 @@ async function copyReport(x: Sponsored) {
             </div>
             <div class="flex gap-2">
               <UButton label="Change" color="neutral" variant="outline" size="sm" :aria-label="`Change ${x.name}`" @click="edit(x)" />
+              <UButton label="Who to bill" color="neutral" variant="outline" size="sm" :aria-label="`Who to bill for ${x.name}`" @click="bill(x)" />
               <UButton :label="x.enabled ? 'Switch off' : 'Switch on'" color="neutral" variant="outline" size="sm" :aria-label="`${x.enabled ? 'Switch off' : 'Switch on'} ${x.name}`" @click="flipping = x" />
             </div>
           </li>
@@ -162,6 +199,8 @@ async function copyReport(x: Sponsored) {
             <p class="font-medium text-highlighted">{{ x.title }}, {{ day(x.onDate) }}</p>
             <p class="text-sm text-muted">{{ x.sponsor }} · on {{ placeNames(x.places) }}</p>
             <p class="text-sm">{{ x.fundsPesewas ? `${staffCedis(x.fundsPesewas)} agreed, ${x.receivedOn ? `arrived ${day(x.receivedOn)}` : 'not arrived yet'}` : 'No money agreed' }}</p>
+            <p v-if="x.invoices.length" class="text-sm">Invoice: <template v-for="(i, n) in x.invoices" :key="i.number"><template v-if="n">, </template><a class="underline" :href="`/api/admin/hunts/sponsored/${x.id}/invoices/${i.number}`">{{ i.number }}</a>{{ i.void ? ' (void)' : '' }}</template></p>
+            <p v-else-if="x.fundsPesewas && !x.billable" class="text-sm text-muted">To raise its invoice, say who to bill, above.</p>
             <ul v-if="x.report" class="text-sm">
               <li v-for="l in reportWords(day(x.onDate), x.report).slice(1)" :key="l">{{ l }}</li>
             </ul>
@@ -170,12 +209,57 @@ async function copyReport(x: Sponsored) {
           <div class="flex flex-wrap gap-2">
             <UButton v-if="x.report" label="Copy the report" icon="i-lucide-copy" color="neutral" variant="outline" size="sm" @click="copyReport(x)" />
             <UButton v-if="x.fundsPesewas && !x.receivedOn" label="The money arrived" color="neutral" variant="outline" size="sm" @click="paying = x" />
-            <UButton v-if="!x.report && !x.receivedOn" label="Take it off" color="neutral" variant="ghost" size="sm" :loading="busy === x.id" @click="act(x.id, 'Taken off', () => $fetch(`/api/admin/hunts/sponsored/${x.id}`, { method: 'DELETE' }))" />
+            <UButton v-if="x.fundsPesewas && x.billable && !standing(x)" label="Raise its invoice" color="neutral" variant="outline" size="sm" @click="raising = x" />
+            <UButton v-if="standing(x) && !x.receivedOn" label="Void the invoice" color="neutral" variant="ghost" size="sm" @click="voiding = { id: x.id, number: standing(x)!.number }" />
+            <UButton v-if="!x.report && !x.receivedOn && !x.invoices.length" label="Take it off" color="neutral" variant="ghost" size="sm" :loading="busy === x.id" @click="act(x.id, 'Taken off', () => $fetch(`/api/admin/hunts/sponsored/${x.id}`, { method: 'DELETE' }))" />
           </div>
         </div>
       </UCard>
     </section>
 
+    <section v-if="data?.months.length" class="space-y-3" aria-labelledby="months-h">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="months-h" class="font-semibold">Sponsors' money by month</h2>
+        <UButton label="Copy for a sheet" icon="i-lucide-copy" color="neutral" variant="outline" size="sm" @click="copyMonths" />
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[34rem] text-sm">
+          <thead><tr class="text-left text-muted"><th scope="col" class="py-2 font-medium">Month</th><th v-for="h in ['Agreed', 'Invoiced', 'Arrived', 'Taxes in it']" :key="h" scope="col" class="py-2 text-right font-medium">{{ h }}</th></tr></thead>
+          <tbody class="divide-y divide-default">
+            <tr v-for="m in data.months" :key="m.month"><th scope="row" class="py-2 text-left font-normal">{{ formatDate(new Date(`${m.month}-01T00:00:00Z`), { month: 'long', year: 'numeric', timeZone: 'UTC' }) }}</th><td v-for="(v, n) in [m.agreedPesewas, m.invoicedPesewas, m.arrivedPesewas, m.taxesPesewas]" :key="n" class="py-2 text-right tabular-nums">{{ staffCedis(v) }}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="text-sm text-muted">Agreed by the hunt's day, invoiced by the day it was raised, arrived by the day it reached the account. Reports, which is each host's, doesn't have it; rule R4, how close sales are to VAT, does.</p>
+    </section>
+
+    <UModal :open="!!billing" title="Who to bill" description="As it is registered, for the invoice. Players never see it. An invoice keeps the details it was raised with." @update:open="v => { if (!v) billing = null }">
+      <template #body>
+        <div class="space-y-4">
+          <UFormField label="Registered name"><UInput v-model="b.name" maxlength="120" class="w-full" /></UFormField>
+          <UFormField label="Address" hint="Optional"><UTextarea v-model="b.address" :maxlength="300" class="w-full" /></UFormField>
+          <UFormField label="TIN" hint="Optional"><UInput v-model="b.tin" maxlength="40" class="w-full" /></UFormField>
+        </div>
+      </template>
+      <template #footer>
+        <UButton label="Save" :loading="busy === 'billing'" :disabled="b.name.trim().length < 2" @click="saveBilling" />
+        <UButton label="Not now" color="neutral" variant="ghost" @click="billing = null" />
+      </template>
+    </UModal>
+    <UModal :open="!!raising" title="Raise its invoice?" :description="raising ? `${staffCedis(raising.fundsPesewas)} to ${raising.sponsor}, for the hunt on ${day(raising.onDate)}, taxes included. It gets the next SPN number and isn't sent: download it and send it yourself.` : ''" @update:open="v => { if (!v) raising = null }">
+      <template #body><UFormField label="Their purchase-order number" hint="Optional"><UInput v-model="po" maxlength="40" class="w-full" /></UFormField></template>
+      <template #footer>
+        <UButton label="Raise it" :loading="busy === 'raise'" @click="raise" />
+        <UButton label="Not now" color="neutral" variant="ghost" @click="raising = null" />
+      </template>
+    </UModal>
+    <UModal :open="!!voiding" :title="`Void ${voiding?.number ?? ''}?`" description="It is kept, marked void, and its number isn't used again. You can then raise another." @update:open="v => { if (!v) voiding = null }">
+      <template #body><UFormField label="Why"><UInput v-model="voidWhy" maxlength="300" class="w-full" /></UFormField></template>
+      <template #footer>
+        <UButton label="Void it" color="error" :loading="busy === 'void'" :disabled="voidWhy.trim().length < 3" @click="voidIt" />
+        <UButton label="Keep it" color="neutral" variant="ghost" @click="voiding = null" />
+      </template>
+    </UModal>
     <UModal :open="!!flipping" :title="`Switch ${flipping?.name ?? ''} ${flipping?.enabled ? 'off' : 'on'}?`" :description="flipping?.enabled ? 'Its name goes from every hunt at once.' : 'You have read its words and seen its logo, and players may see them.'" @update:open="v => { if (!v) flipping = null }">
       <template #body><UFormField label="Why"><UInput v-model="why" maxlength="300" class="w-full" /></UFormField></template>
       <template #footer>

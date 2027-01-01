@@ -28,7 +28,7 @@ import { correctiveParts } from '../utils/correctiveActionMeasure'
 import { ruleLimitsOn, rulesOn } from '../utils/rulebook'
 import { channelCostParts } from '../utils/channelCost'
 import { is, LOOKS_BACK, lastDays, lastMonths, lastQuarter, monthOf, monthSoFar, no, refundsByPartner, share, sharesOf, tripKind, wholeMonths, type Dates, type Worked } from '../../shared/measures/sums'
-import { bookingsMoney, inDates, keptOn, moneyFor, notListedYet, type Money, type PaidBooking } from './money'
+import { bookingsMoney, inDates, keptOn, moneyFor, notListedYet, sponsorsPaid, type Money, type PaidBooking } from './money'
 
 /**
  * One function for each measure the rules name (#1087, D431). Each answers
@@ -120,10 +120,10 @@ async function monthsAbove(a: Ask): Promise<Array<{ month: string, above: boolea
   return out
 }
 const monthEnd = (month: string) => { const next = addDays(`${month}-28`, 4); return addDays(`${monthOf(next)}-01`, -1) }
-/** R4: twelve months of sales without the taxes in them: on the whole guest price, and on what is left once partners and hosts are paid */
+/** R4: twelve months of sales without the taxes in them: on the whole guest price, and on what is left once partners and hosts are paid. What sponsors of hunts paid 82Brands is a sale too, in both (#1338) */
 export async function vatTurnover12m(a: Ask): Promise<Worked[]> {
-  const m = await a.money(lastMonths(a.day, 12))
-  const sales = m.spentPesewas - m.taxesPesewas
+  const [m, sponsors] = await Promise.all([a.money(lastMonths(a.day, 12)), a.org ? 0 : sponsorsPaid(lastMonths(a.day, 12))])
+  const sales = m.spentPesewas - m.taxesPesewas + sponsors
   return [is('guest_price', 'pesewas', sales), is('margin', 'pesewas', sales - m.partnersOwedPesewas - m.hostOwedPesewas)]
 }
 /** R5: refunds over takings, 60 days: all of them, and each partner's stops' (`refundsByPartner()`) */

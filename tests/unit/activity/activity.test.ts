@@ -110,7 +110,7 @@ describe('what is kept', () => {
   })
 
   it('each reference our code makes is kept: a payment, a gift card, a payout and its transfer, invoices', () => {
-    for (const r of ['SNCH-7KQ2MD-1', 'SNCH-7KQ2MD-P2-13', 'SNCH-7KQ2MD-1-GC', 'GC-0A1B2C3D-1', 'PO-20261228-01', 'INV-2027-0001', 'INV-2027-10000', 'BRD-2027-0001']) expect(activityFacts({ reference: r }).facts, r).toEqual({ reference: r })
+    for (const r of ['SNCH-7KQ2MD-1', 'SNCH-7KQ2MD-P2-13', 'SNCH-7KQ2MD-1-GC', 'GC-0A1B2C3D-1', 'PO-20261228-01', 'INV-2027-0001', 'INV-2027-10000', 'BRD-2027-0001', 'SPN-2027-0001']) expect(activityFacts({ reference: r }).facts, r).toEqual({ reference: r })
     expect(activitySubject('payout', 'PO-20261228-01').id).toBe('PO-20261228-01')
     expect(activitySubject('payment', 'SNCH-7KQ2MD-1').id).toBe('SNCH-7KQ2MD-1')
   })
