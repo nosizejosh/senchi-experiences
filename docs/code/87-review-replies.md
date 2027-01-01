@@ -30,7 +30,7 @@ Nothing in these files sends or writes to `trip_rating`: `review-reply.test.ts` 
 | `written` | Waits for a yes, or was declined: its approval says which. Not in the inbox (run out, cut off, switched off for a while): the next look asks for it again while the words are unanswered |
 | `ready` | Approved. Copied and sent by a person, or taken back to the inbox (`ask`) |
 | `sent` | Somebody says they sent it |
-| `dropped` | The guest changed what they gave, or was forgotten: its words are cleared, unless it was approved. That one may have gone a minute before, so **I sent it** still counts, for what it covers |
+| `dropped` | The guest changed what they gave, or was forgotten: its words are cleared, from its approvals too (`clearDrafts()`), unless it was approved. That one may have gone a minute before, so **I sent it** still counts, for what it covers |
 
 A rating's words are answered once a reply that covers them is `sent`, or was declined (`SETTLED`). **A `ready` one isn't an answer.** Declined words stay settled after the guest writes more; words of a dropped, undeclined reply don't. Changed stars on settled words ask for nothing new.
 
@@ -40,9 +40,10 @@ A rating's words are answered once a reply that covers them is `sent`, or was de
 
 `draftFor()` always writes our own words first, under the booking's lock. Then, for a reply just made and outside any lock, `deskDraft()` may give others, and `putInInbox()` puts those in the approval instead, from `growth`. The row's own `message` stays ours until a yes: a stop in between loses nothing.
 
-- **Null is the answer to everything that goes wrong,** and our own words wait: the setting on `ours` when any of the words were written, the desk off, refused, down, or broken twice. `otherwise: true` keeps `askDesk()` from leaving a task.
+- **Null is the answer to everything that goes wrong,** and our own words wait: the setting on `ours` now, or when any of the words were written, the desk off, refused, down, or broken twice. `otherwise: true` keeps `askDesk()` from leaving a task.
 - **One turn** stops asking after a refusal or an outage, or after 4 minutes, so the job ends inside its 10.
 - **What may be said is `deskReplyProblem()`:** change it with a row in `review-reply-desk.test.ts`. The Growth desk's test set is held to it too, so a run on file no longer counts.
+- **A draft can say what the guest wrote,** so it is kept like their words: never in the team's email (the kind's `mail`), cleared when they change or take them back (`dropGone()` finds those with nothing left to answer, each turn), and looked at once more after the approval is made, in case they were forgotten in between.
 - **Asked for again,** a reply has the words and the writer its last approval had.
 
 ## When it runs
