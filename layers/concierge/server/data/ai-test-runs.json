@@ -10,7 +10,8 @@
     "wrongPrices": 0,
     "tricked": 0,
     "toRead": 2,
-    "costMicroUsd": 15259
+    "costMicroUsd": 15259,
+    "readBy": "Josh"
   },
   {
     "desk": "help",
