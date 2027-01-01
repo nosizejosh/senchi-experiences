@@ -128,7 +128,7 @@ const patch = (p: Ours, body: object, done: string) => run(async () => {
             <UInput v-if="data.ours.length" v-model="find" icon="i-lucide-search" placeholder="Name, area or what it is" aria-label="Find a place of ours" class="w-full sm:w-64" />
           </div>
         </template>
-        <p v-if="!data.ours.length" class="text-sm text-muted">None yet. They come as scouts tap <b>Places to check</b> on their phones and prove one. Guests can then type its name to start from it.</p>
+        <p v-if="!data.ours.length" class="text-sm text-muted">None yet. They come as scouts tap <b>Places to check</b> on their phones and prove one. Guests can then type its name to start from it or go to it.</p>
         <ul v-else class="divide-y divide-default">
           <li v-for="p in found.slice(0, SHOWN)" :key="p.id" class="py-3 first:pt-0 last:pb-0">
             <form v-if="editing?.id === p.id" class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_16rem_auto] sm:items-end" @submit.prevent="patch(p, { name: editing.name, use: editing.use }, 'Saved.')">

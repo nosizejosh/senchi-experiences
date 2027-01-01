@@ -6,7 +6,8 @@
  * up again (under that contact or another on their own bookings) or have a
  * trip still to come. The dry run changes nothing; running it now needs a
  * sys-admin with two-step sign-in and confirm; each guest is audited with the
- * reason "retention" and no contact.
+ * reason "retention" and no contact. With Trip days' setting on, what was
+ * typed about their incidents goes in the same go (#1292, D519).
  *
  *   NODE_ENV=test node scripts/retention-check.mjs [base-url]
  *
@@ -15,7 +16,7 @@
  */
 import { randomInt, randomUUID } from 'node:crypto'
 import pg from 'pg'
-import { checker, person } from './lib/money-test.mjs'
+import { checker, person, waitFor } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { readTheLog } from './lib/the-log.mjs'
 
@@ -40,6 +41,8 @@ const s = Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[ran
 const codes = []
 let adminId = null
 let themeId = null
+let incidentId = null
+let tripDays = null
 const months = n => `current_date - interval '${n} months'`
 
 async function bookingRow({ code, phone, email, on, status = 'completed' }) {
@@ -98,6 +101,16 @@ try {
   // What A asked their host for in the planner (#865, D354), and a note staff wrote
   await db.query(`INSERT INTO booking_note (id, organization_id, booking_id, author_id, body) SELECT gen_random_uuid(), organization_id, id, NULL, 'From the guest''s plan: A cot, please' FROM booking WHERE code = $1`, [A.old])
   await db.query(`INSERT INTO booking_note (id, organization_id, booking_id, author_id, body) SELECT gen_random_uuid(), organization_id, id, $2, 'Driver called' FROM booking WHERE code = $1`, [A.old, adminId])
+  // Something went wrong on A's old trip, and the duty person wrote about it (#1292)
+  tripDays = (await db.query(`SELECT value, updated_by, updated_at FROM platform_setting WHERE key = 'rules.trip_days'`)).rows[0] ?? { none: true }
+  await db.query(`INSERT INTO platform_setting (key, value, updated_at) VALUES ('rules.trip_days', $1, now()) ON CONFLICT (key) DO UPDATE SET value = $1, updated_at = now()`, [JSON.stringify({ ...tripDays.value, guestData: 'on' })])
+  const line = (await db.query(`INSERT INTO booking_line (id, organization_id, booking_id, product_slug, label, booking_mode, sort_order, on_date, status) SELECT gen_random_uuid(), organization_id, id, 'retention-stop', 'Retention stop', 'instant', 0, on_date, 'accepted' FROM booking WHERE code = $1 RETURNING id`, [A.old])).rows[0].id
+  incidentId = (await db.query(`INSERT INTO trip_incident (id, organization_id, booking_id, booking_code, line_id, stop, on_date, start_time, kind, told_at, answered_at, closed_at, fault, outcome, runbook_version, steps, message)
+    SELECT gen_random_uuid(), b.organization_id, b.id, b.code, $2, 'Retention stop', b.on_date, '10:00', 'complaint', now(), now(), now(), 'us', 'Retention outcome', 1, '[]', 'Retention draft' FROM booking b WHERE b.code = $1 RETURNING id`, [A.old, line])).rows[0].id
+  await db.query(`INSERT INTO trip_incident_event (id, organization_id, incident_id, what, words) SELECT gen_random_uuid(), organization_id, id, 'note', 'Retention note' FROM trip_incident WHERE id = $1`, [incidentId])
+  const words = async () => (await db.query(`SELECT i.message, i.outcome, (SELECT count(*)::int FROM trip_incident_event e WHERE e.incident_id = i.id AND e.words IS NOT NULL) AS typed FROM trip_incident i WHERE i.id = $1`, [incidentId])).rows[0]
+  // The server keeps a rule for a moment: wait until the guests list says so
+  await waitFor(() => admin('POST', '/api/admin/guests/find', { q: A.phone }), x => x.json?.fields?.some(f => f.startsWith('trip_incident')))
   console.log('== the dry run: counts only, changes nothing')
   check((await anon('GET', '/api/admin/guests/retention')).status === 401, 'signed out: 401')
   r = await admin('GET', '/api/admin/guests/retention')
@@ -118,6 +131,8 @@ try {
   check(a.contact_name === 'Forgotten guest' && a.contact_phone === null && a.contact_email === null && a.forgotten_at, 'A: their old booking is anonymised, kept')
   const notes = (await db.query(`SELECT body FROM booking_note WHERE booking_id = (SELECT id FROM booking WHERE code = $1) ORDER BY body`, [A.old])).rows.map(x => x.body)
   check(notes.join('|') === 'Cleared with the guest\'s details.|Driver called', `A: what they asked their host for is cleared, staff's own note kept (${notes.join(' | ')})`)
+  const w = await words()
+  check(w.typed === 0 && w.message === '' && w.outcome === null, `A: what was typed about their incident is cleared in the same go (#1292) (${JSON.stringify(w)})`)
   const q = (await db.query(`SELECT name, phone, forgotten_at FROM booking_payer WHERE phone = '+233240000067' OR (name IS NULL AND forgotten_at IS NOT NULL AND booking_id = (SELECT id FROM booking WHERE code = $1) AND number = 2)`, [A.old])).rows
   check(q.length === 1 && q[0].phone === null && q[0].name === null && q[0].forgotten_at, 'Q, who paid a share of A\'s booking: their payer row is cleared too')
   const cleared = (await db.query(`SELECT count(*)::int AS n FROM interest_signup WHERE id = ANY($1) AND name IS NULL AND phone IS NULL AND forgotten_at IS NOT NULL`, [signupIds.slice(0, 2)])).rows[0].n
@@ -147,7 +162,17 @@ catch (err) {
 }
 finally {
   if (adminId) await db.query(`UPDATE "user" SET two_factor_enabled = false WHERE id = $1`, [adminId])
+  // Before their booking, which they hold
+  if (incidentId) {
+    await db.query(`DELETE FROM trip_incident_event WHERE incident_id = $1`, [incidentId]).catch(e => console.error(e))
+    await db.query(`DELETE FROM trip_incident WHERE id = $1`, [incidentId]).catch(e => console.error(e))
+  }
+  if (tripDays) {
+    await db.query(`DELETE FROM platform_setting WHERE key = 'rules.trip_days'`).catch(e => console.error(e))
+    if (!tripDays.none) await db.query(`INSERT INTO platform_setting (key, value, updated_by, updated_at) VALUES ('rules.trip_days', $1, $2, $3)`, [JSON.stringify(tripDays.value), tripDays.updated_by, tripDays.updated_at]).catch(e => console.error(e))
+  }
   if (codes.length) {
+    await db.query(`DELETE FROM booking_line WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [codes])
     await db.query(`DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [codes])
     await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [codes])
     await db.query(`DELETE FROM booking_payer WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [codes])

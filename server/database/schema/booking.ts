@@ -154,6 +154,8 @@ export const booking = pgTable('booking', {
   /** The offer code used (#275, D100), its amount off the total, and where the guest came from: utm source, medium and campaign, never personal data */
   promoCode: text('promo_code'),
   discountPesewas: integer('discount_pesewas').notNull().default(0),
+  /** The part of `discount_pesewas` that is the organiser's place, once enough of the plan's people had paid (#1100, D493). `promo_code` is then the booking's code, or ORGANISER_PLACE when it had none */
+  organiserRewardPesewas: integer('organiser_reward_pesewas').notNull().default(0),
   /** The part of total_pesewas that is in-stay orders (#66, D310), each paid by itself: the trip's own money leaves it out (`tripMoney()`) */
   inStayPesewas: integer('in_stay_pesewas').notNull().default(0),
   /** The affiliate whose link brought the booking (#62, D171), and the code terms it was made under, copied at submit */
@@ -218,6 +220,7 @@ export const booking = pgTable('booking', {
   check('booking_quoted_check', sql`${t.status} <> 'quoted' or (${t.quoteValidUntil} is not null and ${t.totalPesewas} is not null and ${t.depositPesewas} is not null)`),
   check('booking_in_stay_check', sql`${t.inStayPesewas} >= 0 and (${t.inStayPesewas} = 0 or ${t.inStayPesewas} <= ${t.totalPesewas})`),
   check('booking_discount_check', sql`${t.discountPesewas} >= 0 and (${t.discountPesewas} = 0 or ${t.promoCode} is not null)`),
+  check('booking_organiser_reward_check', sql`${t.organiserRewardPesewas} between 0 and ${t.discountPesewas}`),
   check('booking_attribution_check', sql`coalesce(${t.source}, '') ~ '^[a-z0-9._-]{0,60}$' and coalesce(${t.medium}, '') ~ '^[a-z0-9._-]{0,60}$' and coalesce(${t.campaign}, '') ~ '^[a-z0-9._-]{0,60}$'`),
   index('booking_promo_idx').on(t.promoCode).where(sql`${t.promoCode} is not null`),
   check('booking_cancel_reason_check', sql`${t.cancelReason} is null or ${t.cancelReason} in ('partner_declined', 'partner_timeout', 'guest', 'full_refund')`),

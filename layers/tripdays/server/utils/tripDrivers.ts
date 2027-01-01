@@ -1,5 +1,5 @@
 import { and, eq, inArray, sql } from 'drizzle-orm'
-import { booking, tripDriver } from '~~/server/database/schema'
+import { booking, gate, tripDriver } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { MessageRetry, notifyGuest, type DispatchResult } from '~~/server/utils/notify'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -9,6 +9,7 @@ import { addDays } from '../../../catalogue/shared/utils/stayDates'
 import { bookingToken } from '../../../booking/server/utils/bookingLink'
 import { linkKeep } from '../../../booking/server/utils/retentionPeriods'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
+import { guestGateOpens } from '../../../gates/server/utils/guestGate'
 import { logLedger } from '../../../messaging/server/utils/notices'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
 import { ruleLimits } from '../../../rules/server/utils/rulebook'
@@ -17,6 +18,7 @@ import { driverMessage } from '../../shared/utils/tripDayWords'
 import { accraDay, accraMinute, dayStop, dayStops, GOING_AHEAD, isPickup, minutesOf, ON_IT, pickupWords, plannedTimes, type DayStop } from './dayStops'
 import { endCalls } from './dutyCalls'
 import { next } from './followUps'
+import { driverOf, type TripDriver } from './driverRead'
 
 /**
  * Who drives each pick-up (R27, #1112, D474), and whether the guest has it.
@@ -25,24 +27,8 @@ import { next } from './followUps'
  * (R27's evening time), whether or not R27's playbooks are on: they chase for
  * details nobody has given.
  */
-export type TripDriver = typeof tripDriver.$inferSelect
 const problem = (statusCode: number, statusMessage: string) => createError({ statusCode, statusMessage })
 
-/**
- * Whether the guest's message about these details is known not to have got
- * there: WhatsApp said so minutes later, and neither a text nor an email stood
- * in. Then nobody has told them, whatever was marked when it was sent
- */
-const LOST = sql<boolean>`(not ${tripDriver.toldByHand} and exists (
-  select 1 from message_log m where m.kind = 'driver_details' and m.channel = 'whatsapp' and m.status = 'failed' and coalesce(m.cover, '') not in ('sending', 'sent', 'unclear', 'held')
-    and m.subject = ${tripDriver.bookingLineId}::text || ':' || ${tripDriver.version}::text || ':' || ${tripDriver.toldFor}::text
-    and not exists (select 1 from message_log o where o.kind = m.kind and o.subject = m.subject and o.channel <> 'whatsapp' and o.status in ('sending', 'sent', 'delivered', 'read', 'unclear', 'held'))))`
-export async function driversOf(lineIds: string[]): Promise<TripDriver[]> {
-  if (!lineIds.length) return []
-  const rows = await getAdminDB().select({ d: tripDriver, lost: LOST }).from(tripDriver).where(inArray(tripDriver.bookingLineId, lineIds))
-  return rows.map(({ d, lost }) => lost ? { ...d, toldVersion: null, toldFor: null } : d)
-}
-export const driverOf = async (lineId: string): Promise<TripDriver | null> => (await driversOf([lineId]))[0] ?? null
 /** The guest has these very details for this very day: not an earlier driver's, nor the day the trip was on before it moved */
 export const withTheGuest = (d: TripDriver | null, onDate: string) => !!d && d.toldVersion === d.version && d.toldFor === onDate
 
@@ -202,11 +188,14 @@ export async function partnerPickups(orgId: string, now = new Date()) {
   const stops = (await dayStops(sql`(l.supplier_organization_id = ${orgId}::uuid or l.organization_id = ${orgId}::uuid) and p.kind = 'transfer' and l.on_date >= ${accraDay(now)}::date and ${GOING_AHEAD} and ${ON_IT} and b.forgotten_at is null`)).filter(s => entersDriver(s, orgId)).slice(0, 100)
   const times = await plannedTimes(stops)
   const { by } = await ruleLimits('R27')
+  const pinned = new Map((stops.length ? await getAdminDB().select({ line: gate.bookingLineId }).from(gate).where(inArray(gate.bookingLineId, stops.map(s => s.lineId))) : []).map(g => [g.line!, true]))
   const pickups = []
   for (const s of stops) {
     const d = await driverOf(s.lineId)
     const at = times.get(s.lineId)
-    pickups.push({ lineId: s.lineId, code: s.code, label: s.label, date: at?.date ?? s.onDate, time: at?.time || s.startTime, units: s.units, unitLabel: s.unitLabel, surprise: s.surprise, driver: d ? { name: d.name, phone: d.phone, car: d.car, withGuest: withTheGuest(d, s.onDate) } : null })
+    // The guest has said where the car finds them (#1307): the link is asked for by itself, on the day
+    const own = pinned.get(s.lineId)
+    pickups.push({ gate: own ? { open: guestGateOpens(s.onDate, now) } : null, lineId: s.lineId, code: s.code, label: s.label, date: at?.date ?? s.onDate, time: at?.time || s.startTime, units: s.units, unitLabel: s.unitLabel, surprise: s.surprise, driver: d ? { name: d.name, phone: d.phone, car: d.car, withGuest: withTheGuest(d, s.onDate) } : null })
   }
   return { by: Number(by), pickups }
 }

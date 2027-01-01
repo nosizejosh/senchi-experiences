@@ -203,6 +203,11 @@ jobs:
       NUXT_CHANNEL_TEST_BASE: http://localhost:4016
       # A stand-in for PlacesGH's open data (#1306, scripts/starter-check.mjs)
       NUXT_STARTER_TEST_BASE: http://localhost:4021
+      # Ads (#1097, D502): a stand-in Meta that scripts/channel-cost-check.mjs runs on this port, honoured only on localhost
+      # outside production, and a made-up token that check looks for where no token may be. Nothing asks it until the check switches Channel cost on
+      NUXT_META_ADS_API_BASE: http://localhost:4022
+      NUXT_META_ADS_ACCOUNT_ID: act_1234567890
+      NUXT_META_ADS_TOKEN: ciStandInAdsTokenNeverShown # made up betterleaks:allow
       # Finding places and roads (#1270, D467): a stand-in Photon and OSRM that scripts/places-check.mjs runs on this port, and
       # a made-up Google key it looks for where no key may be. Our own list answers until that check chooses otherwise
       NUXT_PLACES_OSM_SEARCH_URL: http://localhost:4020
@@ -223,6 +228,8 @@ jobs:
       # checkout, so its date is older than every checked-out file and the stale-build
       # guard (#442) would stop every check. It guards local runs; here it can't apply
       FRESH_BUILD_SKIP: '1'
+      # Every check is watched for rows it leaves behind in the atlas, prospects and products (#1290)
+      BASH_ENV: scripts/lib/smoke-env.sh
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1029,6 +1036,7 @@ jobs:
           check "$H/api/stays/suggest?date=$sat&nights=1&guests=14"; [ "$code" = 200 ]; jq -e '[.options[].key | select(test("smoke-stay"))] as $k | ($k | map(select(test("eight") and test("six"))) | length) == 1 and ($k | map(select(test("partner"))) | length) == 0' /tmp/body  # one key, two suppliers: Senchi's two meet, the partner's never joins them
           check "$H/api/stays/suggest?date=$sat&nights=1&guests=8"; [ "$code" = 200 ]; jq -e '.options | map(.key) | index("smoke-stay-partner") != null' /tmp/body  # and the partner's is on sale by itself, so the line above could have seen it
           for x in $s6 $sp $sid; do check -b /tmp/cj -X PATCH -H 'content-type: application/json' -H "origin: $H" -d '{"status":"unpublished"}' $H/api/host/senchi/products/$x; [ "$code" = 200 ]; done
+          psql -qc "delete from product where id in ('$s6', '$sp', '$sid')"   # this step's own three go: what a later check counts is its own (#1290)
           echo "== Senchi's own test flats, on sale at estimated rates: words save, a new estimated rate or a lost check doesn't (#618, D281)"
           check -b /tmp/cj $H/api/host/senchi/products; fid=$(jq -r '.products[] | select(.slug == "senchi-f2") | .id' /tmp/body); F=$H/api/host/senchi/products/$fid
           check -b /tmp/cj $F; [ "$code" = 200 ]; jq -e '.product.status == "published" and .product.rateIsEstimate' /tmp/body; jq -c '.product | {description, stayFit, netRatePesewas, publicPricePesewas, markupPercent, rateIsEstimate, rateInWriting, termsOnFile}' /tmp/body > /tmp/flat-was.json
@@ -1174,6 +1182,15 @@ jobs:
           echo "== starter places: brought in, proved with no signal, found by a guest, finished with"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/starter-check.mjs http://localhost:3000
+
+      - name: Desks outside the app, a token each, reads and drafts only (#1092, D497, D498)
+        if: matrix.group == 'admin'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== desks outside the app: who gets in, no contact in an answer, and one row in one table"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/ops-check.mjs http://localhost:3000
 
       - name: From a sent pack to a product tried in person, never by the scout who brought it (#1106, D456)
         if: matrix.group == 'admin'
@@ -1355,6 +1372,12 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/rule-entries-check.mjs http://localhost:3000
 
+      - name: Channel cost, what a booking costs to win against its product, and an ad set paused (#1097, D501, D502)
+        if: matrix.group == 'rules'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/channel-cost-check.mjs http://localhost:3000
+
       - name: The control room, its colours and what is behind each figure (#1088, D446)
         if: matrix.group == 'rules'
         run: |
@@ -1372,6 +1395,13 @@ jobs:
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/corrective-actions-check.mjs http://localhost:3000
+
+      - name: Answers to what guests write, R29's clock and the Google step, and nothing sent (#1098, D492)
+        # After the corrective actions' own check, which counts what opens one
+        if: matrix.group == 'rules'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/review-reply-check.mjs http://localhost:3000
 
       - name: Launch terms, Paystack's fee and the largest transfer as settings (#659, D272)
         if: matrix.group == 'money'
@@ -1515,6 +1545,26 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/payout-check.mjs http://localhost:3000
 
+      - name: Scouts' pay, a fee taken back, and the platform's own payout list (#1107, D503, D504)
+        if: matrix.group == 'payments'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== scouts' pay: off by default, once for each thing, claw-backs, tax, paying, R22, the page"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/scout-pay-check.mjs http://localhost:3000
+
+      - name: The partner agreement signed on a phone, and nothing on sale before we sign (#1105, D505, D506)
+        if: contains(fromJSON('["payments", "lighthouse-trips"]'), matrix.group)
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== the agreement: off by default, the code to their own number, signed once, ours after, the PDF, never changed, publishing, the pages"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          # The lighthouse-trips group scores the page: it is left one open, and signing on (.sign-page). The payments group isn't, as later steps put products on sale
+          [ "${{ matrix.group }}" != lighthouse-trips ] || export KEEP_SIGN=1
+          SERVER_LOG=server.log NODE_ENV=test node scripts/agreement-check.mjs http://localhost:3000
+
       - name: "Paying hosts for their own stays and experiences, and what they are charged (#730, #731)"
         if: matrix.group == 'company'  # the money group is at its limit (#796)
         run: |
@@ -1596,6 +1646,24 @@ jobs:
           echo "== the Sales desk: off by default, pages as someone else's words, prices, approvals, what falls due"
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/sales-desk-check.mjs http://localhost:3000
+
+      - name: Leads for the atlas, from pasted pages and what guests looked for (#1111, D499, D500)
+        if: matrix.group == 'company'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== atlas leads: off by default, a page as someone else's words, a yes only heard of, counts nobody can be told by"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/atlas-leads-check.mjs http://localhost:3000
+
+      - name: The content queue uses only photos a guest allowed, says AI, and posts nothing (#1101, D512, D513)
+        if: matrix.group == 'company'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== the content queue: off by default, a guest's yes and any no, the desk's words, a yes to them, AI always said, a launch kit"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/content-queue-check.mjs http://localhost:3000
 
       - name: A guest's data, forgetting a guest, and the monthly totals (#47)
         if: matrix.group == 'people'
@@ -1684,6 +1752,13 @@ jobs:
         run: |
           sleep 11  # one sign-in; let the rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/split-check.mjs http://localhost:3000
+
+      - name: The organiser's reward, when it is given and when it can't be (#1100, D493)
+        if: matrix.group == 'payments'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/organiser-reward-check.mjs http://localhost:3000
+
       - name: Rate limits can't be dodged by skipping Cloudflare (#359)
         if: matrix.group == 'admin'
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/client-ip-check.mjs
@@ -1834,6 +1909,13 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           NODE_ENV=test node scripts/hunt-flow-check.mjs http://localhost:3000
 
+      - name: Hunts by the ticket and their sponsors (#1114, D517, D518)
+        if: matrix.group == 'money'
+        run: |
+          echo "== off by default, too few at the cutoff, moved, called off, a sponsor's words, its counts"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/hunt-ticket-check.mjs http://localhost:3000
+
       - name: Tour organisers, their page and trips open to join (#892, D415 to D418)
         if: matrix.group == 'lighthouse-trips'
         env:
@@ -1954,10 +2036,11 @@ jobs:
           # Warm those two as well (#243): the first visit compiles their server code
           WALK=$(echo "$EXP" | jq -r '[.[] | select(.trail)][0].slug // empty')  # its treasure trail and Look around (#128, #137)
           [ -n "$WALK" ] && node scripts/photo-page-fixture.mjs "$WALK"  # with photos of our own (#744): Unsplash is blocked here, so no other page's photos are measured
-          for p in ${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK}; do curl -s -o /dev/null http://localhost:3000$p; done
-          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK}"
+          [ -n "$WALK" ] && GATE=$(node scripts/gate-page-fixture.mjs "$WALK")  # the link to its gate (#1307), what a guest opens at the roadside
+          for p in ${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK} ${GATE:-}; do curl -s -o /dev/null http://localhost:3000$p; done
+          export LHCI_EXTRA="${STAY:+/stays/$STAY} ${THING:+/experiences/$THING} ${WALK:+/experiences/$WALK /trail/$WALK} ${GATE:-}"
           npx lhci autorun --config=./lighthouserc.cjs
-          [ -n "$STAY" ] && [ -n "$THING" ] && [ -n "$WALK" ] || { echo "::error::no stay, experience or treasure trail on sale: its page wasn't measured"; exit 1; }
+          [ -n "$STAY" ] && [ -n "$THING" ] && [ -n "$WALK" ] && [ -n "$GATE" ] || { echo "::error::no stay, experience, treasure trail or gate on sale: its page wasn't measured"; exit 1; }
 
       - name: Lighthouse gate on a phone profile, the pages of a trip (#115, D52)
         if: ${{ !cancelled() && matrix.group == 'lighthouse-trips' }}
@@ -1981,12 +2064,13 @@ jobs:
           for p in $INSTAY; do curl -s -o /dev/null "http://localhost:3000$p"; done
           RATED=$(cat .rating-pages 2>/dev/null)  # a past trip asking How was it? and a rated product (#742), left by the ratings check
           for p in $RATED; do curl -s -o /dev/null "http://localhost:3000$p"; done
-          export LHCI_EXTRA="$GROUP $LIVE $BOOKING $ALBUM $INSTAY $RATED $(cat .hunt-page 2>/dev/null) $(cat .around-page 2>/dev/null) $(cat .organiser-page 2>/dev/null)"
+          export LHCI_EXTRA="$GROUP $LIVE $BOOKING $ALBUM $INSTAY $RATED $(cat .hunt-page 2>/dev/null) $(cat .around-page 2>/dev/null) $(cat .organiser-page 2>/dev/null) $(cat .sign-page 2>/dev/null)"
           npx lhci autorun --config=./lighthouserc.cjs
           [ -n "$BOOKING" ]
           [ -n "$GROUP" ] && [ -n "$LIVE" ] && [ -n "$ALBUM" ] || { echo "::error::no .group-page, .live-page or .memories-page: a shared plan, a live day or an album wasn't measured"; exit 1; }
           [ -n "$INSTAY" ] || { echo "::error::no .in-stay-page: the flat's card wasn't measured"; exit 1; }
           [ -s .hunt-page ] && [ -s .around-page ] || { echo "::error::no .hunt-page or .around-page: a hunt or People around wasn't measured"; exit 1; }
+          [ -s .sign-page ] || { echo "::error::no .sign-page: the partner agreement wasn't measured"; exit 1; }
           [ -s .organiser-page ] || { echo "::error::no .organiser-page: an organiser's page and an open trip weren't measured"; exit 1; }
           [ -n "$RATED" ] || { echo "::error::no .rating-pages: How was it? and a rated page weren't measured"; exit 1; }
 
@@ -2038,15 +2122,37 @@ jobs:
         # After the one above, which stops its own server: this starts one too, with WhatsApp on and Meta saying to wait
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/weather-whatsapp-check.mjs
 
+      - name: Come-back messages, only to guests who agreed to offers (#1099, D510, D511)
+        if: matrix.group == 'people'
+        # After the two above, which stop their own servers: this starts one too, with WhatsApp on and its own Meta
+        run: SERVER_LOG=server.log NODE_ENV=test node scripts/come-back-check.mjs
+
       - name: Trip days, chasers, the duty roster and drivers (#1112, D474, D475)
         if: matrix.group == 'people'
         # After the two above, which stop their own servers: this starts one with WhatsApp off, then one with it on
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/trip-days-check.mjs
 
+      - name: Pin the gate, its link, a guest's own, and the way there in the morning message (#1307, D484, D485)
+        if: matrix.group == 'people'
+        # The same: it starts its own server, with WhatsApp on, and opens the pages in a phone's browser
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: SERVER_LOG=server.log NODE_ENV=test node scripts/gate-check.mjs
+
       - name: When a trip goes wrong, runbooks, remedies and the emergency screen (#1113, D476, D477)
         if: matrix.group == 'people'
         # The same: it starts its own server, with WhatsApp off
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/incident-check.mjs
+
+      - name: Spotters' tips by WhatsApp, what they earn, cash and forgetting (#1110, D507, D508, D509)
+        if: matrix.group == 'people'
+        # The same: it starts its own server, with WhatsApp on and stand-ins for Meta and Arkesel
+        run: SERVER_LOG=server.log NODE_ENV=test node scripts/tips-check.mjs
+
+      - name: Problems reported from the field, and scouts who don't come back (#1108, D495, D496)
+        if: matrix.group == 'people'
+        # The same again: its jobs call whoever is on duty
+        run: SERVER_LOG=server.log NODE_ENV=test node scripts/field-report-check.mjs
 
       - name: No unhandled server errors
         if: ${{ !cancelled() }}

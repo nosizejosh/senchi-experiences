@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { and, eq } from 'drizzle-orm'
 import { partnership, product, theme } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { meetAtTheirGate } from '../../../../../../gates/server/utils/gates'
+import { huntProductProblem } from '~~/layers/trails/server/utils/huntTicketGuard'
 import { trace } from '~~/layers/activity/server/utils/trace'
 import { PERCENT_RULES, percentProblem, scaleProblem } from '../../../../../shared/utils/percentRules'
 import { agreedPrices, keepUnitChange, lockCardCompanies } from '../../../../../../booking/server/utils/rateCards'
@@ -10,6 +12,7 @@ import { requireTwoStep } from '../../../../../../booking/server/utils/twoStep'
 import { bookableThemesWith } from '../../../../../../themes/server/utils/themeAdmin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { VEHICLE_KINDS } from '../../../../../shared/utils/vehicles'
+import { agreementBlocks } from '../../../../../../field/server/utils/agreementGate'
 import { feeRate, PAYSTACK_RULES } from '../../../../../../booking/shared/utils/termsFeesRules'
 
 /**
@@ -188,6 +191,10 @@ export default defineEventHandler(async (event) => {
   if (next.ride && !next.maxGuests) throw createError({ statusCode: 400, statusMessage: 'Say how many people the vehicle takes (Max guests), so guests can choose it' })
   if (next.airportPickup && next.airportDropoff) throw createError({ statusCode: 400, statusMessage: 'A pick-up and a drop-off are two products, so each has its own price and flight' })
 
+  // A public hunt on sale keeps how it was sold, and a sponsor's name never gets onto bookings (#1114)
+  const huntWrong = await huntProductProblem(db, p, next)
+  if (huntWrong) throw createError({ statusCode: 409, statusMessage: huntWrong })
+
   // Paystack's fee from System → Payments (#659)
   const fee = feeRate(await rulesNow(PAYSTACK_RULES))
   const priceAt = (rate: number | null) => guestPricePesewas({ rateBasis: deal?.rateBasis ?? 'net_rate', netRatePesewas: rate, publicPricePesewas: rate, markupPercent: next.markupPercent }, fee)
@@ -218,7 +225,7 @@ export default defineEventHandler(async (event) => {
   if (next.status === 'published') {
     // One already on sale keeps a blocker it had, never gains one (#618, D281); a partner's checks are always looked at again
     const facts = { licenceOnFile: true, partnershipStatus: deal?.status ?? null }
-    const blockers = [...saveBlockers({ ...p, ...facts }, { ...next, ...facts }), ...checkProblems]
+    const blockers = [...saveBlockers({ ...p, ...facts }, { ...next, ...facts }), ...checkProblems, ...(goingOnSale ? (await agreementBlocks([next])).values() : [])]
     if (blockers.length) throw createError({ statusCode: 422, statusMessage: 'Not ready to publish', data: { blockers } })
   }
 
@@ -259,6 +266,8 @@ export default defineEventHandler(async (event) => {
       rateInWriting: next.rateInWriting, termsOnFile: next.termsOnFile, licenceOnFile: next.licenceOnFile, requiredChecks: next.requiredChecks,
       testedOn: next.testedOn, testedBy: next.testedBy, status: next.status, partnerCancellation: next.partnerCancellation, stayFit: next.stayFit
     }).where(eq(product.id, p.id))
+    // One that guests go to now meets at its gate (#1307, D484)
+    if (next.kind !== p.kind) await meetAtTheirGate(tx, p.id)
   })
 
   // A check archived while this was saving must not leave it on sale (D167): look again now it is written

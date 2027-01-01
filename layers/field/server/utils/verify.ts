@@ -1,12 +1,15 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
-import { fieldArea, fieldPack, fieldProspect, fieldVerify, member, organization, partnership, product, user } from '~~/server/database/schema'
+import { fieldArea, fieldPack, fieldPhoto, fieldProspect, fieldVerify, member, organization, partnership, product, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { isScoutRole } from '~~/server/utils/permissions'
 import { onTheTeam } from '~~/server/utils/teamGate'
 import { trace } from '../../../activity/server/utils/trace'
 import { afterTakenOn, listingMoney, takeOnTested } from '../../../catalogue/server/utils/partnerListings'
+import { readFieldPhoto } from '../../../files/server/utils/fieldPhoto'
+import { gateRow, isMeetKind, MEET_KINDS, saveGate } from '../../../gates/server/utils/gates'
+import { checkGateWords } from '../../../gates/shared/utils/gate'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 import { askedOf, backWords, CALL_KEYS, callScript, hoursBetween, isPackLate, judgeTest, listingFromPack, middle, packGaps, VERIFY_LIMITS, waitsFrom, whyNotListed, type AskedItem, type CallPoint, type FailedAt, type ListingGiven, type TestAnswer, type TestKey, type VerifyStage, type Waits } from '../../shared/utils/verify'
 import { VERIFY_RULES, type VerifyRules } from '../../shared/utils/verifyRules'
@@ -16,6 +19,7 @@ import { toLookAt, type ListingDraft } from '../../shared/utils/packReading'
 import { LISTING_DESCRIPTION_MIN, LISTING_LIMITS } from '../../../catalogue/shared/utils/partnerListing'
 import { atlasCategories, notToSell, sameBusiness, tieProduct } from './atlas'
 import { packView, prospectRest, type FieldTx } from './prospects'
+import { heardBy, toldThem } from './tips'
 import { platformOrg } from './scoutAccess'
 
 /**
@@ -74,7 +78,7 @@ export async function verifyOffice() {
 export type VerifyOffice = Awaited<ReturnType<typeof verifyOffice>>
 
 /** Everyone who brought this partner: whose prospect it is now, whoever sent a pack of it, and the same for another scout's prospect that is the same experience */
-async function broughtBy(tx: Pick<FieldTx, 'select'>, orgId: string, prospectId: string) {
+export async function broughtBy(tx: Pick<FieldTx, 'select'>, orgId: string, prospectId: string) {
   const ids = await sameBusiness(tx, orgId, prospectId)
   const sent = await tx.select({ id: fieldVerify.scoutId }).from(fieldVerify).where(inArray(fieldVerify.prospectId, ids))
   const now = await tx.select({ id: fieldProspect.scoutId }).from(fieldProspect).where(inArray(fieldProspect.id, ids))
@@ -107,7 +111,7 @@ export async function verifyPage(id: string, me: string) {
     mine: brought.has(me),
     /** Whoever would put it right can still open it on their phone */
     scoutHere: isScoutRole(here?.role),
-    script: callScript({ site: siteBrand().name, business: line.name, scout: line.scout, pack }), asked: r.testedAt ? r.asked as AskedItem[] : askedOf(pack.outing, rules), team: (await team(org.id, db)).filter(t => !brought.has(t.id)),
+    script: callScript({ site: siteBrand().name, business: line.name, scout: line.scout, heard: line.stage === 'call' ? (await heardBy(line.prospectId))?.say : null, pack }), asked: r.testedAt ? r.asked as AskedItem[] : askedOf(pack.outing, rules), team: (await team(org.id, db)).filter(t => !brought.has(t.id)),
     past: past.filter(x => x.id !== id).map(x => ({ id: x.id, sentAt: x.sentAt.toISOString(), stage: x.stage as VerifyStage, why: backWords(x.failed), note: x.note })),
     listing: listing && { ...listing, no: whyNotListed(pack), gaps: packGaps(pack), atlas: await notToSell(db, org.id, line.prospectId),
       /** The Supply desk's draft from the partner's words (#1104): a suggestion, with what to look at in it, and why it can't draft now */
@@ -156,11 +160,12 @@ async function back(tx: FieldTx, r: Row, by: string, from: FailedAt, failed: str
   await trace({ action: 'prospect.sent_back', ...about(r, by), facts: { from, items: failed.length } }, tx)
 }
 
-/** The scout's fee for this partner, once whatever happens to the pack later (#1107 pays it), and once when two scouts found the same one: whoever's passed first */
+/** The scout's fee for this partner, once whatever happens to the pack later (#1107 pays it), and once when two scouts found the same one: whoever's passed first. One taken back (D504) isn't in the way of another scout who brings the business properly, but never earns its own pack a second fee */
 async function earnFee(tx: FieldTx, orgId: string, r: Row, by: string) {
   if (!r.scoutId) return
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`field_fee:${orgId}`}))`)
-  if ((await tx.select({ id: fieldVerify.id }).from(fieldVerify).where(and(inArray(fieldVerify.prospectId, await sameBusiness(tx, orgId, r.prospectId)), isNotNull(fieldVerify.feeEarnedAt))).limit(1)).length) return
+  if ((await tx.select({ id: fieldVerify.id }).from(fieldVerify).where(and(inArray(fieldVerify.prospectId, await sameBusiness(tx, orgId, r.prospectId)), isNotNull(fieldVerify.feeEarnedAt),
+    or(eq(fieldVerify.prospectId, r.prospectId), sql`not exists (select 1 from scout_pay_line f join scout_pay_line b on b.takes_back_id = f.id where f.verify_id = ${fieldVerify.id})`))).limit(1)).length) return
   await tx.update(fieldVerify).set({ feeEarnedAt: new Date() }).where(eq(fieldVerify.id, r.id))
   await trace({ action: 'prospect.fee_earned', ...about(r, by), facts: { person: r.scoutId } }, tx)
 }
@@ -168,7 +173,9 @@ async function earnFee(tx: FieldTx, orgId: string, r: Row, by: string) {
 /** What came of a call: nobody answered, or each point confirmed or not. One that isn't sends the pack back */
 export async function recordCall(by: string, id: string, call: { answered: false } | { answered: true, points: Record<CallPoint, boolean>, note?: string | null }) {
   const rules = await rulesNow(VERIFY_RULES)
-  return await act(by, id, ['call'], async (tx, x) => {
+  const [at] = await getAdminDB().select({ prospectId: fieldVerify.prospectId }).from(fieldVerify).where(eq(fieldVerify.id, id)).limit(1)
+  const heard = at && call.answered ? await heardBy(at.prospectId) : null
+  const done = await act(by, id, ['call'], async (tx, x) => {
     const { r } = x
     if (!call.answered) {
       await tx.update(fieldVerify).set({ tries: r.tries + 1, lastTryAt: new Date() }).where(eq(fieldVerify.id, id))
@@ -183,11 +190,14 @@ export async function recordCall(by: string, id: string, call: { answered: false
       return { stage: 'returned' as VerifyStage }
     }
     willing(x)
-    await tx.update(fieldVerify).set({ stage: 'test', calledAt: new Date(), calledBy: by }).where(eq(fieldVerify.id, id))
+    await tx.update(fieldVerify).set({ stage: 'test', calledAt: new Date(), calledBy: by, calledPhone: sql`(select p.contact_phone from field_prospect p where p.id = ${r.prospectId}::uuid)` }).where(eq(fieldVerify.id, id))
     await trace({ action: 'prospect.call_passed', ...about(r, by) }, tx)
     if (rules.feeAt === 'call') await earnFee(tx, x.orgId, r, by)
     return { stage: 'test' as VerifyStage }
   })
+  // The script opened with how we heard of them, when a tip led us there (#1110)
+  if (heard) await toldThem(by, heard.tipId)
+  return done
 }
 
 const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d)
@@ -279,13 +289,43 @@ export async function makeProduct(by: string, id: string, given: ListingGiven & 
     await listed(tx, x, by, made.productId)
     return made.productId
   })
+  await gateFromPack(by, id, productId)
   await afterTakenOn(productId)
   return { productId }
 }
 
+/**
+ * The gate the scout pinned becomes the partner's own, for a product made
+ * or one the pack is linked to, with its photo and the
+ * day they stood there (#1307, D484). One the partner has already is left
+ * alone; and where they sell other things already, it is this product's
+ * alone, so nothing else they do is said to meet there. Its link opens for guests only once the product is on sale. After the
+ * product, never in its transaction: the photo is drawn again, and a store
+ * that is down leaves a product with no gate, which the host can ask for.
+ */
+async function gateFromPack(by: string, verifyId: string, productId: string) {
+  try {
+    const db = getAdminDB()
+    const [r] = await db.select({ pack: fieldPack, supplier: product.supplierOrganizationId, host: product.organizationId, kind: product.kind }).from(fieldVerify).innerJoin(fieldPack, eq(fieldPack.prospectId, fieldVerify.prospectId)).innerJoin(product, eq(product.id, productId)).where(eq(fieldVerify.id, verifyId)).limit(1)
+    const g = r?.pack.gate
+    if (!r || !g?.landmark || !g.place || r.pack.meetingLat == null || r.pack.meetingLng == null || r.supplier === r.host || !isMeetKind(r.kind)) return
+    if (await gateRow({ kind: 'business', organizationId: r.supplier }) || await gateRow({ kind: 'product', organizationId: r.host, productId })) return
+    const others = await db.$count(product, and(eq(product.supplierOrganizationId, r.supplier), ne(product.id, productId), inArray(product.kind, [...MEET_KINDS])))
+    const of = others ? { kind: 'product', organizationId: r.host, productId } as const : { kind: 'business', organizationId: r.supplier } as const
+    const [shot] = await db.select().from(fieldPhoto).where(and(eq(fieldPhoto.prospectId, r.pack.prospectId), eq(fieldPhoto.isGate, true))).limit(1)
+    const photo = shot ? await readFieldPhoto(shot) : null
+    // A longer note, or one with a number in it, was for us: the gate goes without it
+    const look = 'words' in checkGateWords({ look: r.pack.meetingNote }, { road: false }) ? r.pack.meetingNote : null
+    await saveGate(of, { words: { ...g, look }, pin: { lat: r.pack.meetingLat, lng: r.pack.meetingLng, within: g.within }, there: g.on != null, on: g.on ?? undefined, landmarkPin: g.landmarkPin ? { ...g.landmarkPin, within: g.landmarkWithin } : null, photo: photo ?? undefined, spot: photo ? g.spot : null }, { as: 'scout', userId: by })
+  }
+  catch (e) {
+    console.warn(`[gates] a pack's gate wasn't pinned for product ${productId}: ${String((e as Error)?.message ?? e).slice(0, 160)}`)
+  }
+}
+
 /** A pack whose product is in Catalogue already: a stay, a car, or one the partner wrote itself. The product gets the day it was tried when it has none, and nothing else. `tied`: whether its atlas entry is that product too */
 export async function linkProduct(by: string, id: string, productId: string) {
-  return await act(by, id, ['passed'], async (tx, x) => {
+  const out = await act(by, id, ['passed'], async (tx, x) => {
     if (x.r.listedAt) throw refuse(409, 'It is in Catalogue already.', { reason: 'moved' })
     const [p] = await tx.select({ id: product.id }).from(product).innerJoin(partnership, eq(partnership.id, product.partnershipId)).where(and(eq(product.id, productId), eq(partnership.status, 'active'))).limit(1)
     if (!p) throw refuse(422, 'Choose a product of a partner with an agreement.')
@@ -295,4 +335,6 @@ export async function linkProduct(by: string, id: string, productId: string) {
     const tied = await listed(tx, x, by, productId)
     return { productId, tied: tied || no?.productId === productId }
   })
+  await gateFromPack(by, id, productId)
+  return out
 }

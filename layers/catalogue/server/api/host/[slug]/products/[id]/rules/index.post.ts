@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { and, eq } from 'drizzle-orm'
 import { product, scheduleRule } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
+import { keepHuntTimes } from '~~/layers/trails/server/utils/huntTicketGuard'
 import { trace } from '~~/layers/activity/server/utils/trace'
 
 /** POST /api/host/:slug/products/:id/rules — when the product runs, e.g. Sat and Sun at 10:00 for 60 (#28); one rule per weekday for any dates (#178); a stay's rule may set the fewest nights for arrivals on its days (#215) */
@@ -30,6 +31,7 @@ export default defineEventHandler(async (event) => {
     // Locked, so a partner changing its days in the same moment (#745) can't leave a weekday with two answers
     const [p] = await tx.select({ id: product.id }).from(product).where(and(eq(product.id, id), eq(product.organizationId, org.id))).for('update').limit(1)
     if (!p) throw createError({ statusCode: 404, statusMessage: 'Product not found' })
+    await keepHuntTimes(tx, p.id)
     const existing = await tx.select({ daysOfWeek: scheduleRule.daysOfWeek, startTimes: scheduleRule.startTimes, capacityPerSlot: scheduleRule.capacityPerSlot, validFrom: scheduleRule.validFrom, validTo: scheduleRule.validTo })
       .from(scheduleRule).where(and(eq(scheduleRule.productId, p.id), eq(scheduleRule.organizationId, org.id)))
     const clash = ruleClashMessage(existing, { daysOfWeek: days, startTimes: times, capacityPerSlot: r.capacityPerSlot, validFrom: r.validFrom, validTo: r.validTo })

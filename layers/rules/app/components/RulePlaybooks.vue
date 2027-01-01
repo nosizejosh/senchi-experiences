@@ -10,6 +10,8 @@ const { data, refresh, error } = await useFetch<PlaybooksNow>('/api/admin/playbo
 const switches = ref(false)
 const earlier = ref(false)
 const on = computed(() => data.value?.playbooks.filter(p => p.on).length ?? 0)
+/** One rule can do the same thing for several reasons (R11's three messages): its own name tells them apart */
+const several = (p: PlaybooksNow['playbooks'][number]) => (data.value?.playbooks ?? []).filter(x => x.rule === p.rule && x.action === p.action).length > 1
 async function changed() {
   await Promise.all([refresh(), refreshNuxtData('rule-flags')])
 }
@@ -47,7 +49,7 @@ async function changed() {
       <template #body>
         <div class="space-y-6">
           <ul v-if="data" class="space-y-2 text-sm">
-            <li v-for="p in data.playbooks" :key="p.id"><b>{{ p.rule }}</b> · {{ p.action }}. Level {{ p.level }}, {{ data.levels[p.level].label.toLowerCase() }}<template v-if="p.door"> ({{ p.door.toLowerCase() }}: always waits for a yes)</template>.</li>
+            <li v-for="p in data.playbooks" :key="p.id"><b>{{ p.rule }}</b> · {{ several(p) ? p.name : p.action }}. Level {{ p.level }}, {{ data.levels[p.level].label.toLowerCase() }}<template v-if="p.door"> ({{ p.door.toLowerCase() }}: always waits for a yes)</template><template v-else-if="p.firstWaits"> (the first one waits for a yes)</template>.</li>
           </ul>
           <AdminRuleSettings group="playbooks" @saved="refresh()" />
         </div>

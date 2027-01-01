@@ -43,7 +43,7 @@ type Row = typeof fieldProspect.$inferSelect
 const visitView = (v: typeof fieldVisit.$inferSelect): ProspectVisit => ({ id: v.id, outcome: v.outcome as VisitOutcome, note: v.note, visitedAt: v.visitedAt.toISOString() })
 export const packView = (p: typeof fieldPack.$inferSelect): PackView => ({
   kind: p.kind as PackView['kind'], bookingMode: p.bookingMode as PackView['bookingMode'], outing: p.outing as PackView['outing'], rates: p.rates, included: p.included, days: p.days, places: p.places, noticeHours: p.noticeHours,
-  meeting: p.meetingLat != null && p.meetingLng != null ? { lat: p.meetingLat, lng: p.meetingLng } : null, meetingNote: p.meetingNote, words: p.words, status: p.status as PackView['status'], submittedAt: p.submittedAt?.toISOString() ?? null
+  meeting: p.meetingLat != null && p.meetingLng != null ? { lat: p.meetingLat, lng: p.meetingLng } : null, meetingNote: p.meetingNote, gate: p.gate ?? null, words: p.words, status: p.status as PackView['status'], submittedAt: p.submittedAt?.toISOString() ?? null
 })
 
 /** The visits, pack and photos of these prospects, and where each pack stands with us, each by its prospect */
@@ -53,7 +53,7 @@ export async function prospectRest(ids: string[], db: Pick<FieldTx, 'select'> = 
   const photos = ids.length ? await db.select().from(fieldPhoto).where(inArray(fieldPhoto.prospectId, ids)).orderBy(asc(fieldPhoto.createdAt), asc(fieldPhoto.id)) : []
   const checks = await checksFor(ids, db)
   const [v, k, f] = [Map.groupBy(visits, x => x.prospectId), new Map(packs.map(x => [x.prospectId, packView(x)])), Map.groupBy(photos, x => x.prospectId)]
-  return (id: string) => ({ visits: (v.get(id) ?? []).map(visitView), pack: k.get(id) ?? null, photos: (f.get(id) ?? []).map((x): FieldPhotoView => ({ id: x.id, kind: x.kind as FieldPhotoView['kind'], takenBy: x.takenBy })), check: checks.get(id) ?? null })
+  return (id: string) => ({ visits: (v.get(id) ?? []).map(visitView), pack: k.get(id) ?? null, photos: (f.get(id) ?? []).map((x): FieldPhotoView => ({ id: x.id, kind: x.isGate ? 'gate' : x.kind as FieldPhotoView['kind'], takenBy: x.takenBy })), check: checks.get(id) ?? null })
 }
 const view = (p: Row & { area: string }, rest: ReturnType<Awaited<ReturnType<typeof prospectRest>>>): ProspectView => ({
   id: p.id, areaId: p.areaId, area: p.area, name: p.name, category: p.category as ProspectView['category'], lat: p.lat, lng: p.lng, contactName: p.contactName, contactPhone: p.contactPhone, note: p.note,

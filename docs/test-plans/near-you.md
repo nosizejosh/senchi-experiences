@@ -6,7 +6,7 @@ Tests for near you and planning from abroad (#131, D182) and near you, next (#54
 
 ### 0. Places on the products · 10 min · sysadmin
 **Steps:**
-1. In the back office, Catalogue, open each published experience and set **Where on the map**: the island cruise `6.2959, 0.0510` (Akosombo), the riverside meals and the resort day pass `6.221, 0.087` (Senchi). Save each. The test stays and Senchi's flats get a place from the seed (Senchi, or Akosombo for Hilltop and Lakeside) if they had none.
+1. In the back office, Catalogue, open each published experience and, under **Where guests meet**, set **The gate's pin**: the island cruise `6.2959, 0.0510` (Akosombo), the riverside meals and the resort day pass `6.221, 0.087` (Senchi). Tap **Save the gate** on each. The test stays and Senchi's flats get a place from the seed (Senchi, or Akosombo for Hilltop and Lakeside) if they had none.
 2. Leave one published experience without a place.
 3. In Catalogue, check **Kotoka arrivals to Senchi** from **Test driver: Airport Cars** is published (the seed adds it): **Picks up from the airport** ticked, Max guests 4, **Big bags a car** 4, **Children's seats** 1, **Minutes after landing** 45, guest price GH₵1,408 a car, and a schedule of 10 cars every day.
 
@@ -278,7 +278,7 @@ Use a phone, or a laptop whose browser can say where it is. Expected times are f
 2. Tap the chip and type `kotoka`, then `zzz`.
 3. Reload the page.
 
-**Expected:** 1: "Dodowa, Greater Accra"; the chip says "From Dodowa". 2: "Kotoka airport, Greater Accra"; then "I don't know that town yet. Try a bigger one nearby, or set it on the map." 3: still "From Dodowa".
+**Expected:** 1: "Dodowa, Greater Accra"; the chip says "From Dodowa". 2: "Kotoka airport, Greater Accra"; then "I don't know that place yet. Try a bigger town nearby, or set it on the map." 3: still "From Dodowa".
 
 ### G5. On the map · 4 min · guest
 **Steps:**
@@ -337,7 +337,7 @@ Use a phone, or a laptop whose browser can say where it is. Expected times are f
 1. On the home page tap the chip and type `Accra Mall`. Clear it and type `GA-183-8164`. Clear it and type `ada`.
 2. Tap **Ada Foah**.
 
-**Expected:** 1: "I don't know that town yet. Try a bigger one nearby, or set it on the map."; then "I can't read a GhanaPost GPS address yet. Type the area, or set it on the map."; then **Ada Foah**, Greater Accra. The box says **Another town**. 2: the chip says "From Ada Foah".
+**Expected:** 1: "I don't know that place yet. Try a bigger town nearby, or set it on the map."; then "I can't read a GhanaPost GPS address yet. Type the area, or set it on the map."; then **Ada Foah**, Greater Accra. The box says **Another town**. 2: the chip says "From Ada Foah".
 
 ### H2. Choosing who answers · 5 min · sysadmin
 **Steps:**

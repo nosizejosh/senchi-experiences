@@ -1,7 +1,7 @@
 /**
  * In a scoped style Vue compiles `:global(html[x]) .y` to `html[x]` alone and
  * drops the rest, so a rule meant for .y hides or restyles the whole page
- * (#360, docs/learnings.md). The whole selector goes inside: `:global(html[x] .y)`.
+ * (#360, docs/learnings/). The whole selector goes inside: `:global(html[x] .y)`.
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'

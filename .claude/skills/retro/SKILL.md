@@ -14,5 +14,5 @@ Adapted from Matt Pocock's `retro` skill (MIT, see `../THIRD_PARTY.md`). The poi
    - a judgement call no check can make: a line for the fresh review's Standards brief (`.claude/skills/fresh-review/SKILL.md`), not CLAUDE.md.
    Look at what exists first (`package.json` scripts, the workflows, `scripts/`): an existing check that is unwired or can't fail is the finding.
 3. **Also note** where the chat lost time: a file hard to find (add a pointer in `docs/README.md`), information it couldn't reach, an expensive step that could be cheaper.
-4. **Do it or file it.** Small checks go in now, in their own pull request; bigger ones become issues labelled `chore`. Shrink each CLAUDE.md rule a new check enforces to one line naming the check, and give it a "Caught by" row in `docs/learnings.md`.
+4. **Do it or file it.** Small checks go in now, in their own pull request; bigger ones become issues labelled `chore`. Shrink each CLAUDE.md rule a new check enforces to one line naming the check, and give it a "Caught by" line in its own new file in `docs/learnings/` (D487).
 5. **Report** in the chat: each correction → the check (with its pull request or issue), or why it can't be one.

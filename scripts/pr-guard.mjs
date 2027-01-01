@@ -23,9 +23,11 @@
  *   components or server routes and names a test plan adds its own file to
  *   docs/unreleased/, or says "no person-facing change". Each file there is
  *   named and shaped as the app reads it, and a release leaves none (D379).
+ *   Learnings (D487, #1290): each is a new file in docs/learnings/, never a
+ *   section in docs/learnings.md or a row in another's file.
  *
  * In the workflow it reads PR_BODY, PR_DRAFT, BASE_REF, HEAD_REF, BASE_SHA and
- * HEAD_SHA, and docs/decisions.md from the checkout. Locally:
+ * HEAD_SHA, and docs/decisions.md and the learnings from the checkout. Locally:
  *
  *   node scripts/pr-guard.mjs --body-file body.md [--draft] [--files a,b] [--base-sha origin/develop]
  *     [--base develop] [--head feature/1-x]
@@ -204,11 +206,11 @@ export function checkDecisions (text, files = {}) {
 export const DOORS = [
   {
     door: 'Money moving',
-    paths: [/^layers\/payments\//, /^layers\/organisers\/server\/utils\/organiserShare\.ts$/, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|refundSettle|startCheckout|payoutList|hostStops|hostCharges|splitCheckout|payoutDetails|splitPayment|giftCards|giftCardLedger|codeSettings|referrals|weatherChanges|changesOwedBack|inStayOrders|inStayHost|cancelBooking|transferBack|moveBooking|moveOrders|partnerAnswers|transfers|corporate)\.ts|api\/bookings\/\[code\]\/(pay|gift-card|weather-change\/pay)|api\/host\/\[slug\]\/bookings\/\[code\]\/weather-changes\/\[id\]\/refund|api\/host\/\[slug\]\/payouts\/|api\/partner\/\[slug\]\/payout-details|api\/gift\/|api\/admin\/(gift-cards|affiliates|codes|offer-codes)\/)/, /^layers\/booking\/(server\/utils\/credit\.ts|shared\/utils\/credit\.ts|server\/api\/host\/\[slug\]\/(companies\/\[id\]\/credit|bookings\/\[code\]\/(credit|transfers|paybacks|cancel)|transfers\/))/, /^layers\/booking\/shared\/utils\/(codes|splitCheckout|partnerPayoutRules|hostPay|hostPayRules|move)\.ts$/, /^layers\/booking\/shared\/utils\/(settle|split|cancel|payouts|payments)\.ts$/, /^layers\/catalogue\/shared\/utils\/(pricing|cancellation)\.ts$/, /^layers\/themes\/server\/(utils\/hostBrand(Route)?\.ts|api\/host\/\[slug\]\/brand\/invoices\/)/, /^layers\/groups\/server\/api\/groups\/\[code\]\/(pay|split)\.post\.ts$/, /^layers\/booking\/server\/(utils\/splitSettings\.ts|api\/admin\/split-settings\/)/, /^layers\/catalogue\/(shared\/utils\/tax(Included)?\.ts|server\/utils\/taxSettings\.ts|server\/api\/admin\/taxes\/)/, /^layers\/booking\/server\/utils\/bookingTaxes\.ts$/, /^server\/(utils\/rule(Settings|Groups)\.ts|api\/admin\/rules\/)/, /^layers\/(shared\/shared\/utils\/ruleSettings|catalogue\/shared\/utils\/plannerRules|manual\/shared\/utils\/askHelp(Rules)?|booking\/shared\/utils\/(weatherRules|termsFeesRules|companyRules|refundNotice|weatherChange))\.ts$/, /^layers\/booking\/server\/(api\/(host\/\[slug\]\/in-stay\/items|in-stay\/\[code\]\/(items|orders\/\[id\])|admin\/host-payouts)\/|plugins\/payouts\.ts$|utils\/(chargeShares|moneyIn)\.ts$)/]
+    paths: [/^layers\/payments\//, /^layers\/trails\/server\/utils\/huntTicket(Settle|Data)\.ts$/, /^layers\/organisers\/server\/utils\/(organiserShare|organiserReward)\.ts$/, /^layers\/organisers\/shared\/utils\/organiserReward\.ts$/, /^layers\/field\/(server\/(utils\/scoutPay\w*\.ts|api\/admin\/scout-pay\/)|shared\/utils\/scoutPay\w*\.ts)/, /^layers\/booking\/server\/(utils\/(settleCharge|paymentJobs|refundPayment|refundSettle|startCheckout|payoutList|payoutAccess|hostStops|hostCharges|splitCheckout|payoutDetails|splitPayment|giftCards|giftCardLedger|codeSettings|referrals|weatherChanges|changesOwedBack|inStayOrders|inStayHost|cancelBooking|transferBack|moveBooking|moveOrders|partnerAnswers|transfers|corporate)\.ts|api\/bookings\/\[code\]\/(pay|gift-card|weather-change\/pay)|api\/host\/\[slug\]\/bookings\/\[code\]\/weather-changes\/\[id\]\/refund|api\/host\/\[slug\]\/payouts\/|api\/partner\/\[slug\]\/payout-details|api\/gift\/|api\/admin\/(gift-cards|affiliates|codes|offer-codes)\/)/, /^layers\/booking\/(server\/utils\/credit\.ts|shared\/utils\/credit\.ts|server\/api\/host\/\[slug\]\/(companies\/\[id\]\/credit|bookings\/\[code\]\/(credit|transfers|paybacks|cancel)|transfers\/))/, /^layers\/booking\/shared\/utils\/(codes|splitCheckout|partnerPayoutRules|hostPay|hostPayRules|move)\.ts$/, /^layers\/booking\/shared\/utils\/(settle|split|cancel|payouts|payments)\.ts$/, /^layers\/catalogue\/shared\/utils\/(pricing|cancellation)\.ts$/, /^layers\/themes\/server\/(utils\/hostBrand(Route)?\.ts|api\/host\/\[slug\]\/brand\/invoices\/)/, /^layers\/groups\/server\/api\/groups\/\[code\]\/(pay|split)\.post\.ts$/, /^layers\/booking\/server\/(utils\/splitSettings\.ts|api\/admin\/split-settings\/)/, /^layers\/catalogue\/(shared\/utils\/tax(Included)?\.ts|server\/utils\/taxSettings\.ts|server\/api\/admin\/taxes\/)/, /^layers\/booking\/server\/utils\/bookingTaxes\.ts$/, /^server\/(utils\/rule(Settings|Groups)\.ts|api\/admin\/rules\/)/, /^layers\/(shared\/shared\/utils\/ruleSettings|catalogue\/shared\/utils\/plannerRules|manual\/shared\/utils\/askHelp(Rules)?|booking\/shared\/utils\/(weatherRules|termsFeesRules|companyRules|refundNotice|weatherChange))\.ts$/, /^layers\/booking\/server\/(api\/(host\/\[slug\]\/in-stay\/items|in-stay\/\[code\]\/(items|orders\/\[id\])|admin\/host-payouts)\/|plugins\/payouts\.ts$|utils\/(chargeShares|moneyIn)\.ts$)/, /^layers\/field\/(server\/(utils\/tip(Rewards|Payouts|s)\.ts|api\/admin\/tips\/(\[id\]\/answer|spotters\/|payouts\/))|shared\/utils\/tip(Rules|s)\.ts$)/]
   },
   {
     door: 'Messages to real people',
-    paths: [/^server\/utils\/(drivers|outbox|sms|push|notify|whatsapp|messageLog|orgEmail|teamAlert|attentionPhones|codeCover|changeEmail)\.ts$/, /^layers\/messaging\/(server|shared)\//, /^layers\/tripdays\/(server|shared)\//, /^public\/push\/sw\.js$/, /^layers\/booking\/server\/utils\/(pushReminders|companyReminders|sendOnce)\.ts$/, /^layers\/booking\/shared\/utils\/(reminderRules|tryAgain)\.ts$/],
+    paths: [/^layers\/gates\/(server\/utils\/gateAsk|shared\/utils\/gateMessages)\.ts$/, /^server\/utils\/(drivers|outbox|sms|push|notify|whatsapp|messageLog|orgEmail|teamAlert|attentionPhones|codeCover|changeEmail)\.ts$/, /^layers\/messaging\/(server|shared)\//, /^layers\/tripdays\/(server|shared)\//, /^layers\/field\/server\/utils\/(tips|tipInbound)\.ts$/, /^layers\/field\/server\/utils\/agreement(Sign|Office)\.ts$/, /^public\/push\/sw\.js$/, /^layers\/booking\/server\/utils\/(pushReminders|companyReminders|sendOnce)\.ts$/, /^layers\/booking\/shared\/utils\/(reminderRules|tryAgain)\.ts$/],
     lines: /resendInstance|emails\.send\(|emailAboutOrg\(|sendSms\(|sendPush\(|sendWhatsApp\(|sendTemplate\(|sendToPhone\(|coverBySms\(|sweepCovers\(|applyStatus\(|notifyGuest\(|alertTeam\(|sendChangeLink\(|afterEmailChanged\(|NUXT_ATTENTION_|arkesel|graph\.facebook\.com|api\.twilio\.com|NUXT_MESSAGES_|NUXT_SMS_|NUXT_WHATSAPP_|NUXT_PUSH_/i,
     within: /^(server|layers\/[^/]+\/(server|shared))\//
   },
@@ -220,13 +222,13 @@ export const DOORS = [
   },
   {
     door: 'Deleting guest or tenant data',
-    paths: [/^server\/api\/org\/delete/, /^server\/(utils\/removeApplicant\.ts|api\/admin\/organizations\/\[id\]\/remove-application)/, /^layers\/booking\/server\/(utils\/guestData\.ts|api\/admin\/guests\/)/, /^layers\/files\/server\/(utils\/(destroyFile|fieldPhoto)\.ts|api\/admin\/files\/)/, /^layers\/field\/server\/(utils\/(prospectClear|photoCopies)\.ts|api\/admin\/scouts\/prospects\/)/],
-    lines: /\.delete\(\s*(booking|bookingLine|bookingPayer|payment|paymentRefund|interestSignup|theme|organization|member|partnership|product|partnerProfile|fieldProspect)\s*\)/,
+    paths: [/^layers\/gates\/server\/utils\/(guestGate|gatePhoto)\.ts$/, /^server\/api\/org\/delete/, /^server\/(utils\/removeApplicant\.ts|api\/admin\/organizations\/\[id\]\/remove-application)/, /^layers\/booking\/server\/(utils\/guestData\.ts|api\/admin\/guests\/)/, /^layers\/files\/server\/(utils\/(destroyFile|fieldPhoto)\.ts|api\/admin\/files\/)/, /^layers\/field\/server\/(utils\/(prospectClear|photoCopies)\.ts|api\/admin\/scouts\/prospects\/)/],
+    lines: /\.delete\(\s*(booking|bookingLine|bookingPayer|payment|paymentRefund|interestSignup|theme|organization|member|partnership|product|partnerProfile|fieldProspect|partnerAgreement)\s*\)/,
     within: /^(server|layers\/[^/]+\/server)\//
   },
   {
     door: 'Publishing',
-    paths: [/^\.github\/workflows\/release\.yml$/, /^layers\/catalogue\/(server\/api\/v1\/|(server|shared)\/utils\/(apiV1|v1Read)|server\/routes\/(sitemap|robots|llms))/, /^layers\/booking\/server\/(api\/v1\/|utils\/agentPath|routes\/mcp|mcp\/)/, /^docs\/releases\.md$/, /^layers\/themes\/server\/api\/admin\/themes\/\[slug\]\/publish/, /^layers\/trails\/server\/(utils\/trailData\.ts|api\/host\/)/]
+    paths: [/^\.github\/workflows\/release\.yml$/, /^layers\/catalogue\/(server\/api\/v1\/|(server|shared)\/utils\/(apiV1|v1Read)|server\/routes\/(sitemap|robots|llms))/, /^layers\/booking\/server\/(api\/v1\/|utils\/agentPath|routes\/mcp|mcp\/)/, /^docs\/releases\.md$/, /^layers\/themes\/server\/api\/admin\/themes\/\[slug\]\/publish/, /^layers\/trails\/server\/(utils\/trailData\.ts|api\/host\/)/, /^layers\/field\/(server\/(utils\/agreement\w*\.ts|api\/(admin\/agreements|agreement)\/)|shared\/utils\/agreement\w*\.ts)/]
   },
   {
     door: "Guests' words to an AI provider",
@@ -235,18 +237,19 @@ export const DOORS = [
   },
   {
     door: "Sharing guests' photos publicly",
-    paths: [/^layers\/memories\/server\/utils\/(publishStory|destroyMemory|memoryRetention|memoryForget|memoryPartner)\.ts$/, /^layers\/memories\/server\/api\/partner\//, /^layers\/memories\/server\/api\/memories\/\[code\]\/(link|publish)/, /^layers\/memories\/server\/api\/admin\/memories\//],
+    paths: [/^layers\/memories\/server\/utils\/(publishStory|destroyMemory|memoryRetention|memoryForget|memoryPartner)\.ts$/, /^layers\/memories\/server\/api\/partner\//, /^layers\/memories\/server\/api\/memories\/\[code\]\/(link|publish)/, /^layers\/memories\/server\/api\/admin\/(memories|content-queue)\//, /^layers\/memories\/(server\/(utils|lib)|shared\/utils)\/contentQueue/, /^layers\/memories\/server\/api\/memories\/\[code\]\/act\.post\.ts$/],
     lines: /\.(insert|delete)\(\s*(storyLink|memoryItem)\s*\)/,
     within: /^(server|layers\/[^/]+\/server)\//
   },
   {
     // What a rule may do with nobody asked (#1089, D449): the list of actions, their levels and who runs them
     door: 'The app acting by itself',
-    paths: [/^layers\/rules\/server\/(playbooks|approvals|plugins\/(playbooks|approvals)|api\/admin\/(playbooks|approvals))/, /^layers\/catalogue\/server\/utils\/instantPause\.ts$/]
+    paths: [/^layers\/rules\/server\/(playbooks|approvals|plugins\/(playbooks|approvals)|api\/admin\/(playbooks|approvals))/, /^layers\/catalogue\/server\/utils\/instantPause\.ts$/, /^layers\/rules\/server\/utils\/channelCost\.ts$/, /^layers\/rules\/server\/utils\/channelCostMeta\.ts$/]
   },
   {
     door: 'Auth, permissions and RLS',
-    paths: [/^server\/utils\/(auth|changeEmail|permissions|requirePermission|isSystemAdmin|orgHelpers|orgApplications|orgKinds|orgSlug|db-rls|tenantSignup)\.ts$/, /^server\/api\/admin\/organizations\/\[id\]\/(application|kinds)\.post\.ts$/, /^layers\/payments\/server\/utils\/requireSysAdmin\.ts$/, /^layers\/auth\/server\//, /^server\/middleware\//, /^layers\/[^/]+\/server\/middleware\//, /^layers\/files\/(server|shared)\/utils\/orgFiles\.ts$/, /^layers\/memories\/server\/utils\/(memoryData|memoryInvite)\.ts$/, /^layers\/memories\/server\/api\/(album-invites\/|memories\/\[code\]\/(key|invite)\.post\.ts$)/, /^server\/(api\/(auth|permissions)\/|api\/org\/invite\.post\.ts$|database\/schema\/auth\.ts$|plugins\/bootstrap\.ts$)/],
+    // A desk's token, and all it opens (#1092, D498)
+    paths: [/^layers\/gates\/server\/utils\/(guestGate|gateAsk|gatePhoto)\.ts$/, /^layers\/ops\/(server|shared)\//, /^server\/utils\/(auth|changeEmail|permissions|requirePermission|isSystemAdmin|orgHelpers|orgApplications|orgKinds|orgSlug|db-rls|tenantSignup)\.ts$/, /^server\/api\/admin\/organizations\/\[id\]\/(application|kinds)\.post\.ts$/, /^layers\/payments\/server\/utils\/requireSysAdmin\.ts$/, /^layers\/auth\/server\//, /^server\/middleware\//, /^layers\/[^/]+\/server\/middleware\//, /^layers\/files\/(server|shared)\/utils\/orgFiles\.ts$/, /^layers\/memories\/server\/utils\/(memoryData|memoryInvite)\.ts$/, /^layers\/memories\/server\/api\/(album-invites\/|memories\/\[code\]\/(key|invite)\.post\.ts$)/, /^server\/(api\/(auth|permissions)\/|api\/org\/invite\.post\.ts$|database\/schema\/auth\.ts$|plugins\/bootstrap\.ts$)/],
     lines: /CREATE\s+POLICY|DROP\s+POLICY|ROW\s+LEVEL\s+SECURITY|GRANT\s|REVOKE\s/i,
     within: /^supabase\/migrations\/.*\.sql$/
   },
@@ -354,6 +357,53 @@ export function checkUnreleasedFiles ({ unreleased = {}, base, head }) {
   return errors
 }
 
+/** D487: the only sections docs/learnings.md keeps; every other learning is a file of its own */
+export const FRONT_HEADINGS = ['Habits that would have saved most of the time', 'How to reproduce a production problem locally']
+
+/** The `## ` headings and where they are; a `##` comment inside a code block is not one */
+export function headings (lines) {
+  const found = []
+  let fenced = false
+  lines.forEach((l, line) => {
+    if (l.startsWith('```')) fenced = !fenced
+    else if (!fenced && l.startsWith('## ')) found.push({ line, title: l.slice(3).trim() })
+  })
+  return found
+}
+
+const LEARNING_FILE = /^(\d{4}-\d{2}-\d{2})-[a-z0-9][a-z0-9-]*\.md$/
+
+/**
+ * D487, #1290: a new learning lands in a file of its own, so it touches no
+ * other pull request's lines. An entry already there can be put right (a row
+ * for a row, a note under it); one that gains a row has taken a new learning.
+ * `newFiles` are the files this pull request adds, `added` and `removed` the
+ * lines it changes in each.
+ */
+export function checkLearnings ({ learnings, learningFiles = {}, newFiles = [], added = {}, removed = {} }) {
+  const errors = []
+  const how = 'Write it as its own file, docs/learnings/<date>-<short-title>.md (D487).'
+  const front = String(learnings ?? '').replace(/\r\n/g, '\n').split('\n')
+  for (const h of headings(front)) {
+    if (!FRONT_HEADINGS.includes(h.title)) errors.push(`docs/learnings.md: "${h.title}" doesn't belong on the front page. ${how}`)
+  }
+  if (front.some(l => l.startsWith('|'))) errors.push(`docs/learnings.md: a table row doesn't belong on the front page. ${how}`)
+  for (const [name, body] of Object.entries(learningFiles)) {
+    const path = `docs/learnings/${name}`
+    const date = LEARNING_FILE.exec(name)?.[1]
+    if (!date) { errors.push(`${path}: name it <yyyy-mm-dd>-<short-title>.md, lower case with hyphens (D487).`); continue }
+    const lines = String(body).replace(/\r\n/g, '\n').split('\n')
+    const found = headings(lines)
+    if (found.length !== 1 || found[0].line !== 0 || !found[0].title.startsWith(`${date} — `)) {
+      errors.push(`${path}: it holds one entry, and its first line reads "## ${date} — <title>" (D487).`)
+      continue
+    }
+    const rows = of => (of[path] ?? []).filter(l => l.startsWith('|')).length
+    if (!newFiles.includes(path) && rows(added) > rows(removed)) errors.push(`${path} gains a table row: a new learning is a new file, so it never clashes with another's. ${how}`)
+  }
+  return errors
+}
+
 /**
  * Dependabot's own pull requests (D109): GitHub's account, not a branch name
  * anyone could choose. Their descriptions aren't ours, so Proof, Test plan
@@ -370,7 +420,8 @@ export function checkPullRequest (pr) {
     ...checkBase(pr),
     ...body,
     ...(pr.decisions == null ? [] : checkDecisions(pr.decisions, pr.decisionFiles)),
-    ...checkUnreleasedFiles(pr)
+    ...checkUnreleasedFiles(pr),
+    ...(pr.learnings == null ? [] : checkLearnings(pr))
   ]
 }
 
@@ -379,10 +430,11 @@ function changedFiles (baseSha, headSha) {
   return out.split('\n').filter(Boolean)
 }
 
-/** Added lines per file, from the diff */
-function addedLines (baseSha, headSha) {
+/** Added and removed lines per file, from the diff */
+function changedLines (baseSha, headSha) {
   const out = execFileSync('git', ['diff', '--unified=0', '--no-color', `${baseSha}...${headSha}`], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   const added = {}
+  const removed = {}
   let file = null
   let header = false
   for (const line of out.split('\n')) {
@@ -391,8 +443,9 @@ function addedLines (baseSha, headSha) {
     else if (header && line.startsWith('+++ ')) file = line.startsWith('+++ b/') ? line.slice(6) : null
     else if (line.startsWith('@@')) header = false
     else if (!header && file && line.startsWith('+')) (added[file] ??= []).push(line.slice(1))
+    else if (!header && file && line.startsWith('-')) (removed[file] ??= []).push(line.slice(1))
   }
-  return added
+  return { added, removed }
 }
 
 function main (argv) {
@@ -402,18 +455,23 @@ function main (argv) {
   const baseSha = arg('--base-sha') ?? process.env.BASE_SHA
   const headSha = arg('--head-sha') ?? process.env.HEAD_SHA ?? 'HEAD'
   const files = arg('--files') ? arg('--files').split(',').filter(Boolean) : changedFiles(baseSha, headSha)
-  const doors = doorsOpened(files, arg('--files') ? {} : addedLines(baseSha, headSha))
+  const { added, removed } = arg('--files') ? { added: {}, removed: {} } : changedLines(baseSha, headSha)
+  const newFiles = arg('--files') ? [] : execFileSync('git', ['diff', '--name-only', '--diff-filter=A', `${baseSha}...${headSha}`], { encoding: 'utf8' }).split('\n').filter(Boolean)
+  const doors = doorsOpened(files, added)
   const decisions = existsSync('docs/decisions.md') ? readFileSync('docs/decisions.md', 'utf8') : null
   const decisionFiles = {}
   if (existsSync('docs/decisions')) for (const f of readdirSync('docs/decisions')) if (f !== 'README.md') decisionFiles[f] = readFileSync(join('docs/decisions', f), 'utf8')
   const unreleased = {}
   if (existsSync('docs/unreleased')) for (const f of readdirSync('docs/unreleased')) if (f !== 'README.md') unreleased[f] = readFileSync(join('docs/unreleased', f), 'utf8')
+  const learnings = existsSync('docs/learnings.md') ? readFileSync('docs/learnings.md', 'utf8') : null
+  const learningFiles = {}
+  if (existsSync('docs/learnings')) for (const f of readdirSync('docs/learnings')) learningFiles[f] = readFileSync(join('docs/learnings', f), 'utf8')
   const base = arg('--base') ?? process.env.BASE_REF
   const head = arg('--head') ?? process.env.HEAD_REF
   const author = arg('--author') ?? process.env.PR_AUTHOR
   let labels = []
   try { labels = JSON.parse(process.env.PR_LABELS ?? '[]') } catch { /* no labels */ }
-  const errors = checkPullRequest({ body, files, draft, base, head, author, decisions, decisionFiles, unreleased, doors, labels })
+  const errors = checkPullRequest({ body, files, draft, base, head, author, decisions, decisionFiles, unreleased, doors, labels, learnings, learningFiles, newFiles, added, removed })
   console.log(`Pull request guard: ${files.length} files, ${draft ? 'draft' : 'ready'}${isDocsOnly(files) ? ', docs only' : ''}`)
   console.log(doors.length ? `One-way doors: ${doors.join('; ')}` : 'One-way doors: none')
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `one_way_door=${doors.length ? 'true' : 'false'}\n`)

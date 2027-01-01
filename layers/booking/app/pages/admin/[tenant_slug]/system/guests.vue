@@ -16,7 +16,7 @@ interface Surprise { theme: string, date: string, firstName: string, albumItems:
 interface Prospect { name: string, foundAt: string, keptUntil: string }
 /** A shared plan they asked to join, or that an organiser keeps them out of (#1130) */
 interface Asked { theme: string, date: string, firstName: string, waiting: boolean }
-interface Found { bookings: GuestBooking[], signups: Signup[], plans: Plan[], surprises: Surprise[], prospects: Prospect[], asks: Asked[], alsoUsed: string[], fields: string[] }
+interface Found { bookings: GuestBooking[], signups: Signup[], plans: Plan[], surprises: Surprise[], prospects: Prospect[], /** Places they told us of (#1110) */ tips: number, asks: Asked[], alsoUsed: string[], incidents: number, fields: string[] }
 
 const toast = useToast()
 const q = ref('')
@@ -50,8 +50,8 @@ const liveSurprises = computed(() => (found.value?.surprises ?? []).filter(p => 
 /** Photos and clips they added to their trips' albums: forgetting destroys them (#589, D259) */
 const albumItems = computed(() => [...(found.value?.plans ?? []), ...(found.value?.surprises ?? [])].reduce((n, p) => n + p.albumItems, 0))
 /** A business a scout found is cleared in System → Scouts, so there is no guest to forget when that is all there is (#1139) */
-const guestThere = computed(() => !!found.value && found.value.bookings.length + found.value.signups.length + found.value.plans.length + found.value.surprises.length > 0)
-const nothing = computed(() => !!found.value && !found.value.bookings.length && !found.value.signups.length && !found.value.plans.length && !found.value.surprises.length && !found.value.prospects.length && !found.value.asks.length)
+const guestThere = computed(() => !!found.value && found.value.bookings.length + found.value.signups.length + found.value.plans.length + found.value.surprises.length + found.value.tips > 0)
+const nothing = computed(() => !!found.value && !found.value.bookings.length && !found.value.signups.length && !found.value.plans.length && !found.value.surprises.length && !found.value.prospects.length && !found.value.tips && !found.value.asks.length)
 
 // Archived organisation files (#494, D190): a partner or host's documents, destroyed for good on request
 interface ArchivedFile { id: string, name: string, type: string, size: number, archivedAt: string, uses: string[] }
@@ -229,6 +229,9 @@ async function forget() {
       <p v-if="found.prospects.length" class="text-sm">
         A scout wrote this number down for {{ found.prospects.map(p => `${p.name} (found ${p.foundAt.slice(0, 10)}, kept until ${p.keptUntil})`).join(', ') }}. It is in their copy. To delete it, <ULink :to="`/admin/${useRoute().params.tenant_slug}/system/scouts`" class="underline">clear it in System → Scouts</ULink>: forgetting a guest doesn't.
       </p>
+      <p v-if="found.tips" class="text-sm">
+        They told us of {{ found.tips === 1 ? 'a place' : `${found.tips} places` }}. It is in their copy. Forgetting takes their number off, and a reward they haven't been given yet lapses.
+      </p>
       <section v-if="found.asks.length" class="space-y-2">
         <h2 class="text-sm font-semibold text-highlighted">
           Plans they asked to join ({{ found.asks.length }})
@@ -304,7 +307,7 @@ async function forget() {
     <UModal v-model:open="confirming" title="Forget this guest?" description="This can't be undone.">
       <template #body>
         <p class="mb-2 text-sm">
-          Their name, phone number and email are cleared from {{ found?.bookings.length }} {{ found?.bookings.length === 1 ? 'booking' : 'bookings' }} and {{ found?.signups.length }} {{ found?.signups.length === 1 ? 'sign-up' : 'sign-ups' }}<template v-if="found?.plans.length">, and from {{ found.plans.length }} shared {{ found.plans.length === 1 ? 'plan' : 'plans' }}, where they become "Guest", their comments are emptied and the wishes they wrote taken out</template><template v-if="found?.surprises.length">; {{ found.surprises.length === 1 ? 'the surprise' : 'the surprises' }} for them {{ found.surprises.length === 1 ? 'is' : 'are' }} cleared from {{ found.surprises.length === 1 ? 'its plan' : 'their plans' }} (their first name, the organisers' words and their number's hash), as when organisers turn it off</template><template v-if="albumItems">. The {{ albumItems }} {{ albumItems === 1 ? 'photo or clip' : 'photos and clips' }} they added to their trips' albums {{ albumItems === 1 ? 'is' : 'are' }} destroyed for good, for everyone in the group</template>. Others who paid a share of their bookings keep their own details. The bookings, payments and what partners are owed stay, as the law requires, without them. Download their copy first if they asked for one.
+          Their name, phone number and email are cleared from {{ found?.bookings.length }} {{ found?.bookings.length === 1 ? 'booking' : 'bookings' }} and {{ found?.signups.length }} {{ found?.signups.length === 1 ? 'sign-up' : 'sign-ups' }}<template v-if="found?.plans.length">, and from {{ found.plans.length }} shared {{ found.plans.length === 1 ? 'plan' : 'plans' }}, where they become "Guest", their comments are emptied and the wishes they wrote taken out</template><template v-if="found?.surprises.length">; {{ found.surprises.length === 1 ? 'the surprise' : 'the surprises' }} for them {{ found.surprises.length === 1 ? 'is' : 'are' }} cleared from {{ found.surprises.length === 1 ? 'its plan' : 'their plans' }} (their first name, the organisers' words and their number's hash), as when organisers turn it off</template><template v-if="albumItems">. The {{ albumItems }} {{ albumItems === 1 ? 'photo or clip' : 'photos and clips' }} they added to their trips' albums {{ albumItems === 1 ? 'is' : 'are' }} destroyed for good, for everyone in the group</template>.<template v-if="found?.incidents"> What our team typed about {{ found.incidents === 1 ? 'the incident' : `the ${found.incidents} incidents` }} on their trips is cleared; the kind, the day and whose doing it was stay.</template> Others who paid a share of their bookings keep their own details. The bookings, payments and what partners are owed stay, as the law requires, without them. Download their copy first if they asked for one.
         </p>
         <UFormField label="Type FORGET to go ahead" name="typed">
           <UInput v-model="typed" autocomplete="off" class="w-40" />

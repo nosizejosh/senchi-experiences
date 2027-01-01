@@ -299,7 +299,7 @@ try {
   await page.locator('[data-elsewhere]').tap()
   const going = page.locator('#ww-place')
   await going.fill('zebra')
-  await page.getByText('I don\'t know that town yet').waitFor()
+  await page.getByText('I don\'t know that place yet').waitFor()
   check(await page.locator('[data-place]').count() === 0 && !/Google/.test(await page.locator('dialog.slide-sheet').innerText()), 'where they are going is looked for in our own list only, and no company is named')
   await going.fill('kumas')
   await page.locator('[data-found]').first().tap()

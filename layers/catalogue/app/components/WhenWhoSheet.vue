@@ -301,13 +301,14 @@ const setChildren = (n: number) => { who.value = { ...who.value, children: Math.
 
 /* Say it */
 const said = ref('')
+const proven = useProvenPlaces(props.where)
 function hear() {
   if (!said.value.trim()) {
     note.value = null
     return
   }
   // A place first, so "in May" is still a month and "from Friday" a day
-  const place = props.where ? placeSaid(said.value, { bare: true }) : null
+  const place = props.where ? placeSaid(said.value, { bare: true, proven: proven.value }) : null
   const got = parseStayWords(place?.rest ?? said.value, { today: today.value, earliest: earliest.value, latest: latest.value, weekend, midweek }) ?? {}
   if (!Object.keys(got).length && !place?.to && !place?.from) {
     note.value = props.where ? 'I didn\'t catch a place, a day or how many of you. Try "Akosombo, from Friday for four of us".' : 'I didn\'t catch a day or how many of you. Try "two nights from Friday for four of us".'
@@ -372,7 +373,7 @@ onMounted(() => nextTick(() => heading.value?.focus({ preventScroll: true })))
           Somewhere else
         </button>
       </div>
-      <PlaceField v-if="elsewhere" class="mt-2" input-id="ww-place" label="Which town?" :near="to" :road="road" :places="PLACES_OFF" autofocus @chose="goTo" />
+      <PlaceField v-if="elsewhere" class="mt-2" input-id="ww-place" label="Where to?" :near="to" :road="road" :places="PLACES_OFF" autofocus @chose="goTo" />
     </div>
 
     <div v-if="!calendar" class="answers">

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { matched, placeSaid, placesFor, sayFeel, sayWhen } from '../../../layers/catalogue/app/lib/placeSaid'
 import { parseStayWords } from '../../../layers/catalogue/shared/utils/stayWords'
 import { parseStayWish } from '../../../layers/catalogue/shared/utils/planChange'
-import { TOWNS } from '../../../layers/catalogue/app/lib/ghanaTowns'
+import { asProven, TOWNS } from '../../../layers/catalogue/app/lib/ghanaTowns'
 
 const read = (s: string, bare = false) => { const p = placeSaid(s, { bare }); return [p.to?.name ?? null, p.from?.name ?? null, p.rest] }
 
@@ -77,5 +77,75 @@ describe('changing what was said, in the guest\'s own words', () => {
     expect(sayFeel('A quiet weekend near Akosombo', null)).toBe('A weekend near Akosombo')
     expect(sayFeel('A boat day', 'quiet')).toBe('A boat day, quiet')
     expect(parseStayWish(sayFeel('peaceful, by the water', 'lively')).feel).toBe('lively')
+  })
+})
+
+describe('the places our scouts proved, in a sentence (#1321, D483)', () => {
+  const at = (name: string, use = 'see', lat = 6.2) => ({ name, region: 'Eastern', lat, lng: 0.05, use })
+  const proven = asProven([
+    at('Zebra Falls'), at('Royal Zebra Hotel', 'stay'), at('Satawa', 'town'), at('Kempinski', 'stay'), at('Afrikiko\'s Garden', 'stay'), at('The Zebra Bridge', 'landmark'),
+    // Not clear in a sentence: two of one name, a town's own name, and names that only say what it is
+    at('Goil Zebra', 'road'), at('Goil Zebra', 'road', 9), at('Senchi', 'stay', 9), at('Market', 'market', 9), at('Central Market', 'market', 9), at('Police Station', 'help', 9), at('Friday', 'stay', 9), at('The Weekend', 'stay', 9),
+    at('Health Centre', 'help', 9), at('Post Office', 'landmark', 9), at('Lakeside', 'stay', 9), at('Swimming Pool', 'see', 9),
+    at('Tema Station', 'landmark'), at('Tema Station', 'landmark', 9), at('Tema Station Lodge', 'stay'),
+    at('Community 2', 'town'), at('Café Kwae', 'stay'), at('Aylo\'s Bay', 'stay'), at('St. Mary\'s Grotto'), at('Shai-Hills Reserve'), at('Asaaseɛ Lodge', 'stay'), at('Wli', 'town')
+  ])
+  const say = (s: string, bare = false) => { const p = placeSaid(s, { bare, proven }); return [p.to?.name ?? null, p.from?.name ?? null, p.rest] }
+  it('is where they are going, or start, as a town is, and a landmark or hotel is a spot', () => {
+    expect(say('A quiet weekend near Zebra Falls')).toEqual(['Zebra Falls', null, 'A quiet weekend'])
+    expect(say('from the royal zebra hotel to Satawa, two of us')).toEqual(['Satawa', 'Royal Zebra Hotel', 'two of us'])
+    expect(say('Zebra Falls weekend for two')).toEqual(['Zebra Falls', null, 'weekend for two'])
+    expect(say('Satawa, from Friday', true)).toEqual(['Satawa', null, 'from Friday'])
+    for (const s of ['Kempinski weekend for two', 'visit Kempinski next weekend']) expect(say(s)[0], s).toBe('Kempinski')
+    expect(say('Kempinski, from Friday', true)).toEqual(['Kempinski', null, 'from Friday'])
+    expect(say('a weekend in Wli')).toEqual(['Wli', null, 'a weekend'])
+    expect(say('a birthday at Kempinski')).toEqual(['Kempinski', null, 'a birthday'])
+    expect(say('lunch at Afrikiko’s garden')).toEqual(['Afrikiko\'s Garden', null, 'lunch'])
+    for (const s of ['near Zebra Bridge', 'near the zebra bridge']) expect(say(s)[0]).toBe('The Zebra Bridge')
+    expect(placeSaid('near Zebra Falls', { proven }).to).toMatchObject({ lat: 6.2, spot: true })
+    expect(placeSaid('near Satawa', { proven }).to).not.toHaveProperty('spot')
+  })
+  it('without the list, or before it comes, only the towns are', () => {
+    expect(read('near Zebra Falls')).toEqual([null, null, 'near Zebra Falls'])
+    expect(read('near Akosombo')).toEqual(say('near Akosombo'))
+  })
+  it('never guesses: an ordinary word, a day, two of one name or a town\'s own name', () => {
+    for (const s of ['near the market', 'a central market day', 'near the police station', 'two nights from Friday', 'the weekend for two', 'for the weekend', 'near Goil Zebra', 'near the health centre', 'near the post office', 'a quiet weekend by the lakeside', 'near Tema Station', 'Tema Station, from Friday']) expect(say(s, true).slice(0, 2), s).toEqual([null, null])
+    expect(placeSaid('near Senchi', { proven }).to).toMatchObject({ name: 'Senchi', lat: 6.221 })
+    // Every day and who still reads as it did
+    expect(say('two nights from Friday near the market')[2]).toBe('two nights from Friday near the market')
+  })
+  it('however it is typed: accents, dots, apostrophes, hyphens, and no longer number', () => {
+    for (const [s, name] of [['near cafe kwae', 'Café Kwae'], ['near Aylos Bay', 'Aylo\'s Bay'], ['near St Marys Grotto', 'St. Mary\'s Grotto'], ['near shai hills reserve', 'Shai-Hills Reserve'], ['near Asaasee Lodge', 'Asaaseɛ Lodge'], ['near Community 2, two of us', 'Community 2'], ['near Tema Station Lodge', 'Tema Station Lodge']] as const) expect(say(s)[0], s).toBe(name)
+    expect(say('near Community 25 for two')).toEqual([null, null, 'near Community 25 for two'])
+    expect(say('a quiet place with a swimming pool')[2]).toBe('a quiet place with a swimming pool')
+  })
+  it('two of one name are known to be a place, so a pick can stand where the words did', () => {
+    const p = placeSaid('A weekend near Tema Station for two', { proven })
+    expect([p.to, p.toWas, p.rest]).toEqual([null, 'near Tema Station', 'A weekend for two'])
+    expect(say('from Tema Station to Akosombo')).toEqual(['Akosombo', null, ''])
+  })
+  it('works without what older phones lack', () => {
+    const [group, of] = [Map.groupBy, [...proven]]
+    // @ts-expect-error: Safari before 17.4 has none
+    Map.groupBy = undefined
+    try { expect(placeSaid('near Zebra Falls', { proven: of }).to?.name).toBe('Zebra Falls') }
+    finally { Map.groupBy = group }
+  })
+  it('none is left in the words an address carries, understood or not', () => {
+    for (const s of ['Zebra Falls or Satawa', 'near Goil Zebra', 'a party for our Royal Zebra Hotel staff', 'dinner in Kempinski or Akosombo', 'we love The Zebra Bridge']) expect(say(s)[2], s).not.toMatch(/zebra|satawa|kempinski|akosombo/i)
+  })
+  it('suggests those the words alone would find again', () => {
+    expect(placesFor('A weekend near zeb', 'zeb', proven).map(p => [p.words, p.kind])).toEqual([['A weekend near Zebra Falls', 'landmark'], ['A weekend near Royal Zebra Hotel', 'hotel'], ['A weekend near The Zebra Bridge', 'landmark']])
+    for (const p of placesFor('near zebra', 'zebra', proven, 9)) expect(say(p.words)[0]).toBe(p.name)
+    expect(placesFor('near the zebra b', 'zebra b', proven).map(p => p.words)).toEqual(['near the Zebra Bridge'])
+    expect(placesFor('near goil', 'goil', proven)).toEqual([])
+  })
+  it('five thousand of them are no wait', () => {
+    const many = asProven(Array.from({ length: 5000 }, (_, i) => at(`Lodge ${String.fromCharCode(97 + i % 26, 97 + (i / 26 | 0) % 26, 97 + (i / 676 | 0))}xyz`, 'stay')))
+    placeSaid('near Akosombo', { proven: many })
+    const from = performance.now()
+    for (let i = 0; i < 20; i++) placeSaid('A quiet weekend near Lodge caaxyz for four', { proven: many })
+    expect((performance.now() - from) / 20).toBeLessThan(50)
   })
 })

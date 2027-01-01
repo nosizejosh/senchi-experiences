@@ -5,7 +5,7 @@ import { shortDay } from '../../../booking/shared/utils/partnerPortal'
 
 export type AnswerState = 'yes' | 'waiting' | 'to_price'
 export interface BoardDriver { name: string, phone: string, car: string, version: number, withGuest: boolean, byHand: boolean }
-export interface BoardCall { id: string, title: string, status: 'calling' | 'taken' | 'nobody', by: string | null, calls: number, since: string, /** The incident it is about (#1113) */ incident: string | null }
+export interface BoardCall { id: string, title: string, status: 'calling' | 'taken' | 'nobody', by: string | null, calls: number, since: string, /** The incident it is about (#1113) */ incident: string | null, /** It is about a scout: what they reported, or one who isn't back (#1108) */ field: boolean }
 export interface BoardStop {
   lineId: string, label: string, date: string, /** A stay that began before today: the day it checks out (#1113) */ staying: string | null, time: string, place: string | null
   runBy: string, own: boolean, phone: string | null
@@ -31,7 +31,7 @@ export interface BoardTrip {
   trouble: boolean
   stops: BoardStop[]
 }
-export interface Board { today: string, tomorrow: string, minute: number, trips: { yesterday: BoardTrip[], today: BoardTrip[], tomorrow: BoardTrip[] }, onDuty: string[], calls: BoardCall[], roster: boolean, handMinutes: number, detailsBy: number, /** What is open now (#1113), and what an emergency needs, here before anything is asked for */ incidents: IncidentLine[], within: number, emergency: Emergency, numberDays: number, hospitalKm: number }
+export interface Board { today: string, tomorrow: string, minute: number, trips: { yesterday: BoardTrip[], today: BoardTrip[], tomorrow: BoardTrip[] }, onDuty: string[], calls: BoardCall[], roster: boolean, handMinutes: number, detailsBy: number, /** What is open now (#1113), and what an emergency needs, here before anything is asked for */ incidents: IncidentLine[], within: number, emergency: Emergency, numberDays: number, hospitalKm: number, /** Scouts report and check in: there is a page for it (#1108) */ field: boolean }
 
 export type Need = 'trouble' | 'answer' | 'driver' | 'weather' | 'money' | 'call'
 /** What a trip still needs, the most pressing first: what the board counts and sorts by */

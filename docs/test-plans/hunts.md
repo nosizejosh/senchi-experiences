@@ -120,3 +120,51 @@ Tests for a hunt between one group's teams (#934, D383, D386). Expected results 
 1. In **System → Planner**, **Go hunts**, set **Between a team's finds** to 2 minutes with a reason. Open a new hunt and find two cards. Put it back to 10.
 
 **Expected:** the second counts 2 minutes after the first. A hunt opened before the change keeps 10.
+
+## F. A public hunt by the ticket
+
+### F1. Off, and what's still in the way · 6 min · sysadmin
+**Steps:**
+1. Open **System → Hunts → By the ticket**.
+2. In **System → Planner, Hunts by the ticket** switch it on with a reason. In Catalogue add an experience `Test ticket hunt`: priced per person, instant, off sale, no start times. Write it a trail on foot with 3 treasures.
+3. Back on the page (after 15 seconds) choose it, give a day 20 days ahead, 10:00 to 12:00, least 4, most 6. Then choose **Move everyone to a second day** and give the day before.
+
+**Expected:** 1: "Selling hunts by the ticket is off", and no form. 3: first "Nothing in the way." and, under **What buyers are promised**, the least number, three days before the start and "all your money goes back". Then "The second day must come after the first" and "Confirm that whoever runs it has agreed to both days", and **Put it on sale** can't be tapped.
+
+### F2. On sale · 5 min · sysadmin
+**Steps:**
+1. Put the second day a week after the first, tick that they agreed, and tap **Put it on sale**. Without two-step sign-in, turn it on in Settings → Security first.
+2. Put the product on sale in Catalogue. On the site, plan **Lake day out** on that day for 2 with only this stop, book it and pay.
+
+**Expected:** 1: it is listed as **On sale**, with "Nobody can buy yet: put its product on sale in Catalogue." 2: that line goes, and it says "2 paid, 0 paying now, least 4, most 6". Any other day can't be booked.
+
+### F3. Call it off · 4 min · sysadmin
+**Steps:**
+1. Tap **Call it off**, write `Heavy rain all day` and confirm.
+2. Look again after 5 minutes, and open the booking.
+
+**Expected:** 1: the box says 2 players are refunded in full. 2: **Refunded**, "Called off: Heavy rain all day". The booking is cancelled with a full refund, whatever its terms, and its history has "Guest told about their hunt".
+
+### F4. Its product can't change under it · 4 min · sysadmin
+**Steps:**
+1. With a hunt on sale (F2), open its product in Catalogue. Delete its start time, then add another, then take the product off sale.
+2. After a hunt was refunded (F3), open the product and delete the closed date.
+
+**Expected:** 1: each is refused: "A public hunt is on sale as this product". 2: refused: "A public hunt left this day when it was moved or refunded, so it stays closed."
+
+## G. A sponsor
+
+### G1. Its words · 4 min · sysadmin
+**Steps:**
+1. Switch on **System → Planner, Sponsors of hunts**. In **System → Hunts → Sponsors** add `Call 024 777 0001`, then `Hill Road Mall` with the line `www.hillroad.com`, then with `Open every day`.
+2. Switch it on with a reason. Change its line.
+
+**Expected:** 1: "No phone number in the name", "No web or email address in the line", then it is added, **Off**. 2: **On**; after the change, **Off** again.
+
+### G2. On the cards, and its counts · 6 min · sysadmin
+**Steps:**
+1. Switch it on again. Put it on a hunt from A3 with 500 cedis, on the cards. Open that hunt's **Cards**.
+2. Tap **The money arrived** and give today and a reference.
+3. After that hunt has ended (D1), look again a few minutes later.
+
+**Expected:** 1: "With thanks to Hill Road Mall" is on every card, and not on the list of where they go. The hunt's page, its lobby and its result don't name it. 2: "GH₵500.00 agreed, arrived" and the day; **Take it off** is gone. 3: with 2 players, "Too few people played to give numbers without saying who they were." With 5 or more: how many played, how many finished ("not given" when only one or two did, or didn't), and "Clips shared: not counted yet".

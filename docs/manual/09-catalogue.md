@@ -21,6 +21,13 @@ Tap a product to edit it.
 
 **Price.** Enter the partner's net rate in cedis and the markup (it starts at 15% by default; 82Brands sets that in System → Bookings). The guest price appears straight away: rate plus markup, with Paystack's 1.95% built in (System → Payments sets it; a change reaches a product when its price is next changed or worked out again), rounded up to the cedi. You also see what we keep after the partner and the fee. Guests never see the partner's rate. Turn off **This rate is an estimate** once the rate is in writing.
 
+**Where guests meet (#1307).** Each product that guests go to has a card for its gate: the place everybody knows, before, across from or after it, the side of the road, one line, the pin and a photo. **What guests will see** draws it as you type.
+
+- **Ask them to pin it** sends the partner a link, by WhatsApp or text, to the number you have for them. They stand at the gate and take one photo. If they have no gate for this product alone, it becomes their gate for everything they do. **Make a link** gives you a link to send yourself, or to open on your own phone; it pins this product alone.
+- If the partner pinned a gate for everything they do, you see it here. Save a change and it is for this product alone; theirs stays. **Use theirs again** takes this product's own off.
+- A pin you type isn't shown as checked at the gate. One that somebody pinned standing there is, with the day.
+- The link opens once the product is on sale.
+
 **Changing a price (#710).** A new rate, markup, weekend or peak rate, or what it's priced by asks **Why does the price change?** and needs two-step sign-in (Settings → Security). A draft's first price doesn't. If a company's rate card has the product, changing what it's **Priced** by changes what the company agreed: the page says how, and asks why even on a draft. New quotes and bookings follow it; bookings already made keep their price. **Price history** under the price shows each change, who made it and why. If somebody saved the product since you opened it, you're asked to reload. When Paystack's fee or the partner's agreement has changed since the price was set, a tick box offers to **work the guest price out again**; until you do, guests pay the price they see now.
 
 **Publishing.** A product shows on the guest site only when it is published. The panel on the right lists what's missing:
@@ -83,7 +90,7 @@ Guests see when it runs on the experience page ("Weekends at 10:00 and 14:00") a
 
 **New product.** Tap **+ Product**, choose who supplies it (a partner, or ourselves for our own stays), name it, then fill in the rest on its page.
 
-**Where, and the weather (#135, D181).** **Where on the map** takes the stop's latitude and longitude as Google Maps copies them (press and hold the place, then tap the numbers), like `6.2546, 0.0839`. For a boat trip, a hike or anything else in the open, switch on **Happens outdoors** and enter the partner's lines from their written terms: the rain in an hour (mm) and the wind (km/h) at which guests should hear about it. Either can stay empty; with both empty there are no warnings. Guests with a trip in the next 7 days are then warned once if the forecast crosses a line, offered another departure that day, and the partner says yes or no.
+**Where, and the weather (#135, D181).** Where it is comes from the gate's pin, under **Where guests meet** above. Type it as Google Maps copies it (press and hold the place, then tap the numbers), like `6.2546, 0.0839`. A transfer has **Where on the map** instead. For a boat trip, a hike or anything else in the open, switch on **Happens outdoors** and enter the partner's lines from their written terms: the rain in an hour (mm) and the wind (km/h) at which guests should hear about it. Either can stay empty; with both empty there are no warnings. Guests with a trip in the next 7 days are then warned once if the forecast crosses a line, offered another departure that day, and the partner says yes or no.
 
 **Photos (#587).** On a partner's product, **Delivers photos to the group's album** makes the partner the photographer: when a group that planned together books it, the partner adds its photos and clips to the group's album from its portal (Photos for the group), on a shelf of its own.
 
@@ -131,7 +138,7 @@ Guides, cooks and other partners write their own experiences and send them to yo
 
 A **change** to one you already sell shows only what the partner changed, beside what it says now. Taking it on changes the guest page straight away; words you changed meanwhile stay, and bookings already made keep their price. New photos show beside the ones you have now. A new price asks you why and needs two-step sign-in, as changing it yourself does. If the change would break a publishing check, it's refused and says why.
 
-Your owners and admins answer; members can read.
+Your owners and admins decide what shows; members can read.
 
 ## Ratings
 
@@ -140,6 +147,7 @@ After a trip, the guest's booking page asks **How was it?** and they give each s
 - **Stars count straight away.** A product's page shows its average and how many rated it once it has enough ratings: 5 by default (82Brands sets it in System → Bookings). So do the stays list, the planner's ideas and the partner's page (#774). A partner's own rating counts every rating of its products that show one; no list is sorted by it.
 - **Read the words.** **Show the words** lets them show on the product's page, with no name, date or booking. **Keep off the page** needs a reason: they name someone or could tell people who it was, they are abusive or unlawful, or they aren't about this experience. A complaint isn't a reason: answer the guest, and put it right. The stars count either way.
 - A note says when a name from the booking is in the words. If the guest changes their words, you read them again.
+- **Answering them** (#1098). When 82Brands has switched it on, an answer is drafted as soon as a guest writes, one for the whole trip, and a person at 82Brands approves and sends it. Under the guest's words you see where it is: waiting, approved, sent and when, or why none goes. By default it is due within 48 hours. 82Brands' team copies an approved one here with **Copy the answer**, sends it from their own WhatsApp or email, and presses **I sent it**. Until then the guest counts as waiting. **Don't send this one** puts it back in Approvals to change or decline. If the guest changes their words or their stars first, a new answer is drafted.
 - **You can't remove a rating.** If one isn't a real guest's, tell 82Brands: they can leave it out, and you'll see why.
 
 Your owners and admins answer; members can read.

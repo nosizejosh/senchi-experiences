@@ -4,7 +4,7 @@
  * Pure; unit-tested in tests/unit/field/starter.test.ts.
  */
 import { distanceMetres } from '../../../booking/shared/utils/liveDay'
-import { isPin, type Pin } from './scouts'
+import { isPin, type Pin, type ScoutCategory } from './scouts'
 
 export const PLACE_USES = {
   see: { label: 'Sights and culture', one: 'A sight', help: 'Waterfalls, forts, museums, parks, beaches and arts centres.' },
@@ -20,6 +20,18 @@ export type PlaceUse = keyof typeof PLACE_USES
 export const isPlaceUse = (v: unknown): v is PlaceUse => typeof v === 'string' && Object.hasOwn(PLACE_USES, v)
 /** A business we might sell with: the scout is offered a prospect first */
 export const COULD_SELL: readonly PlaceUse[] = ['see', 'stay', 'market']
+
+/**
+ * The atlas kind already chosen on a prospect started from a place used for
+ * this (#1318, D486): somewhere to stay. Sights and markets could be several
+ * kinds, so the scout says. None when it is retired or the phone hasn't heard
+ * of it; one somebody added by hand under the name, before we did, counts.
+ */
+export function kindFor(use: PlaceUse | undefined, categories: ScoutCategory[]): string {
+  if (use !== 'stay') return ''
+  const offered = categories.filter(c => !c.retired)
+  return (offered.find(c => c.key === 'stay') ?? offered.find(c => c.name.toLowerCase() === PLACE_USES.stay.label.toLowerCase()))?.key ?? ''
+}
 
 /**
  * The open data's kinds we read, with what each is for and called. A kind that
@@ -46,7 +58,7 @@ export const STARTER_ID = /^gh_(?:pl|lc)_[0-9a-z]{6,20}$/
 const text = (v: unknown, most: number): string | null => typeof v === 'string' && v.trim() ? v.replace(/\s+/g, ' ').trim().slice(0, most) : null
 /** Only what the list itself has: `constructor` is a word every object answers to */
 const own = <T>(list: Record<string, T>, k: unknown): T | undefined => typeof k === 'string' && Object.hasOwn(list, k) ? list[k] : undefined
-const inGhana = (p: Pin) => p.lat > 4.5 && p.lat < 11.3 && p.lng > -3.4 && p.lng < 1.4
+export const inGhana = (p: Pin) => p.lat > 4.5 && p.lat < 11.3 && p.lng > -3.4 && p.lng < 1.4
 const at = (o: unknown, ...keys: string[]): unknown => keys.reduce<unknown>((v, k) => v && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined, o)
 
 /**

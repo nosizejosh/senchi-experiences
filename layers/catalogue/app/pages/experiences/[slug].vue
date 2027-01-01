@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { GateView } from '../../../../gates/shared/utils/gate'
 import { brandStyle } from '../../../../themes/shared/utils/hostBrandStyle'
 /**
  * One product's public page, /experiences/<slug> (#26, TRD routes).
@@ -30,6 +31,9 @@ interface Experience {
   scenes: Array<{ name: string, src: string, alt: string, credit?: string, spread: number }>
   trail: { title: string, count: number, boat: boolean } | null
   meetingPoint: string | null
+  /** Its gate, and where Directions goes (#1307) */
+  gate?: { view: GateView, path: string } | null
+  meetAt?: MapPin | null
   /** Where it happens, for search engines and assistants (#1270) */
   /** The town it is in (#1270) */
   town?: string | null
@@ -61,6 +65,7 @@ interface Experience {
 }
 
 const route = useRoute()
+const directions = useDirections()
 const appName = useSiteBrand().name
 const query = computed(() => (route.query.preview === '1' ? { preview: '1' } : {}))
 const { data: x, error } = await useFetch<Experience>(() => `/api/experiences/${route.params.slug}`, { query })
@@ -182,9 +187,17 @@ useHead(() => ({
       <NuxtLink :to="`/trail/${e.slug}`" class="mt-3 inline-flex min-h-11 items-center rounded-full bg-ds-primary px-5 font-bold text-ds-on-primary">See the trail</NuxtLink>
     </section>
 
-    <p v-if="e.meetingPoint" class="mt-6 text-sm">
+    <!-- Where you meet (#1307, design D): the road and the photo in place of a line of words, once the gate is pinned -->
+    <section v-if="e.gate" class="mt-8 max-w-md" aria-labelledby="meet-h">
+      <h2 id="meet-h" class="mb-3 font-heading text-2xl">{{ isStay ? 'Finding the gate' : 'Where you meet' }}</h2>
+      <GateCard :gate="e.gate.view">
+        <a :href="directions(e.meetingPoint ?? e.partnerName, e.gate.view.pin, `${e.partnerName}: the gate`)">Directions<span class="sr-only"> (opens maps)</span></a>
+        <NuxtLink v-if="!e.draft" :to="e.gate.path">See the way in</NuxtLink>
+      </GateCard>
+    </section>
+    <p v-else-if="e.meetingPoint" class="mt-6 text-sm">
       <span class="font-semibold">Meeting point:</span> {{ e.meetingPoint }}.
-      <a :href="mapsLink(e.meetingPoint)" target="_blank" rel="noopener" class="font-semibold underline underline-offset-2">Directions<span class="sr-only"> (opens maps)</span></a>
+      <a :href="directions(e.meetingPoint, e.meetAt)" target="_blank" rel="noopener" class="font-semibold underline underline-offset-2">Directions<span class="sr-only"> (opens maps)</span></a>
     </p>
     <p v-if="!isStay" class="mt-2 text-sm text-theme-muted">
       Book at least {{ e.noticeHours }} hours ahead.

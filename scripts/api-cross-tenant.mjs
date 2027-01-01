@@ -175,11 +175,21 @@ try {
   const leads = await q(`SELECT name, stage FROM pipeline_lead WHERE id = $1 OR name = 'XT taken'`, [made.leadId])
   const drafted = await q(`SELECT 1 FROM sales_draft WHERE lead_id = $1 UNION ALL SELECT 1 FROM sales_card WHERE lead_id = $1`, [made.leadId])
   check(leads.length === 1 && leads[0].stage === 'found' && !drafted.length, `and the pipeline is as it was (${JSON.stringify(leads)}, ${drafted.length} drafts)`)
+  // The content queue (#1101, D512): a host's owner sees no guest's photo and no kit, by any address
+  for (const [m, path, body] of [['GET', ''], ['GET', `/photos/${randomUUID()}`], ['POST', `/photos/${randomUUID()}/draft`, { shows: 'Two people on a boat', people: 'none', made: 'camera' }], ['POST', '/kits', { partner: randomUUID(), product: randomUUID(), photo: randomUUID(), made: 'camera' }], ['GET', `/items/${randomUUID()}/picture`], ['POST', `/items/${randomUUID()}/words`, { seal: 'x', words: { caption: 'XT taken' } }], ...['again', 'ask', 'out', 'used'].map(w => ['POST', `/items/${randomUUID()}/${w}`])]) {
+    r = await b.call(m, `/api/admin/content-queue${path}`, body)
+    check(r.status === 403, `${m} the content queue${path && ` ${path.split('/').filter(p => p && !/^[0-9a-f-]{36}$/.test(p)).join('/')}`} → 403 (got ${r.status})`)
+  }
   r = await b.call('POST', '/api/admin/sales-desk/look'); check(r.status === 403, `the Sales desk's look → 403 (got ${r.status})`)
   r = await b.call('GET', '/api/host/senchi/calendar'); check(r.status === 403, `Senchi's calendar → 403 (got ${r.status})`)
   r = await b.call('GET', `${base}/calendar?from=2031-01-01`)
   check(r.status === 200 && r.json?.stays.map(x => x.id).join() === bStay && r.json?.channels.map(x => x.name).join() === 'Host B channel' && r.json?.clashes.length === 0, `host B's calendar holds its own stay and channel, and none of Senchi's (got ${r.status}, ${r.json?.stays?.length} stays, ${r.json?.channels?.length} channels, ${r.json?.clashes?.length} clashes)`)
   for (const [at, want] of [['/api/host/senchi', 403], [base, 404]]) {
+    // Where guests meet (#1307, D484): neither read, set nor asked for
+    r = await b.call('GET', `${at}/products/${sProduct.id}/gate`); check(r.status === want, `GET Senchi's gate under ${at} → ${want} (got ${r.status})`)
+    r = await b.call('POST', `${at}/products/${sProduct.id}/gate`, { pin: { lat: 6.2, lng: 0.1 } }); check(r.status === want, `POST a gate for Senchi's product under ${at} → ${want} (got ${r.status})`)
+    r = await b.call('DELETE', `${at}/products/${sProduct.id}/gate?seen=1`); check(r.status === want, `take it off under ${at} → ${want} (got ${r.status})`)
+    r = await b.call('POST', `${at}/products/${sProduct.id}/gate/ask`, { send: true }); check(r.status === want, `ask Senchi's partner to pin it under ${at} → ${want} (got ${r.status})`)
     r = await b.call('GET', `${at}/products/${sProduct.id}/channels`); check(r.status === want, `GET Senchi's channel calendars under ${at} → ${want} (got ${r.status})`)
     r = await b.call('POST', `${at}/products/${sProduct.id}/channels`, { channel: 'airbnb', importUrl: 'https://www.airbnb.com/calendar/ical/1.ics' }); check(r.status === want, `POST a channel on Senchi's stay under ${at} → ${want} (got ${r.status})`)
     r = await b.call('PATCH', `${at}/products/${sProduct.id}/channels/${made.feedId}`, { newLink: true }); check(r.status === want, `PATCH Senchi's channel under ${at} → ${want} (got ${r.status})`)
@@ -393,8 +403,11 @@ try {
   }
 
   // Hunts and the words on their cards (#934, D386): sys-admins only
-  for (const [method, path] of [['GET', '/api/admin/hunts'], ['POST', '/api/admin/hunts'], ['POST', '/api/admin/hunts/check'], ['GET', `/api/admin/hunts/${randomUUID()}/cards`], ['POST', `/api/admin/hunts/${randomUUID()}/stop`]]) {
-    r = await b.call(method, path, method === 'POST' ? {} : undefined); check(r.status === 403, `${method} ${path.replace(/[0-9a-f-]{36}/, ':id')} as a host owner → 403 (got ${r.status})`)
+  for (const [method, path] of [['GET', '/api/admin/hunts'], ['POST', '/api/admin/hunts'], ['POST', '/api/admin/hunts/check'], ['GET', `/api/admin/hunts/${randomUUID()}/cards`], ['POST', `/api/admin/hunts/${randomUUID()}/stop`],
+    // Hunts by the ticket and their sponsors (#1114)
+    ['GET', '/api/admin/hunts/tickets'], ['POST', '/api/admin/hunts/tickets'], ['POST', '/api/admin/hunts/tickets/check'], ['POST', `/api/admin/hunts/tickets/${randomUUID()}/off`],
+    ['GET', '/api/admin/hunts/sponsors'], ['POST', '/api/admin/hunts/sponsors'], ['PUT', `/api/admin/hunts/sponsors/${randomUUID()}`], ['POST', `/api/admin/hunts/sponsors/${randomUUID()}/switch`], ['POST', '/api/admin/hunts/sponsored'], ['DELETE', `/api/admin/hunts/sponsored/${randomUUID()}`], ['POST', `/api/admin/hunts/sponsored/${randomUUID()}/paid`]]) {
+    r = await b.call(method, path, method === 'POST' || method === 'PUT' ? {} : undefined); check(r.status === 403, `${method} ${path.replace(/[0-9a-f-]{36}/, ':id')} as a host owner → 403 (got ${r.status})`)
   }
 
   // The 82Brands Home (#524, D188): every host's figures, sys-admins only; a host owner and a signed-out caller are refused
@@ -443,6 +456,11 @@ try {
   const aDriver = { name: 'Kofi Check', phone: '024 000 0086', car: 'White Hiace' }
   r = await b.call('GET', `${pBase}/drivers`); check(r.status === 403 && !r.text.includes(made.bookingCode), `read Senchi's partner's pick-ups → 403 (got ${r.status})`)
   r = await b.call('PUT', `${pBase}/drivers/${made.lineId}`, aDriver); check(r.status === 403, `say who drives one → 403 (got ${r.status})`)
+  r = await b.call('POST', `${pBase}/drivers/${made.lineId}/gate`); check(r.status === 403, `open a guest's own gate → 403 (got ${r.status})`)
+  // The partner's gate (#1307, D484)
+  r = await b.call('GET', `${pBase}/gate`); check(r.status === 403, `read Senchi's partner's gate → 403 (got ${r.status})`)
+  r = await b.call('POST', `${pBase}/gate`, { pin: { lat: 6.2, lng: 0.1 } }); check(r.status === 403, `pin it → 403 (got ${r.status})`)
+  r = await b.call('POST', `${pBase}/gate/landmark`, { pin: { lat: 6.2, lng: 0.1 } }); check(r.status === 403, `pin its landmark → 403 (got ${r.status})`)
   // Where a partner is paid (#67, D290): another organisation's owner neither reads nor changes it
   r = await b.call('GET', `${pBase}/payout-details`); check(r.status === 403 && !r.text.includes('hint'), `read where Senchi's partner is paid → 403 (got ${r.status})`)
   r = await b.call('PUT', `${pBase}/payout-details`, { name: 'Taken over', phone: '0240000000', network: 'MTN' }); check(r.status === 403, `change where Senchi's partner is paid → 403 (got ${r.status})`)
@@ -503,6 +521,9 @@ try {
   for (const [p, want] of [['/api/host/senchi', 403], [base, 404]]) { r = await b.call('POST', `${p}/ratings/${ratingId}`, { action: 'show', wordsAt: new Date().toISOString() }); check(r.status === want, `read a guest's words ${want === 403 ? 'as Senchi → 403' : 'under host B\'s address → 404'} (got ${r.status})`) }
   check((await one(`SELECT words_state FROM trip_rating WHERE id = $1`, [ratingId]))?.words_state === 'waiting', 'the words still wait for Senchi')
   await q(`DELETE FROM trip_rating WHERE id = $1`, [ratingId])
+  // The Google page its guests are offered (#1098, D492)
+  r = await b.call('GET', '/api/host/senchi/review-link'); check(r.status === 403, `GET Senchi's review link → 403 (got ${r.status})`)
+  r = await b.call('PUT', '/api/host/senchi/review-link', { url: 'https://g.page/r/HostB/review', reason: 'Taken over by host B', basedOn: null }); check(r.status === 403, `send Senchi's guests to another Google page → 403 (got ${r.status})`)
 
   r = await b.call('GET', `/api/partner/${bSlug}/home`); check(r.status === 404, `host B is no partner: its partner Home → 404 (got ${r.status})`)
   // Host B becomes a partner too: still never sees or answers another partner's stop
@@ -513,6 +534,7 @@ try {
   r = await b.call('POST', `/api/partner/${bSlug}/lines/${made.lineId}/status`, { kind: 'boarding' }); check(r.status === 404, `tap a status on it under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('GET', `/api/partner/${bSlug}/lines/${made.lineId}/contact`); check(r.status === 404 && !r.text.includes('+233'), `read the guest's number on it under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('PUT', `/api/partner/${bSlug}/drivers/${made.lineId}`, aDriver); check(r.status === 404, `say who drives it under host B's partner address → 404 (got ${r.status})`)
+  r = await b.call('POST', `/api/partner/${bSlug}/drivers/${made.lineId}/gate`); check(r.status === 404, `open the guest's own gate on it under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('GET', `/api/partner/${bSlug}/trails/${sProduct.id}`); check(r.status === 404, `the trail of Senchi's product under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('PUT', `/api/partner/${bSlug}/trails/${sProduct.id}`, aTrail); check(r.status === 404, `writing it there → 404 (got ${r.status})`)
   r = await b.call('GET', `/api/partner/${bSlug}/photo-sets/${made.lineId}`); check(r.status === 404, `Senchi's partner's stop as a photo set under host B's partner address → 404 (got ${r.status})`)

@@ -21,6 +21,7 @@ import { TurnError, type ModelMessage } from './conciergeModels'
 import { conciergeEnv } from './conciergeEnv'
 import { CONCIERGE_KEY, clearConciergeSettings, getConciergeSettings, monthSpend } from './conciergeSettings'
 import type { DeskPromptId } from '../prompts/index'
+import { forgetAsks, noteAsks } from '../../../field/server/utils/atlasAsks'
 import { runConciergeTool, type ConciergeEffects, type ConciergePlan, type ToolContext } from './conciergeTools'
 import { brandSubject, siteBrand } from '../../../themes/shared/utils/siteBrand'
 
@@ -220,6 +221,8 @@ export async function answerAndRecord(o: AnswerInput): Promise<{ reply: string |
   let usage = { inputTokens: 0, cachedTokens: 0, outputTokens: 0 }
   let calls = 0
   let atCap = false
+  /** What it searched for and we don't sell: its own words, never the guest's message (#1111, D500) */
+  const foundNothing: unknown[] = []
   try {
     // Through the one door every model call takes (#1093, D435). Counting stays here: a conversation has its own cost, and WhatsApp's messages count too
     const r = await askDesk({
@@ -228,7 +231,11 @@ export async function answerAndRecord(o: AnswerInput): Promise<{ reply: string |
       context: { siteName: conciergeSite(), today: conciergeToday() },
       history,
       tools: o.tools,
-      exec: (name, args) => runConciergeTool(name, args, o.ctx),
+      exec: async (name, args) => {
+        const out = await runConciergeTool(name, args, o.ctx)
+        if (name === 'search_experiences' && out === '[]') foundNothing.push(args.query)
+        return out
+      },
       limits: { modelCalls: lim.modelCallsPerTurn, maxOutputTokens: lim.maxOutputTokens, timeoutSeconds: lim.timeoutSeconds }
     })
     // Refused (switched off or at the cap since this message began): the planner answers, as when the provider fails
@@ -282,6 +289,7 @@ export async function answerAndRecord(o: AnswerInput): Promise<{ reply: string |
       }
     }).returning()
   if (spend) await alertIfNeeded(spend, settings)
+  if (foundNothing.length) await noteAsks(c.deviceHash, o.prompt === 'guests.whatsapp' ? 'whatsapp' : 'planner', foundNothing)
   return { reply, effects, turnsLeft: Math.max(lim.turnsPerConversation - c.turns, 0), atCap }
 }
 
@@ -295,7 +303,10 @@ const whatsAppDevice = (contactHash: string) => sha(`concierge-whatsapp:${contac
 
 /** Forgets these numbers' WhatsApp conversations with the concierge (D125, D302); what they cost stays counted */
 export async function forgetWhatsAppConversations(contactHashes: string[]) {
-  if (contactHashes.length) await getAdminDB().delete(conciergeConversation).where(inArray(conciergeConversation.deviceHash, contactHashes.map(whatsAppDevice)))
+  if (!contactHashes.length) return
+  const devices = contactHashes.map(whatsAppDevice)
+  await getAdminDB().delete(conciergeConversation).where(inArray(conciergeConversation.deviceHash, devices))
+  await forgetAsks(devices)
 }
 
 /** Said once in a chat before the first answer (D239): that an AI answers, who runs it and where, and how to get a person */

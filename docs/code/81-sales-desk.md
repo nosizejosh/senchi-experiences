@@ -11,7 +11,7 @@ The AI Sales desk's work on 82Brands' pipeline (#1096, D471 to D473): it reads p
 | `layers/pipeline/server/lib/salesDeskWork.ts` | What the model is asked, word for word. No database, so the test set asks the same |
 | `layers/pipeline/server/utils/salesDesk.ts` | Reading, drafting, the lead's page, the hourly look, the batch |
 | `layers/pipeline/server/utils/salesDeskQuote.ts` | `priceRequest()`: a linked request priced by the engine now |
-| `layers/pipeline/server/utils/salesDeskApproval.ts` | The inbox's kind `sales_draft`: `look`, `edit`, `act`, `outcome` |
+| `layers/pipeline/server/utils/salesDeskApproval.ts` | The inbox's kind `sales_draft`: `look`, `edit`, `act`, `outcome`, and for its page `beside` and `copy` (#1271) |
 | `layers/pipeline/app/components/SalesDesk*.vue` | The card on the lead's page, and Look now on the pipeline |
 | `layers/concierge/server/prompts/sales-{read,write,quote}.v<n>.ts` | Its instructions, a file a version |
 
@@ -73,7 +73,7 @@ Only `salesDeskApproval.ts` sets `ready`.
 | `POST …/sales-desk/drafts/:draft/ask`, `/sent` | Ask for the yes again; `{ message }` was sent |
 | `POST /api/admin/sales-desk/look` | Look now: 202 with the job |
 
-Approve and change are the inbox's own routes, with two-step sign-in.
+Approve and change are the inbox's own routes, with two-step sign-in. So is copying from the inbox (`GET /api/admin/approvals/:id/words`), which moves nothing and needs none. Both pages hold a quote to `quoteStale()` first.
 
 ## Checks
 

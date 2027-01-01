@@ -10,7 +10,7 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 | `decisions.md`, `decisions/` | Everyone | Approved decisions: D1 to D213 in `decisions.md`, then one file each in `decisions/` (D214). The reason behind any rule |
 | `PRD.md`, `TRD.md`, `build-plan.md` | Everyone | What Phase 0 delivers, how, and when. Status lives in GitHub Issues (D26) |
 | `releases.md`, `unreleased/` | Everyone | What each tagged release contains (D28), and what's on the test site but not released yet, one file per pull request (D379). Together they are the app's What's new (D93) |
-| `learnings.md` | Developers and agents | Every bug that cost time, its cause, and what now catches it |
+| `learnings.md`, `learnings/` | Developers and agents | Every bug that cost time, its cause, and what now catches it: one file each (D487), listed by `node scripts/learnings.mjs` |
 | `paystack-test-guide.md` | 82Brands staff | The Paystack test run (also in `manual/03-payments-console.md`) |
 | `test-plans/` | 82Brands staff, testers (through the app), Claude | The master test plan: one file per area, loaded by the Test Lab (D156); format in its README |
 | `brand-shortlist.md` | Josh | Brand name options with domain checks (#21). Chosen on 25 Dec 2026: Show Up And Go (D355) |
@@ -60,6 +60,11 @@ Start here. Each folder has one job; when a flow changes, the pull request that 
 77. [The atlas: every experience we know of](manual/77-atlas.md) (sys-admins)
 78. [Packs to check: from a scout's pack to a tried product](manual/78-packs-to-check.md) (sys-admins)
 84. [Starter places: open data, until scouts prove it](manual/84-starter-places.md) (sys-admins)
+92. [Tips: places people tell us of](manual/92-tips.md) (sys-admins)
+91. [Scouts' pay: what they earned, and paying it](manual/91-scouts-pay.md) (sys-admins)
+89. [Ops access: desks that run outside the app](manual/89-ops-access.md) (sys-admins)
+85. [The content queue: guests' photos and launch kits](manual/85-content-queue.md) (sys-admins)
+90. [Channel cost: what a booking costs to win, and pausing ads that cost too much](manual/90-channel-cost.md) (sys-admins)
 76. [Playbooks and approvals: what the rules do, and what waits for a yes](manual/76-playbooks.md) (sys-admins)
 83. [Corrective actions: until it can't happen the same way again](manual/83-corrective-actions.md) (sys-admins)
 34. [Reviewing, merging and releasing: what Josh does and what runs itself](code/18-git-flow.md#who-does-what)
@@ -126,11 +131,20 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [82 Trip days: the board, chasing a stop, the duty roster and its calls, drivers, incidents and runbooks](code/82-trip-days.md)
 - [77 The atlas: entries, stages, merging, the grid, who may see a contact](code/77-atlas.md)
 - [78 From a sent pack to a tried product: the call, the test, who may, the draft](code/78-verify-and-test.md)
+- [91 Scouts' pay: what earns a line, the platform's own payout list, claw-backs, R22; the partner agreement signed on a phone](code/91-scout-pay-and-signing.md)
 - [79 Places and roads: one service, any map company, what is kept, what it costs](code/79-places.md)
 - [75 The control room: each rule's number against its limit, the gates and stop rules, what is behind a figure, the week, the risk register and dated papers](code/75-control-room.md)
 - [83 Corrective actions: what opens one, its steps and clocks, what closes it, and what shows that a fix held](code/83-corrective-actions.md)
+- [87 Review replies: answering what guests write inside R29's clock, and the Google step](code/87-review-replies.md)
+- [90 Channel cost: a campaign held to what its product leaves us, R9 where it is logged, Meta's spend and the ad set it may pause](code/90-channel-cost.md)
 - [84 Starter places: open data scouts check, how each becomes ours, and how to work with the table](code/84-starter-places.md)
+- [85 Gates: whose, who may see one, the link, a guest's own, Directions to the pin](code/85-gates.md)
+- [92 Spotters' tips: a WhatsApp message to an atlas entry, our answer, what it earns, cash and forgetting](code/92-spotter-tips.md)
+- [88 Field reports, and a scout's day out: a report's routes and clocks, the phone's order, the calls, what is kept](code/88-field-reports.md)
+- [89 The ops API: a desk's token, its tools, and why what it leaves is a draft](code/89-ops-api.md)
+- [94 The content queue: photos guests allowed, launch kits, the gate every read goes through, and how AI is always said](code/94-content-queue.md)
 - [56 The host brand add-on: what it changes, where it lives, who may do what](code/56-host-brand.md)
 - [58 WhatsApp: the sender, the templates, partners' Yes and No, and chats](code/58-whatsapp.md)
+- [93 Come-back messages: who is due one, the first yes, and what stops one](code/93-come-back-messages.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.

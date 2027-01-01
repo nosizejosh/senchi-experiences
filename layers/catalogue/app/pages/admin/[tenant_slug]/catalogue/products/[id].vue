@@ -283,6 +283,17 @@ function fitBody() {
   return JSON.stringify(now) === JSON.stringify(fitSaved.value) ? {} : { stayFit: now }
 }
 
+/* Guests go to it, so it has a gate (#1307); what is typed for a kind not saved yet waits for the save */
+const hasGate = computed(() => ['experience', 'meal', 'day_pass', 'stay_night'].includes(f.kind) && data.value?.product.kind === f.kind)
+/** The gate's own save put this product's words and pin in step, so what is typed here is still the latest: only the version read moves on */
+async function gateSaved() {
+  const { product: now } = await $fetch<NonNullable<typeof data.value>>(`/api/host/${slug.value}/products/${id.value}`)
+  if (!data.value) return
+  data.value.product.updatedAt = now.updatedAt
+  data.value.product.meetingPoint = now.meetingPoint
+  data.value.product.lat = now.lat
+  data.value.product.lng = now.lng
+}
 async function save(extra: Record<string, unknown> = {}) {
   // Taking it off sale never waits for a reason: the server keeps the price when the rate is the same
   if (priceMoves.value && !oldPrice.value && reason.value.trim().length < 3) {
@@ -301,7 +312,7 @@ async function save(extra: Record<string, unknown> = {}) {
         name: f.name, description: f.description || null, kind: f.kind, priceBasis: f.priceBasis, bookingMode: f.bookingMode,
         netRatePesewas: toPesewas(f.netRate), publicPricePesewas: toPesewas(f.publicPrice), markupPercent: f.markupPercent,
         rateIsEstimate: f.rateIsEstimate, included: lines(f.included), excluded: lines(f.excluded), ...(photosChanged.value ? { photos: photos.value } : {}), ...(scenesChanged.value ? { scenes: scenes.value } : {}),
-        meetingPoint: f.meetingPoint || null, durationMinutes: f.durationMinutes || null, ...placeBody(),
+        ...(hasGate.value ? {} : { meetingPoint: f.meetingPoint || null, ...placeBody() }), durationMinutes: f.durationMinutes || null,
         minGuests: f.minGuests, maxGuests: f.maxGuests || null, ...(f.kind === 'stay_night' ? { minNights: f.minNights || 1 } : {}), noticeHours: f.noticeHours, dailyInstantAllotment: f.dailyInstantAllotment,
         ...(f.kind === 'transfer' && f.priceBasis === 'car' ? { airportPickup: f.airportPickup, airportDropoff: f.airportDropoff, bagsPerCar: f.airportPickup || f.airportDropoff ? f.bagsPerCar || null : null, childSeats: f.airportPickup || f.airportDropoff ? f.childSeats : null, pickupWaitMinutes: f.airportPickup ? f.pickupWaitMinutes : null, dropoffLeadMinutes: f.airportDropoff ? f.dropoffLeadMinutes : null, vehicle: f.vehicle, ride: f.ride.trim() || null } : { airportPickup: false, airportDropoff: false }),
         needsLicence: f.needsLicence, rateInWriting: f.rateInWriting, termsOnFile: f.termsOnFile, ...(data.value?.partnership ? { requiredChecks: f.requiredChecks } : {}),
@@ -370,8 +381,14 @@ async function setShowPlaces(on: boolean) {
   }
 }
 async function removeRule(ruleId: string) {
-  await $fetch(`/api/host/${slug.value}/products/${id.value}/rules/${ruleId}`, { method: 'DELETE' })
-  await refresh()
+  try {
+    await $fetch(`/api/host/${slug.value}/products/${id.value}/rules/${ruleId}`, { method: 'DELETE' })
+    await refresh()
+  }
+  catch (caught) {
+    // A public hunt keeps its days (#1114): said, or the button would seem to do nothing
+    toast.add({ title: asApiError(caught)?.data?.statusMessage ?? 'Could not remove the rule', color: 'error' })
+  }
 }
 async function addException() {
   try {
@@ -386,8 +403,14 @@ async function addException() {
   }
 }
 async function removeException(exId: string) {
-  await $fetch(`/api/host/${slug.value}/products/${id.value}/exceptions/${exId}`, { method: 'DELETE' })
-  await refresh()
+  try {
+    await $fetch(`/api/host/${slug.value}/products/${id.value}/exceptions/${exId}`, { method: 'DELETE' })
+    await refresh()
+  }
+  catch (caught) {
+    // A public hunt keeps its days (#1114): said, or the button would seem to do nothing
+    toast.add({ title: asApiError(caught)?.data?.statusMessage ?? 'Could not remove the date', color: 'error' })
+  }
 }
 
 const KIND_ITEMS = [
@@ -614,6 +637,9 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
             </div>
           </UCard>
 
+          <!-- Where guests meet (#1307, design D): saved on its own, so the page's Save never undoes a gate pinned meanwhile -->
+          <HostGate v-if="hasGate && data" :key="`${id}-${data.product.kind}`" :slug="slug" :product="id" :can-edit="canEdit" @saved="gateSaved" />
+
           <UCard>
             <template #header><h2 class="font-semibold">Included and logistics</h2></template>
             <fieldset :disabled="!canEdit" class="space-y-4">
@@ -621,9 +647,10 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                 <UFormField label="Included" hint="One per line"><UTextarea v-model="f.included" :rows="4" class="w-full" /></UFormField>
                 <UFormField label="Not included" hint="One per line"><UTextarea v-model="f.excluded" :rows="4" class="w-full" /></UFormField>
               </div>
-              <UFormField label="Meeting point"><UInput v-model="f.meetingPoint" class="w-full" /></UFormField>
+              <!-- A ride, or an extra, has no gate: a line of words and a pin as before. Everything else: Where guests meet, below (#1307) -->
+              <UFormField v-if="!hasGate" label="Meeting point"><UInput v-model="f.meetingPoint" class="w-full" /></UFormField>
               <div class="grid gap-3 sm:grid-cols-2">
-                <UFormField label="Where on the map" hint="Latitude, longitude: copy from Google Maps" :error="placeError ?? undefined"><UInput v-model="f.place" placeholder="6.2546, 0.0839" class="w-full" /></UFormField>
+                <UFormField v-if="!hasGate" label="Where on the map" hint="Latitude, longitude: copy from Google Maps" :error="placeError ?? undefined"><UInput v-model="f.place" placeholder="6.2546, 0.0839" class="w-full" /></UFormField>
                 <UFormField label="Outdoors" hint="Weather warnings for guests (#135)"><USwitch v-model="f.outdoors" label="Happens outdoors" /></UFormField>
                 <UFormField v-if="data?.partnership" label="Photos" hint="The photographer's set in the group's album (#587)"><USwitch v-model="f.deliversPhotos" label="Delivers photos to the group's album" /></UFormField>
               </div>

@@ -4,19 +4,26 @@
  * go to WhatsApp. Pure and unit-tested. Nothing here names a person or says
  * an amount. docs/code/34-bookings.md, "Trip card".
  */
+import type { GateView } from '../../../gates/shared/utils/gate'
 import type { LayoutItem, LayoutStop, StopKind } from '../../../catalogue/shared/utils/dayLayout'
 
 /** Booked, so the group can plan around it: not held, a request, or let go */
 export const TRIP_STATUSES = new Set(['awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed'])
 
-export interface TripStop { product: string, time: string, label: string, date: string, day: number, place: string | null, transfer: boolean, /** An airport pick-up's arrival, 0 first (#540) */ arrival?: number }
+export interface TripStop { product: string, time: string, label: string, date: string, day: number, place: string | null, transfer: boolean, /** An airport pick-up's arrival, 0 first (#540) */ arrival?: number, /** Its pin, for Directions, and its gate when it has one (#1307) */ at?: { lat: number, lng: number } | null, gate?: { view: GateView, path: string | null } | null }
+/** Where a stop is: its line of words, or with its pin and gate */
+export type StopWhere = string | null | Pick<TripStop, 'place' | 'at' | 'gate'>
 
 const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
 
 /** The stops of the laid-out day, each with its date and meeting point */
-export function tripStops(items: LayoutItem[], firstDate: string, places: Record<string, string | null>): TripStop[] {
+export function tripStops(items: LayoutItem[], firstDate: string, places: Record<string, StopWhere>): TripStop[] {
+  const where = (product: string) => {
+    const p = places[product] ?? null
+    return typeof p === 'object' && p ? { place: p.place, at: p.at ?? null, gate: p.gate ?? null } : { place: p }
+  }
   return items.flatMap(i => i.type === 'stop'
-    ? [{ product: i.product, time: i.start, label: i.label, date: addDays(firstDate, i.day), day: i.day, place: places[i.product] ?? null, transfer: i.kind === 'transfer', ...(i.arrival != null ? { arrival: i.arrival } : {}) }]
+    ? [{ product: i.product, time: i.start, label: i.label, date: addDays(firstDate, i.day), day: i.day, ...where(i.product), transfer: i.kind === 'transfer', ...(i.arrival != null ? { arrival: i.arrival } : {}) }]
     : [])
 }
 
@@ -100,11 +107,11 @@ const toClock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:$
  * (the place is set at booking), else 15 minutes before the first stop at
  * its meeting point.
  */
-export function meetPoint(stops: TripStop[]): { time: string, place: string | null, pickup: boolean } | null {
+export function meetPoint(stops: TripStop[]): { time: string, place: string | null, pickup: boolean, at?: TripStop['at'], gate?: TripStop['gate'] } | null {
   const first = stops.find(s => s.day === 0) ?? stops[0]
   if (!first) return null
   if (first.transfer) return { time: first.time, place: null, pickup: true }
-  return { time: toClock(Math.max(toMin(first.time) - 15, 0)), place: first.place, pickup: false }
+  return { time: toClock(Math.max(toMin(first.time) - 15, 0)), place: first.place, pickup: false, ...(first.at ? { at: first.at } : {}), ...(first.gate ? { gate: first.gate } : {}) }
 }
 
 /** The card's heading: Growth's title for the occasion, else the occasion */

@@ -6,7 +6,7 @@ import { SCOUT_ICONS, useIcon } from '../../../layers/field/app/utils/scoutIcons
 import type { PlaceUse } from '../../../layers/field/shared/utils/starter'
 
 vi.stubGlobal('createError', (e: object) => Object.assign(new Error('refused'), e))
-const { readPage, starterBase, StarterStopped } = await import('../../../layers/field/server/utils/starterImport')
+const { readPage, shortList, starterBase, StarterStopped } = await import('../../../layers/field/server/utils/starterImport')
 
 /** Starter places (#1306, D482). The record is in the shape of PlacesGH's own published schema (apps/api/src/modules/places/schemas.ts) */
 const theirs = {
@@ -58,6 +58,21 @@ describe('what a scout says of one', () => {
   })
 })
 
+describe('a list that came back short', () => {
+  const held = new Map([['Fort', 1], ['Fuel station', 4], ['Pharmacy', 30], ['Town', 30]])
+  const short = (...missing: Array<[string, number]>) => shortList(new Map(missing), held)
+  it('is one without more than half of what we hold, and no other', () => {
+    expect(short(['Pharmacy', 16])).toEqual({ list: 'Pharmacy', missing: 16, had: 30 })
+    expect(short(['Pharmacy', 15], ['Fuel station', 2])).toBeUndefined()
+  })
+  it('is the same one however the rows come: the one missing most, then by name (#1345)', () => {
+    for (const [a, b] of [[['Fort', 1], ['Pharmacy', 30]], [['Town', 30], ['Pharmacy', 30]]] as Array<Array<[string, number]>>) {
+      expect(short(a!, b!)?.list).toBe('Pharmacy')
+      expect(short(b!, a!)?.list).toBe('Pharmacy')
+    }
+  })
+})
+
 describe('reading a page', () => {
   afterEach(() => vi.unstubAllEnvs())
   const answers = (...list: Array<Response | null>) => { const asked: string[] = []; return { asked, get: async (u: string) => { asked.push(u); const r = list.shift(); if (!r) throw new Error('no answer'); return r } } }
@@ -106,5 +121,5 @@ describe('a guest typing where they start (D483)', () => {
     expect(fromTown(searchTowns('kpong falls', 1, null, proven)[0]!)).toEqual({ slug: null, name: 'Kpong Falls', lat: 6.1, lng: 0.05, spot: true })
     expect(fromTown(searchTowns('satawa', 1, null, proven)[0]!)).toEqual({ slug: null, name: 'Satawa', lat: 6.28, lng: -0.25 })
   })
-  it('only where it is asked for: the fields that want a town never get one', () => expect(searchTowns('satawa', 6)).toEqual([]))
+  it('without the list, towns alone are found', () => expect(searchTowns('satawa', 6)).toEqual([]))
 })

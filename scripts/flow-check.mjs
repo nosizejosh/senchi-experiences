@@ -119,7 +119,7 @@ try {
       expect(await chipSays() === 'From Dodowa', 'Near you: the place is kept after a reload')
       await open()
       await nn.locator('#n-type').fill('zzz')
-      expect(/don't know that town/.test(await sheet.innerText()) && await sheet.locator('[data-found]').count() === 0, 'Near you: a town it doesn\'t have says so')
+      expect(/don't know that place/.test(await sheet.innerText()) && await sheet.locator('[data-found]').count() === 0, 'Near you: a town it doesn\'t have says so')
 
       // The map: loaded when asked for; a tap, a drag of the map, a drag of the pin
       const before = await scriptsWith('nm-zoom')
