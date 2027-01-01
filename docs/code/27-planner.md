@@ -129,7 +129,7 @@ Before the sky, a conversation under the pass: Direction C's live pass with the 
 
 ## Plan it together (#99, D160)
 
-`?together=1` (Home's "Going with friends?", #1131) opens it once by itself when the day has its stops, two on an own day, and then leaves the address with `chat` and the rest. It goes along through the occasion's page, the ideas and `/plan?mood=`, and does nothing on a group's own plan (`?g=`).
+`?together=1` (Home's "Going with friends?", #1131) opens it once by itself when the day has its stops, two on an own day, and then leaves the address with `chat` and the rest. It goes along through the occasion's page, Tell me (however often they tell me again, #1226), the ideas and `/plan?mood=`, and does nothing on a group's own plan (`?g=`).
 
 Beside **Share this plan**, **Plan it together** opens `GroupJoinSheet` (groups layer, loaded on tap) to share the plan with a group: the plan as saved (`theme`, `name`, `date`, `guests`, `nights`, `stops`) goes to `POST /api/groups`, and the guest lands on `/g/<code>` (`docs/code/44-groups.md`).
 

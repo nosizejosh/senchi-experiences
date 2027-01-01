@@ -29,7 +29,7 @@ import { isScoutRole, isTeamRole } from '../utils/permissions'
 
 const SKIP = /^\/(api|_nuxt|__nuxt|_ipx|_fonts|__)/
 const LOCALES = new Set(['fr', 'es'])
-const RESERVED = new Set(['signin', 'signup', 'logout', 'forgot-password', 'reset-password', 'accept-invitation', 'pricing', 'upgrade', 'lab', 'help', 'near', 'in', 'host', 'scout', '403', 'favicon.ico', 'robots.txt'])
+const RESERVED = new Set(['signin', 'signup', 'logout', 'forgot-password', 'reset-password', 'accept-invitation', 'pricing', 'upgrade', 'lab', 'help', 'guide', 'near', 'in', 'host', 'scout', '403', 'favicon.ico', 'robots.txt'])
 
 export default defineEventHandler(async (event) => {
   if (event.method !== 'GET') return

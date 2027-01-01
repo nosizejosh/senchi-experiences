@@ -46,6 +46,17 @@ export async function givenIn(orgId: string, day: string, db: Db = getAdminDB())
 /** How somebody is named on our pages: what they asked us to say, else the end of their number. Never the number */
 export const spotterName = (s: { contact: string | null, creditName: string | null }) => s.creditName ?? (s.contact?.startsWith('+') ? `Spotter ••${s.contact.slice(-3)}` : s.contact ? 'Spotter with a hidden number' : 'Forgotten spotter')
 
+/**
+ * Who the guide says found an experience (#1128, D507), by every report of it:
+ * the first tip we answered as new, and only by the name its spotter gave us
+ * to use. Null for one who gave none or has been forgotten.
+ */
+export async function foundBy(orgId: string, entryIds: string[]): Promise<string | null> {
+  const [first] = await getAdminDB().select({ name: tipSpotter.creditName }).from(tip).innerJoin(tipSpotter, eq(tipSpotter.id, tip.spotterId))
+    .where(and(eq(tip.organizationId, orgId), inArray(tip.atlasEntryId, entryIds), eq(tip.verdict, 'new'))).orderBy(asc(tip.receivedAt)).limit(1)
+  return first?.name ?? null
+}
+
 /* ---- what the spotter reads ---- */
 
 /** Somebody's own tips, newest first, for MY TIPS; null when they never sent one */

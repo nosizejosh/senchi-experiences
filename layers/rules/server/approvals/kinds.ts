@@ -48,6 +48,8 @@ export interface Kind {
   door: Door | null
   /** Its door in words of its own, where the door's would be wrong: a guest isn't someone new */
   doorSays?: string
+  /** What the team's email says in place of `will`, for a kind whose words may say what a guest wrote: an email can't be taken back when they ask to be forgotten (#1361) */
+  mail?: string
   /** The fields an approver may change, for the page */
   fields?: KindField[]
   /** Where a yes is said when the inbox can't show what it is to: it then offers none, and says this */

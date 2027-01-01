@@ -17,7 +17,7 @@ const body = z.object({
  * POST /api/bookings/:code/ratings — the guest rates the stops of a trip that
  * is over (#742, D334), with the booking's signed token: 1 to 5 stars each,
  * and a few words if they like. Sent again, it replaces what they gave.
- * Stars count at once; words wait for a person. 20 a minute per address.
+ * Stars count with several others' (#1202); words wait for a person. 20 a minute per address.
  */
 export default defineEventHandler(async (event) => {
   if (!allowRequest(`booking-rate:${clientIp(event)}`, 20, 60_000)) throw createError({ statusCode: 429, statusMessage: 'Too many requests. Please try again in a minute.' })

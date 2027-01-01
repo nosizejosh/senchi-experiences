@@ -35,6 +35,9 @@ watch(data, (d) => {
   was.value = atlasDraft(d.facts)
   draft.value = { ...atlasDraft(d.facts), ...mine }
 })
+/** Each time the entry is read again: what it says of a yes and its photos decides its page on the guide (#1128) */
+const readAt = ref('')
+watch(data, () => { readAt.value = new Date().toISOString() })
 const problem = ref('')
 const busy = ref('')
 async function send(body: Record<string, unknown>) {
@@ -220,6 +223,8 @@ const mapLink = computed(() => data.value?.pin ? `https://www.google.com/maps/se
               <UButton :label="data.hasContact ? 'Show contact' : 'Add a contact'" :icon="data.hasContact ? 'i-lucide-eye' : 'i-lucide-plus'" color="neutral" variant="outline" size="sm" :loading="busy === 'contact'" @click="openContact" />
             </template>
           </UCard>
+
+          <AtlasGuide :id="data.id" :at="readAt" />
 
           <UCard>
             <template #header><h2 class="font-semibold text-highlighted">Who told us</h2></template>

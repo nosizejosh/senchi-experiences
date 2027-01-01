@@ -798,6 +798,32 @@ describe('trip days write only to who is already on the trip (#1112)', () => {
   })
 })
 
+describe('the guide (#1128, D514, D516)', () => {
+  const read = (f: string) => readFileSync(join(root, 'layers/field', f), 'utf8')
+  it('ships off, and each public door asks before it opens', () => {
+    expect(read('shared/utils/guideRules.ts')).toMatch(/defaults: \{ guide: 'off'/)
+    const t = read('server/utils/guide.ts')
+    for (const fn of ['guideArea', 'guideStory', 'guidePhoto']) expect(t.split(`export async function ${fn}(`)[1]!.split('\n')[1], fn).toBe('  if (!await guideOn()) return null')
+    expect(t.split('export async function guideLinks(')[1]!.split('\n')[1]).toMatch(/^ {2}if \(!await guideOn\(\)\) return \{ areas: \[\], places: \[\] \}$/)
+    const waits = read('server/utils/guideWaits.ts')
+    expect(waits.split('export async function askToBeTold(')[1]!.split('\n')[1]).toContain('await guideOn()')
+    expect(waits.split('export async function tellGuideOpenings(')[1]!.split('\n').slice(0, 4).join()).toContain('await guideOn() && !!useRuntimeConfig().public.bookingOpen')
+  })
+  it('publishing, and changing words guests can read, take two-step sign-in and a confirm; taking off takes neither', () => {
+    expect(read('server/api/admin/guide/[id]/publish.post.ts')).toMatch(/confirm: z\.literal\(true\)[\s\S]*await requireMoneyAdmin\(event\)/)
+    expect(read('server/api/admin/guide/[id]/words.put.ts')).toMatch(/if \(live\) \{\n {4}await requireMoneyAdmin\(event\)\n {4}if \(!input\.data\.confirm\) throw/)
+    expect(read('server/api/admin/guide/[id]/off.post.ts')).toContain('await requireSysAdmin(event)')
+  })
+  it('only a person\'s own route puts a place up, and one file writes to people who wait, once each through the ledger', () => {
+    const files = serverFiles()
+    expect(files.filter(f => /\bpublishGuide\(/.test(f.text)).map(f => f.file).sort()).toEqual(['layers/field/server/api/admin/guide/[id]/publish.post.ts', 'layers/field/server/utils/guide.ts'])
+    expect(files.filter(f => /\bguideWait\b/.test(f.text) && /notifyGuest|sendWhatsApp|sendToPhone|sendEmail/.test(f.text)).map(f => f.file)).toEqual(['layers/field/server/utils/guideWaits.ts'])
+    const t = read('server/utils/guideWaits.ts')
+    expect(t).toContain('ledger: logLedger(target)')
+    expect(t).toContain("await toTell('guide_open', due, now)")
+  })
+})
+
 describe('spotters\' tips (#1110, D507, D508)', () => {
   const read = (f: string) => readFileSync(join(root, 'layers/field', f), 'utf8')
   const files = serverFiles().filter(f => /^layers\/field\/.*(\/tip[^/]*\.ts|\/tips\/)/.test(f.file))
@@ -1122,7 +1148,10 @@ describe('come-back messages go only to guests who agreed to offers (#1099)', ()
 
   it('one query picks them, and it always asks for the last yes: offers ticked, dated, from that number, not forgotten', () => {
     const picks = fn(due, 'agreedAndDue')
-    expect(picks).toMatch(/join lateral \(select s\.consent_offers, s\.consent_at, s\.consent_wording from interest_signup s\n\s+where s\.phone = b\.contact_phone and s\.forgotten_at is null and s\.consent_at <= [^\n]*\n\s+order by s\.consent_at desc, s\.id desc limit 1\) yes on yes\.consent_offers and yes\.consent_at is not null/)
+    // Two places they say it, a list and the Book sheet (#1331, D542), each by this very number and not forgotten; the latest of both, and a no wins a tie
+    expect(picks).toMatch(/from interest_signup s\n\s+where s\.phone = b\.contact_phone and s\.forgotten_at is null and s\.consent_at is not null\n\s+union all\n/)
+    expect(picks).toMatch(/from booking o\n\s+where o\.contact_phone = b\.contact_phone and o\.forgotten_at is null and o\.offers_agreed is not null\) a\n\s+where a\.at <= [^\n]* order by a\.at desc, a\.agreed, a\.id desc limit 1\) yes on yes\.agreed\n/)
+    expect(picks.match(/union all/g)).toHaveLength(1)
     expect(picks).toMatch(/b\.forgotten_at is null/)
     expect(picks).toMatch(/b\.theme_slug not in \(\$\{listOf\(QUIET_OCCASIONS\)\}\)/)
     expect(picks).toMatch(/return rows\.filter\(x => agreedToWhatsApp\(x\.agreed\)\)/)
@@ -1130,6 +1159,20 @@ describe('come-back messages go only to guests who agreed to offers (#1099)', ()
     expect(due.match(/from booking b\b/g)).toHaveLength(1)
     expect(send).not.toMatch(/from booking\b|interest_signup|contact_phone/)
     expect(fn(due, 'comeBacksDue')).toMatch(/await agreedAndDue\(key, now\)[\s\S]*saidNoToUs\(\[\.\.\.people\.keys\(\)\]\)[\s\S]*!no\.has\(d\.personHash\) && !told\.has\(d\.personHash\)/)
+  })
+
+  it('the Book sheet\'s box is the guest\'s own, starts empty and is never needed to book (#1331, D542)', () => {
+    const sheet = readFileSync(join(root, 'layers/booking/app/components/BookSheet.vue'), 'utf8')
+    expect(sheet).toMatch(/const offers = ref\(false\)/)
+    expect(sheet.match(/offers\.value/g)).toHaveLength(1)
+    expect(sheet.slice(sheet.indexOf('async function submit()'), sheet.indexOf('const trip = {'))).not.toMatch(/offers/)
+    const submit = readFileSync(join(root, 'layers/booking/server/utils/submitBooking.ts'), 'utf8')
+    expect(submit).toMatch(/offers: z\.object\([^\n]*\)\.optional\(\)/)
+    expect(submit).toMatch(/if \(!offers \|\| via !== 'guest' \|\| !phone \|\| isQuiet\(theme\)\) return null/)
+    expect(readFileSync(join(root, 'layers/booking/server/api/bookings/index.post.ts'), 'utf8')).toMatch(/if \(team\) parsed\.data\.offers = undefined/)
+    // Nothing else on the server writes an answer or reads one: not a host's or a partner's route
+    const named = all.filter(f => /offersAgreed|offers_agreed/.test(f.text)).map(f => f.file.replaceAll('\\', '/').replace(/^.*?(?=layers\/|server\/|app\/)/, '')).sort()
+    expect(named).toEqual(['layers/booking/server/utils/guestData.ts', 'layers/booking/server/utils/submitBooking.ts', 'layers/messaging/server/utils/comeBackDue.ts', 'server/database/schema/booking.ts'])
   })
 
   it('one line sends, to the number that query gave, looked at again just before', () => {

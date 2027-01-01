@@ -296,6 +296,15 @@ One stay in flat F2 that starts today, paid in full, and two people on the host'
 
 **Expected:** refused, naming Settings → Booking rules. A stay with no orders still moves.
 
+### G8. A partner hears that it's off · 8 min · backoffice
+**Steps:**
+1. In **In-stay ordering** set **Senchi to Kotoka departures** to **On the menu and the site**.
+2. On the guest's phone order it for a day that is more than 24 hours away (it needs a day's notice), and pay. Wait two minutes.
+3. As an owner or admin, in the host app tap **I can't do this** on it, choose a reason and confirm.
+4. Open the booking's page in the back office and read **Activity**. Wait two minutes and reload it. Then set the product back to **Not on the menu**.
+
+**Expected:** after 2, one line **Partner told of an order**. After 3, straight away, one line **Partner told an order is off**, and still one after two minutes. On staging the messages themselves are held, except to people on the allowlist: theirs says "Not needed: …", with the day, and the time if it has one, and "Please don't go."
+
 ## H. Changing your mind, and gift cards
 
 Use the stay from 01, with breakfast ordered for tomorrow. Settings → Booking rules → In-stay ordering is at its defaults (guests can change until 2 hours before).

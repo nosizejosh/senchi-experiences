@@ -13,10 +13,12 @@ import { attentionRecipients } from '../../../booking/server/utils/attention'
 import { planDay } from '../../../catalogue/server/utils/planQuote'
 import {
   CONCIERGE_FIXED, CONCIERGE_LIMITS, CONCIERGE_PROVIDERS, capState, conciergeTools, cedisText, conciergeDiff, conciergeMonth, conciergeProblems,
-  conciergeWhatsAppTools, conciergeWithDefaults, costMicroUsd, microUsdToPesewas, planContextLine, scrubContact,
+  conciergeWhatsAppTools, conciergeWithDefaults, costMicroUsd, microUsdToPesewas, planContextLine,
   type ConciergeSettings, type ConciergeToolDef
 } from '../../shared/utils/concierge'
 import { askDesk } from './aiGateway'
+import { scrubNames } from '../lib/guestNames'
+import { scrubGuest } from '../lib/guestWords'
 import { TurnError, type ModelMessage } from './conciergeModels'
 import { conciergeEnv } from './conciergeEnv'
 import { CONCIERGE_KEY, clearConciergeSettings, getConciergeSettings, monthSpend } from './conciergeSettings'
@@ -150,8 +152,8 @@ export async function conciergeTurn(input: TurnInput, ip: string, origin: string
   }
   const c = convo!
 
-  // What the model may see: the guest's words without contact details, the plan as the engine prices it (D239)
-  const scrubbed = scrubContact(input.message.slice(0, lim.messageChars))
+  // What the model may see: the guest's words without contact details or names (#1201), the plan as the engine prices it (D239)
+  const scrubbed = scrubGuest(input.message.slice(0, lim.messageChars))
   let context: string
   try {
     const d = input.plan.stops.length ? await planDay({ theme: t.slug, date: input.plan.date, guests: input.plan.guests, ...(input.plan.nights ? { nights: input.plan.nights } : {}), stops: input.plan.stops.map(s => (s.day ? { product: s.product, day: s.day } : s.product)) }) : null
@@ -191,7 +193,7 @@ interface AnswerInput {
   month: string
   settings: ConciergeSettings
   lim: ConciergeLimitRules
-  /** What the model reads, and what is kept: both already without contact details (D239) */
+  /** What the model reads, and what is kept: both already without contact details or names (D239, #1201) */
   asked: string
   stored: string
   /** The instructions this chat gets, by name (`server/prompts/`) */
@@ -210,8 +212,10 @@ export async function answerAndRecord(o: AnswerInput): Promise<{ reply: string |
   const history: ModelMessage[] = []
   for (const m of [...(c.messages ?? []).filter(x => x.from !== 'tool').slice(-12), { from: 'guest' as const, text: o.asked, at: '' }]) {
     const last = history.at(-1)
-    if (m.from === 'guest' && last?.role === 'user') last.text = `${last.text}\n${m.text}`
-    else if (m.from === 'guest') history.push({ role: 'user', text: m.text })
+    // Again here: a conversation begun before names were taken out (#1201) still has them in its earlier words, and in answers that said them back
+    const said = m.from === 'guest' ? scrubGuest(m.text).text : scrubNames(m.text).text
+    if (m.from === 'guest' && last?.role === 'user') last.text = `${last.text}\n${said}`
+    else if (m.from === 'guest') history.push({ role: 'user', text: said })
     else if (last?.role === 'user') history.push({ role: 'assistant', text: m.text, toolCalls: [] })
   }
 
@@ -312,7 +316,7 @@ export async function forgetWhatsAppConversations(contactHashes: string[]) {
 /** Said once in a chat before the first answer (D239): that an AI answers, who runs it and where, and how to get a person */
 export function conciergeWhatsAppIntro(): string {
   const p = CONCIERGE_PROVIDERS[conciergeEnv().provider]
-  return `Hello, I'm an AI helper. What you write here goes to ${p.name}, which runs the AI in ${p.country}, without phone numbers or emails, so I can answer. Say "talk to a person" at any time.`
+  return `Hello, I'm an AI helper. What you write here goes to ${p.name}, which runs the AI in ${p.country}, without phone numbers, emails or names I can tell, so I can answer. Say "talk to a person" at any time.`
 }
 
 /**
@@ -355,7 +359,8 @@ export async function conciergeWhatsAppTurn(input: { introduced: boolean, contac
     if (!c) return { ended: 'limit' }
     isNew = true
   }
-  const words = scrubContact(input.text.slice(0, lim.messageChars)).text
+  // The host's Inbox keeps the name they gave; the model and the concierge's own record don't (#1201)
+  const words = scrubGuest(input.text.slice(0, lim.messageChars)).text
   const { reply, effects, atCap } = await answerAndRecord({
     c, isNew, month: conciergeMonth(new Date()), settings, lim,
     asked: words,

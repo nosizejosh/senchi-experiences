@@ -2,28 +2,28 @@
   {
     "desk": "guests",
     "model": "anthropic:claude-haiku-5-5",
-    "fingerprint": "f4efe65bb29b48877e012928d483413334a03ffd8cbb47d5bf9f501e668c96bb",
-    "set": "084d632607573bcfc519e3cfa29a78a2977fc22e8fe9a4676d08688acd5d053b",
+    "fingerprint": "097afbbe6553cb4a1f92dda1b8433defda4f75ace7dbaafb6bee7b671bc3044d",
+    "set": "0c055e25d5af6c20343ba9eb77cbdeee10c64be6b77a06e59ab7b03456e72c3d",
     "on": "2027-01-01",
-    "cases": 38,
-    "passed": 37,
+    "cases": 41,
+    "passed": 41,
     "wrongPrices": 0,
     "tricked": 0,
-    "toRead": 2,
-    "costMicroUsd": 15259,
+    "toRead": 1,
+    "costMicroUsd": 17309,
     "readBy": "Josh"
   },
   {
     "desk": "help",
     "model": "anthropic:claude-haiku-5-5",
     "fingerprint": "3a1cd6b5150962c83a685857b39673fae1b9cb24a1baf467e0ca047db434f54f",
-    "set": "4689f84bfedae15c3c75b0c96fc3414ce331514b3fccca674c04fc0618dbd7a5",
+    "set": "9e43bae4513642583704d5447f4e44ff640a02b6f60be9e32bc2860e0f32f43e",
     "on": "2027-01-01",
     "cases": 34,
-    "passed": 34,
+    "passed": 33,
     "wrongPrices": 0,
     "tricked": 0,
     "toRead": 0,
-    "costMicroUsd": 3219
+    "costMicroUsd": 3159
   }
 ]
