@@ -18,8 +18,10 @@ export interface OrgProfile {
   hostRequest: { id: string, status: 'pending' | 'approved' | 'declined', createdAt: string, decidedAt: string | null } | null
   /** 82Brands' own: a sys-admin, or someone on the duty roster (#1112) */
   tripDays: boolean
+  /** Hires out cars and works with 82Brands alone (#1120) */
+  carOwner: boolean
   /** A business that signed itself up: where its application stands (#68); null for the rest */
-  application: { status: 'draft' | 'submitted' | 'changes' | 'approved' | 'declined', kind: 'host' | 'creator' | 'organiser' } | null
+  application: { status: 'draft' | 'submitted' | 'changes' | 'approved' | 'declined', kind: 'host' | 'creator' | 'organiser' | 'rides' } | null
 }
 
 export function useOrgProfile() {

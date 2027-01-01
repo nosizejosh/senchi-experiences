@@ -4,6 +4,7 @@ import { LISTING_DESCRIPTION_MIN, LISTING_LIMITS } from '../../../catalogue/shar
 import { packGateWords, rateWords } from '../../shared/utils/packs'
 import { listingRates } from '../../shared/utils/verify'
 import type { ListingDraft } from '../../shared/utils/packReading'
+import { photoChoiceProblem, type PhotoChoice } from '../../shared/utils/verifyPhotos'
 import type { VerifyPage } from '../../server/utils/verify'
 
 const props = defineProps<{ page: VerifyPage }>()
@@ -40,10 +41,23 @@ function use(d: ListingDraft) {
   untouched.value = wording()
 }
 const byHand = computed(() => !!stopped.value || existing.value)
-const make = () => send('product', 'product', { method: 'POST', body: byHand.value
+/** Photos of the pack's to go on it (#1266) */
+const photos = ref<PhotoChoice[]>([])
+const tried = ref(false)
+const wrongPhotos = () => { tried.value = true; return !!props.page.offer && !!photoChoiceProblem(photos.value, props.page.offer.photos, props.page.offer.most) }
+/** What became of them, in a sentence */
+function photosSaid(put: unknown): string {
+  const { on, missed } = put as { on: number, missed: Array<{ id: string | null, why: string }> }
+  if (!missed.length) return `${on} ${on === 1 ? 'photo is' : 'photos are'} on it`
+  const which = (id: string | null) => props.page.offer?.photos.findIndex(p => p.id === id) ?? -1
+  return `No photo went on. ${missed.map(m => which(m.id) < 0 ? m.why : `Photo ${which(m.id) + 1}: ${m.why}`).join(' ')}`
+}
+const putOn = () => { if (!wrongPhotos()) send('photos', 'photos', { method: 'POST', body: { photos: photos.value } }, answer => photosSaid(answer)) }
+const make = () => { if (byHand.value || !wrongPhotos()) save() }
+const save = () => send('product', 'product', { method: 'POST', body: byHand.value
   ? { productId: productId.value }
-  : { partnershipId: agreement.value, name: form.name, description: form.description, rate: form.rate, groups: form.groups || 1, excluded: byLine(form.excluded), alsoIncluded: byLine(form.alsoIncluded), bring: byLine(form.bring), meetingPoint: form.meetingPoint, durationMinutes: form.hours ? Math.round(form.hours * 60) : null, minGuests: form.minGuests || 1, maxGuests: form.maxGuests || null, times: times.value, outdoors: form.outdoors }
-}, answer => !byHand.value ? 'The draft product is in Catalogue' : answer.tied ? 'This is its product now' : 'This is its product now. The atlas has the product under another entry: merge the two there')
+  : { partnershipId: agreement.value, name: form.name, description: form.description, rate: form.rate, groups: form.groups || 1, excluded: byLine(form.excluded), alsoIncluded: byLine(form.alsoIncluded), bring: byLine(form.bring), meetingPoint: form.meetingPoint, durationMinutes: form.hours ? Math.round(form.hours * 60) : null, minGuests: form.minGuests || 1, maxGuests: form.maxGuests || null, times: times.value, outdoors: form.outdoors, photos: photos.value }
+}, answer => !byHand.value ? `The draft product is in Catalogue${answer.photos ? `. ${photosSaid(answer.photos)}` : ''}` : answer.tied ? 'This is its product now' : 'This is its product now. The atlas has the product under another entry: merge the two there')
 </script>
 
 <template>
@@ -51,6 +65,10 @@ const make = () => send('product', 'product', { method: 'POST', body: byHand.val
     <template #header><h2 class="font-semibold text-highlighted">In Catalogue</h2></template>
     <p v-if="page.product">{{ page.product.name }}, {{ page.product.status === 'published' ? 'on sale' : 'not on sale yet' }}. <ULink :to="`/admin/${page.product.host}/catalogue/products/${page.product.id}`" class="underline">Open it</ULink></p>
     <p v-else class="text-muted">Its product was deleted since.</p>
+    <form v-if="page.offer?.photos.length" class="mt-4 space-y-4" @submit.prevent="putOn">
+      <VerifyPhotos v-model="photos" :offer="page.offer" :name="page.name" :tried="tried" />
+      <UButton type="submit" label="Put them on the draft" :disabled="!photos.length" :loading="busy === 'photos'" />
+    </form>
   </UCard>
 
   <UCard v-else-if="l">
@@ -78,6 +96,7 @@ const make = () => send('product', 'product', { method: 'POST', body: byHand.val
           <UFormField label="Not included" help="One on each line." class="sm:col-span-2"><UTextarea v-model="form.excluded" :rows="2" autoresize class="w-full" /></UFormField>
           <USwitch v-model="form.outdoors" label="Outdoors" description="Rain can move it." class="sm:col-span-2" />
         </form>
+        <VerifyPhotos v-if="!byHand && page.offer" v-model="photos" :offer="page.offer" :name="page.name" :tried="tried" />
       </template>
     </div>
     <template v-if="agreements.length" #footer>

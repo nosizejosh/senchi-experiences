@@ -97,6 +97,9 @@ export interface GeoRecords {
 /** A tour organiser with an open page (#1066) */
 export interface GeoOrganiser { slug: string, name: string, line: string, updatedAt: string }
 
+/** The guide's pages (#1128): an area's, and a place's with the sentence that says what it is. None says more than its page */
+export interface GeoGuide { areas: Array<{ slug: string, name: string, places: number, bookable: number, updatedAt: string }>, places: Array<{ slug: string, title: string, lead: string, town: string | null, area: string, bookable: boolean, updatedAt: string }> }
+
 export interface GeoSite {
   origin: string
   /** The platform's name (D355) */
@@ -145,7 +148,10 @@ const day = (iso: string) => iso.slice(0, 10)
 
 export const organiserUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/o/${slug}`)
 
-export function sitemapXml(site: Pick<GeoSite, 'origin'>, r: GeoRecords, help: HelpLink[] = [], organisers: GeoOrganiser[] = []): string {
+export const guideUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/guide/${slug}`)
+export const guideAreaUrl = (site: Pick<GeoSite, 'origin'>, slug: string) => url(site, `/guide/in/${slug}`)
+
+export function sitemapXml(site: Pick<GeoSite, 'origin'>, r: GeoRecords, help: HelpLink[] = [], organisers: GeoOrganiser[] = [], guide: GeoGuide = { areas: [], places: [] }): string {
   const newest = [...r.themes, ...r.experiences].map(x => x.updatedAt).sort().at(-1)
   const newestStay = r.experiences.filter(e => e.kind === 'stay_night').map(e => e.updatedAt).sort().at(-1)
   const stayDay = newestStay && day(newestStay)
@@ -157,6 +163,9 @@ export function sitemapXml(site: Pick<GeoSite, 'origin'>, r: GeoRecords, help: H
     ...r.partners.filter(p => !p.noPage).map(p => ({ loc: partnerUrl(site, p.slug), lastmod: day(p.updatedAt) })),
     // Tour organisers whose page is open (#1066)
     ...organisers.map(o => ({ loc: organiserUrl(site, o.slug), lastmod: day(o.updatedAt) })),
+    // The guide (#1128): an area with a place in it, and each place, whether or not it can be booked yet
+    ...guide.areas.map(a => ({ loc: guideAreaUrl(site, a.slug), lastmod: day(a.updatedAt) })),
+    ...guide.places.map(p => ({ loc: guideUrl(site, p.slug), lastmod: day(p.updatedAt) })),
     // Near a place (#131): only once something has a place, dated like the newest of those
     ...(r.experiences.some(e => e.lat != null) ? START_PLACES.map(p => ({ loc: nearUrl(site, p.slug), lastmod: day(r.experiences.filter(e => e.lat != null).map(e => e.updatedAt).sort().at(-1)!) })) : []),
     // The Stays door, and a page for each place with stays near it (#1270)
@@ -217,7 +226,12 @@ const organiserLines = (site: GeoSite, organisers: GeoOrganiser[]) => organisers
   ? ['', '## Group trips to join', '', 'People who run group trips. Each traveller joins from the trip\'s page, which costs nothing, and pays their own share there once the trip is booked.', '', ...organisers.map(o => `- [${md(o.name)}](${organiserUrl(site, o.slug)})${o.line ? `: ${md(o.line)}` : ''}`), `- [Trips open to join, as JSON](${url(site, '/api/v1/trips')}): the day, the price a person and the places left`]
   : []
 
-export function llmsTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = [], organisers: GeoOrganiser[] = []): string {
+/** Places that are hard to find anywhere else (#1128); nothing while the guide is off. One that can't be booked yet says so */
+const guideLines = (site: GeoSite, guide: GeoGuide) => guide.places.length
+  ? ['', '## The guide', '', 'Things to do we know of, and how far we have come with each. Where one can\'t be booked yet, its page takes a number or an email and we write once, when it can.', '', ...guide.areas.map(a => `- [The guide: ${md(a.name)}](${guideAreaUrl(site, a.slug)}): ${a.places} ${a.places === 1 ? 'place' : 'places'}, ${a.bookable} to book now`), ...guide.places.map(p => `- [${md(p.title)}](${guideUrl(site, p.slug)}): ${md(p.lead)} ${md(p.town ? `Near ${p.town}` : p.area)}. ${p.bookable ? 'Can be booked.' : 'Can\'t be booked yet.'}`)]
+  : []
+
+export function llmsTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = [], organisers: GeoOrganiser[] = [], guide: GeoGuide = { areas: [], places: [] }): string {
   const lines = [...intro(site), '', '## Occasions', '']
   for (const t of r.themes) {
     const note = md([t.tagline, t.status === 'interest' ? 'Coming soon' : null].filter(Boolean).join(' '))
@@ -244,6 +258,7 @@ export function llmsTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = [], org
     lines.push('', '## Partners', '')
     for (const p of paged) lines.push(`- [${md(p.name)}](${partnerUrl(site, p.slug)})`)
   }
+  lines.push(...guideLines(site, guide))
   lines.push(...organiserLines(site, organisers))
   if (help.length) {
     // Guest help (#334, D183): each answer on its own page, answer first
@@ -256,7 +271,7 @@ export function llmsTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = [], org
   return lines.join('\n')
 }
 
-export function llmsFullTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = [], organisers: GeoOrganiser[] = []): string {
+export function llmsFullTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = [], organisers: GeoOrganiser[] = [], guide: GeoGuide = { areas: [], places: [] }): string {
   const lines = [...intro(site)]
   lines.push('', '## Occasions')
   for (const t of r.themes) {
@@ -286,6 +301,7 @@ export function llmsFullTxt(site: GeoSite, r: GeoRecords, help: HelpLink[] = [],
       for (const f of faqs) lines.push('', `**${line(f.q)}**`, line(f.a))
     }
   }
+  lines.push(...guideLines(site, guide))
   lines.push(...organiserLines(site, organisers))
   if (help.length) {
     // Guest help (#334): each answer's first paragraph, with its page for the detail
@@ -445,6 +461,31 @@ export function partnerLd(site: GeoSite, p: { slug: string, name: string, produc
     'areaServed': { '@type': 'Place', 'name': 'Senchi and the Volta, Ghana' },
     'makesOffer': p.products.map(x => ({ '@type': 'Offer', 'itemOffered': { '@type': 'Service', 'name': x.name, 'url': experienceUrl(site, x.slug) } }))
   }, breadcrumbLd(site, [{ name: p.name, path: `/partners/${p.slug}` }])]
+}
+
+/**
+ * A place's page on the guide (#1128, D515): a trip, with the area it is in
+ * and never where in it. What can be booked names its own page, which has the
+ * price; nothing here offers what can't be.
+ */
+export function guideLd(site: GeoSite, p: { slug: string, title: string, lead: string, story: string, town: string | null, area: { slug: string, name: string }, book: string | null }): Ld[] {
+  return [{
+    '@type': 'TouristTrip',
+    'name': p.title,
+    'url': guideUrl(site, p.slug),
+    'description': p.lead,
+    'provider': { '@id': `${url(site, '/')}#agency` },
+    // A town's name or the area's: no point on a map
+    'itinerary': { '@type': 'Place', 'name': p.town ? `Near ${p.town}` : p.area.name, 'address': { '@type': 'PostalAddress', ...(p.town ? { addressLocality: p.town } : {}), 'addressCountry': 'GH' } },
+    ...(p.book ? { subjectOf: { '@type': 'WebPage', 'url': experienceUrl(site, p.book) } } : {})
+  }, breadcrumbLd(site, [{ name: p.area.name, path: `/guide/in/${p.area.slug}` }, { name: p.title, path: `/guide/${p.slug}` }])]
+}
+/** An area's guide: its places in order */
+export function guideAreaLd(site: GeoSite, a: { slug: string, name: string, places: Array<{ slug: string, title: string }> }, description: string): Ld[] {
+  return [
+    ...(a.places.length ? [{ '@type': 'ItemList', 'name': `The guide: ${a.name}`, description, 'numberOfItems': a.places.length, 'itemListElement': a.places.map((p, i) => ({ '@type': 'ListItem', 'position': i + 1, 'url': guideUrl(site, p.slug), 'name': p.title })) }] : []),
+    breadcrumbLd(site, [{ name: a.name, path: `/guide/in/${a.slug}` }])
+  ]
 }
 
 /** One `<script type="application/ld+json">` for a page; `<` escaped so text can never close the tag */

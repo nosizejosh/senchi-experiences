@@ -19,6 +19,18 @@ export async function forgetReplies(tx: Tx, bookingIds: string[]): Promise<void>
   await tx.update(reviewReply).set({ message: null, status: sql`case when ${reviewReply.status} = 'sent' then 'sent' else 'dropped' end` }).where(inArray(reviewReply.bookingId, bookingIds))
 }
 
+/**
+ * A draft nobody approved, about words that are gone or changed: what it said
+ * goes from its approvals too, since a desk's draft says what they wrote
+ * (#1361). One still waiting is withdrawn. The reply's own row is dropped by whoever calls
+ */
+export async function clearDrafts(tx: Pick<Tx, 'execute'>, replyIds: string[], why: string): Promise<void> {
+  if (!replyIds.length) return
+  await tx.execute(sql`update approval a set input = jsonb_build_object('reply', a.input->>'reply', 'messages', '[]'::jsonb), first_input = null, will = '',
+    status = case when a.status = 'waiting' then 'withdrawn' else a.status end, decided_at = coalesce(a.decided_at, now()), result = case when a.status = 'waiting' then ${why}::text else a.result end
+    where a.kind = 'review_reply' and a.status not in ('doing', 'unsure') and a.input->>'reply' = any(${sql.param(replyIds)}::text[])`)
+}
+
 /** What was sent to them, for a guest's own copy */
 export async function repliesSentTo(bookingIds: string[]): Promise<Array<{ bookingId: string, reply: string, sentAt: Date }>> {
   if (!bookingIds.length) return []

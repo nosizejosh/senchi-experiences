@@ -64,6 +64,18 @@ export async function moneyFor(orgId: string | null, dates: Dates): Promise<Mone
   return { spentPesewas: sum('takingsPesewas') - sum('refundsPesewas'), takingsPesewas: sum('takingsPesewas'), refundsPesewas: sum('refundsPesewas'), keptPesewas: sum('keptPesewas'), taxesPesewas: sum('taxesPesewas'), partnersOwedPesewas: sum('partnersOwedPesewas'), hostOwedPesewas: sum('hostOwedPesewas') }
 }
 
+/**
+ * What sponsors of hunts paid 82Brands (#1338, D526), by the day it reached
+ * the account, without the taxes its invoice says are in it. 82Brands' own
+ * sale: in no host's row, and not in what guests spent.
+ */
+export async function sponsorsPaid({ from, to }: Dates): Promise<number> {
+  const r = await getAdminDB().execute(sql`
+    select coalesce(sum(s.funds_pesewas - coalesce((select sum((t->>'amountPesewas')::int) from sponsor_invoice i, jsonb_array_elements(i.content->'taxes') t where i.hunt_sponsor_id = s.id and i.voided_at is null), 0)), 0)::bigint as pesewas
+    from hunt_sponsor s where s.received_on between ${from}::date and ${to}::date`)
+  return Number((r.rows[0] as { pesewas: string | number }).pesewas)
+}
+
 /** The campaigns on links the app itself makes: a group's invite, its trip card, a trip open to join, and our other address (docs/code/42) */
 export const OUR_LINKS = ['group-invite', 'group-plan', 'open-trip', 'wedeygo']
 

@@ -14,7 +14,8 @@
  * - a message Meta says wasn't delivered, or refuses, goes as one text;
  * - weather news (a warning, a move's answer, a change's step) goes once and is
  *   then left alone, not looked at again every minute (#817);
- * - STOP, START, and a number that isn't on the allowlist (held);
+ * - STOP, START, and a number that isn't on the allowlist (held); a STOP from
+ *   somebody who hides their number, kept for the number we wrote to (#1350);
  * - the reminders, the balance, the partner's day-before and How was it?, whose
  *   button opens the stars; never after a funeral (#885) or with nothing to rate;
  * - a guest's chat: the concierge without contact details, the engine's
@@ -41,9 +42,10 @@ import { closeSync, openSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
-import { checker, fakePaystack, handled, inDays, notify, person, sleep } from './lib/money-test.mjs'
+import { checker, fakePaystack, handled, inDays, notify, person, sleep, wakeWorker, withTwoStep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { sameDayFor } from './lib/new-day.mjs'
+import { TEMPLATE_NAMES } from '../layers/messaging/shared/utils/templates.ts'
 import { siteBrand } from '../layers/themes/shared/utils/siteBrand.ts'
 import { clearEvents, readTheLog } from './lib/the-log.mjs'
 
@@ -84,6 +86,12 @@ const WAITING = '+233240000097'
 const CODE_PHONE = '+233240000098'
 /* Abroad, so no text can reach it */
 const ABROAD = '+447700900195'
+/* Somebody with a username (#1350): the number we write to, and the ids Meta may know them by, as long as Meta's own */
+const HIDDEN = '+233240000099'
+const ID_ONE = 'GH.13491208655302741918'
+const ID_TWO = 'GH.13491208655302741919'
+const ID_GONE = 'GH.13491208655302741920'
+const GONE = '+233240000090'
 const suffix = randomUUID().slice(0, 6)
 
 /* Meta: every call kept; a number can be made to refuse */
@@ -166,7 +174,7 @@ const log = openSync(LOG, 'a')
 const server = spawn(process.execPath, ['.output/server/index.mjs'], {
   env: {
     ...process.env, NODE_ENV: 'production', PORT: '3000', NUXT_APP_URL: H, NUXT_MESSAGES_LIVE: 'false',
-    NUXT_MESSAGES_ALLOWLIST: [GUEST, GUEST_REFUSED, GUEST_STOP, GUEST_CHAT, PARTNER, STRANGER, TEAM, WAITING, CODE_PHONE, ABROAD].join(','),
+    NUXT_MESSAGES_ALLOWLIST: [GUEST, GUEST_REFUSED, GUEST_STOP, GUEST_CHAT, PARTNER, STRANGER, TEAM, WAITING, CODE_PHONE, ABROAD, HIDDEN, GONE].join(','),
     NUXT_ATTENTION_PHONES: TEAM, NUXT_PUBLIC_BOOKING_OPEN: 'true', NUXT_GROUP_JOIN_CODE: 'true',
     NUXT_SMS_PROVIDER: 'arkesel', NUXT_SMS_API_KEY: 'ci-sms-dummy', NUXT_SMS_SENDER_ID: 'SenchiCI', NUXT_SMS_API_BASE: 'http://localhost:4011',
     NUXT_CONCIERGE_ENABLED: 'true', NUXT_CONCIERGE_API_KEY: 'ci-concierge-dummy', NUXT_CONCIERGE_API_BASE: 'http://localhost:4013', NUXT_CONCIERGE_WHATSAPP_ENABLED: 'true',
@@ -464,6 +472,26 @@ try {
       await sleep(4000)
       check(await suppliersTold() === 1 && news().length === 4, `the suppliers of a change that ended are told once, though the guest already was (${await suppliersTold()})`)
       check(texts(GUEST_CHAT).length === 0, `and no text beside them (${texts(GUEST_CHAT).length})`)
+
+      // The stop is a public hunt that goes ahead (#1338): told once by WhatsApp, and by text only while that is still true
+      const [hunt] = (await db.query(`INSERT INTO hunt_ticket (id, organization_id, product_id, on_date, starts, ends, least, most, decide_at, if_short, rules, status, sold_then, decided_at)
+        SELECT gen_random_uuid(), l.organization_id, l.product_id, l.on_date, '12:30', '14:00', 2, 10, now() - interval '1 minute', 'refund', '{"openHours":1}', 'going', 2, now() FROM booking_line l WHERE l.id = $1 RETURNING id`, [line.id])).rows
+      await db.query(`UPDATE booking SET created_at = created_at - interval '1 hour' WHERE code = $1`, [w.code])
+      const huntNews = () => sent(GUEST_CHAT, 'hunt_news')
+      await boss.send('hunts.tickets', {})
+      await waitFor(() => huntNews().length === 1, 30_000)
+      check(huntNews().length === 1 && values(huntNews()[0])[0] === w.code && values(huntNews()[0])[1].includes(' is on: ') && texts(GUEST_CHAT).length === 0, `it's on, by WhatsApp and not by text (${huntNews().length})`)
+      const covered = async () => (await db.query(`SELECT cover FROM message_log WHERE kind = 'hunt_ticket' AND subject LIKE 'on:' || $1 || ':%' AND channel = 'whatsapp'`, [hunt.id])).rows[0]?.cover
+      const undelivered = () => db.query(`UPDATE message_log SET sent_at = now() - interval '31 minutes' WHERE kind = 'hunt_ticket' AND channel = 'whatsapp'`)
+      await db.query(`UPDATE hunt_ticket SET status = 'refunded' WHERE id = $1`, [hunt.id])
+      await undelivered()
+      // Two of the minute's runs: nothing can be seen of a text that isn't sent
+      await sleep(12_000)
+      check(!await covered() && texts(GUEST_CHAT).length === 0, 'not delivered, and called off since: no text says it is on')
+      await db.query(`UPDATE hunt_ticket SET status = 'going' WHERE id = $1`, [hunt.id])
+      await waitFor(async () => (await covered()) === 'sent', 30_000)
+      check(texts(GUEST_CHAT).length === 1 && texts(GUEST_CHAT)[0].message.includes('is on'), `still true: one text half an hour later (${texts(GUEST_CHAT).length})`)
+      await db.query(`DELETE FROM hunt_ticket WHERE id = $1`, [hunt.id])
     }
     finally {
       met.close()
@@ -505,6 +533,80 @@ try {
   await pay(b5)
   await waitFor(async () => (await logs(b5.code, 'payment_receipt'))[0]?.status === 'held')
   check((await logs(b5.code, 'payment_receipt'))[0]?.status === 'held' && sent(HELD).length === 0 && texts(HELD).length === 0, 'a number not on the allowlist: held, and no text in its place')
+
+  console.log('== STOP from somebody who hides their number (#1350)')
+  // Meta's documented delivered notice for a message sent to a number: the number and their id together, in contacts
+  const delivered = (m, userId) => hook({ contacts: [{ profile: { name: 'Pablo M.' }, wa_id: m.to, user_id: userId }], statuses: [{ id: m.id, status: 'delivered', timestamp: now(), recipient_id: m.to, recipient_user_id: userId, biz_opaque_callback_data: m.biz_opaque_callback_data }] })
+  // What arrives when they write and Meta leaves the number out: their id alone
+  const unseen = (userId, body) => hook({ contacts: [{ profile: { name: 'Pablo M.' }, user_id: userId }], messages: [{ from_user_id: userId, id: `wamid.in.${randomUUID()}`, timestamp: now(), type: 'text', text: { body } }] })
+  const stopRows = async () => (await db.query(`SELECT count(*)::int AS n FROM whatsapp_stop`)).rows[0].n
+  const templates = () => sent(HIDDEN).filter(m => m.template).length
+  const paidByText = () => texts(HIDDEN).filter(t => t.message.includes('paid for')).length
+  const h1 = await book(HIDDEN, [INSTANT], inDays(41))
+  await pay(h1)
+  const wrote = await waitFor(() => sent(HIDDEN, 'payment_receipt')[0])
+  check(!!wrote, 'we write to their number')
+  await delivered(wrote, ID_ONE)
+  await unseen(ID_ONE, 'STOP')
+  await waitFor(async () => await stopRows() === 2, 10_000)
+  check(await stopRows() === 2, `a STOP with no number in it is kept for the number we wrote to as well (${await stopRows()} kept)`)
+  const [wroteBefore, textedBefore] = [templates(), paidByText()]
+  const h2 = await book(HIDDEN, [INSTANT], inDays(42))
+  await pay(h2)
+  await waitFor(() => paidByText() > textedBefore || templates() > wroteBefore, 30_000)
+  check(templates() === wroteBefore && paidByText() === textedBefore + 1, `the next notice to that number isn't sent by WhatsApp: it goes by text (${templates() - wroteBefore} templates, ${paidByText() - textedBefore} texts)`)
+  await unseen(ID_ONE, 'START')
+  await waitFor(async () => await stopRows() === 0, 10_000)
+  check(await stopRows() === 0, 'and START, with no number either, brings it back')
+  // The other order: the STOP comes before we know whose number that id is, and counts once a notice says
+  await unseen(ID_TWO, 'STOP')
+  await waitFor(async () => await stopRows() === 1, 10_000)
+  await delivered(wrote, ID_TWO)
+  check(await stopRows() === 2, `a STOP under an id we then learn the number of counts for the number too (${await stopRows()} kept)`)
+  // From the number itself, Meta sends their id with it: both are cleared, and both are stopped
+  await hook({ messages: [{ from: HIDDEN.slice(1), from_user_id: ID_TWO, id: `wamid.in.${randomUUID()}`, timestamp: now(), type: 'text', text: { body: 'START' } }] })
+  await waitFor(async () => await stopRows() === 0, 10_000)
+  check(await stopRows() === 0, 'START from the number clears their id too')
+  await hook({ messages: [{ from: HIDDEN.slice(1), from_user_id: ID_TWO, id: `wamid.in.${randomUUID()}`, timestamp: now(), type: 'text', text: { body: 'STOP' } }] })
+  await waitFor(async () => await stopRows() === 3, 10_000)
+  check(await stopRows() === 3, `STOP from the number stops both ids we know them by too (${await stopRows()} kept)`)
+  await hook({ messages: [{ from: HIDDEN.slice(1), from_user_id: ID_TWO, id: `wamid.in.${randomUUID()}`, timestamp: now(), type: 'text', text: { body: 'START' } }] })
+  await waitFor(async () => await stopRows() === 0, 10_000)
+  const pairs = JSON.stringify((await db.query(`SELECT * FROM platform_setting WHERE key LIKE 'whatsapp.id:%'`)).rows)
+  check(pairs.includes('whatsapp.id:') && !pairs.includes('240000099') && !pairs.includes('1349120865530274191'), 'what is kept to join them is two keyed hashes, no number or id')
+
+  // What joins them goes with the rest of what is kept of a person: when they're forgotten, and with age
+  const joined = async () => (await db.query(`SELECT count(*)::int AS n FROM platform_setting WHERE key LIKE 'whatsapp.id:%'`)).rows[0].n
+  await hook({ messages: [{ from: GONE.slice(1), from_user_id: ID_GONE, id: `wamid.in.${randomUUID()}`, timestamp: now(), type: 'text', text: { body: 'Hello' } }] })
+  const [had, admins] = [await joined(), adminEmails.split(',')[0].trim()]
+  const forgot = await withTwoStep(db, admins, () => admin('POST', '/api/admin/guests/forget', { q: GONE, expect: { bookings: 0, signups: 0 } }))
+  check(forgot.status === 200 && await joined() === had - 1, `forgotten, what joined their number to Meta's id goes too (${forgot.status}, ${had} then ${await joined()})`)
+  // A STOP is kept for good, so what joins the two must be too: their START comes under Meta's id alone
+  const goneSays = async (body) => hook({ messages: [{ from: GONE.slice(1), from_user_id: ID_GONE, id: `wamid.in.${randomUUID()}`, timestamp: now(), type: 'text', text: { body } }] })
+  await goneSays('STOP')
+  await waitFor(async () => await stopRows() === 2, 10_000)
+  const stillJoined = await joined()
+  const forgotStopped = await withTwoStep(db, admins, () => admin('POST', '/api/admin/guests/forget', { q: GONE, expect: { bookings: 0, signups: 0 } }))
+  check(forgotStopped.status === 200 && await joined() === stillJoined && await stopRows() === 2, `forgotten after a STOP, the STOP and what joins them stay (${forgotStopped.status}, ${stillJoined} then ${await joined()})`)
+  await unseen(ID_GONE, 'START')
+  await waitFor(async () => await stopRows() === 0, 10_000)
+  check(await stopRows() === 0, `so their START, with no number in it, still clears both (${await stopRows()} kept)`)
+  // With age: GONE's pair is refreshed below, the hidden guest's ones are behind a STOP, the rest are old
+  await unseen(ID_ONE, 'STOP')
+  await waitFor(async () => await stopRows() === 3, 10_000)
+  await db.query(`UPDATE platform_setting SET updated_at = now() - interval '25 months' WHERE key LIKE 'whatsapp.id:%'`)
+  await goneSays('Hello again')
+  await boss.send('whatsapp.retention', {})
+  await wakeWorker(db, 'whatsapp.retention')
+  await waitFor(async () => await joined() === 3, 45_000)
+  check(await joined() === 3, `the daily clear-out drops a pair not seen for longer than a guest's details are kept, keeping one seen since and those behind a STOP (${await joined()} left)`)
+  await unseen(ID_ONE, 'START')
+  await waitFor(async () => await stopRows() === 0, 10_000)
+  const templatesAtStart = templates()
+  const h3 = await book(HIDDEN, [INSTANT], inDays(43))
+  await pay(h3)
+  await waitFor(() => templates() > templatesAtStart, 30_000)
+  check(await stopRows() === 0 && templates() > templatesAtStart, `and after a START months later, notices go to their number by WhatsApp again (${await stopRows()} kept, ${templates() - templatesAtStart} sent)`)
 
   console.log('== the calendar\'s messages')
   // Each date below counts from today, and the server's jobs read them by their own today (#1053)
@@ -775,13 +877,15 @@ try {
   check(new Set(alerts().map(m => values(m).join())).size === alerts().length && !JSON.stringify(alerts()).includes(`Wa Guest ${suffix}`) && texts(TEAM).length === 0, 'each once, no guest in any, and no text beside them')
 
   console.log('== a guest writes: the concierge, then a person')
-  await says(GUEST_CHAT, `how much for 3 of us? call me on 024 555 0177, booking SNCH-AB12CD`)
+  await says(GUEST_CHAT, `hi, this is Xanthe Darkwah. how much for 3 of us? call me on 024 555 0177, booking SNCH-AB12CD`)
   await waitFor(() => lastText(GUEST_CHAT).startsWith('That day'), 25_000)
   const lines = sent(GUEST_CHAT).filter(m => m.text).map(m => m.text.body)
   check(lines.length === 2 && lines[0].startsWith('Hello, I\'m an AI helper. What you write here goes to Anthropic') && lines[0].includes('talk to a person'), 'first, that an AI answers, whose, and how to get a person')
   check(lastText(GUEST_CHAT).startsWith('That day is GH₵789.') && lastText(GUEST_CHAT).includes(`${H}/plan/lake-day-out`), `the engine's price and a link to the plan (${lastText(GUEST_CHAT).slice(0, 80)})`)
   const seen = asked.join('\n')
   check(!seen.includes('555 0177') && !seen.includes('AB12CD') && !seen.includes('240000094') && seen.includes('[number removed]') && !seen.includes('change_plan'), 'the model got no number or code, and not the planner\'s screen tool')
+  const inbox = (await db.query(`SELECT messages::text AS words FROM whatsapp_chat ORDER BY created_at DESC LIMIT 20`)).rows.map(x => x.words).join()
+  check(!/Xanthe|Darkwah/.test(seen) && seen.includes('this is [name removed]. how much') && inbox.includes('this is Xanthe Darkwah'), 'nor their name, which the host\'s Inbox keeps for whoever answers (#1201)')
   await hook(message(GUEST_CHAT, { type: 'audio', audio: { id: '1' } }))
   await waitFor(() => lastText(GUEST_CHAT).startsWith('I can\'t listen'), 15_000)
   check(lastText(GUEST_CHAT).startsWith('I can\'t listen to voice notes'), 'a voice note is asked to be typed')
@@ -844,13 +948,36 @@ try {
   const kinds = new Set(named.map(m => m.template.name))
   check(!!BRAND && kinds.size >= 12 && named.every(m => allValues(m).filter(v => v === BRAND).length === 1), `every template sent says the platform's name once (${named.length} messages, ${kinds.size} kinds)`)
   r = await admin('GET', '/api/admin/whatsapp')
-  check(r.status === 200 && r.json.on && r.json.templates.length === 30 && r.json.templates.every(t => t.status === 'NOT_SENT') && !r.text.includes(TOKEN) && !r.text.includes(SECRET), `on, 30 templates not sent yet, no secret (got ${r.status}, ${r.json?.templates?.length})`)
+  // The list in templates.ts, never a number: a new template needs no edit here (#1378)
+  const shown = r.json?.templates?.map(t => t.name) ?? []
+  const missing = TEMPLATE_NAMES.filter(n => !shown.includes(n))
+  check(r.status === 200 && r.json.on && !missing.length && shown.length === TEMPLATE_NAMES.length && r.json.templates.every(t => t.status === 'NOT_SENT') && !r.text.includes(TOKEN) && !r.text.includes(SECRET), `on, the ${TEMPLATE_NAMES.length} templates in templates.ts not sent yet, no secret (got ${r.status}, ${shown.length}${missing.length ? `, without ${missing.join(' ')}` : ''})`)
   r = await admin('POST', '/api/admin/whatsapp/templates', { confirm: true })
   check(r.status === 403 && !Object.keys(listed).length, `sending them to Meta needs two-step sign-in (got ${r.status})`)
 
+  console.log('== the daily clear-out: chats and notices go 30 days after the last message (#1392)')
+  // Two chats by the webhook: one aged with its notice past the 30 days the privacy notice says, the other to just inside them
+  const [oldId, freshId] = [`wamid.in.${randomUUID()}`, `wamid.in.${randomUUID()}`]
+  await hook(message(GUEST_CHAT, { type: 'text', text: { body: 'What can I do on Saturday?' } }, oldId))
+  await hook(message(ABROAD, { type: 'text', text: { body: 'Hello' } }, freshId))
+  await waitFor(async () => (await db.query(`SELECT 1 FROM whatsapp_event WHERE state <> 'processed'`)).rows.length === 0, 30_000)
+  const chatOf = async n => (await db.query(`SELECT count(*)::int AS n FROM whatsapp_chat WHERE contact = $1`, [n])).rows[0].n
+  const noticeOf = async id => (await db.query(`SELECT count(*)::int AS n FROM whatsapp_event WHERE event_key = $1`, [id])).rows[0].n
+  check(await chatOf(GUEST_CHAT) === 1 && await chatOf(ABROAD) === 1 && await noticeOf(oldId) === 1 && await noticeOf(freshId) === 1, 'two chats and their notices are kept')
+  await db.query(`UPDATE whatsapp_chat SET last_guest_at = now() - interval '31 days' WHERE contact = $1`, [GUEST_CHAT])
+  await db.query(`UPDATE whatsapp_chat SET last_guest_at = now() - interval '29 days' WHERE contact = $1`, [ABROAD])
+  await db.query(`UPDATE whatsapp_event SET received_at = now() - interval '31 days' WHERE event_key = $1`, [oldId])
+  await db.query(`UPDATE whatsapp_event SET received_at = now() - interval '29 days' WHERE event_key = $1`, [freshId])
+  const job = await boss.send('whatsapp.retention', {})
+  await wakeWorker(db, 'whatsapp.retention')
+  const ran = await waitFor(async () => (await db.query(`SELECT state, output FROM pgboss.job WHERE id = $1 AND state IN ('completed', 'failed', 'retry')`, [job])).rows[0], 60_000)
+  check(ran?.state === 'completed', `the clear-out runs through (${ran?.state}${ran?.state === 'completed' ? '' : `: ${ran?.output?.message}`})`)
+  check(await chatOf(GUEST_CHAT) === 0 && await noticeOf(oldId) === 0, 'a chat 31 days quiet is deleted, and its notice')
+  check(await chatOf(ABROAD) === 1 && await noticeOf(freshId) === 1, 'one 29 days quiet is kept, and its notice')
+
   console.log('== nothing about anyone in the log, the audit rows or the notices')
   const out = readFileSync(LOG, 'utf8').slice(logFrom)
-  const people = /24 ?000 ?009[1-8]|20 ?555 ?019[12]|555 0177/
+  const people = /24 ?000 ?009[0-9]|20 ?555 ?019[12]|555 0177|1349120865530274191/
   check(!people.test(out) && !out.includes(TOKEN) && !out.includes('blurgh') && !out.includes(`Wa Guest ${suffix}`), 'server log')
   const trail = JSON.stringify((await db.query(`SELECT details, target_id FROM audit_log WHERE category = 'messages' AND created_at > now() - interval '15 minutes'`)).rows)
   check(!people.test(trail) && !trail.includes('blurgh'), 'audit rows')
@@ -871,7 +998,7 @@ finally {
   if (server.exitCode === null) server.kill('SIGKILL')
   closeSync(log)
   const list = [...codes]
-  const people = [GUEST, GUEST_REFUSED, GUEST_STOP, GUEST_CHAT, PARTNER, HELD, STRANGER, TEAM, WAITING, CODE_PHONE]
+  const people = [GUEST, GUEST_REFUSED, GUEST_STOP, GUEST_CHAT, PARTNER, HELD, STRANGER, TEAM, WAITING, CODE_PHONE, HIDDEN, ID_ONE, ID_TWO, GONE, ID_GONE]
   await db.query(`DELETE FROM message_log WHERE booking_id IS NULL`)
   await db.query(`DELETE FROM group_join_code WHERE created_at > now() - interval '1 hour'`)
   await db.query(`DELETE FROM interest_signup WHERE theme_id IN (SELECT id FROM theme WHERE slug = $1)`, [OCCASION])
@@ -883,6 +1010,7 @@ finally {
   await db.query(`DELETE FROM whatsapp_event`)
   await clearEvents(db, `booking_code LIKE 'AAWA-%'`)
   await db.query(`DELETE FROM whatsapp_stop`)
+  await db.query(`DELETE FROM platform_setting WHERE key LIKE 'whatsapp.id:%'`)
   if (list.length) {
     await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [list])
     for (const t of ['payment_refund', 'hold', 'weather_change', 'payment']) await db.query(`DELETE FROM ${t} WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [list])

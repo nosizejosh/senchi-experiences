@@ -154,9 +154,16 @@ async function numberFor (row: { bookingId: string | null, lineId: string | null
         ? await db.execute(sql`select pp.whatsapp_contact as phone from gate_ask a join product p on p.id = a.product_id join partner_profile pp on pp.organization_id = p.supplier_organization_id where a.id = ${id}::uuid and a.stopped_at is null and a.ends_at > now()`)
         : row.kind === 'occasion_open'
         ? await db.execute(sql`select phone from interest_signup where id = ${id}::uuid and forgotten_at is null`)
+        : row.kind === 'guide_open'
+        // Whoever asked about a place on the guide, unless forgotten since (#1128)
+        ? await db.execute(sql`select phone from guide_wait where id = ${id}::uuid and forgotten_at is null`)
         : row.kind === 'tip_news'
         // Whoever sent the tip, unless their number was forgotten since (#1110)
         ? await db.execute(sql`select s.contact as phone from tip t join tip_spotter s on s.id = t.spotter_id where t.id = ${id}::uuid`)
+        : row.kind === 'tip_late'
+        // The same, while one of the tips it is about still waits: once they are answered, the answer goes instead (#1375)
+        ? await db.execute(sql`select s.contact as phone from tip f join tip_spotter s on s.id = f.spotter_id where f.id = ${id}::uuid
+            and exists (select 1 from tip t where t.spotter_id = f.spotter_id and t.verdict is null and t.asking is null and (t.received_at at time zone 'UTC')::date = (f.received_at at time zone 'UTC')::date)`)
         : row.kind.startsWith('plan_')
           ? await db.execute(sql`select phone from group_member where id::text = any(string_to_array(${row.subject}, ':')) and left_at is null union select phone from group_ask where id = ${id}::uuid`)
         : row.audience === 'partner'
@@ -191,7 +198,7 @@ export async function coverBySms (logId: string): Promise<string> {
     throw err
   }
   // Replied STOP since: nothing goes in place of a message that isn't about their booking (#715)
-  if (phone && (row.kind === 'occasion_open' || row.kind === 'tip_news') && await hasStopped(phone)) phone = null
+  if (phone && (OPENING_KINDS.includes(row.kind) || row.kind === 'tip_news' || row.kind === 'tip_late') && await hasStopped(phone)) phone = null
   const r = phone ? await sendSms(phone, gsmText(row.text), nameOf(row)) : { status: 'no_address' as const, error: 'The number changed, was removed or replied STOP' }
   await db.update(messageLog).set({ cover: r.status, ...(r.status === 'failed' ? {} : { coverText: null }) }).where(eq(messageLog.id, logId))
   await auditMessage({ bookingId: row.booking_id, code: row.code ?? '', audience: row.audience, kind: row.kind, subject: row.subject }, 'sms', r.status, r.error)
@@ -219,7 +226,7 @@ export async function applyStatus (e: { id: string, ref: string | null, status: 
       return `${row.kind}: they turned these off`
     }
     // An occasion that opened can wait for the sweep, which checks that it still may go (#715)
-    return row.kind === 'occasion_open' ? `${row.kind}: not delivered` : coverBySms(row.id)
+    return OPENING_KINDS.includes(row.kind) ? `${row.kind}: not delivered` : coverBySms(row.id)
   }
   const rank: Record<string, number> = { sending: 0, unclear: 0, failed: 1, sent: 1, delivered: 2, read: 3 }
   if (!(e.status in rank) || e.status === 'failed' || rank[e.status]! <= (row.status === 'failed' && row.retry ? 0 : rank[row.status] ?? 9)) {
@@ -235,8 +242,11 @@ export async function applyStatus (e: { id: string, ref: string | null, status: 
   return `${row.kind}: ${e.status}`
 }
 
+/** Something somebody asked to hear about can be booked: an occasion (#715), a place on the guide (#1128). Not about a booking, so a STOP ends them, and a text in place of one waits for the sweep, which looks whether it still may go */
+const OPENING_KINDS: readonly string[] = ['occasion_open', 'guide_open']
+
 /** Worth a text soon when it hasn't arrived: an ask's clock is running, or it is about today */
-export const URGENT_KINDS = ['partner_ask', 'trip_today', 'weather_alert', 'weather_move_answer', 'weather_change', 'partner_move', 'partner_change', 'team_alert', 'partner_chase', 'driver_ask', 'driver_details', 'duty_page', 'trip_news'] as const
+export const URGENT_KINDS = ['partner_ask', 'trip_today', 'weather_alert', 'weather_move_answer', 'weather_change', 'partner_move', 'partner_change', 'team_alert', 'partner_chase', 'driver_ask', 'driver_details', 'duty_page', 'trip_news', 'hunt_ticket'] as const
 
 export interface CoverTimes {
   /** Minutes an urgent message may wait to be delivered before its text goes */
@@ -253,7 +263,8 @@ export interface CoverTimes {
  * trying and tells us nothing); and a text the provider refused, tried again
  * less and less often. An ask, a move or a change already answered or out of
  * time, or a call to whoever is on duty that somebody took, gets none, nor does an
- * occasion that closed again, a driver who changed since or one asked for and given.
+ * occasion that closed again, a driver who changed since or one asked for and given,
+ * nor a hunt said to be on, or moved, that has been called off or has started since.
  * A call's text goes half way to the next person's turn, so it is still theirs to take.
  * Words kept for cover go after two days.
  */
@@ -266,7 +277,7 @@ export async function sweepCovers (t: CoverTimes): Promise<string[]> {
       or (m.cover is null and m.status = 'sent' and ${urgent} and m.sent_at < now() - make_interval(mins => ${t.urgentMinutes}))
       or (m.cover is null and m.status = 'sent' and m.kind = 'duty_page' and m.sent_at < now() - (select make_interval(secs => c.wait_minutes * 30) from duty_call c where c.id::text = split_part(m.subject, ':', 1)))
       or (m.cover is null and m.status = 'sent' and ${t.daytime} and m.sent_at < now() - make_interval(hours => ${t.laterHours}))
-      or (m.cover is null and m.status = 'failed' and m.kind = 'occasion_open')
+      or (m.cover is null and m.status = 'failed' and m.kind in ('occasion_open', 'guide_open'))
       or (m.cover = 'failed' and m.updated_at < now() - greatest(interval '5 minutes', (now() - m.created_at) / 4)))
       and (m.kind not in ('partner_ask', 'partner_chase') or exists (select 1 from booking_line l where l.id = m.line_id and l.status = 'requested' and (l.partner_due_at is null or l.partner_due_at > now())))
       and (m.kind <> 'partner_move' or exists (select 1 from booking_line l join booking b on b.id = l.booking_id where l.id = m.line_id and l.move_answer is null and l.on_date > current_date and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid')
@@ -276,7 +287,11 @@ export async function sweepCovers (t: CoverTimes): Promise<string[]> {
       and (m.kind <> 'driver_details' or exists (select 1 from trip_driver d join booking_line l on l.id = d.booking_line_id where m.subject = l.id::text || ':' || d.version::text || ':' || l.on_date::text))
       and (m.kind <> 'driver_ask' or exists (select 1 from booking_line l where l.id = m.line_id and l.status in ('held', 'quoted', 'accepted') and not exists (select 1 from trip_driver d where d.booking_line_id = l.id)))
       and (m.kind <> 'gate_ask' or ${t.daytime} and exists (select 1 from gate_ask a where a.id::text = m.subject and a.stopped_at is null and a.used_at is null and a.ends_at > now()))
+      and (m.kind <> 'hunt_ticket' or case when m.subject like 'on:%'
+        then exists (select 1 from hunt_ticket h where h.id::text = split_part(m.subject, ':', 2) and h.status = 'going' and (h.on_date + h.starts::time) at time zone 'UTC' > now())
+        else not exists (select 1 from hunt_ticket_booking x join hunt_ticket_booking y on y.ticket_id = x.ticket_id and y.booking_id = x.booking_id and y.created_at > x.created_at where x.id::text = m.subject) end)
       and (m.kind <> 'occasion_open' or ${t.daytime} and exists (select 1 from interest_signup i join theme t on t.id = i.theme_id where i.id::text = split_part(m.subject, ':', 1) and i.forgotten_at is null and t.opened_at is not null))
+      and (m.kind <> 'guide_open' or ${t.daytime} and exists (select 1 from guide_wait w join guide_page g on g.id = w.page_id where w.id::text = split_part(m.subject, ':', 1) and w.forgotten_at is null and g.opened_at is not null))
     limit 50`)).rows as Array<{ id: string }>
   const out: string[] = []
   for (const r of rows) out.push(await coverBySms(r.id))

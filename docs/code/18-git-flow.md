@@ -7,10 +7,10 @@ Decisions D28 (the flow) and D29 (what runs itself). Sourcetree's git-flow setti
 | Step | Who | How |
 | --- | --- | --- |
 | Branch, commits, pull request, "Closes #n" | Site chat (Claude Code) | Pushes `feature/<issue>-<name>`, opens the pull request into `develop` |
-| Checks | GitHub Actions | Build and unit tests, docs guard, migration guard; the full smoke test with the label `smoke`, on releases and at night (D423) |
+| Checks | The chat, then GitHub Actions | `node scripts/ready.mjs` on the chat's machine before ready; on GitHub the docs and migration guards at ready, CI at a chain's tip and on releases, the full smoke test on releases (D522) |
 | Review and merge | **Josh** | GitHub (works on the phone) → the pull request → **Merge pull request** (only merge commits are possible). The Site chat cannot merge |
-| Database migration | GitHub Actions (`migrate.yml`) | Runs on every change to `develop` that touches migrations or the schema |
-| Deploy to staging | Railway | Deploys `develop` once all checks pass ("Wait for CI") |
+| Database migration | GitHub Actions (`migrate.yml`) | Runs on every change to `develop` that touches `supabase/`, `seeds/` or the seed script |
+| Deploy to staging | Railway | Deploys every push to `develop`, after the migration where there is one ("Wait for CI") |
 | Issue closed, branch deleted | GitHub | Automatic on merge |
 | Release branch and notes | Site chat | Opens `release/X.Y.Z` → `master` with the version bump and `docs/releases.md` entry |
 | Merge the release | **Josh** | Same as any pull request |
@@ -52,18 +52,31 @@ Decisions D28 (the flow) and D29 (what runs itself). Sourcetree's git-flow setti
 - **The description** says "Closes #n" (D26) and lists what changed. Its **Proof** section shows that it works (D86): the commands run with their result lines, red-first evidence for any new check, screenshots for UI, and the test-plan sections run on the production build. The docs guard (`scripts/pr-guard.mjs`) fails a ready pull request whose Proof is empty or still the placeholder; docs-only pull requests are exempt. The same guard fails a pull request into `master` that isn't from `release/*` or `hotfix/*`, a ready one whose Test plan sections are empty, and decision numbers that repeat or go backwards (D87). Locally: `node scripts/pr-guard.mjs --body-file body.md --base-sha origin/develop --base develop --head <branch>`. A migration needs no manual step: it applies when the pull request merges (D29). It must only add; the migration guard fails anything that drops, renames, retypes or truncates unless Josh adds the label `destructive-migration-approved`.
 - **A second pair of eyes (D89).** A feature or one-way-door pull request gets a fresh review (`.claude/skills/fresh-review`) and a verify run on the production build (`.claude/skills/verify`) before it's marked ready; Proof's "Fresh review" line reports what was found and done. Both run in the Claude session and use no GitHub minutes.
 - **What's new (D93, D379).** A pull request that changes something a person can do adds a file of its own, `docs/unreleased/<issue>-<short-title>.md` ([how](../unreleased/README.md)). Two pull requests never touch the same lines, so merging one no longer puts the others in conflict (#799), and files that arrive on `develop` while a release is open stay for the next one. The docs guard checks each file's name, groups and readers. **Test-plan numbers** (`numbers.json`) and the shared docs pages can still conflict; keep to your own block.
-- **CI must be green:** build and unit tests, docs guard, migration guard, and the full smoke test where it ran.
-- **Drafts first, to save GitHub minutes (D68).** Open the pull request as a draft while still pushing; mark it **Ready for review** when it's done. A newer push cancels the run it replaces. The full smoke test runs only where it is asked for (below). Josh merges only once **All checks passed** is green (below).
+- **All checks passed must be green** (below).
+- **Drafts first, to save GitHub minutes (D68, D522).** Open the pull request as a draft and push to it freely: that runs nothing. Mark it **Ready for review** once, when `node scripts/ready.mjs <number>` is green and its lines are in Proof.
 
 ## Merges wait for the checks (D357, #881)
 
 Twice in two days a pull request was merged while its smoke test was still running, and broke `develop` for all the others (#771, #878). So a merge now waits for one status, **All checks passed**.
 
-- **Who says it:** `scripts/merge-gate.mjs`: yellow when a pull request is marked ready, then green or red once `build-and-test`, `docs-guard` and `migration-guard` have all answered, and the full smoke test where it was asked for (D423). Red says which one. CI and the guards answer again each time they run, so emptying the Proof or taking off a label turns a green one red, and putting it right turns it back. One name for everything: a new smoke group is waited for by itself, and a new workflow is added in that script, never in GitHub's settings.
-- **Only docs changed:** the guards answer for it in about a minute; the smoke test and CI don't run (D68).
-- **No status yet:** a draft; a pull request pointed at another branch until it is pointed at `develop` (push, or close and reopen it); and those that were already open when this was turned on (the same).
-- **After a red check:** push a fix, or **Re-run failed jobs** on the smoke test; the last job then answers again. A check that failed for a known unsteady reason is re-run, never merged past.
-- **Yellow with nothing running:** a check was cancelled or lost its machine. Its name is in the status: re-run that one, and it answers.
+- **What it asks (D522),** written in the status and in the log (`scripts/merge-gate.mjs`):
+
+| Pull request | Asked for |
+| --- | --- |
+| Any | The docs guard's pass, which includes the migration guard when `supabase/` changed; and a **Proof** that shows `node scripts/ready.mjs <its number>` green: the unit suite, lint, `db:generate`, the types, the docs guard and the trial merge, in the script's own words |
+| A tip (label `tip`) | That, and CI, which has the guards in it |
+| Label `smoke` | That, and the full smoke test |
+| `release/*`, `hotfix/*` | CI and the full smoke test. They run what `ready.mjs` does, so Proof needs no such lines |
+| Only docs changed | The guards alone |
+| Dependabot's | CI, so it needs the label `tip`: nobody ran anything on it here |
+
+- **Yellow** from when CI starts until everything asked for has answered; red says what is missing. What has started on a commit counts: taking a label off hides no failure.
+- **No status:** a draft, a pull request pointed at another branch until it is pointed at `develop`, or **a push after ready**, which runs nothing. Make the pull request a draft and mark it ready again (**Convert to draft** is under the reviewers on the right); the guards then answer for the new commit. A tip, a release and a hotfix run again on each push.
+- **Put the label `tip` on a draft, then mark it ready.** On one that is ready already, the green from the guards stands until CI has started: wait for the yellow before merging, and keep auto-merge off.
+- **Green, "run on an older commit":** Proof's `ready.mjs` lines name another commit than the one that merges. Right for a chain, whose tip the Site chat proved after the merges; anywhere else, run it again.
+- **Red for the description or a label:** put it right, then the status's **Details → Re-run jobs**. The guards read the description and the labels as they are now.
+- **Red for code:** a fix, pushed as above. A check that failed for a known unsteady reason is re-run, never merged past.
+- **Yellow with nothing running:** a check was cancelled or lost its machine. Open the status's **Details** and re-run what didn't finish; it answers.
 - **The release's back-merge** is pushed by `release.yml`, not merged in a pull request: it puts the status on its own commit first, since that commit holds what passed on the release's own pull request. If GitHub refuses the push, or there is a conflict, it opens a pull request from `back-merge/…` for the Site chat to finish. Watch the first release after this is turned on.
 
 **Turning it on (Josh, once, when the pull request for #881 and #849 are merged):**
@@ -71,7 +84,7 @@ Twice in two days a pull request was merged while its smoke test was still runni
 1. GitHub → the repository → **Settings → Rules → Rulesets → New ruleset → New branch ruleset**.
 2. Name `Merges wait`, **Enforcement status**: Active. Leave the **Bypass list** empty.
 3. **Target branches → Add target → Include by pattern**: `develop`. Add `master` only after the next release: until then `master` holds the old workflows, which never give the status, and an urgent fix would be stuck.
-4. Tick **Require status checks to pass**. Under it, **Add checks**, type `All checks passed` and choose it (if it isn't offered, press + to add it as typed). Leave **Require branches to be up to date** unticked: it would run the smoke test again on every open pull request after each merge. Leave **Restrict deletions** and **Block force pushes** ticked, as they come, and everything else unticked.
+4. Tick **Require status checks to pass**. Under it, **Add checks**, type `All checks passed` and choose it (if it isn't offered, press + to add it as typed). Leave **Require branches to be up to date** unticked: every open pull request would have to be made ready again after each merge. Leave **Restrict deletions** and **Block force pushes** ticked, as they come, and everything else unticked.
 5. **Create**.
 6. **Settings → General → Pull Requests**: tick **Allow auto-merge**. On a pull request, **Enable auto-merge** then merges it by itself when the status turns green.
 
@@ -79,17 +92,22 @@ Twice in two days a pull request was merged while its smoke test was still runni
 
 To merge in an emergency, set the ruleset to **Disabled**, merge, and set it back.
 
-## When the full smoke test runs (D423, #1134)
+## What runs on GitHub (D522, #1395)
 
-| Where | When |
-| --- | --- |
-| A pull request into `develop` | Only with the label **`smoke`**: on the right of the pull request, **Labels** → `smoke`. The status turns yellow and waits about 25 minutes; on one that was green, wait for the yellow before merging. Without it, CI and the guards answer |
-| `release/*` and `hotfix/*` | Always, unless only docs changed |
-| `develop`, at 01:23 GMT | Unless this code, docs aside, has passed already. A red night opens an issue, **The nightly smoke test is red on develop** |
+| When | What runs | Billed |
+| --- | --- | --- |
+| A push to a draft, or to a pull request that isn't a tip | Nothing | 0 |
+| Marked ready, or opened ready | The guards, in one job | 1 |
+| The label `tip`, and each push to a ready tip | CI: the guards, then advisories, lint, the build and that it starts, types and unit tests | about 7 |
+| `release/*` and `hotfix/*` once ready, and the label **`smoke`** when Josh asks | CI and the full smoke test, about 25 minutes to wait for | about 160 |
+| A push to `develop` or `master` | The database migration and the catalogue seeds, only when `supabase/`, `seeds/` or `scripts/seed-catalogue.mjs` changed; on `master`, the release | 2 |
 
-- **A chain:** the Site chat puts the label on the last pull request, once, when the order is settled. That branch holds all the others, so its run tests what `develop` will be, and the night after is skipped.
-- **Taking the label off** stops the next push from running it. What has started on this commit still counts, so a failed group stays red until a new push. Put on by mistake: Actions → the run → **Cancel**, take the label off, and push again.
-- **A pull request that needs the running site to be proved** (money, sign-in, a new smoke step, many guest pages): label it, or run its steps with `node scripts/smoke-step.mjs` and paste them into Proof.
+A job that isn't wanted is skipped by its own `if`, which bills nothing. Only docs changed: the full smoke test never runs, and CI stops after the guards (D68). By the clock, only the nightly backup and Monday's security scan run.
+
+- **A chain:** the Site chat proves the tip on its own machine (`.claude/skills/merge-chain`), then labels it `tip`, once, when the order is settled. That branch holds all the others, so CI there tests what `develop` will be.
+- **A pull request merged by itself** has had no production build and no `npm audit` unless its chat ran them, since `ready.mjs` runs neither. It is its own tip: label it `tip`.
+- **What waits for the release:** a fault only the running site shows, that the chat's own smoke steps and the chain's missed. So leave time between a release's first run and its merge.
+- **The label `smoke`**, put on by mistake: Actions → the run → **Cancel**, take the label off, and push again.
 
 ## Migrations in a chain (D424, #1133)
 
@@ -114,7 +132,7 @@ If a release ever needs re-running (say a step failed): GitHub → Actions → R
 
 ## Deploys
 
-Railway deploys the branch set in the service's settings, after the checks pass ("Wait for CI"). Until go-live, the single Railway environment is staging and follows `develop` (D28), and `migrate.yml` migrates its database. At go-live a production environment follows `master`, with its own database and its own migration job (#419); the `develop` environment stays as staging for testers (D118, `40-staging.md`).
+Railway deploys the branch set in the service's settings. With "Wait for CI" on it holds a deploy until the workflows on that commit have passed; since D522 the only one on `develop` is the migration, and a commit with none deploys at once, as every release's back-merge always has. So code merged seconds after a migration can start while that migration is still running: staging may answer with errors for a minute or two. After merging a migration, wait for **Migrate database** to go green before the next merge. Until go-live, the single Railway environment is staging and follows `develop` (D28), and `migrate.yml` migrates its database. At go-live a production environment follows `master`, with its own database and its own migration job (#419); the `develop` environment stays as staging for testers (D118, `40-staging.md`).
 
 ## GitHub Actions minutes
 
@@ -124,9 +142,21 @@ The repository is private on GitHub Free: **2,000 Actions minutes a month**, res
 
 **Interim (D73).** The repository is public until 1 January 2027, so checks run free. Fork pull requests need approval before their workflows run (Settings → Actions → General). No secrets are in the repository; keys stay in Railway and GitHub secrets.
 
-**For good (D68, D423).** A newer push cancels the run it replaces. The full smoke test, about 155 minutes, runs once per chain, on releases, and on nights with new code. Chats open pull requests as drafts and mark them ready when done.
+**For good (D68, D522).** What runs, and what each costs, is in "What runs on GitHub" above. The spending limit stays at US$0: GitHub never charges, it stops the workflows when the minutes are gone.
 
-**What is left is CI and the guards:** 4 to 6 minutes and about 2 on every push. In the week of 22 December that alone came to some 5,500, against 2,000 a month, so fewer pushes matter as much as fewer smoke runs.
+**What a month comes to**, from the pace of December 2026 (4 to 31 December, and its busiest week, 25 to 31 December, as if every week were that one):
+
+| | December's pace | Its busiest week's |
+| --- | --- | --- |
+| Full smoke test, 155 each | 7.6 releases: 1,180 | 4.3 releases: 670 |
+| CI at tips and releases, 7 each | 11 and 7.6: 130 | 35 and 4.3: 275 |
+| The guards, once when ready | 580 | 1,085 |
+| The guards again, for each pull request in a chain | 130 | 400 |
+| Migrations and seeds, 2 each | 280 | 515 |
+| Backup, security scan, release, AI desk tests | 110 | 110 |
+| **Total** | **about 2,400** | **about 3,000** |
+
+Before D522 it was about 16,000 by #1395's count. It is still over 2,000 at either pace, so the number of releases and of pull requests matters: with 4 releases a month, December's pace is about 1,800; the busiest week's stays at 3,000, mostly guards. A release whose first run fails costs a second one.
 
 **Back to private on 1 January 2027** (a scheduled reminder sends these steps):
 1. Actions tab: wait until nothing is running.
@@ -134,5 +164,5 @@ The repository is private on GitHub Free: **2,000 Actions minutes a month**, res
 3. Settings → Actions → General: leave "Run workflows from fork pull requests" unticked.
 4. github.com/settings/billing/usage: Actions close to 0 of 2,000 for January.
 
-**Watch it monthly.** On the 15th, check the usage page: more than 1,000 minutes by then means the month will run out; tell the Site chat. If minutes run out again mid-month: chats run lint, unit tests, the build and the smoke scripts locally and list the results in the pull request; don't merge pull requests that add migrations (they wouldn't reach the database); re-run the checks once minutes are back. Paying for extra minutes (about US$0.008 a minute on Linux) or a self-hosted runner are the other ways out.
+**Watch it monthly.** On the 15th, check the usage page: more than 1,000 minutes by then means the month will run out; tell the Site chat. If minutes run out again mid-month, migrations, **the nightly production backup and its alert**, and the security scan stop too, and a label put on a green pull request leaves it green with CI never run. Then: chats run lint, unit tests, the build and the smoke scripts locally and list the results in the pull request; don't merge pull requests that add migrations (they wouldn't reach the database); re-run the checks once minutes are back; and releases wait, since nothing else runs the full smoke test. Paying for extra minutes (about US$0.008 a minute on Linux) or a self-hosted runner are the other ways out.
 

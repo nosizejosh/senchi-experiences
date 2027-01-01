@@ -86,4 +86,4 @@ jobs:
           fi
           gh pr create --base develop --head "$branch" \
             --title "Back-merge v${{ steps.v.outputs.version }} into develop" \
-            --body "The release workflow could not merge master into develop by itself. The Site chat merges develop into this branch, settles any conflict, fills in the pull request template and pushes; that push starts the checks. Merge with a merge commit."
+            --body "The release workflow could not merge master into develop by itself. The Site chat merges develop into this branch, settles any conflict, fills in the pull request template and pushes, then adds the label \`tip\`, which starts CI (D522). Merge with a merge commit."

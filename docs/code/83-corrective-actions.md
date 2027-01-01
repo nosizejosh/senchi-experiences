@@ -55,7 +55,7 @@ All sys-admins only, under `/api/admin/corrective-actions`.
 | `GET`, `POST /answers` | The concierge's answers marked wrong in one saved chat |
 | `GET`, `PUT /owners` | Who has which kind (two-step sign-in) |
 
-What opens one is the settings group `rules.corrective-actions`, on the settings' own route.
+What opens one is the settings group `rules.corrective-actions`, on the settings' own route. A scout's pack that fails its test is the exception: `failedOpens`, in `rules.pack-checks` (D490).
 
 ## Checks
 

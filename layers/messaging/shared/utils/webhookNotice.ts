@@ -10,6 +10,8 @@ export interface MessageNotice {
   key: string
   /** +233…, or Meta's id when the number is hidden */
   from: string
+  /** Meta's id for them, when the message carries their number too (#1350) */
+  userId?: string
   text: string | null
   /** A tapped button's payload */
   payload: string | null
@@ -35,37 +37,59 @@ function readParts(type: string, m: Record<string, unknown>): Pick<MessageNotice
   return {}
 }
 
-/** The notices for our own number; another number's on the same account are not ours to answer */
-export function readNotices(payload: unknown, phoneNumberId: string): Notice[] {
+/** The changes for our own number; another number's on the same account are not ours to answer */
+function ourChanges(payload: unknown, phoneNumberId: string): Record<string, unknown>[] {
   const p = obj(payload)
   if (p.object !== 'whatsapp_business_account') return []
+  return list(p.entry).flatMap(entry => list(entry.changes))
+    .filter(change => change.field === 'messages' && str(obj(obj(change.value).metadata).phone_number_id) === phoneNumberId)
+    .map(change => obj(change.value))
+}
+
+const phoneOf = (v: unknown) => /^\d{8,15}$/.test(str(v) ?? '') ? `+${str(v)}` : null
+
+/** A number and Meta's id for one person */
+export interface IdPair { number: string, userId: string }
+
+/** Wherever a notice carries both (#1350): the contacts beside a message or a delivery notice, and a message itself */
+export function readIdPairs(payload: unknown, phoneNumberId: string): IdPair[] {
+  const pairs = new Map<string, string>()
+  for (const v of ourChanges(payload, phoneNumberId)) {
+    const seen = [...list(v.contacts).map(c => [c.wa_id, c.user_id]), ...list(v.messages).map(m => [m.from, m.from_user_id])]
+    for (const [phone, id] of seen) {
+      const number = phoneOf(phone)
+      const userId = str(id)
+      if (number && userId && /^[A-Z]{2}\.[A-Za-z0-9.]{5,128}$/.test(userId)) pairs.set(userId, number)
+    }
+  }
+  return [...pairs].map(([userId, number]) => ({ number, userId }))
+}
+
+export function readNotices(payload: unknown, phoneNumberId: string): Notice[] {
   const out: Notice[] = []
-  for (const entry of list(p.entry)) {
-    for (const change of list(entry.changes)) {
-      const v = obj(change.value)
-      if (change.field !== 'messages' || str(obj(v.metadata).phone_number_id) !== phoneNumberId) continue
-      for (const s of list(v.statuses)) {
-        const id = str(s.id)
-        const status = str(s.status)
-        if (!id || !status || !['sent', 'delivered', 'read', 'failed'].includes(status)) continue
-        const err = list(s.errors)[0]
-        const at = Number(s.timestamp)
-        out.push({ kind: 'status', key: `${id}:${status}`, id, ref: str(s.biz_opaque_callback_data), status, code: err ? Number(err.code) || null : null, title: err ? str(err.title) ?? str(err.message) : null, at: at > 0 ? new Date(at * 1000).toISOString() : null })
-      }
-      for (const m of list(v.messages)) {
-        const id = str(m.id)
-        const phone = str(m.from)
-        const from = phone && /^\d{8,15}$/.test(phone) ? `+${phone}` : str(m.from_user_id)
-        const type = str(m.type)
-        // A reaction, a deleted message or a changed number asks for no answer
-        if (!id || !from || !type || ['reaction', 'system', 'revoke', 'edit'].includes(type)) continue
-        const button = obj(m.button)
-        const inter = obj(m.interactive)
-        const picked = obj(inter.button_reply ?? inter.list_reply)
-        const text = type === 'text' ? str(obj(m.text).body) : type === 'button' ? str(button.text) : type === 'interactive' ? str(picked.title) : null
-        const payloadOf = type === 'button' ? str(button.payload) : type === 'interactive' ? str(picked.id) : null
-        out.push({ kind: 'message', key: id, from, text, payload: payloadOf, media: ['text', 'button', 'interactive'].includes(type) ? null : type, contextId: str(obj(m.context).id), ...readParts(type, m) })
-      }
+  for (const v of ourChanges(payload, phoneNumberId)) {
+    for (const s of list(v.statuses)) {
+      const id = str(s.id)
+      const status = str(s.status)
+      if (!id || !status || !['sent', 'delivered', 'read', 'failed'].includes(status)) continue
+      const err = list(s.errors)[0]
+      const at = Number(s.timestamp)
+      out.push({ kind: 'status', key: `${id}:${status}`, id, ref: str(s.biz_opaque_callback_data), status, code: err ? Number(err.code) || null : null, title: err ? str(err.title) ?? str(err.message) : null, at: at > 0 ? new Date(at * 1000).toISOString() : null })
+    }
+    for (const m of list(v.messages)) {
+      const id = str(m.id)
+      const phone = phoneOf(m.from)
+      const userId = str(m.from_user_id)
+      const from = phone ?? userId
+      const type = str(m.type)
+      // A reaction, a deleted message or a changed number asks for no answer
+      if (!id || !from || !type || ['reaction', 'system', 'revoke', 'edit'].includes(type)) continue
+      const button = obj(m.button)
+      const inter = obj(m.interactive)
+      const picked = obj(inter.button_reply ?? inter.list_reply)
+      const text = type === 'text' ? str(obj(m.text).body) : type === 'button' ? str(button.text) : type === 'interactive' ? str(picked.title) : null
+      const payloadOf = type === 'button' ? str(button.payload) : type === 'interactive' ? str(picked.id) : null
+      out.push({ kind: 'message', key: id, from, ...(phone && userId ? { userId } : {}), text, payload: payloadOf, media: ['text', 'button', 'interactive'].includes(type) ? null : type, contextId: str(obj(m.context).id), ...readParts(type, m) })
     }
   }
   return out
@@ -76,6 +100,9 @@ export function stopWord(text: string | null | undefined): 'stop' | 'start' | nu
   const w = (text ?? '').trim().toLowerCase().replace(/[.!]+$/, '')
   return w === 'stop' || w === 'unsubscribe' ? 'stop' : w === 'start' ? 'start' : null
 }
+
+/** A chat and Meta's notices go this long after the last message, as the privacy notice says (D302). A fixed promise, not the AI helper's setting */
+export const CHAT_KEEP_DAYS = 30
 
 /** The site's own lines in a chat (D302): never the model's */
 export const CHAT_LINES = {

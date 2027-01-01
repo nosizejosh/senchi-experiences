@@ -1,0 +1,1 @@
+ALTER TABLE "field_photo" ADD COLUMN "host_may_keep" boolean DEFAULT false NOT NULL;

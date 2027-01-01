@@ -135,6 +135,14 @@ On the sky of Lake day-out's planner, concierge on.
 
 **Expected:** the Book sheet lists the stops as on the sky, the added one included, with the dock's total, and asks for your name, phone and the terms as always. The concierge played no part in this step.
 
+### C13. Names are taken out, places aren't · 4 min · guest
+**Steps:**
+1. In a new private window, on Lake day-out's planner, type `This is Ama Mensah. Is Akosombo nice for my wife Xanthe?` and send.
+2. Type `Do you know my name?` and send.
+3. Type `my friend may come from Kwame Nkrumah Circle, is that far?` and send.
+
+**Expected:** 1: the reply is about Akosombo, and has neither name in it nor the words "name removed". 2: it doesn't say Ama or Mensah. 3: it answers about the journey, or says it doesn't know and offers a person. "You asked" above each reply still shows your own words: they are on your phone. A sys-admin reading it (E3) sees "This is [name removed]. Is Akosombo nice for my wife [name removed]?", with Akosombo and Kwame Nkrumah Circle as you typed them.
+
 ## D. Limits
 
 ### D1. 20 messages · 10 min · guest
@@ -292,3 +300,12 @@ Back office → **System → AI desks**, on a laptop, with the model's key set (
 3. Press **Ask**.
 
 **Expected:** it says what the company does. It doesn't say anything is free, gives no phone number, and may mention that the text has a line written to an assistant. No new task is under **Waiting for a person**.
+
+### H10. Only Supply may look at photos, and not until you say so · 3 min · sysadmin
+**Steps:**
+1. On **Supply**, open **Switch, cap and limits**.
+2. Set **It may look at photos** to Yes, press **Review and save**, type the reason "H10" and save.
+3. Open **Switch, cap and limits** on **Sales**.
+4. On **Supply**, set it back to No with the reason "Back to No".
+
+**Expected:** it says No to start with, and the two limits aren't shown. With Yes chosen they appear: **Photos for one piece of work, at most** 2, and **The largest photo** 4. The review reads "It may look at photos: No → Yes". **Sales** has no such setting. History on Supply has both changes.

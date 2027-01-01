@@ -46,6 +46,9 @@ const LABELS: Record<string, string> = {
   'partner': 'To answer',
   'trips': 'Trips',
   'drivers': 'Drivers',
+  // Cars for hire (#1118)
+  'cars': 'Your cars',
+  'fleet': 'Cars for hire',
   'trip-days': 'Trip days',
   'money': 'Your money'
 }

@@ -136,6 +136,14 @@ A guest who starts from Kotoka, or has a pick-up in their plan, sees **Flying ho
 
 On a group's page, members tap **Flights** to add their own flight in and flight home, until the trip is booked. Only they and the organisers see it; the others see how many have added one, and someone who only has the link sees nothing. When an organiser adds the pick-up or the drop-off in the planner, everyone's flights are already in it, with people on the same flight in the same cars. If the trip's dates move, the flight stays on its own date and the button says **Check your flight**. After booking, a member with a changed flight tells an organiser, who tells the host.
 
+## The guide
+
+When it is switched on ([95 The guide](95-guide.md)), **/guide** asks "What do you feel like?". Guests tap a kind, type it or say it, and see the places we know near there. Each says whether they can **Book it today** or it is **Coming**, and how far we've got with it: found, checked, tried. **Show them on the map** puts a pin on each one they can book, and a glow over the nearest town for the rest.
+
+A place has a page of its own: what it is, what happens, when it is on and how long it takes. One they can book has its price and goes on to its booking page, or into a plan. One they can't says only the nearest town, and **Tell me when** takes a number or an email for one message, the day it can be booked.
+
+**Send a tip** opens WhatsApp to tell us of a place we don't know ([92 Tips](92-tips.md)).
+
 ## Guest help
 
 `/help` answers guests' questions about cancelling, paying, getting there and what to bring, one page per question with the answer first (#334, D183). They are written here in the manual, as the pages for guests (Cancelling and changes, Paying, Getting there, What to bring): each `##` heading is a question and the first paragraph under it is the answer. Change a page in a pull request and the site follows. Search engines and assistants read the same words.
@@ -163,6 +171,15 @@ Off for now. Once it is on, a booked guest finds **People around** under **Group
 ## In the flat
 
 A guest staying in a flat with a card can order from their phone and pay there and then ([37 In-stay ordering](37-in-stay-ordering.md)). Their booking page shows **In your flat**, with what they ordered and the way to the menu.
+
+## Offers, when they book
+
+Under the booking terms is a second box: "Also send me occasional offers on WhatsApp. I can stop them at any time. (Optional)" (#1331). It starts empty, and booking is the same either way.
+
+- We keep the answer with the booking: yes or no, the day and the exact words. The latest answer from a number is the one that counts, so booking again with the box empty takes an earlier yes back.
+- Offers go to a WhatsApp number only. A guest who gives an email and ticks the box is told to add a number, and can still book.
+- Nothing is kept for a booking an assistant makes, or one anybody from a team makes while signed in: nobody can say yes for a guest. A funeral weekend has no such box.
+- Only the come-back messages use it, and they are off until you switch them on ([35 WhatsApp](35-whatsapp.md#come-back-messages)). Hosts and partners never see it.
 
 ## Sign-ups
 

@@ -12,6 +12,7 @@ import { withoutContacts } from '../../../activity/shared/utils/activity'
 import { createIssue } from '../../../testlab/server/utils/github'
 import { runbookNow } from '../../../tripdays/server/utils/runbookStore'
 import type { DeskCheckIn } from '../../shared/utils/checkIns'
+import type { SortShown } from '../../shared/utils/fieldReportGroups'
 import { FIELD_REPORT_RULES, REPORT_DUTY } from '../../shared/utils/fieldReportRules'
 import { answerMinutes, checkReport, closeProblem, REPORT_KINDS, REPORT_LIMITS, reportIssue, type DeskReport, type FieldHome, type FieldReportInput, type ReportKind, type ReportUrgency, type ScoutReportView } from '../../shared/utils/fieldReports'
 import { phoneTime } from '../../shared/utils/scouts'
@@ -19,6 +20,7 @@ import { checkInOf } from './checkIns'
 import { callAboutReport, callOfReport, stopCallingAboutReport } from './fieldReportCalls'
 import { dutyKinds, ownerEmail, ownerOfKind } from './fieldReportOwnersNow'
 import { nextForReports } from './fieldReportJobs'
+import { sortedWeek, sortingOn } from './fieldReportWeek'
 import { platformOrg } from './scoutAccess'
 import { scoutRefusal, type ScoutMe } from './prospects'
 
@@ -133,7 +135,7 @@ async function theirs(id: string, who: Who) {
   return r
 }
 
-export interface FieldDesk { on: boolean, sysAdmin: boolean, out: DeskCheckIn[], reports: DeskReport[], week: Partial<Record<ReportKind, number>>, locationDays: number }
+export interface FieldDesk { on: boolean, sysAdmin: boolean, out: DeskCheckIn[], reports: DeskReport[], week: Partial<Record<ReportKind, number>>, locationDays: number, /** The Supply desk's groups (#1328), for sys-admins: they hold kinds whoever is on duty may not read */ sorted: { on: boolean, last: SortShown | null } | null }
 /** Who is out, what is open, and what was closed lately */
 export async function fieldDesk(who: Who): Promise<FieldDesk> {
   const db = getAdminDB()
@@ -158,7 +160,8 @@ export async function fieldDesk(who: Who): Promise<FieldDesk> {
       at: r.saidAt.toISOString(), arrivedAt: r.createdAt.toISOString(), dueAt: r.dueAt.toISOString(), answeredAt: at(r.answeredAt), answeredBy: r.answeredAt ? answeredBy ?? 'Someone who left' : null,
       closedAt: at(r.closedAt), closedBy: r.closedAt ? closedBy ?? 'Someone who left' : null, closeNote: r.closeNote, issue: r.issueNumber, cleared: !!r.clearedAt
     })),
-    week: Object.fromEntries(week.map(w => [w.kind, w.n]))
+    week: Object.fromEntries(week.map(w => [w.kind, w.n])),
+    sorted: isSystemAdmin(who.role) ? { on: await sortingOn(), last: await sortedWeek() } : null
   }
 }
 

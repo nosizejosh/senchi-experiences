@@ -16,7 +16,7 @@ When something goes wrong, the app opens a record and keeps it until something l
 | Money back because something went wrong | GH₵500 or more on one booking: goodwill you gave, a partner's no, or a day you called off with a full refund. A guest's own cancellation doesn't count |
 | A chargeback | Any payment a guest's bank or wallet takes back. Answer the dispute in Paystack too |
 | A rule over its limit | 14 days in a row, or a third time in 90 days |
-| A failed test in person | An atlas entry marked **Try it again** or **Not for us** |
+| A failed test in person | An atlas entry marked **Try it again** or **Not for us**. A scout's pack sent back from its test too, once you turn that on at the bottom of **Packs to check** |
 | Something wrong on a trip | Every incident written down in Trip days ([82](82-trip-days.md#when-something-goes-wrong)), as it is closed, or the night after a day open. One that was the same partner's doing is added to its record |
 | A security finding | Something new in the weekly scan |
 | A wrong AI answer | You press **This answer was wrong** in a saved chat |

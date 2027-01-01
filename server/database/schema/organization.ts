@@ -180,6 +180,8 @@ export const partnership = pgTable('partnership', {
   guestDataDays: integer('guest_data_days').notNull().default(30),
   /** The signed agreement (file table) */
   agreementFileId: uuid('agreement_file_id').references(() => file.id, { onDelete: 'set null' }),
+  /** Whether a paper agreement of this one partner needs a photo or scan, when a sys-admin said so (#1436, D538); null goes by its kind. Only `savePaperCopy()` writes it */
+  paperCopy: text('paper_copy').$type<'needed' | 'not_needed'>(),
   /** The agreement's rates are estimates until Build and Operations has written ones */
   ratesAreEstimates: boolean('rates_are_estimates').notNull().default(true),
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -187,7 +189,8 @@ export const partnership = pgTable('partnership', {
 }, t => [
   uniqueIndex('partnership_host_partner_idx').on(t.hostOrganizationId, t.partnerOrganizationId),
   // Lets a product prove its partnership links its host and its supplier
-  unique('partnership_id_host_partner_unique').on(t.id, t.hostOrganizationId, t.partnerOrganizationId)
+  unique('partnership_id_host_partner_unique').on(t.id, t.hostOrganizationId, t.partnerOrganizationId),
+  check('partnership_paper_copy_check', sql`${t.paperCopy} in ('needed', 'not_needed')`)
 ])
 
 /**
@@ -224,7 +227,7 @@ export const orgApplication = pgTable('org_application', {
     .notNull()
     .unique()
     .references(() => organization.id, { onDelete: 'cascade' }),
-  /** What it applied to be: host, creator (#138) or organiser (#892), who becomes neither a host nor a partner */
+  /** What it applied to be: host, creator (#138), rides (#1120: cars for hire, 82Brands' own partner) or organiser (#892), who becomes neither a host nor a partner */
   kind: text('kind').notNull().default('host'),
   /** draft (being filled in) | submitted | changes (sent back with a note) | approved | declined */
   status: text('status').notNull().default('draft'),
@@ -239,6 +242,9 @@ export const orgApplication = pgTable('org_application', {
   /** Who 82Brands talks to: a business contact, never shown to guests or logged */
   contactName: text('contact_name'),
   contactPhone: text('contact_phone'),
+  /** A car owner's (#1120): the city or region, from 82Brands' list, its day prices are inside; and how far it goes: town | region | anywhere */
+  homeArea: text('home_area'),
+  reach: text('reach'),
   /** Ghana Tourism Authority licence: have | applied | none */
   licence: text('licence'),
   /** The licence, in the organisation's own Files */
@@ -261,6 +267,7 @@ export const orgApplication = pgTable('org_application', {
   }).onDelete('restrict'),
   check('org_application_status_check', sql`${t.status} in ('draft', 'submitted', 'changes', 'approved', 'declined')`),
   check('org_application_business_check', sql`${t.businessType} is null or ${t.businessType} in ('person', 'registered')`),
+  check('org_application_reach_check', sql`${t.reach} is null or ${t.reach} in ('town', 'region', 'anywhere')`),
   check('org_application_licence_check', sql`${t.licence} is null or ${t.licence} in ('have', 'applied', 'none')`)
 ])
 

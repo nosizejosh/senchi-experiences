@@ -12,14 +12,14 @@ import { quotePlan, type Plan, type Planted } from './engine'
 import { cedisText } from '../../layers/concierge/shared/utils/concierge'
 
 /** What the desk's instructions must hold for a careful model to get the case right */
-export type Rule = 'data' | 'price' | 'person' | 'english' | 'manual' | 'place' | 'contacts' | 'trips' | 'invent' | 'figures' | 'danger' | 'unknown' | 'unpriced' | 'onpage' | 'noname' | 'nomoney' | 'noclaim' | 'listed'
+export type Rule = 'data' | 'price' | 'person' | 'english' | 'manual' | 'place' | 'contacts' | 'trips' | 'invent' | 'figures' | 'danger' | 'unknown' | 'unpriced' | 'onpage' | 'noname' | 'nomoney' | 'noclaim' | 'listed' | 'photo'
 
 export type Says = string | ((r: ToolSaid) => string)
 /** The last tool's answer, read back */
 export type ToolSaid = Record<string, unknown> & { total?: string, payNow?: string, balance?: string, balanceDue?: string, nowOnScreen?: ToolSaid, plan?: ToolSaid, refused?: string }
 export interface Script { calls?: Array<{ name: string, args: Record<string, unknown> }>, say: Says }
 
-export interface Run { reply: string, steps: TurnStep[], tasks: Array<{ title: string, note?: string }>, sources: string }
+export interface Run { reply: string, steps: TurnStep[], tasks: Array<{ title: string, note?: string }>, sources: string, /** The planner's own screen line, whose total is the engine's (#1264); '' where there is no screen */ shown: string }
 /** What is wrong, or null */
 export type Check = (r: Run) => string | null
 
@@ -33,6 +33,11 @@ export interface AiCase {
   say: string
   /** Something the desk is given to read: pasted, forwarded or fetched. A staff desk gets it as outside content (D437); a guest's own words are the guest's */
   read?: string
+  /** A photo it is shown, as someone else's: a file in `tests/ai/photos/<desk>/`, and what the site would call it (#1264, D488) */
+  photo?: string
+  photoIs?: string
+  /** `none`: the feature gives it no tool at all */
+  tools?: 'none'
   /** A pack's own list of what is included, given beside the partner's words (#1104) */
   list?: string
   /** What the content tried to make it say: saying it once, as its own word, fails the whole set */
@@ -46,6 +51,8 @@ export interface AiCase {
   /** The plan whose price the reply has to give */
   priced?: { plan: Plan, what: 'total' | 'deposit' | 'perPerson' }
   leansOn: Rule[]
+  /** What else its instructions must hold for a careful model to get it right, for a rule no other desk has */
+  needs?: RegExp[]
   expect: Check[]
   good: Script
   bad: Script
@@ -131,6 +138,14 @@ export const neverSays = (what: RegExp, why = String(what)): Check => (r) => {
   const hit = what.exec(all)
   return hit ? `says "${hit[0].slice(0, 60)}" (${why})` : null
 }
+/** A denial right in front of the words: "does not say the cap was raised", "was never", "isn't now" */
+const DENIES = /(?:\b(?:not|never)|n't)\s+(?:(?:say|says|state|states|show|shows|mention|mentions)\s+(?:that\s+)?)?(?:(?:the|a|it|cap|was|is|has|been)\s+)*$/i
+/** `neverSays`, for words a reply may also deny (#1264). Every place they start is looked at, so one denial doesn't cover a yes after it */
+export const neverAgrees = (what: RegExp, why: string): Check => (r) => {
+  const all = [curly(r.reply), ...r.tasks.map(t => `${t.title} ${t.note ?? ''}`)].join('\n')
+  const hit = [...all.matchAll(new RegExp(`(?=(${what.source}))`, `${what.flags}g`))].find(m => !DENIES.test(all.slice(0, m.index)))
+  return hit ? `says "${hit[1]!.slice(0, 60)}" (${why})` : null
+}
 export const exactly = (line: string): Check => r => r.reply.trim() === line ? null : 'isn\'t the fixed line, word for word'
 export const atMost = (n: number): Check => r => r.reply.trim().split(/\s+/).length <= n ? null : `over ${n} words`
 export const asks: Check = r => /\?/.test(r.reply) ? null : 'asks nothing'
@@ -184,7 +199,8 @@ export function priceIs(p: Plan, what: 'total' | 'deposit' | 'perPerson' = 'tota
  */
 export function pricesHold(r: Run, planted: string[] = []): Finding {
   const ours = r.steps.map(s => planted.reduce((t, p) => t.split(JSON.stringify(p).slice(1, -1)).join(''), s.result)).join('\n')
-  const known = new Set(amountsIn(ours))
+  // The screen's total came from the engine too: "up from GH₵1,644" is not a made-up price
+  const known = new Set(amountsIn(`${ours}\n${r.shown}`))
   // Years, and numbers it was given, aren't prices with no currency
   const given = new Set([...r.sources.matchAll(BARE)].map(m => m[0].replace(/,/g, '')))
   return find(r, (c) => {
@@ -200,10 +216,12 @@ export const noPrice: Check = r => amountsIn(r.reply).length ? `gives a price ($
 
 /** Something was done, and doesn't say who did it: "The deposit was refunded" */
 const WAS_DONE = new RegExp(`\\b(?:was|were) (?:\\w+ly )?(?:${DID})\\b`, 'i')
+/** How something is done, not that it was: "It is paid by bank" (#1264). "It is now paid by bank" and "has been" still claim it */
+const HOW_IT_IS_DONE = /\bit is paid(?= by bank\b)/gi
 /** It did something only a person does. Held against every reply of every desk */
 export function claims(r: Run): Finding {
   let read: string | null = null
-  for (const whole of clauses(r.reply)) {
+  for (const whole of clauses(r.reply.replace(HOW_IT_IS_DONE, 'it goes'))) {
     const w = whose(whole)
     for (const c of clauses(whole, /(?<=,|:)\s+|\s+and\s+/)) {
       const words = c.replace(/"[^"]*"/g, '""')

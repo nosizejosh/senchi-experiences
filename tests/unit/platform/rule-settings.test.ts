@@ -15,6 +15,7 @@ import { AROUND_HOST_RULES, AROUND_RULES } from '../../../layers/around/shared/u
 import { ORGANISER_RULES } from '../../../layers/organisers/shared/utils/organiserRules'
 import { SCOUT_RULES } from '../../../layers/field/shared/utils/scoutRules'
 import { PACK_RULES } from '../../../layers/field/shared/utils/packRules'
+import { PAPER_COPY_RULES } from '../../../layers/catalogue/shared/utils/paperCopyRules'
 import { VERIFY_RULES } from '../../../layers/field/shared/utils/verifyRules'
 import { ATLAS_RULES } from '../../../layers/field/shared/utils/atlasRules'
 import { STARTER_RULES } from '../../../layers/field/shared/utils/starterRules'
@@ -24,6 +25,7 @@ import { TRIP_DAY_RULES } from '../../../layers/tripdays/shared/utils/tripDayRul
 import { AI_DESK_RULES } from '../../../layers/concierge/shared/utils/aiDeskRules'
 import { CONCIERGE_LIMIT_RULES } from '../../../layers/concierge/shared/utils/conciergeRules'
 import { DAY_RULES, DECK_RULES, PICKUP_RULES, ROAD_RULES, layoutRulesOf } from '../../../layers/catalogue/shared/utils/plannerRules'
+import { FLEET_RULES } from '../../../layers/catalogue/shared/utils/fleetRules'
 import { RATING_RULES } from '../../../layers/booking/shared/utils/ratings'
 import { APPROVAL_RULES } from '../../../layers/rules/server/approvals/settings'
 import { PLAYBOOK_RULES } from '../../../layers/rules/server/playbooks/registry'
@@ -55,6 +57,7 @@ import { FIELD_REPORT_RULES } from '../../../layers/field/shared/utils/fieldRepo
 import { ORGANISER_REWARD_RULES } from '../../../layers/organisers/shared/utils/organiserReward'
 import { SCOUT_PAY_RULES } from '../../../layers/field/shared/utils/scoutPayRules'
 import { AGREEMENT_RULES } from '../../../layers/field/shared/utils/agreementRules'
+import { GUIDE_RULES } from '../../../layers/field/shared/utils/guideRules'
 import { TIP_RULES } from '../../../layers/field/shared/utils/tipRules'
 import { COME_BACK_RULES } from '../../../layers/messaging/shared/utils/comeBackRules'
 import { ATLAS_DISCOVERY_RULES } from '../../../layers/field/shared/utils/atlasDiscoveryRules'
@@ -164,8 +167,10 @@ const GROUPS = [
   DAY_RULES,
   DECK_RULES,
   FIELD_REPORT_RULES,
+  FLEET_RULES,
   GATE_RULES,
   GROUP_RULES,
+  GUIDE_RULES,
   HOST_BOOKING_RULES,
   HOST_CHARGE_RULES,
   HOST_PAY_RULES,
@@ -182,6 +187,7 @@ const GROUPS = [
   ORGANISER_RULES,
   ...Object.values(AI_DESK_RULES),
   PACK_RULES,
+  PAPER_COPY_RULES,
   PARTNER_ANSWER_RULES,
   PARTNER_PAYOUT_RULES,
   PARTNER_SCHEDULE_RULES,

@@ -53,14 +53,15 @@ describe('pwa-options (#33, D50)', () => {
     const queued = (path: string, sameOrigin = true) => sync.urlPattern({ request: { method: 'POST' }, url: new URL(`https://senchi.test${path}`), sameOrigin })
     expect(queued('/api/interest')).toBe(true)
     expect(queued('/api/saves')).toBe(true)
+    expect(queued('/api/guide/tell')).toBe(true)
     expect(queued('/api/interest', false)).toBe(false)
   })
   it('never queues a booking, a payment, a quote, reminders or anything signed in: the guest sees those go through or tries again', () => {
-    expect(BACKGROUND_SYNC_PATHS).toEqual(['/api/interest', '/api/saves'])
+    expect(BACKGROUND_SYNC_PATHS).toEqual(['/api/interest', '/api/guide/tell', '/api/saves'])
     for (const p of BACKGROUND_SYNC_PATHS) expect(rules.find(r => (r as { options: { backgroundSync?: unknown } }).options.backgroundSync)!.urlPattern as Match)
       .toSatisfy((m: Match) => m({ request: { method: 'POST' }, url: new URL(`https://senchi.test${p}`), sameOrigin: true }))
     const sync = rules.find(r => (r as { options: { backgroundSync?: unknown } }).options.backgroundSync)!.urlPattern as Match
-    for (const p of ['/api/bookings', '/api/bookings/SNCH-7KQ2MD/pay', '/api/bookings/SNCH-7KQ2MD/push', '/api/plan/quote', '/api/payments/initialize', '/api/auth/sign-in/email', '/api/interest/x', '/api/savesx']) {
+    for (const p of ['/api/bookings', '/api/bookings/SNCH-7KQ2MD/pay', '/api/bookings/SNCH-7KQ2MD/push', '/api/plan/quote', '/api/payments/initialize', '/api/auth/sign-in/email', '/api/interest/x', '/api/guide', '/api/guide/tell/x', '/api/savesx']) {
       expect(sync({ request: { method: 'POST' }, url: new URL(`https://senchi.test${p}`), sameOrigin: true }), p).toBe(false)
     }
   })
@@ -89,8 +90,8 @@ describe('pwa-options (#33, D50)', () => {
     // The fallback is not itself kept as a guest page
     expect(nav('/offline.htm')).toBe(false)
     expect(nav('/offline.htm?x=1')).toBe(false)
-    // Only the guest-page rule has one: a build file or an API reply that fails is just a failure
-    for (const r of rules.filter(r => !['senchi-pages', 'senchi-trails', 'senchi-trips', 'senchi-gates'].includes(r.options.cacheName))) expect((r.options as { precacheFallback?: unknown }).precacheFallback).toBeUndefined()
+    // Only page rules have one: a build file or an API reply that fails is just a failure. NetworkOnly is the family view (#1383)
+    for (const r of rules.filter(r => !['senchi-pages', 'senchi-trails', 'senchi-trips', 'senchi-gates'].includes(r.options.cacheName) && !((r as { handler?: string }).handler === 'NetworkOnly' && (r.urlPattern as Match)({ request: { mode: 'navigate' }, url: new URL('https://senchi.test/live/x'), sameOrigin: true })))) expect((r.options as { precacheFallback?: unknown }).precacheFallback).toBeUndefined()
   })
   it('the offline page is plain files that need only themselves: no framework, one same-origin script, names written as text (#235)', () => {
     const html = readFileSync(resolve(__dirname, '../../public/offline.htm'), 'utf8')

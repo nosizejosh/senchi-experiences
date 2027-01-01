@@ -7,7 +7,7 @@ import { trace } from '../../../activity/server/utils/trace'
 import { attentionRecipients } from '../../../booking/server/utils/attention'
 import { brandSubject, siteBrand } from '../../../themes/shared/utils/siteBrand'
 import { AI_DESKS, type AiDeskId, type AiRefusal } from '../../shared/utils/aiDesks'
-import { AI_DESK_RULES, type AiDeskRules } from '../../shared/utils/aiDeskRules'
+import { AI_DESK_RULES, photoLimits, type AiDeskRules } from '../../shared/utils/aiDeskRules'
 import { capState, cedisText, conciergeMonth, costMicroUsd, microUsdToPesewas, type ConciergeSettings } from '../../shared/utils/concierge'
 import { DESK_PROMPTS } from '../prompts/index'
 import { modelCall, TurnError, type TurnResult } from './conciergeModels'
@@ -15,14 +15,14 @@ import { conciergeEnv } from './conciergeEnv'
 import { getConciergeSettings, monthSpend } from './conciergeSettings'
 import { deskTested } from '../lib/deskProof'
 import { noAnswerReason, staffState, type DeskState } from '../lib/deskState'
-import { deskProblem, runDeskWork, type DeskLimits, type DeskProblem, type DeskWork } from './deskCall'
+import { deskProblem, photoProblem, runDeskWork, type DeskLimits, type DeskProblem, type DeskWork } from './deskCall'
 import { leaveTask } from './deskTasks'
 
 /**
  * The one door to a model (#1093, D435; docs/code/72-ai-gateway.md): every
  * feature that asks one calls `askDesk()`, with the desk it is for. In order:
  * the desk's own instructions and only tools on its list, its switch and key,
- * room under its cap; then the model; then what it cost and one line in the
+ * room under its cap, and no photo beyond what its settings allow; then the model; then what it cost and one line in the
  * event log. What a desk can't do is left as a task for a person, except where
  * the feature has its own way on (the planner, Help's search). Never logs or
  * traces a word that was said. `tests/ai/one-door.test.ts` fails a model call
@@ -65,11 +65,19 @@ export async function deskState(desk: AiDeskId): Promise<DeskState> {
   return staffState(rules, { keySet: env.keySet, tested: deskTested(desk, env) }, microUsdToPesewas(month.costMicroUsd, r))
 }
 
+/** Why a desk can't be shown a photo now, or null when it can: for a page that offers it, before anyone asks (#1264) */
+export async function deskSees(desk: AiDeskId): Promise<AiRefusal | null> {
+  if (!AI_DESKS[desk].photos) return 'no_photos'
+  return (await deskState(desk)).why ?? (photoLimits(await rulesNow(AI_DESK_RULES[desk]!)) ? null : 'photos_off')
+}
+
 export interface DeskAsk extends DeskWork {
   /** A desk that runs itself brings its own limits; the rest follow System → AI desks */
   limits?: DeskLimits
   /** What the work is about, by our own id or code: the task names it when the desk can't do it */
   about?: { type: string, id: string }
+  /** The feature has its own way on when the desk can't do it (a reply's own words, #1361), as the planner has: nothing is left for a person. It is counted and traced as ever */
+  otherwise?: true
 }
 /** `task`: what was left for a person, when the desk couldn't do it; null when nothing was, or it couldn't be kept */
 export type DeskAnswer = (TurnResult & { refused?: undefined, task: string | null }) | { refused: AiRefusal, task: string | null }
@@ -81,13 +89,21 @@ export async function askDesk(ask: DeskAsk): Promise<DeskAnswer> {
   const { desk } = ask
   const own = AI_DESKS[desk].runs === 'desk'
   const env = conciergeEnv()
+  const leaves = own && !ask.otherwise
+  const left = async (why: AiRefusal) => leaves ? await leaveTask({ desk, why, title: DESK_PROMPTS[ask.prompt].job, about: ask.about }) : null
   const problem: DeskProblem | null = deskProblem(ask) ?? await deskState(desk).then(s => (s.why ? { why: s.why } : null))
   if (problem) {
     await traceDesk('ai.refused', ask, { model: env.model, reason: problem.why, tool: problem.tool })
-    return { refused: problem.why, task: own ? await leaveTask({ desk, why: problem.why, title: DESK_PROMPTS[ask.prompt].job, about: ask.about }) : null }
+    return { refused: problem.why, task: await left(problem.why) }
   }
   const rules = own ? await rulesNow(AI_DESK_RULES[desk]!) : null
-  const limits = rules ?? ask.limits
+  const photos = rules ? photoLimits(rules) : undefined
+  const photo = photoProblem(ask, photos)
+  if (photo) {
+    await traceDesk('ai.refused', ask, { model: env.model, reason: photo.why })
+    return { refused: photo.why, task: await left(photo.why) }
+  }
+  const limits = rules ? { ...rules, photos } : ask.limits
   if (!limits) throw new Error(`${desk} needs its limits`)
   let r: TurnResult | null = null
   let broke: unknown
@@ -107,7 +123,7 @@ export async function askDesk(ask: DeskAsk): Promise<DeskAnswer> {
   const answered = !!r?.reply
   if (rules) await count(desk, rules, used.usage, used.calls, !answered)
   await traceDesk(answered ? 'ai.answered' : 'ai.failed', ask, { model: env.model, calls: used.calls, ...(answered ? {} : { reason: noAnswerReason(r, limits.modelCalls) }) })
-  const task = own && !answered ? await leaveTask({ desk, why: 'failed', title: DESK_PROMPTS[ask.prompt].job, about: ask.about }) : null
+  const task = leaves && !answered ? await leaveTask({ desk, why: 'failed', title: DESK_PROMPTS[ask.prompt].job, about: ask.about }) : null
   if (!r) throw Object.assign(broke as Error, { task })
   return { ...r, task }
 }

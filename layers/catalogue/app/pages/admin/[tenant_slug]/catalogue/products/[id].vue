@@ -24,6 +24,8 @@ interface Detail {
   blockers: string[]
   /** The partner's checks this host keeps, per kind (#136) */
   checks: Array<{ kind: string, label: string, expiresOn: string | null, status: 'valid' | 'expiring' | 'expired' | 'missing' }>
+  /** The supplier's cars of this vehicle and size that can go today (#1118) */
+  fleetCars: number
   rules: Rule[]
   exceptions: Exception[]
   /** Bookable occasions whose default bundle names this product (#428, D135) */
@@ -54,7 +56,7 @@ const f = reactive({
   // The stay this one is part of (#274); 'none' because a select item can't be empty (Reka UI)
   partOf: 'none',
   minGuests: 1, maxGuests: null as number | null, minNights: 1, noticeHours: 24, dailyInstantAllotment: 0,
-  vehicle: 'car' as VehicleKind, ride: '', airportPickup: false, bagsPerCar: null as number | null, childSeats: null as number | null, pickupWaitMinutes: null as number | null, airportDropoff: false, dropoffLeadMinutes: null as number | null,
+  vehicle: 'car' as VehicleKind, ride: '', fromFleet: false, airportPickup: false, bagsPerCar: null as number | null, childSeats: null as number | null, pickupWaitMinutes: null as number | null, airportDropoff: false, dropoffLeadMinutes: null as number | null,
   needsLicence: false, rateInWriting: false, termsOnFile: false,
   requiredChecks: [] as string[]
 })
@@ -72,7 +74,7 @@ function load() {
     included: (p.included ?? []).join('\n'), excluded: (p.excluded ?? []).join('\n'),
     meetingPoint: p.meetingPoint ?? '', durationMinutes: p.durationMinutes, place: p.lat != null && p.lng != null ? `${p.lat}, ${p.lng}` : '', outdoors: !!p.outdoors, deliversPhotos: !!p.deliversPhotos, weatherRainMm: p.weatherRainMm ?? null, weatherWindKmh: p.weatherWindKmh ?? null, minGuests: p.minGuests, maxGuests: p.maxGuests, minNights: p.minNights ?? 1,
     noticeHours: p.noticeHours, dailyInstantAllotment: p.dailyInstantAllotment,
-    vehicle: VEHICLE_KINDS.find(k => k === p.vehicle) ?? 'car', ride: p.ride ?? '', airportPickup: !!p.airportPickup, bagsPerCar: p.bagsPerCar ?? null, childSeats: p.childSeats ?? null, pickupWaitMinutes: p.pickupWaitMinutes ?? null, airportDropoff: !!p.airportDropoff, dropoffLeadMinutes: p.dropoffLeadMinutes ?? null,
+    vehicle: VEHICLE_KINDS.find(k => k === p.vehicle) ?? 'car', ride: p.ride ?? '', fromFleet: !!p.fromFleet, airportPickup: !!p.airportPickup, bagsPerCar: p.bagsPerCar ?? null, childSeats: p.childSeats ?? null, pickupWaitMinutes: p.pickupWaitMinutes ?? null, airportDropoff: !!p.airportDropoff, dropoffLeadMinutes: p.dropoffLeadMinutes ?? null,
     needsLicence: p.needsLicence, rateInWriting: p.rateInWriting, termsOnFile: p.termsOnFile,
     requiredChecks: [...(p.requiredChecks ?? [])]
   })
@@ -205,8 +207,17 @@ const agreedMoves = computed(() => !data.value || f.priceBasis === data.value.pr
   ? []
   : data.value.agreedPrices.map(c => `${c.company}: ${formatCedis(c.unitPricePesewas)} ${priceBasisLabel(data.value!.product.priceBasis)} becomes ${formatCedis(c.unitPricePesewas)} ${priceBasisLabel(f.priceBasis)}`))
 const saving = ref(false)
+/** What ticking "as many as on its list" means today (#1118); the count is for the vehicle and seats last saved */
+const fleetWords = computed(() => {
+  const n = data.value?.fleetCars ?? 0
+  const now = f.vehicle === (data.value?.product.vehicle ?? 'car') && f.maxGuests === data.value?.product.maxGuests
+  return `Places at each time are its ${VEHICLES[f.vehicle].many} for exactly ${f.maxGuests ?? 'Max guests'} that can go${now ? `: ${n} today` : ', counted when you save'}. With none, this comes off sale.`
+})
+/** None to sell: known for the vehicle and seats last saved, and the server counts again */
+const noCars = computed(() => f.fromFleet && f.kind === 'transfer' && f.priceBasis === 'car' && !data.value?.fleetCars && f.vehicle === (data.value?.product.vehicle ?? 'car') && f.maxGuests === data.value?.product.maxGuests)
 // Live from the form; the server checks again when publishing
 const blockers = computed(() => [
+  ...(noCars.value ? [NO_CARS] : []),
   ...publishBlockers({
     rateInWriting: f.rateInWriting,
     termsOnFile: f.termsOnFile,
@@ -314,7 +325,7 @@ async function save(extra: Record<string, unknown> = {}) {
         rateIsEstimate: f.rateIsEstimate, included: lines(f.included), excluded: lines(f.excluded), ...(photosChanged.value ? { photos: photos.value } : {}), ...(scenesChanged.value ? { scenes: scenes.value } : {}),
         ...(hasGate.value ? {} : { meetingPoint: f.meetingPoint || null, ...placeBody() }), durationMinutes: f.durationMinutes || null,
         minGuests: f.minGuests, maxGuests: f.maxGuests || null, ...(f.kind === 'stay_night' ? { minNights: f.minNights || 1 } : {}), noticeHours: f.noticeHours, dailyInstantAllotment: f.dailyInstantAllotment,
-        ...(f.kind === 'transfer' && f.priceBasis === 'car' ? { airportPickup: f.airportPickup, airportDropoff: f.airportDropoff, bagsPerCar: f.airportPickup || f.airportDropoff ? f.bagsPerCar || null : null, childSeats: f.airportPickup || f.airportDropoff ? f.childSeats : null, pickupWaitMinutes: f.airportPickup ? f.pickupWaitMinutes : null, dropoffLeadMinutes: f.airportDropoff ? f.dropoffLeadMinutes : null, vehicle: f.vehicle, ride: f.ride.trim() || null } : { airportPickup: false, airportDropoff: false }),
+        ...(f.kind === 'transfer' && f.priceBasis === 'car' ? { airportPickup: f.airportPickup, airportDropoff: f.airportDropoff, bagsPerCar: f.airportPickup || f.airportDropoff ? f.bagsPerCar || null : null, childSeats: f.airportPickup || f.airportDropoff ? f.childSeats : null, pickupWaitMinutes: f.airportPickup ? f.pickupWaitMinutes : null, dropoffLeadMinutes: f.airportDropoff ? f.dropoffLeadMinutes : null, vehicle: f.vehicle, ride: f.ride.trim() || null, fromFleet: f.fromFleet } : { airportPickup: false, airportDropoff: false }),
         needsLicence: f.needsLicence, rateInWriting: f.rateInWriting, termsOnFile: f.termsOnFile, ...(data.value?.partnership ? { requiredChecks: f.requiredChecks } : {}),
         partnerCancellation: own.on ? own.steps : null,
         ...ratesBody(),
@@ -394,7 +405,7 @@ async function addException() {
   try {
     await $fetch(`/api/host/${slug.value}/products/${id.value}/exceptions`, {
       method: 'POST',
-      body: { onDate: exception.onDate, closed: exception.closed, capacity: exception.closed ? null : exception.capacity, note: exception.note || null }
+      body: { onDate: exception.onDate, closed: exception.closed || !!data.value?.product.fromFleet, capacity: exception.closed || data.value?.product.fromFleet ? null : exception.capacity, note: exception.note || null }
     })
     await refresh()
   } catch (caught) {
@@ -670,6 +681,8 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               <div v-if="f.kind === 'transfer' && f.priceBasis === 'car'" class="grid gap-3 rounded-lg border border-default p-3 sm:grid-cols-2">
                 <UFormField label="Vehicle" help="Max guests is how many people one takes."><USelect v-model="f.vehicle" :items="VEHICLE_ITEMS" class="w-full" /></UFormField>
                 <UFormField label="Ride guests choose it for" hint="Optional" help="Give each vehicle for the same ride the same words here. In the planner and on the in-stay menu guests see one line and pick the vehicle."><UInput v-model="f.ride" :maxlength="60" placeholder="Ride back to Accra" class="w-full" /></UFormField>
+                <!-- As many places as the supplier has such cars that can go (#1118, D527) -->
+                <UCheckbox v-model="f.fromFleet" class="sm:col-span-2" :label="`As many as ${data.supplier.name} has on its list of cars`" :description="fleetWords" />
               </div>
               <!-- Airport pick-ups (#540, D262): a car transfer that asks each arrival for its flight -->
               <div v-if="f.kind === 'transfer' && f.priceBasis === 'car'" class="space-y-3 rounded-lg border border-default p-3">
@@ -819,7 +832,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
               </div>
               <div class="grid gap-3 grid-cols-2" :class="f.kind === 'stay_night' ? 'sm:grid-cols-5' : 'sm:grid-cols-4'">
                 <UFormField label="Start times" hint="e.g. 10:00, 14:00"><UInput v-model="rule.times" class="w-full" /></UFormField>
-                <UFormField label="Places"><UInputNumber v-model="rule.capacity" :min="1" class="w-full" /></UFormField>
+                <UFormField label="Places" :hint="data.product.fromFleet ? 'Follows the list of cars' : undefined"><UInputNumber v-model="rule.capacity" :min="1" :disabled="data.product.fromFleet" class="w-full" /></UFormField>
                 <UFormField v-if="f.kind === 'stay_night'" label="Min nights" hint="Arriving these days; optional"><UInputNumber v-model="rule.minNights" :min="1" :max="30" class="w-full" /></UFormField>
                 <UFormField label="From"><UInput v-model="rule.validFrom" type="date" class="w-full" /></UFormField>
                 <UFormField label="Until" hint="Optional"><UInput v-model="rule.validTo" type="date" class="w-full" /></UFormField>
@@ -847,8 +860,8 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
             </ul>
             <div v-if="canEdit" class="grid gap-3 grid-cols-2 sm:grid-cols-4 items-end rounded-md border border-default p-3">
               <UFormField label="Date"><UInput v-model="exception.onDate" type="date" class="w-full" /></UFormField>
-              <UFormField label="Closed"><USwitch v-model="exception.closed" /></UFormField>
-              <UFormField v-if="!exception.closed" label="Places"><UInputNumber v-model="exception.capacity" :min="0" class="w-full" /></UFormField>
+              <UFormField v-if="!data.product.fromFleet" label="Closed"><USwitch v-model="exception.closed" /></UFormField>
+              <UFormField v-if="!exception.closed && !data.product.fromFleet" label="Places"><UInputNumber v-model="exception.capacity" :min="0" class="w-full" /></UFormField>
               <UFormField label="Note"><UInput v-model="exception.note" class="w-full" placeholder="Public holiday" /></UFormField>
               <UButton size="sm" icon="i-lucide-plus" label="Save date" class="col-span-2 sm:col-span-1 w-fit" @click="addException" />
             </div>

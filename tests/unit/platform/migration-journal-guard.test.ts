@@ -45,10 +45,10 @@ describe('migration journal guard (#770)', () => {
     const whens: number[] = journal.entries.map((e: { when: number }) => e.when)
     expect(whens.every((w, i) => i === 0 || w > whens[i - 1]!)).toBe(true)
   })
-  it('runs in the migration guard workflow, against the base branch as it is now', () => {
-    const yml = readFileSync(join(root, '.github/workflows/migration-guard.yml'), 'utf8')
+  it('runs in the guards, against the base branch as it is now', () => {
+    const yml = readFileSync(join(root, '.github/actions/guards/action.yml'), 'utf8')
     expect(yml).toContain('node scripts/migration-journal-guard.mjs "origin/$BASE_REF" "$HEAD_SHA"')
-    expect(yml).toContain('fetch-depth: 0')
+    for (const f of ['ci.yml', 'docs-guard.yml']) expect(readFileSync(join(root, '.github/workflows', f), 'utf8'), f).toContain('fetch-depth: 0')
   })
 })
 
@@ -105,7 +105,7 @@ describe('a new migration\'s number and parent (#1133)', () => {
     expect(chainOnto('hotfix/0.9.1', 'origin/master')).toBe('origin/master')
     expect(chainOnto('feature/1-x', 'origin/develop')).toBe('origin/develop')
     expect(chainOnto(undefined, 'origin/develop')).toBe('origin/develop')
-    expect(readFileSync(join(root, '.github/workflows/migration-guard.yml'), 'utf8')).toContain('"origin/$BASE_REF" "$HEAD_SHA" "$HEAD_REF"')
+    expect(readFileSync(join(root, '.github/actions/guards/action.yml'), 'utf8')).toContain('"origin/$BASE_REF" "$HEAD_SHA" "$HEAD_REF"')
   })
   it('names the snapshot as drizzle-kit does', () => {
     expect(snapshotFile('0146_scout_packs')).toBe('supabase/migrations/meta/0146_snapshot.json')

@@ -1147,3 +1147,27 @@ One group of three, paid in full by equal shares, as part B of the groups test p
 3. Wait ten minutes, then ten more.
 
 **Expected:** After 2, each payer with something left gets it again, once, naming the new trip day and the new date the rest is due. Nobody who has paid everything gets one. Nothing more after that
+
+## W. The box for offers, as they book (#1331, D542)
+
+Book signed out, in a private window: a booking made while signed in to the back office keeps no answer. Use your own WhatsApp number. Nothing is sent: the come-back messages are off.
+
+### W1. Booked without it · 5 min · guest
+**Steps:**
+1. Plan a **Lake day-out** for 2, three weeks or more away, and tap **Book**. Scroll to the boxes.
+2. Fill in your name and number, tick the booking terms only, and tap **Hold my places and pay**.
+
+**Expected:** 1: two boxes, both empty. The second is under a line of its own: "Also send me occasional offers on WhatsApp. I can stop them at any time. (Optional)", with a link to the privacy notice that opens beside this page. 2: Paystack opens, as before. Nothing asks about the second box. A funeral weekend's sheet has no second box at all.
+
+### W2. Ticked, with only an email · 4 min · guest
+**Steps:** Open the sheet again for another day. Give your name and an email, no number, and tick both boxes. Then add your number, and clear it again. Tap **Hold my places and pay**.
+
+**Expected:** Under the second box: "Add your WhatsApp number above, or I have nowhere to send them." It goes when there is a number and comes back without one. Paystack opens all the same.
+
+### W3. Ticked, then left empty another time · 8 min · sysadmin
+**Steps:**
+1. In the private window, book another day with your number and both boxes ticked.
+2. In **System → Guests and data**, search for that number. Then choose **Download their copy**.
+3. Book one more day with your number, with the second box empty, and search again.
+
+**Expected:** 2: that booking says "yes to offers" with today's date, and W1's says "no to offers". In the copy, each of your bookings has `offers` with what you said, when, and the exact words. 3: the newest says "no to offers", and that is the one that counts now.

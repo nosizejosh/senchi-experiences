@@ -65,7 +65,7 @@ export async function organiserBySlug(slug: string): Promise<OrganiserRow | null
  */
 export async function organiserOf(userId: string): Promise<{ mine: OrganiserRow | null, blank: OrganiserRow | null }> {
   const rows = await query(getAdminDB()).innerJoin(member, and(eq(member.organizationId, organization.id), eq(member.userId, userId), eq(member.role, 'owner')))
-    .where(or(eq(orgApplication.kind, 'organiser'), and(eq(orgApplication.status, 'draft'), eq(organization.isHost, false), eq(organization.isPartner, false), eq(organization.isPlatform, false), isNull(orgApplication.about), isNull(orgApplication.contactPhone), isNull(orgApplication.licenceFileId))))
+    .where(or(eq(orgApplication.kind, 'organiser'), and(eq(orgApplication.status, 'draft'), eq(organization.isHost, false), eq(organization.isPartner, false), eq(organization.isPlatform, false), ne(orgApplication.kind, 'rides'), isNull(orgApplication.about), isNull(orgApplication.contactPhone), isNull(orgApplication.licenceFileId))))
   return { mine: rows.find(r => r.kind === 'organiser') ?? null, blank: rows.find(r => r.kind !== 'organiser') ?? null }
 }
 

@@ -2,6 +2,7 @@ import { sql, type SQL } from 'drizzle-orm'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesEras } from '~~/server/utils/ruleSettings'
 import { eraAt } from '../../../shared/shared/utils/ruleSettings'
+import { VERIFY_RULES } from '../../../field/shared/utils/verifyRules'
 import { businessRule } from '../../shared/utils/rulebook'
 import { CORRECTIVE_RULES, ruleTroubles } from '../../shared/utils/correctiveAction'
 import { recordsAbout, type Trigger } from './correctiveActionOpen'
@@ -110,14 +111,24 @@ export async function chargebacks(since: Date): Promise<Trigger[]> {
   }))
 }
 
-/** Tried in person, and not good to sell. The day and the verdict alone: a contact or a note never leaves the atlas (D455) */
+/** Tried in person, and not good to sell: the atlas's own verdict, and a scout's pack that failed its test (#1268, D490), once 82Brands lets those open one. The day and the verdict alone: a contact or a note never leaves the atlas (D455), and a pack's record names no business, which would outlast its being cleared (D442) */
 export async function failedTests(since: Date): Promise<Trigger[]> {
   const rows = await rowsOf<{ id: string, on: string, result: string, name: string | null }>(sql`
     select x.id, x.tried_on::text as on, x.tried_result as result, x.name from atlas_entry x
     where x.tried_result in ('again', 'no') and x.merged_into is null and x.tried_on >= ${dayOf(since)}::date and ${fresh(sql`'test:' || x.id || ':' || x.tried_on`)} order by x.tried_on`)
-  return rows.map(r => ({
+  const eras = await rulesEras(VERIFY_RULES)
+  const packs = (await rowsOf<{ id: string, on: string, at: string, entries: string[] | null }>(sql`
+    select v.id, v.tested_on::text as on, v.tested_at as at, (
+        -- Its entry in the atlas, and every one that was merged into since: the one it is part of now first, and a record opened under an older one is still found
+        with recursive up as (select x.id, x.merged_into from atlas_entry x where x.prospect_id = v.prospect_id union select a.id, a.merged_into from atlas_entry a join up on a.id = up.merged_into)
+        select array_agg(up.id::text order by up.merged_into nulls first) from up) as entries
+    from field_verify v
+    where v.failed_at = 'test' and v.tested_on >= ${dayOf(since)}::date and ${fresh(sql`'pack-test:' || v.id`)} order by v.tested_at`)).filter(r => eraAt(eras, new Date(r.at)).failedOpens === 'on')
+  return [...packs.map((r): Trigger => ({
+    key: `pack-test:${r.id}`, kind: 'test', title: 'What a scout\'s pack offers didn\'t pass when it was tried in person', subjects: (r.entries ?? []).map(e => `entry:${e}`), on: r.on
+  })), ...rows.map((r): Trigger => ({
     key: `test:${r.id}:${r.on}`, kind: 'test', title: `${r.name ?? 'An experience in the atlas'} didn't pass when it was tried: ${r.result === 'no' ? 'not for us' : 'try it again'}`, subjects: [`entry:${r.id}`], on: r.on
-  }))
+  }))]
 }
 
 /** Ratings of some stops since one closed, of trips after it: those that show it held, and any low one no look has counted yet. Each by what was low when it was given, as `lowRatings()` does, or one would wait for a look that never counts it */
@@ -130,9 +141,12 @@ export async function ratedSince(products: string[], closedAt: Date): Promise<{ 
   return { good: rows.filter(r => !isLow(r)).length, low: rows.filter(r => isLow(r) && r.fresh).length }
 }
 
-/** Tried in person again since a day, and good to sell: what shows that a failed test was put right */
+/** Tried in person again since a day, and good to sell: the atlas's own verdict, or a scout's pack that passed its test (#1268). What shows that a failed test was put right */
 export const triedAgain = async (entries: string[], since: string) =>
-  Number((await rowsOf<{ n: string }>(sql`select count(*) as n from atlas_entry where id = any(${sql.param(entries)}::uuid[]) and tried_result = 'good' and tried_on >= ${since}::date`))[0]!.n)
+  Number((await rowsOf<{ n: string }>(sql`select (select count(*) from atlas_entry where id = any(${sql.param(entries)}::uuid[]) and tried_result = 'good' and tried_on >= ${since}::date)
+    + (select count(*) from field_verify v where v.stage = 'passed' and v.tested_on >= ${since}::date and exists (
+      with recursive up as (select x.id, x.merged_into from atlas_entry x where x.prospect_id = v.prospect_id union select a.id, a.merged_into from atlas_entry a join up on a.id = up.merged_into)
+      select 1 from up where up.id = any(${sql.param(entries)}::uuid[]))) as n`))[0]!.n)
 
 /**
  * A rule over its limit too long or too often. R37 is about these records, so

@@ -186,6 +186,7 @@ export function drawnAt(treasures: Array<{ id: string, lat: number, lng: number 
 
 const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve']
 const count = (n: number) => COUNT[n] ?? String(n)
+export const huntCount = count
 type Placed = { id: string, name: string, place: number, finds: Array<{ at: Date | string }> }
 
 /** How my team stands, in a line; for someone in no team, who is ahead */

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { cleanWords, lastDayOf, namesGuest, RATING_RULES, partnerRating, ratingBrief, ratingSummary, ratingWindow, wordsStateAfter } from '../../../layers/booking/shared/utils/ratings'
+import { cleanWords, lastDayOf, namesGuest, RATING_RULES, partnerRating, ratingBrief, ratingsToMove, ratingSummary, ratingWindow, wordsStateAfter } from '../../../layers/booking/shared/utils/ratings'
 import { experienceLd } from '../../../layers/catalogue/shared/utils/geo'
 
 /** Ratings from guests who went (#742, D334) */
 const rules = RATING_RULES.defaults
-const row = (stars: number, words: string | null = null, wordsState = words ? 'shown' : 'none') => ({ stars, words, wordsState })
+const row = (shownStars: number | null, words: string | null = null, wordsState = words ? 'shown' : 'none') => ({ shownStars, words, wordsState })
 
 describe('what a product\'s page may show', () => {
   it('shows nothing until enough have rated it, then the average to one decimal', () => {
@@ -20,6 +20,30 @@ describe('what a product\'s page may show', () => {
     const rows = Array.from({ length: 9 }, (_, i) => row(5, `Words ${i}`))
     expect(ratingSummary(rows, rules)!.words).toEqual(['Words 0', 'Words 1', 'Words 2', 'Words 3', 'Words 4', 'Words 5'])
     expect(ratingSummary(rows, { ...rules, wordsShown: 0 })!.words).toEqual([])
+  })
+})
+
+describe('what guests see moves only with several ratings (#1202, D523)', () => {
+  const at = (total: number, shown: number, r = rules) => ratingsToMove({ total, shown }, r)
+  it('first when enough have rated it, all of them together', () => {
+    expect([at(1, 0), at(4, 0), at(5, 0), at(6, 0)]).toEqual([4, 1, 0, 0])
+  })
+  it('then only once three more bookings have rated it: no number of changes stands in for one', () => {
+    expect([at(5, 5), at(6, 5), at(7, 5), at(8, 5)]).toEqual([3, 2, 1, 0])
+  })
+  it('never for a look that could only be about one or two, whatever System allows', () => {
+    const moveBy = RATING_RULES.fields.find(f => f.key === 'moveBy') as { min: number }
+    expect([moveBy.min, rules.moveBy]).toEqual([3, 3])
+  })
+  it('waits for enough ratings where the number needed went up, or one was left out', () => {
+    expect([at(6, 6, { ...rules, minRatings: 10 }), at(9, 6, { ...rules, minRatings: 10 }), at(10, 6, { ...rules, minRatings: 10 })]).toEqual([4, 1, 0])
+    // Five showed, one was left out: nothing shows, and a new one alone doesn't bring it back
+    expect([at(4, 4), at(5, 4), at(7, 4)]).toEqual([3, 2, 0])
+  })
+  it('a rating not in the figures yet, or changed since, isn\'t given away by them', () => {
+    const five = [5, 4, 5, 4, 5].map(n => row(n))
+    expect(ratingSummary([row(null), ...five], rules)).toEqual({ average: 4.6, count: 5, words: [] })
+    expect(ratingSummary([row(null, 'Wet, and late'), ...five], rules)!.words).toEqual(['Wet, and late'])
   })
 })
 

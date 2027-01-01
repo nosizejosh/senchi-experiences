@@ -21,8 +21,8 @@ const half = process.env.LHCI_PAGES || 'public'
 if (!['public', 'trips'].includes(half)) throw new Error(`LHCI_PAGES is "${half}": public or trips`)
 const pages = half === 'trips' ? extra : [...site, ...extra, ...themes]
 // Not meant for search engines (noindex): no SEO score asked of them; a surprise's link (/s/<code>, #134) neither;
-// nor a booking's own page or the family link on the day (#132), nor a group's album (#133) or its guest of honour's invite (/m/<token>, D258), nor a company's booking link (#585), nor a flat's card (#66), nor a group's hunt (#934), nor People around (#935), nor the way to a gate (#1307), nor a partner's agreement (#1105)
-const noindex = '.*/(plan/[^?]+|saved|g/[a-z0-9]+(/memories)?|s/[a-z0-9]+|m/[\\w-]{22}|booking/[A-Z0-9-]+|live/[\\w-]+|c/[\\w-]+|in/[A-Z0-9]+|hunt/[a-z0-9]+|sign/[\\w.-]+|around/[A-Z0-9-]+(/chat/[0-9a-f-]+)?|at/[a-z0-9-]+(/[a-z0-9-]+)?)(\\?.*)?$'
+// nor a booking's own page or the family link on the day (#132), nor a group's album (#133) or its guest of honour's invite (/m/<token>, D258), nor a company's booking link (#585), nor a flat's card (#66), nor a group's hunt (#934) or a booking's way into one (#1336), nor People around (#935), nor the way to a gate (#1307), nor a partner's agreement (#1105)
+const noindex = '.*/(plan/[^?]+|saved|g/[a-z0-9]+(/memories)?|s/[a-z0-9]+|m/[\\w-]{22}|booking/[A-Z0-9-]+|live/[\\w-]+|c/[\\w-]+|in/[A-Z0-9]+|hunt/[\\w.-]+|sign/[\\w.-]+|around/[A-Z0-9-]+(/chat/[0-9a-f-]+)?|at/[a-z0-9-]+(/[a-z0-9-]+)?)(\\?.*)?$'
 
 module.exports = {
   ci: {

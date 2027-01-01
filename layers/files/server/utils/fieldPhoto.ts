@@ -38,14 +38,14 @@ export async function destroyFieldPhoto(p: FieldPhotoAt): Promise<boolean> {
   }
 }
 
-/** One's bytes, for a copy under another roof: their gate's, once we sell them (#1307) */
+/** The copy itself, for a caller that has checked it may be used: read by a desk (#1104), drawn again for a listing (#1266), or copied under another roof, their gate's, once we sell them (#1307). Null when the store has none */
 export const readFieldPhoto = async (p: FieldPhotoAt) => await (await orgFileStorage()).read(keyOf(p))
 
 /** Sends one the caller has already checked may be seen. The browser asks again each time, so losing access ends it at once */
 export async function sendFieldPhoto(event: H3Event, p: FieldPhotoAt) {
   setHeaders(event, { 'cache-control': 'private, no-cache', 'etag': `"${p.id}"` })
   if (getHeader(event, 'if-none-match') === `"${p.id}"`) return sendNoContent(event, 304)
-  const bytes = await (await orgFileStorage()).read(keyOf(p))
+  const bytes = await readFieldPhoto(p)
   if (!bytes) throw createError({ statusCode: 404, statusMessage: 'Photo not found' })
   setHeaders(event, { 'content-type': 'image/webp', 'x-content-type-options': 'nosniff' })
   return bytes

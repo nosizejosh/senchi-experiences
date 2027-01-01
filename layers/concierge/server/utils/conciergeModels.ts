@@ -9,9 +9,14 @@
  * status and a short reason only.
  */
 
+/** The photos every provider here takes: what our own stores draw (WebP) and what a phone sends */
+export const MODEL_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
+/** A photo as it goes to a model: `data` is base64 */
+export interface ModelPhoto { type: typeof MODEL_PHOTO_TYPES[number], data: string }
+
 export interface ToolCall { id: string, name: string, args: Record<string, unknown> }
 export type ModelMessage =
-  | { role: 'user', text: string }
+  | { role: 'user', text: string, /** Photos, and the marks around each, before the words. Only the gateway puts them here (`deskCall.ts`, #1264) */ shown?: Array<string | ModelPhoto> }
   | { role: 'assistant', text: string, toolCalls: ToolCall[], /** The provider's own blocks from this answer, its thinking with them, sent back as they came */ kept?: unknown[] }
   | { role: 'tool', results: Array<{ id: string, name: string, content: string }> }
 
@@ -76,7 +81,8 @@ async function postJson(url: string, headers: Record<string, string>, body: unkn
   }
   if (!res.ok) {
     const err = json.error as { message?: string, type?: string } | string | undefined
-    throw new ModelError(res.status, typeof err === 'string' ? err : err?.type ?? err?.message ?? 'refused')
+    // A provider can quote what it couldn't read: a long run of a photo's data never reaches the log (#1264)
+    throw new ModelError(res.status, (typeof err === 'string' ? err : err?.type ?? err?.message ?? 'refused').replace(/[\w+/=-]{40,}/g, '…'))
   }
   return json
 }
@@ -93,6 +99,19 @@ const parseArgs = (s: unknown): Record<string, unknown> => {
   }
 }
 
+/**
+ * What a user's turn says, in one provider's own form (#1264). A turn with no
+ * photo stays the plain words it was. A photo of a type the provider doesn't
+ * take is refused here, by name: it is never left out and answered without.
+ */
+function turnParts<T>(m: Extract<ModelMessage, { role: 'user' }>, words: (text: string) => T, photo: (p: ModelPhoto) => T, takes: readonly string[] = MODEL_PHOTO_TYPES): T[] {
+  return [...(m.shown ?? []).map((x) => {
+    if (typeof x === 'string') return words(x)
+    if (!takes.includes(x.type)) throw new ModelError(415, `it takes no photo of the type ${x.type}`)
+    return photo(x)
+  }), words(m.text)]
+}
+
 const stoppedBy = (why: unknown, short: string[], declined: string[]): Pick<ModelAnswer, 'stopped'> =>
   short.includes(String(why)) ? { stopped: 'cut_off' } : declined.includes(String(why)) ? { stopped: 'declined' } : {}
 
@@ -102,7 +121,7 @@ function anthropic(o: ProviderOptions): ModelCall {
   return async (req) => {
     const messages: unknown[] = []
     for (const m of req.messages) {
-      if (m.role === 'user') messages.push({ role: 'user', content: m.text })
+      if (m.role === 'user') messages.push({ role: 'user', content: m.shown ? turnParts<unknown>(m, text => ({ type: 'text', text }), p => ({ type: 'image', source: { type: 'base64', media_type: p.type, data: p.data } })) : m.text })
       else if (m.role === 'assistant') messages.push({ role: 'assistant', content: m.kept ?? [...(m.text ? [{ type: 'text', text: m.text }] : []), ...m.toolCalls.map(c => ({ type: 'tool_use', id: c.id, name: c.name, input: c.args }))] })
       else messages.push({ role: 'user', content: m.results.map(r => ({ type: 'tool_result', tool_use_id: r.id, content: r.content })) })
     }
@@ -137,7 +156,7 @@ function openai(o: ProviderOptions): ModelCall {
   return async (req) => {
     const messages: unknown[] = [{ role: 'system', content: req.system }]
     for (const m of req.messages) {
-      if (m.role === 'user') messages.push({ role: 'user', content: m.text })
+      if (m.role === 'user') messages.push({ role: 'user', content: m.shown ? turnParts<unknown>(m, text => ({ type: 'text', text }), p => ({ type: 'image_url', image_url: { url: `data:${p.type};base64,${p.data}` } })) : m.text })
       else if (m.role === 'assistant') messages.push({ role: 'assistant', content: m.text || null, ...(m.toolCalls.length ? { tool_calls: m.toolCalls.map(c => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args) } })) } : {}) })
       else for (const r of m.results) messages.push({ role: 'tool', tool_call_id: r.id, content: r.content })
     }
@@ -173,7 +192,7 @@ function gemini(o: ProviderOptions): ModelCall {
   return async (req) => {
     const contents: unknown[] = []
     for (const m of req.messages) {
-      if (m.role === 'user') contents.push({ role: 'user', parts: [{ text: m.text }] })
+      if (m.role === 'user') contents.push({ role: 'user', parts: turnParts<unknown>(m, text => ({ text }), p => ({ inlineData: { mimeType: p.type, data: p.data } })) })
       else if (m.role === 'assistant') contents.push({ role: 'model', parts: m.kept ?? [...(m.text ? [{ text: m.text }] : []), ...m.toolCalls.map(c => ({ functionCall: { name: c.name, args: c.args } }))] })
       else contents.push({ role: 'user', parts: m.results.map(r => ({ functionResponse: { name: r.name, response: { content: r.content } } })) })
     }

@@ -1,6 +1,17 @@
 # 30 Quality gates: accessibility, Lighthouse and compression (#115, #239, D52, D53)
 
-The smoke test (`.github/workflows/smoke.yml`) checks every guest page in a real browser against the production build: axe and the browser checks in its **guest** group, the back office's gate and the back office, sign-in and concierge browser checks in its **browser** group, Lighthouse in two of its own, **lighthouse** (the pages anyone can open) and **lighthouse-trips** (the pages of a trip, after the checks that leave them; #1188, D424), each with its own server and database, alongside the other groups (D233, D400). It runs on a pull request labelled `smoke`, on releases and at night (D423), and fails when a page loses accessibility or search basics, or gets much slower. **On a pull request without the label nothing measures your pages but you:** run axe and Lighthouse on the ones you changed, below.
+The smoke test (`.github/workflows/smoke.yml`) checks every guest page in a real browser against the production build: axe and the browser checks in its **guest** group, the back office's gate and the back office, sign-in and concierge browser checks in its **browser** group, Lighthouse in two of its own, **lighthouse** (the pages anyone can open) and **lighthouse-trips** (the pages of a trip, after the checks that leave them; #1188, D424), each with its own server and database, alongside the other groups (D233, D400). It runs on releases, and on a pull request labelled `smoke` when Josh asks for it (D522), and fails when a page loses accessibility or search basics, or gets much slower. **Everywhere else nothing measures your pages but you, and the next to do it is the release:** run axe and Lighthouse on the ones you changed, below.
+
+## Who runs what (D522)
+
+| Where | What runs | Who |
+| --- | --- | --- |
+| Before a pull request is ready | `node scripts/ready.mjs <n>`: the unit suite, lint, `db:generate`, types, the security scans, both guards' rules, trial merges. Then the smoke steps for what changed, and axe and Lighthouse for guest pages | The chat, on its own machine; the lines go in Proof |
+| Marked ready | The docs guard, and the migration guard when `supabase/` changed: one job, about a minute | GitHub |
+| A chain's tip (label `tip`) | The guards, advisories, lint, the build and that it starts, types, unit tests: one job, about 7 minutes | GitHub, after the Site chat's own run (the `merge-chain` skill) |
+| `release/*`, `hotfix/*`, label `smoke` | CI as at a tip, and the full smoke test, every step below | GitHub |
+
+What "CI's build-and-test job" runs in the table below is what runs at a tip and on releases.
 
 ## What runs
 
@@ -100,8 +111,8 @@ The next check on the same database finds what the last one left, and fails for 
 NODE_OPTIONS="--import ./scripts/lib/leftovers.mjs" node scripts/<name>-check.mjs
 ```
 
-## Check scripts refuse a stale local build (#442, D138)
+## Check scripts refuse a stale local build or server (#442, D138, #1362, D521)
 
-Every `scripts/*-check.mjs` starts with `requireFreshBuild(baseUrl)` from `scripts/lib/fresh-build.mjs`. Against localhost it compares `.output/nitro.json`'s build date with the newest file under `layers/`, `server/`, `shared/`, `app/` and `seeds/` (docs and tests don't count) and stops with `the build is older than <file>: run npm run build`. A dev server has no `.output`, so it isn't checked. The smoke test's groups set `FRESH_BUILD_SKIP=1`: their build comes from the run's build job, so it always looks older than the checkout, and its commit is checked against the run's when it's unpacked (D233). `FRESH_BUILD_SKIP=1` runs the check anyway. A unit test fails any new `*-check.mjs` that doesn't call it.
+Every `scripts/*-check.mjs` starts with `requireFreshBuild(baseUrl)` from `scripts/lib/fresh-build.mjs`. Against localhost it compares `.output/nitro.json`'s build date with the newest file under `layers/`, `server/`, `shared/`, `app/` and `seeds/` (docs and tests don't count) and stops with `the build is older than <file>: run npm run build`. A dev server has no `.output`, so it isn't checked. Then it asks the server itself at `/api/health`, whose `built` is that date as it was when the server started, and refuses one that was never restarted: `the server on … runs the build of …, older than .output`. The same goes for a server that doesn't say, or whose health check fails. A refused connection means nothing is there to ask (several checks start their own server); a port that is held and gives no answer is refused. A check that starts its own server asks that port first as well, and so do `ui-sweep.mjs` and `api-cross-tenant.mjs`. `built` is null on a dev server and in production, which pass. The smoke test's groups set `FRESH_BUILD_SKIP=1`: their build comes from the run's build job, so it always looks older than the checkout, and its commit is checked against the run's when it's unpacked (D233). `FRESH_BUILD_SKIP=1` runs the check anyway. A unit test fails any new `*-check.mjs` that doesn't call it.
 
 **One step of the smoke test, here (#798):** `node scripts/smoke-step.mjs "words from its name"` runs it from `smoke.yml` with the smoke test's env (`--list` names them, `--print` shows the command). What the shell sets wins, except a database that isn't on this machine, which is refused.

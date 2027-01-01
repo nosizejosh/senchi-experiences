@@ -13,6 +13,7 @@ import { pipelineMeasures } from '../../../pipeline/server/utils/leads'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
 import { comeBackCounts } from '../../../messaging/server/utils/comeBackDue'
 import { atlasMeasure } from '../../../field/server/utils/atlas'
+import { guideInterestParts } from '../../../field/server/utils/guide'
 import { tipShareParts, tipVerdictParts } from '../../../field/server/utils/tipMeasure'
 import { triedAndSpent } from '../../../field/server/utils/scoutPayMeasure'
 import { driversWaiting } from '../../../tripdays/server/utils/tripDrivers'
@@ -28,7 +29,7 @@ import { correctiveParts } from '../utils/correctiveActionMeasure'
 import { ruleLimitsOn, rulesOn } from '../utils/rulebook'
 import { channelCostParts } from '../utils/channelCost'
 import { is, LOOKS_BACK, lastDays, lastMonths, lastQuarter, monthOf, monthSoFar, no, refundsByPartner, share, sharesOf, tripKind, wholeMonths, type Dates, type Worked } from '../../shared/measures/sums'
-import { bookingsMoney, inDates, keptOn, moneyFor, notListedYet, type Money, type PaidBooking } from './money'
+import { bookingsMoney, inDates, keptOn, moneyFor, notListedYet, sponsorsPaid, type Money, type PaidBooking } from './money'
 
 /**
  * One function for each measure the rules name (#1087, D431). Each answers
@@ -120,10 +121,10 @@ async function monthsAbove(a: Ask): Promise<Array<{ month: string, above: boolea
   return out
 }
 const monthEnd = (month: string) => { const next = addDays(`${month}-28`, 4); return addDays(`${monthOf(next)}-01`, -1) }
-/** R4: twelve months of sales without the taxes in them: on the whole guest price, and on what is left once partners and hosts are paid */
+/** R4: twelve months of sales without the taxes in them: on the whole guest price, and on what is left once partners and hosts are paid. What sponsors of hunts paid 82Brands is a sale too, in both (#1338) */
 export async function vatTurnover12m(a: Ask): Promise<Worked[]> {
-  const m = await a.money(lastMonths(a.day, 12))
-  const sales = m.spentPesewas - m.taxesPesewas
+  const [m, sponsors] = await Promise.all([a.money(lastMonths(a.day, 12)), a.org ? 0 : sponsorsPaid(lastMonths(a.day, 12))])
+  const sales = m.spentPesewas - m.taxesPesewas + sponsors
   return [is('guest_price', 'pesewas', sales), is('margin', 'pesewas', sales - m.partnersOwedPesewas - m.hostOwedPesewas)]
 }
 /** R5: refunds over takings, 60 days: all of them, and each partner's stops' (`refundsByPartner()`) */
@@ -364,12 +365,12 @@ export async function partnerPaidDays(a: Ask): Promise<Worked[]> {
   if (!rows.length) return [no('', 'days', 'no_stops')]
   return [is('', 'days', Math.max(...rows.map(r => Number(r.days)))), ...rows.map(r => is(`partner:${r.id}`, 'days', Number(r.days)))]
 }
-/** R21: bookings each active partner had a stop on in the last whole month, 0 included, and the fewest */
+/** R21: bookings each active partner had a stop on in the last whole month, 0 included, and the fewest. A car owner works with 82Brands itself and has nothing on sale of their own yet (#1120, until #1121), so they aren't counted */
 export async function bookingsPerPartner(a: Ask): Promise<Worked[]> {
   const { from, to } = wholeMonths(a.day, 1)
   const rows = await rowsOf<{ id: string, n: string }>(sql`
     select s.partner_organization_id as id, (select count(distinct l.booking_id) from booking_line l join booking b on b.id = l.booking_id where l.supplier_organization_id = s.partner_organization_id and l.on_date between ${from}::date and ${to}::date and ${STANDS}) as n
-    from partnership s where s.status = 'active' and s.created_at < ${from}::date and s.partner_organization_id <> s.host_organization_id group by 1`)
+    from partnership s join organization h on h.id = s.host_organization_id and not h.is_platform where s.status = 'active' and s.created_at < ${from}::date and s.partner_organization_id <> s.host_organization_id group by 1`)
   if (!rows.length) return [no('', 'count', 'no_stops')]
   return [is('', 'count', Math.min(...rows.map(r => Number(r.n)))), ...rows.map(r => is(`partner:${r.id}`, 'count', Number(r.n)))]
 }
@@ -512,12 +513,12 @@ export async function aiTests(_: Ask): Promise<Worked[]> {
       : [no(`desk:${d}`, 'bp', 'not_tested'), no(`wrong_prices:${d}`, 'count', 'not_tested')]
   })
 }
-/** R34: over the last 30 days, what each desk tried that its list doesn't allow and was refused, from the event log. A desk refused for its switch, its key or its cap isn't one */
+/** R34: over the last 30 days, what each desk tried that its list doesn't allow and was refused, from the event log, a photo it may not be shown among them (#1264). A desk refused for its switch, its key, its cap, its photo settings or a bad file isn't one */
 export async function agentActions(a: Ask): Promise<Worked[]> {
   const { from, to } = lastDays(a.day, LOOKS_BACK.refused)
   const each = new Map((await rowsOf<{ desk: string, n: string }>(sql`
     select subject_id as desk, count(*) as n from activity_event where action = 'ai.refused' and (at at time zone 'UTC')::date between ${from}::date and ${to}::date
-      and facts->>'reason' in ('not_its_prompt', 'not_its_tool', 'needs_approval', 'outside_with_tools') group by 1`)).map(r => [r.desk, Number(r.n)]))
+      and facts->>'reason' in ('not_its_prompt', 'not_its_tool', 'needs_approval', 'outside_with_tools', 'no_photos', 'photo_in_question') group by 1`)).map(r => [r.desk, Number(r.n)]))
   return [is('', 'count', [...each.values()].reduce((n, x) => n + x, 0)), ...AI_DESK_IDS.map(d => is(`desk:${d}`, 'count', each.get(d) ?? 0))]
 }
 /** R35: nothing to count: the details are out before a model sees them */
@@ -580,6 +581,8 @@ export const MEASURES: Record<string, { work: (a: Ask) => Promise<Worked[]>, now
   bookings_per_partner: { work: bookingsPerPartner, once: true },
   cost_per_tested_experience: { work: costPerTestedExperience },
   atlas_coverage: { work: atlasCoverage },
+  // People who asked the guide to tell them (#1128, D516): watched, with no limit of its own, so no rule names it
+  guide_interest: { work: guideInterestParts, now: true },
   tip_verdict_days: { work: tipVerdictDays },
   tip_bad_share: { work: tipBadShare },
   stops_confirmed_by: { work: stopsConfirmedBy, now: true },

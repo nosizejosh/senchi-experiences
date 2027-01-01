@@ -73,6 +73,9 @@ if (error.value || !x.value) throw createError({ statusCode: 404, statusMessage:
 // /stays/<slug> is for stays only; an experience lives at /experiences/<slug>
 if (route.path.startsWith('/stays/') && x.value.kind !== 'stay_night') throw createError({ statusCode: 404, statusMessage: 'Page not found', fatal: true })
 
+/** A public hunt on sale as this product (#1114, #1336): its day, its least number and its tickets lead the page */
+const hunt = x.value.kind === 'experience' && !x.value.draft ? await usePublicHunt(x.value.slug) : ref(null)
+
 // The site's own look, or the host's colours, font and corners with the brand add-on on (#142, D304)
 const brand = useHostBrand()
 useThemeSkin(computed(() => brand.value ? { slug: 'default', tokens: brand.value.tokens, extra: brandStyle(brand.value.tokens) } : null))
@@ -150,7 +153,8 @@ useHead(() => ({
       {{ e.description }}
     </p>
 
-    <dl class="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+    <HuntOnSale v-if="hunt" class="mt-4 max-w-xl" :hunt="hunt" :slug="e.slug" :name="e.name" :price-pesewas="e.guestPricePesewas" :max-guests="e.maxGuests" @changed="refreshNuxtData(`hunt-sale-${e.slug}`)" />
+    <dl v-else class="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
       <div class="rounded-theme bg-theme-surface p-3">
         <dt class="text-theme-muted">Price</dt>
         <dd class="font-semibold">
@@ -181,7 +185,7 @@ useHead(() => ({
     <LookAround v-if="e.scenes?.length" :scenes="e.scenes" :label="e.name" />
 
     <!-- The treasure trail (#128): a link; the camera and place are asked for only on its own page, on a tap -->
-    <section v-if="e.trail" class="mt-8 rounded-ds-l bg-ds-surface-tint p-4 text-ds-ink" aria-labelledby="trail-h">
+    <section v-if="e.trail && !hunt" class="mt-8 rounded-ds-l bg-ds-surface-tint p-4 text-ds-ink" aria-labelledby="trail-h">
       <h2 id="trail-h" class="font-heading text-2xl">{{ e.trail.title }}</h2>
       <p class="mt-1">{{ e.trail.count }} {{ e.trail.count === 1 ? 'story or viewpoint is' : 'stories and viewpoints are' }} hidden along the way. {{ e.trail.boat ? 'Open them on your phone as the boat passes.' : 'Hold up your phone to find them.' }}</p>
       <NuxtLink :to="`/trail/${e.slug}`" class="mt-3 inline-flex min-h-11 items-center rounded-full bg-ds-primary px-5 font-bold text-ds-on-primary">See the trail</NuxtLink>
@@ -199,7 +203,7 @@ useHead(() => ({
       <span class="font-semibold">Meeting point:</span> {{ e.meetingPoint }}.
       <a :href="directions(e.meetingPoint, e.meetAt)" target="_blank" rel="noopener" class="font-semibold underline underline-offset-2">Directions<span class="sr-only"> (opens maps)</span></a>
     </p>
-    <p v-if="!isStay" class="mt-2 text-sm text-theme-muted">
+    <p v-if="!isStay && !hunt" class="mt-2 text-sm text-theme-muted">
       Book at least {{ e.noticeHours }} hours ahead.
     </p>
 

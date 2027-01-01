@@ -86,9 +86,14 @@ const fieldOn = computed(() => !!home.value?.field?.on)
 
 /* ---- the list ---- */
 const ORDER: ProspectStatus[] = ['agreed', 'talking', 'found', 'declined']
-const sections = computed(() => ORDER.map(s => ({ key: s, title: PROSPECT_STATUSES[s], list: prospects.value.filter(r => r.status === s) })).filter(s => s.list.length))
+/** What guests keep asking the guide for comes first (#1128, D516), the most asked for at the top, and isn't listed again below */
+const asked = (r: ShownProspect) => r.status === 'declined' ? 0 : home.value?.wanted?.[r.id] ?? 0
+const sections = computed(() => [
+  { key: 'wanted', title: 'Guests are asking for these', list: prospects.value.filter(r => asked(r)).sort((a, b) => asked(b) - asked(a)) },
+  ...ORDER.map(s => ({ key: s, title: PROSPECT_STATUSES[s], list: prospects.value.filter(r => r.status === s && !asked(r)) }))
+].filter(s => s.list.length))
 const openAreas = computed(() => home.value?.areas.filter(a => a.open) ?? [])
-const under = (r: ShownProspect) => [categoryName(r.category, home.value?.categories ?? FIRST_CATEGORIES), r.waiting ? 'waiting to send' : r.pack?.status === 'submitted' ? r.check?.stage === 'passed' ? 'passed' : 'pack sent' : r.check?.stage === 'returned' ? 'pack sent back to you' : r.visits[0] ? `visited ${agoWords(r.visits[0].visitedAt, today.value)}` : `found ${agoWords(r.foundAt, today.value)}`].join(' · ')
+const under = (r: ShownProspect) => [categoryName(r.category, home.value?.categories ?? FIRST_CATEGORIES), ...(asked(r) ? [`${asked(r)} people asked`] : []), r.waiting ? 'waiting to send' : r.pack?.status === 'submitted' ? r.check?.stage === 'passed' ? 'passed' : 'pack sent' : r.check?.stage === 'returned' ? 'pack sent back to you' : r.visits[0] ? `visited ${agoWords(r.visits[0].visitedAt, today.value)}` : `found ${agoWords(r.foundAt, today.value)}`].join(' · ')
 const clock = (iso: string) => iso.slice(11, 16)
 
 /* ---- what they do ---- */
@@ -265,6 +270,16 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/m
 
           <section v-if="!openAreas.length" class="card"><h2>You aren't on an open area yet</h2><p class="sub">Whoever invited you puts you on one. Then you can start adding.</p></section>
           <section v-else-if="!prospects.length && !stuck.length" class="card"><h2>Who have you spotted?</h2><p class="sub">A weaver, a cook, a boat, a farm: stand at the gate and tap Add a prospect. It takes under a minute, and you don't need signal.</p></section>
+
+          <!-- Wanted, and no scout's yet (#1128, D516): what guests read of it, and nothing of ours -->
+          <section v-if="home.askedFor?.length" aria-labelledby="h-asked-for">
+            <h2 id="h-asked-for" class="cap">Guests are asking, and nobody has it yet <span>{{ home.askedFor.length }}</span></h2>
+            <ul class="list">
+              <li v-for="a in home.askedFor" :key="a.path">
+                <a :href="a.path" target="_blank" rel="noopener" class="row"><span class="tile"><ScoutIcon name="map" /></span><span class="grow"><b>{{ a.title }}</b><span class="sub">{{ a.asked }} people asked</span></span><ScoutIcon name="next" class="go" /></a>
+              </li>
+            </ul>
+          </section>
 
           <section v-for="s in sections" :key="s.key" :aria-labelledby="`h-${s.key}`">
             <h2 :id="`h-${s.key}`" class="cap">{{ s.title }} <span>{{ s.list.length }}</span></h2>

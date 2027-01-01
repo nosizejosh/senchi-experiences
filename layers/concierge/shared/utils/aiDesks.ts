@@ -55,6 +55,12 @@ export interface AiDesk {
   /** The tools it may be given, each at its level: anything else is refused */
   tools: Partial<Record<AiToolName, ToolLevel>>
   /**
+   * It may be shown photos, once its settings say so. Nothing can be taken
+   * out of a photo as it is from words, so this is code, with the reason in
+   * the decision (D488)
+   */
+  photos?: true
+  /**
    * Whose switch, cap and counters: the guests' and Help's are their own, as
    * built (D251, D269); the rest are System → AI desks's
    */
@@ -71,7 +77,7 @@ export const AI_DESKS: Record<AiDeskId, AiDesk> = {
   'guests': {
     name: 'Guests',
     does: 'The concierge: answers guests in the planner and on WhatsApp, plans and prices with them, and passes them to a person.',
-    never: 'takes payment, holds places, or sees phone numbers, emails or booking codes.',
+    never: 'takes payment, holds places, or sees phone numbers, emails, booking codes or the names we can tell are names.',
     person: 'Whoever is on duty',
     tools: { ...READS, not_understood: 0, plan_link: 1, change_plan: 2, ask_a_person: 2 },
     runs: 'itself',
@@ -101,6 +107,7 @@ export const AI_DESKS: Record<AiDeskId, AiDesk> = {
     never: 'publishes a product, or changes a rate.',
     person: 'The operations lead',
     tools: { ...READS, open_task: 1 },
+    photos: true,
     runs: 'desk',
     otherwise: TASK
   },
@@ -115,7 +122,7 @@ export const AI_DESKS: Record<AiDeskId, AiDesk> = {
   },
   'growth': {
     name: 'Growth',
-    does: 'Drafts the words for photos guests allowed and for new partners\' launch kits, and posts and answer pages from what is on sale.',
+    does: 'Drafts the words for photos guests allowed and for new partners\' launch kits, answers to what guests write with a rating, and posts and answer pages from what is on sale.',
     never: 'posts, sends, spends, sees a guest\'s photo, or invents a review.',
     person: 'The owner, then a growth lead',
     tools: { ...READS, open_task: 1 },
@@ -143,6 +150,11 @@ export const AI_REFUSALS = {
   not_tested: 'Its tests haven\'t passed with this AI model yet.',
   over_cap: 'It has reached this month\'s cap.',
   outside_with_tools: 'It was given someone else\'s words to read, and a tool that does more than read.',
+  no_photos: 'It was shown a photo, and it isn\'t a desk that may look at any.',
+  photos_off: 'Looking at photos is switched off for it.',
+  photo_limits: 'It was shown more photos, or a larger one, than its settings allow.',
+  not_a_photo: 'It was shown something that isn\'t a JPEG, PNG or WebP photo.',
+  photo_in_question: 'A photo was put in the question, where it would pass for our own words.',
   not_its_prompt: 'It was given instructions that aren\'t its own.',
   not_its_tool: 'It asked for a tool that isn\'t on its list.',
   needs_approval: 'It asked for something only a person may say yes to.'
@@ -169,6 +181,9 @@ export interface AiDeskCheck {
   tools: string[]
   /** It carries words written by someone other than whoever is asking */
   outside?: boolean
+  /** How many photos it carries, and whether one is where only our own words go (#1264) */
+  photos?: number
+  photoInQuestion?: boolean
 }
 
 /**
@@ -187,6 +202,8 @@ export function aiCallProblem(c: AiDeskCheck): { why: AiRefusal, tool?: AiToolNa
     if (level === undefined) return { why: 'not_its_tool', ...(isAiTool(name) ? { tool: name } : {}) }
     if (level === 3) return { why: 'needs_approval', tool: name as AiToolName }
   }
-  const mixed = mixesIn(c.tools, !!c.outside)
+  if (c.photoInQuestion) return { why: 'photo_in_question' }
+  if (c.photos && !AI_DESKS[c.desk].photos) return { why: 'no_photos' }
+  const mixed = mixesIn(c.tools, !!c.outside || !!c.photos)
   return mixed && { why: 'outside_with_tools', tool: mixed }
 }

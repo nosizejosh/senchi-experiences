@@ -20,8 +20,8 @@
  *   under them mid-plan.
  * - Not named pwa.config.ts: the PWA module would load that file by itself.
  * - Reminders (#246, D149) have a worker of their own, /push/sw.js, scoped
- *   to /push/, so this one is unchanged by them. Background sync (D150): an interest sign-up
- *   or a save sent with no signal is kept on the phone and sent when the
+ *   to /push/, so this one is unchanged by them. Background sync (D150): an interest sign-up,
+ *   one on the guide or a save sent with no signal is kept on the phone and sent when the
  *   signal returns. Bookings, payments and anything with money or a hold are
  *   never queued: a guest must see those go through, or try again.
  * - NUXT_PWA_SELF_DESTROY=true at build is the kill switch if a release goes
@@ -42,7 +42,7 @@ export const pwaOff = process.env.NUXT_PWA_SELF_DESTROY === 'true'
  * The rule below repeats this as a literal: sw.js gets each urlPattern as text, so a
  * name from this file would be undefined there (the test checks every pattern alone)
  */
-export const BACKGROUND_SYNC_PATHS = ['/api/interest', '/api/saves']
+export const BACKGROUND_SYNC_PATHS = ['/api/interest', '/api/guide/tell', '/api/saves']
 
 export const pwaOptions = {
   registerType: 'prompt' as const,
@@ -63,8 +63,8 @@ export const pwaOptions = {
     runtimeCaching: [
       {
         // Sent with no signal: kept on the phone (IndexedDB) and sent when it returns, for a day (D150).
-        // Only these two: the sign-up skips a repeat, and a save is a count. Never a booking or a payment
-        urlPattern: ({ url, sameOrigin }: { url: URL, sameOrigin: boolean }) => sameOrigin && /^\/api\/(?:interest|saves)$/.test(url.pathname),
+        // Only these three: a sign-up, an occasion's or the guide's (#1128), skips a repeat, and a save is a count. Never a booking or a payment
+        urlPattern: ({ url, sameOrigin }: { url: URL, sameOrigin: boolean }) => sameOrigin && /^\/api\/(?:interest|guide\/tell|saves)$/.test(url.pathname),
         method: 'POST' as const,
         handler: 'NetworkOnly' as const,
         options: { backgroundSync: { name: 'senchi-sends', options: { maxRetentionTime: 24 * 60 } } }
@@ -94,10 +94,16 @@ export const pwaOptions = {
         options: { cacheName: 'senchi-trips', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/offline.htm' }, expiration: { maxEntries: 12, maxAgeSeconds: 60 * 24 * 3600 } }
       },
       {
-        // Guest pages, network first. Never the back office, sign-in, accounts, the API, a draft preview, or a partner's agreement (#1105)
+        // A family member's view (#1383): never kept, and with no signal the offline page rather than the browser's own error
+        urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.mode === 'navigate' && /^\/(?:(?:fr|es)\/)?live\//.test(url.pathname),
+        handler: 'NetworkOnly' as const,
+        options: { precacheFallback: { fallbackURL: '/offline.htm' } }
+      },
+      {
+        // Guest pages, network first. Never the back office, sign-in, accounts, the API, a draft preview, a partner's agreement (#1105) or a family member's view, which must say nothing once stopped (#1383)
         urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.mode === 'navigate'
           && !url.searchParams.has('preview')
-          && !/^\/(?:(?:fr|es)\/)?(?:admin|host|scout|pin|accept-invitation|pricing|403|forgot-password|logout|reset-password|sign|signin|signup|upgrade|api|auth|_nuxt|offline\.htm)(?:\/|$)/.test(url.pathname),
+          && !/^\/(?:(?:fr|es)\/)?(?:admin|host|scout|pin|accept-invitation|pricing|403|forgot-password|live|logout|reset-password|sign|signin|signup|upgrade|api|auth|_nuxt|offline\.htm)(?:\/|$)/.test(url.pathname),
         handler: 'NetworkFirst' as const,
         // A page that isn't kept and can't load shows the offline page, which lists what is saved on the phone (#235, D185)
         options: { cacheName: 'senchi-pages', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/offline.htm' }, expiration: { maxEntries: 40, maxAgeSeconds: 7 * 24 * 3600 } }
@@ -112,7 +118,7 @@ export const pwaOptions = {
         // The public catalogue (published products, occasions, partners, treasure trails, exchange rates): fresh when online, the last copy offline
         urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.method === 'GET'
           && !url.searchParams.has('preview')
-          && /^\/api\/(?:experiences|themes|partners|trails|fx|planner-rules)(?:\/|$)/.test(url.pathname),
+          && /^\/api\/(?:experiences|themes|partners|trails|guide|fx|planner-rules)(?:\/|$)/.test(url.pathname),
         handler: 'NetworkFirst' as const,
         options: { cacheName: 'senchi-catalogue', networkTimeoutSeconds: 4, expiration: { maxEntries: 120, maxAgeSeconds: 24 * 3600 } }
       },
