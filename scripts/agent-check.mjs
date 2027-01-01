@@ -52,6 +52,7 @@ const STOP = `test-agent-stop-${suffix}`
 const codes = new Set()
 const eventKeys = []
 let productId = null
+let twinHost = null
 
 let cookie = ''
 /** A request as an agent sends it: its own origin, an Idempotency-Key, no cookies (unless signed in as the sys-admin before booking opens) */
@@ -231,6 +232,13 @@ try {
     const [one, list, partner, found, got] = [await get(`/api/v1/experiences/${STOP}`), await get('/api/v1/experiences'), await get('/api/v1/partners/senchi'), await tool('search_experiences', { query: 'Agent check boat' }), await tool('get_experience', { slug: STOP })]
     return { one, list, partner, found, got, text: [one.text, list.text, partner.text, JSON.stringify(found), JSON.stringify(got)].join('\n') }
   }
+  // Another host sells something under the same slug, made later, whose name comes first, with a gate of its own: the product's page,
+  // the gate's link and every list go by the oldest
+  twinHost = randomUUID()
+  await db.query(`INSERT INTO organization (id, name, slug, is_host, joined_as) VALUES ($1, 'Agent check host', $2, true, 'host')`, [twinHost, `agent-check-${suffix}`])
+  const twin = (await db.query(`INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on, created_at)
+    VALUES (gen_random_uuid(), $1, $1, $2, 'experience', 'A boat before it', 'per_person', 10000, 'instant', 'published', true, true, current_date, now() + interval '1 minute') RETURNING id`, [twinHost, STOP])).rows[0].id
+  await db.query(`INSERT INTO gate (id, organization_id, kind, product_id, lat, lng) VALUES (gen_random_uuid(), $1, 'product', $2, 5.9, 0.1)`, [twinHost, twin])
   await change({ durationMinutes: 90 })
   let p = await places()
   const want = JSON.stringify({ url: `${H}${at}`, pin: own, photo: { src: `${H}/api/gates/photo/${photoId}/1600.webp`, alt: 'The gate. Blue gate. Hoot twice.' } })
@@ -240,11 +248,23 @@ try {
   check(JSON.stringify(p.got?.structuredContent?.gate) === want && inList(p.found?.structuredContent?.experiences) === want, 'the same from the MCP server, one and searched for')
   check(!/Agent check station|checkedBy|within|"version"|landmark/.test(p.one.text), 'not how sure the pin was, who checked it or its parts')
   const opened = await fetch(`${H}${at}`)
-  check(opened.status === 200, `its link opens, signed out (${opened.status})`)
+  // Its photo isn't drawn here: gate-check.mjs takes and opens a real one
+  check(opened.status === 200 && (await opened.text()).includes('Blue gate'), `its link opens that gate, signed out (${opened.status})`)
+  await db.query('DELETE FROM product WHERE id = $1', [twin])
+  const nothing = async (said) => {
+    p = await places()
+    const left = [at, photoId, String(own.lat), 'Hoot twice'].filter(x => p.text.includes(x))
+    check(p.one.status === 404 && p.got?.isError === true && !left.length, `${said}: 404, refused, and nothing of its gate anywhere (${p.one.status}${left.length ? `, still there: ${left.join(', ')}` : ''})`)
+  }
+  const menu = async (inStay) => {
+    const res = await fetch(`${H}/api/host/senchi/in-stay/menu/${productId}`, { method: 'PUT', headers: { 'content-type': 'application/json', cookie, origin: H }, body: JSON.stringify({ inStay }) })
+    if (res.status !== 200) throw new Error(`could not change where it sells (${res.status}): ${(await res.text()).slice(0, 200)}`)
+  }
+  await menu('only')
+  await nothing('sold only in the flats')
+  await menu('no')
   await change({ status: 'unpublished' })
-  p = await places()
-  const left = [at, photoId, String(own.lat), 'Hoot twice'].filter(x => p.text.includes(x))
-  check(p.one.status === 404 && p.got?.isError === true && !left.length, `off sale: 404, refused, and nothing of its gate anywhere (${p.one.status}${left.length ? `, still there: ${left.join(', ')}` : ''})`)
+  await nothing('off sale')
 
   console.log('== methods, preflight and the booking limit')
   r = await call('GET', '/api/v1/bookings')
@@ -273,6 +293,10 @@ finally {
   if (productId) {
     await db.query(`DELETE FROM slot WHERE product_id = $1`, [productId])
     await db.query(`DELETE FROM product WHERE id = $1`, [productId])
+  }
+  if (twinHost) {
+    await db.query(`DELETE FROM product WHERE organization_id = $1`, [twinHost])
+    await db.query(`DELETE FROM organization WHERE id = $1`, [twinHost])
   }
   await db.end()
   paystack.close()
