@@ -35,9 +35,9 @@ async function rewardNow(): Promise<RewardTerms | null> {
 }
 
 /** What a booking made from a shared plan keeps in `rules`, so a later change never reaches it (D267); nothing for a company's booking or while it is off */
-export async function rewardKept(o: { group: boolean, company: boolean }): Promise<{ organiser_reward?: RewardTerms & Record<string, number> }> {
+export async function rewardKept(o: { group: boolean, company: boolean }): Promise<{ organiser_reward?: Record<string, number> }> {
   const terms = o.group && !o.company ? await rewardNow() : null
-  return terms ? { organiser_reward: { ...terms } } : {}
+  return terms ? { organiser_reward: { people: terms.people, percent: terms.percent, feeBp: terms.feeBp } } : {}
 }
 
 /** Whether the reward can be on this booking at all: a company pays for its people, and a founding guest's offer comes out of the host's own price (D315) */
