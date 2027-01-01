@@ -86,7 +86,7 @@ describe('migration guard (#347, D173)', () => {
   })
 
   it('is what the workflow and ready.mjs both run (#1385)', () => {
-    expect(readFileSync(join(root, '.github/workflows/migration-guard.yml'), 'utf8')).toContain('run: node scripts/migration-destructive-guard.mjs "$BASE_SHA" "$HEAD_SHA"')
+    expect(readFileSync(join(root, '.github/actions/guards/action.yml'), 'utf8')).toContain(' node scripts/migration-destructive-guard.mjs "$BASE_SHA" "$HEAD_SHA"')
     expect(readFileSync(join(root, 'scripts/ready.mjs'), 'utf8')).toMatch(/verdict\(inBranch\(/)
   })
 })

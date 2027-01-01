@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Pull request guard, run by the docs guard (.github/workflows/docs-guard.yml).
+ * Pull request guard, run by the docs guard (.github/actions/guards).
  * No dependencies, so the workflow needs no `npm ci`. The rules are plain
  * functions so tests/unit/platform/pr-guard.test.ts can prove each one fails.
  *
@@ -407,8 +407,8 @@ export function checkLearnings ({ learnings, learningFiles = {}, newFiles = [], 
 /**
  * Dependabot's own pull requests (D109): GitHub's account, not a branch name
  * anyone could choose. Their descriptions aren't ours, so Proof, Test plan
- * sections and the fresh review are skipped (CI is their proof, and the smoke
- * test at night or with its label, D423); a one-way door they touch is still labelled and must be named.
+ * sections and the fresh review are skipped. CI is their proof, so the merge gate
+ * asks for the label `tip` (D522); a one-way door they touch is still labelled and must be named.
  */
 export const isDependabot = pr => pr.author === 'dependabot[bot]' && /^dependabot\//.test(pr.head ?? '')
 
