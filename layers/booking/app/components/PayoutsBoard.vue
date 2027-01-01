@@ -405,7 +405,7 @@ async function register() {
           </h2>
         </template>
         <p class="mb-3 text-sm text-muted">
-          <template v-if="scouts">Each line of that month with what earned it, and when it was paid. No guest details: ready to send.</template><template v-else>Each stop on a payout that month (for an affiliate, each booking that earned them a share), what it owed and when it was paid. Booking codes only, no guest details: ready to send.</template>
+          <template v-if="scouts">Each line of that month with what earned it, and when it was paid. No guest details: ready to send.</template><template v-else>Each stop on a payout that month (for an affiliate, each booking that earned them a share and each tip's reward), what it owed and when it was paid. Booking codes only, no guest details: ready to send.</template>
         </p>
         <div v-if="payeeItems.length" class="flex flex-wrap items-end gap-2">
           <UFormField :label="scouts ? 'Scout' : 'Partner or affiliate'" name="st-partner">

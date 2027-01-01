@@ -19,6 +19,8 @@ export interface TipRules {
   monthPesewas: number
   /** off | on: on needs the accountant's word on tax (D508) */
   cash: string
+  /** off | on: a message to whoever waits past R24's days; on needs Meta's yes to `tip_late` (#1375, D539) */
+  late: string
   tipsADay: number
   askHours: number
   photoDays: number
@@ -39,10 +41,11 @@ export const TIP_RULES: RuleGroup<TipRules> = {
     { key: 'bookedPesewas', kind: 'number', label: 'After its first booking is done', help: 'Once the day is over and the guest\'s money stayed with us.', unit: 'pesewas', min: 0, max: 200_000 },
     { key: 'monthPesewas', kind: 'number', label: 'All rewards in a month, at most', help: 'For everyone together. One that would go past it waits for the next month. GH₵600 is for 2027: look at it again for 2028.', unit: 'pesewas', min: 0, max: 2_000_000 },
     { key: 'cash', kind: 'choice', label: 'Rewards in cash', help: 'Leave it off until the accountant has said how small rewards are taxed. On, a spotter you set to cash is paid from the payout list, by a sys-admin. Everyone else gets trip credit.', options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }] },
+    { key: 'late', kind: 'choice', label: 'Say when our answer is late', help: 'One message to whoever sent a tip that has waited longer than rule R24 says. Leave it off until Meta has approved the message tip_late: send it for approval in System → Reminders.', options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }] },
     { key: 'tipsADay', kind: 'number', label: 'Tips one number can send in a day', unit: 'count', min: 1, max: 100 },
     { key: 'askHours', kind: 'number', label: 'A tip takes a pin, a photo or a phone number for', help: 'After its last question. Later, what they send is an ordinary chat again.', unit: 'hours', min: 1, max: 72 },
     { key: 'photoDays', kind: 'number', label: 'Its photo is deleted after our answer in', unit: 'days', min: 1, max: 180 },
     { key: 'keepMonths', kind: 'number', label: 'A spotter\'s number is forgotten after', help: 'Counted from their last tip or reward.', unit: 'months', min: 3, max: 60 }
   ],
-  defaults: { tips: 'off', newPesewas: 2000, livePesewas: 5000, bookedPesewas: 10_000, monthPesewas: 60_000, cash: 'off', tipsADay: 10, askHours: 24, photoDays: 30, keepMonths: 24 }
+  defaults: { tips: 'off', newPesewas: 2000, livePesewas: 5000, bookedPesewas: 10_000, monthPesewas: 60_000, cash: 'off', late: 'off', tipsADay: 10, askHours: 24, photoDays: 30, keepMonths: 24 }
 }

@@ -183,6 +183,12 @@ export const WHATSAPP_TEMPLATES = {
     body: 'News from {{name}} about the place you told us of, {{1}}: {{2}} Reply MY TIPS to see where each of your tips stands.',
     examples: ['Adukrom kente weavers', 'it is new to us, and we\'re working on it. You\'ve earned GHS 20.']
   },
+  tip_late: {
+    to: 'guest',
+    when: 'A tip has waited for our answer longer than rule R24 says: once, for the tips somebody sent that day; off to start',
+    body: 'You told {{name}} about {{1}}. We said we\'d tell you what we found, and it is taking longer than that. We\'re still looking, and there is nothing you need to do. Reply MY TIPS to see where each of your tips stands.',
+    examples: ['Adukrom kente weavers']
+  },
   plan_code: {
     to: 'guest',
     category: 'AUTHENTICATION',

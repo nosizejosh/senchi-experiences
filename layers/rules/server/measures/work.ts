@@ -512,12 +512,12 @@ export async function aiTests(_: Ask): Promise<Worked[]> {
       : [no(`desk:${d}`, 'bp', 'not_tested'), no(`wrong_prices:${d}`, 'count', 'not_tested')]
   })
 }
-/** R34: over the last 30 days, what each desk tried that its list doesn't allow and was refused, from the event log. A desk refused for its switch, its key or its cap isn't one */
+/** R34: over the last 30 days, what each desk tried that its list doesn't allow and was refused, from the event log, a photo it may not be shown among them (#1264). A desk refused for its switch, its key, its cap, its photo settings or a bad file isn't one */
 export async function agentActions(a: Ask): Promise<Worked[]> {
   const { from, to } = lastDays(a.day, LOOKS_BACK.refused)
   const each = new Map((await rowsOf<{ desk: string, n: string }>(sql`
     select subject_id as desk, count(*) as n from activity_event where action = 'ai.refused' and (at at time zone 'UTC')::date between ${from}::date and ${to}::date
-      and facts->>'reason' in ('not_its_prompt', 'not_its_tool', 'needs_approval', 'outside_with_tools') group by 1`)).map(r => [r.desk, Number(r.n)]))
+      and facts->>'reason' in ('not_its_prompt', 'not_its_tool', 'needs_approval', 'outside_with_tools', 'no_photos', 'photo_in_question') group by 1`)).map(r => [r.desk, Number(r.n)]))
   return [is('', 'count', [...each.values()].reduce((n, x) => n + x, 0)), ...AI_DESK_IDS.map(d => is(`desk:${d}`, 'count', each.get(d) ?? 0))]
 }
 /** R35: nothing to count: the details are out before a model sees them */

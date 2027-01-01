@@ -115,6 +115,15 @@ Tests for places people tell us of by WhatsApp: what we ask, what we answer, wha
 
 **Expected:** it is first, and says **Late**. Set R24 back to 7.
 
+### C3. Told that it is late · 5 min · sysadmin
+**Steps:**
+1. On staging only, in the daytime, over three days. In **System → Rules**, R24, set 1 day. Then from your own phone send `TIP Test Slow Stew` and `TIP Test Slow Soup`, a kind for each, and DONE until it says "within 1 day".
+2. Two days later look at your phone. **Say when our answer is late**, in Tips' settings, is off.
+3. Switch it on, and wait for the next hour's 41st minute. Do it once before Meta has approved **tip_late** (System → Reminders) and once after.
+4. Wait another hour. Then answer both **Not there, or made up**, and set R24 back to 7 and the switch back to **Off**.
+
+**Expected:** 2: both say **Late** in System → Tips, and your phone has heard nothing. 3: before Meta's approval, nothing, by text either. After it, one WhatsApp message: that we're still looking at Test Slow Stew "and 1 more you told us of that day", and nothing about a reward. 4: no second one. Each answer then comes as its own message.
+
 ## D. Cash, and forgetting
 
 ### D1. Cash is off · 3 min · sysadmin
@@ -122,7 +131,7 @@ Tests for places people tell us of by WhatsApp: what we ask, what we answer, wha
 1. Look at **Who sent them**.
 2. Switch on **Rewards in cash** and look again. Switch it off.
 
-**Expected:** 1: nobody can be set to cash. 2: each has a choice between trip credit and the names in Affiliates. Off, the choice goes. Leave it off: it waits for the accountant.
+**Expected:** 1: nobody can be set to cash. 2: each has a choice between trip credit and the names in Affiliates, and no scout's name that isn't there too. Off, the choice goes. Leave it off: it waits for the accountant.
 
 ### D2. Forget a spotter · 4 min · sysadmin
 **Steps:**
@@ -135,3 +144,13 @@ Tests for places people tell us of by WhatsApp: what we ask, what we answer, wha
 1. Switch tips off. Set R25 back to 15%.
 
 **Expected:** the page says **Tips are off**. TIP is an ordinary chat again.
+
+### D4. What was paid for tips, on a statement · 8 min · sysadmin
+**Steps:**
+1. On staging only, with tips on: add yourself in **System → Gift cards and codes → Affiliates**. Switch **Rewards in cash** on and choose your name beside your own phone under **Who sent them**.
+2. Send `TIP Test Statement House`, choose **Craft**, answer DONE twice, and give it **New to us**.
+3. In **System → Scouts' pay** tap **Build the list now**. In **System → Tips** press **Mark paid** on it with `TEST-4321`.
+4. In **System → Scouts' pay**, under **Monthly statement**, choose your name and this month. Open the CSV, then the PDF.
+5. Switch **Rewards in cash** and tips off again.
+
+**Expected:** 3: GH₵20 to pay, then paid. 4: your name is on the list with "(affiliate)". Each file has one line, "Tip: Test Statement House. New to us", 20.00, with the payout's code, the day and TEST-4321. **Total paid** is 20.00, the same as the payout.
