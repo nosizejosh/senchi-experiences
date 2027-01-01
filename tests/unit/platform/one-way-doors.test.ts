@@ -1103,6 +1103,18 @@ describe('the organiser\'s reward (#1100, D493)', () => {
     // The one other way to write it would be SQL
     expect(naming(/set[^`;]*organiser_reward_pesewas\s*=/i)).toEqual([])
   })
+  it('a new day that leaves it no room is saved only on the word of whoever moves it, and a choice for the weather isn\'t offered (#1334)', () => {
+    const move = readFileSync(join(root, 'layers/booking/server/utils/moveBooking.ts'), 'utf8')
+    const saves = move.slice(move.indexOf('export async function moveBooking('))
+    expect(saves.indexOf('(preview.reward?.key ?? \'\') !== (input.reward ?? \'\')')).toBeGreaterThan(0)
+    expect(saves.indexOf('(preview.reward?.key ?? \'\') !== (input.reward ?? \'\')')).toBeLessThan(saves.indexOf('db.transaction('))
+    const weather = readFileSync(join(root, 'layers/booking/server/utils/weatherChanges.ts'), 'utf8')
+    for (const offer of ['nextDay = {', 'swaps.push(', 'priced.set(\'together\'']) {
+      const at = weather.indexOf(offer)
+      expect(at, offer).toBeGreaterThan(0)
+      expect(weather.slice(at - 900, at), offer).toMatch(/await (?:fits|leavesRoom)\(/)
+    }
+  })
   it('its files open the money door', () => {
     const money = DOORS.find((d: { door: string }) => d.door === 'Money moving')!
     for (const f of ['layers/organisers/server/utils/organiserReward.ts', 'layers/organisers/shared/utils/organiserReward.ts']) expect(money.paths.some((p: RegExp) => p.test(f)), f).toBe(true)

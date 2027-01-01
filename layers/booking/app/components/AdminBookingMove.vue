@@ -13,13 +13,14 @@ const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ done: [] }>()
 const toast = useToast()
 
-interface Preview { /** Refunded for a cheaper day, coming off the price now (#1062) */ priceOffPesewas?: number, /** Paid in shares: whose changes (#965) */ shares?: Array<{ number: number, name: string, organiser: boolean, changePesewas: number }>, from: string, to: string, totalBeforePesewas: number | null, totalPesewas: number | null, changePesewas: number, paidPesewas: number, leftPesewas: number | null, depositPesewas: number | null, balanceDueDate: string | null, quoteValidUntil: string | null, status: string, priceKept: boolean, needsPartners: boolean, stops: Array<{ label: string, from: string, to: string }>, counts?: Array<{ label: string, from: string, to: string }>, partnerPay?: Array<{ label: string, fromPesewas: number, toPesewas: number }>, flights?: string[], orders?: { going: Array<{ label: string, from: string, to: string, time: string }>, off: Array<{ id: string, label: string, date: string, time: string, amountPesewas: number }> } }
+interface Preview { /** Refunded for a cheaper day, coming off the price now (#1062) */ priceOffPesewas?: number, /** Paid in shares: whose changes (#965) */ shares?: Array<{ number: number, name: string, organiser: boolean, changePesewas: number }>, from: string, to: string, totalBeforePesewas: number | null, totalPesewas: number | null, changePesewas: number, paidPesewas: number, leftPesewas: number | null, depositPesewas: number | null, balanceDueDate: string | null, quoteValidUntil: string | null, status: string, priceKept: boolean, needsPartners: boolean, stops: Array<{ label: string, from: string, to: string }>, counts?: Array<{ label: string, from: string, to: string }>, partnerPay?: Array<{ label: string, fromPesewas: number, toPesewas: number }>, flights?: string[], /** The organiser's place has no room on the new day (#1334) */ reward?: { kind: 'short' | 'lost', shortPesewas?: number | null, key: string } | null, orders?: { going: Array<{ label: string, from: string, to: string, time: string }>, off: Array<{ id: string, label: string, date: string, time: string, amountPesewas: number }> } }
 
 const today = new Date().toISOString().slice(0, 10)
 const to = ref('')
 const keepPrice = ref(false)
 const reason = ref('')
 const partnersAgreed = ref(false)
+const rewardAgreed = ref(false)
 const preview = ref<Preview | null>(null)
 const problem = ref<string | null>(null)
 const loading = ref(false)
@@ -31,6 +32,7 @@ watch(open, (v) => {
   keepPrice.value = false
   reason.value = ''
   partnersAgreed.value = false
+  rewardAgreed.value = false
   preview.value = null
   problem.value = null
 })
@@ -38,6 +40,7 @@ watch(open, (v) => {
 watch([to, keepPrice], look)
 async function look() {
   preview.value = null
+  rewardAgreed.value = false
   problem.value = null
   if (!/^\d{4}-\d{2}-\d{2}$/.test(to.value)) return
   loading.value = true
@@ -54,7 +57,7 @@ async function look() {
 
 const off = computed(() => preview.value?.orders?.off ?? [])
 const goingBack = computed(() => off.value.reduce((n, i) => n + i.amountPesewas, 0))
-const ready = computed(() => !!preview.value && reason.value.trim().length >= 3 && (!preview.value.needsPartners || partnersAgreed.value))
+const ready = computed(() => !!preview.value && reason.value.trim().length >= 3 && (!preview.value.needsPartners || partnersAgreed.value) && (!preview.value.reward || rewardAgreed.value))
 
 /** What became of the money for orders that couldn't move (D312) */
 const REFUNDS = { none: '', sent: 'The refund for the cancelled orders is on its way. ', owed: 'The cancelled orders are still to refund: an owner or admin with two-step sign-in sends it from Today. ', unclear: 'Paystack gave no clear answer to a refund. 82Brands is checking; don\'t send it again. ' }
@@ -63,16 +66,16 @@ async function save() {
   if (!ready.value) return
   saving.value = true
   try {
-    const r = await $fetch<{ refunds: 'none' | 'sent' | 'owed' | 'unclear' }>(`/api/host/${props.slug}/bookings/${props.code}/move`, { method: 'POST', body: { date: to.value, reason: reason.value.trim(), keepPrice: keepPrice.value || undefined, partnersAgreed: partnersAgreed.value || undefined, ordersOff: off.value.length ? off.value.map(i => i.id) : undefined, shares: preview.value?.shares?.length ? Object.fromEntries(preview.value.shares.map(s => [s.number, s.changePesewas])) : undefined } })
+    const r = await $fetch<{ refunds: 'none' | 'sent' | 'owed' | 'unclear' }>(`/api/host/${props.slug}/bookings/${props.code}/move`, { method: 'POST', body: { date: to.value, reason: reason.value.trim(), keepPrice: keepPrice.value || undefined, partnersAgreed: partnersAgreed.value || undefined, ordersOff: off.value.length ? off.value.map(i => i.id) : undefined, shares: preview.value?.shares?.length ? Object.fromEntries(preview.value.shares.map(s => [s.number, s.changePesewas])) : undefined, reward: preview.value?.reward?.key } })
     toast.add({ title: `Moved to ${to.value}`, description: `${REFUNDS[r.refunds]}Tell the guest: WhatsApp them or send their link. Their page already shows the new day.`, color: r.refunds === 'owed' || r.refunds === 'unclear' ? 'warning' : 'success' })
     open.value = false
     emit('done')
   }
   catch (e) {
     toast.add({ title: 'Not moved', description: fetchProblem(e).message, color: 'error' })
-    // The guest's orders or the group's shares changed meanwhile: the box says what would happen now
-    const changed = (e as { data?: { data?: { orders?: boolean, shares?: boolean } } }).data?.data
-    if (changed?.orders || changed?.shares) await look()
+    // The guest's orders, the group's shares or the organiser's place changed meanwhile: the box says what would happen now
+    const changed = (e as { data?: { data?: { orders?: boolean, shares?: boolean, reward?: boolean } } }).data?.data
+    if (changed?.orders || changed?.shares || changed?.reward) await look()
   }
   finally {
     saving.value = false
@@ -135,6 +138,15 @@ async function save() {
             </ul>
             <p v-if="preview.shares.some(s => s.changePesewas > 0)" class="mt-1">Each sees it on the group's page and pays it there{{ preview.balanceDueDate ? `, by ${preview.balanceDueDate}` : '' }}. Tell them yourself{{ preview.balanceDueDate ? ': the app only reminds whoever still owes shortly before that day (System → Reminders)' : ': the app sends no reminder of its own, but the organiser can tap Remind' }}.</p>
           </div>
+          <p v-if="preview.reward?.kind === 'short'" class="text-sm">
+            <b>This trip has the organiser's reward off its price, and the new day has no room for it.</b>
+            {{ preview.reward.shortPesewas == null ? 'A partner\'s rate for it isn\'t known, so nobody can say what is left.' : `Once the partners, the host, the taxes and Paystack are paid, 82Brands is ${staffCedis(preview.reward.shortPesewas)} short.` }}
+            The reward stays if you move it. Keep today's price instead, or pick another day.
+          </p>
+          <p v-else-if="preview.reward" class="text-sm">
+            <b>The plan promises the organiser a reward once enough people have paid, and the new day has no room for it.</b>
+            If you move it, nobody gets one, and the plan says so. Keep today's price instead, or pick another day.
+          </p>
           <p v-if="preview.flights?.length" class="text-sm">
             <b>Check the flights for the new day.</b> The booking keeps {{ preview.flights.length === 1 ? 'this one' : 'these' }} as {{ preview.flights.length === 1 ? 'it is' : 'they are' }}: {{ preview.flights.join('; ') }}. If one changes, cancel and book again, or tell the driver.
           </p>
@@ -143,6 +155,7 @@ async function save() {
           <UInput v-model="reason" :maxlength="200" placeholder="For example: the guest's flight moved" class="w-full" />
         </UFormField>
         <UCheckbox v-if="preview?.needsPartners" v-model="partnersAgreed" label="I've agreed the new day with every partner on this booking" />
+        <UCheckbox v-if="preview?.reward" v-model="rewardAgreed" :label="preview.reward.kind === 'short' ? 'Move it, and 82Brands pays the rest' : 'Move it, and the organiser gets no reward'" />
       </div>
     </template>
     <template #footer>
