@@ -164,6 +164,15 @@ Off for now. Once it is on, a booked guest finds **People around** under **Group
 
 A guest staying in a flat with a card can order from their phone and pay there and then ([37 In-stay ordering](37-in-stay-ordering.md)). Their booking page shows **In your flat**, with what they ordered and the way to the menu.
 
+## Offers, when they book
+
+Under the booking terms is a second box: "Also send me occasional offers on WhatsApp. I can stop them at any time. (Optional)" (#1331). It starts empty, and booking is the same either way.
+
+- We keep the answer with the booking: yes or no, the day and the exact words. The latest answer from a number is the one that counts, so booking again with the box empty takes an earlier yes back.
+- Offers go to a WhatsApp number only. A guest who gives an email and ticks the box is told to add a number, and can still book.
+- Nothing is kept for a booking an assistant makes, or one you make while signed in as a system administrator: nobody can say yes for a guest.
+- Only the come-back messages use it, and they are off until you switch them on ([35 WhatsApp](35-whatsapp.md#come-back-messages)). Hosts and partners never see it.
+
 ## Sign-ups
 
 A guest leaves a WhatsApp number or email and ticks the consent box; offers are a separate box, left unticked. Each person is kept once per occasion. We keep the exact sentence they ticked. With no signal, the phone keeps the sign-up and sends it within a day; if the occasion's words were changed in System → Themes in between, it is still kept, with the words the guest saw (D174). Words the site never showed are refused. When the occasion can be booked, each of them is told once ([35 WhatsApp](35-whatsapp.md#when-an-occasion-opens)). The list itself is in the database table `interest_signup`.
