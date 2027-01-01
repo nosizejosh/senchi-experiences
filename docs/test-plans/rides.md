@@ -158,3 +158,51 @@ Cars for hire: an owner's list, prices and papers, 82Brands' yes, and a ride sol
 **Steps:** Upload a .csv with the headings `Plate, Type, Seats, Make, Model, Year, Colour, Day rate, Weekly rate` and two cars, one with the day rate `700,00`. Tap **Check the 2 cars** before you answer anything.
 
 **Expected:** **Weekly rate** is **Leave it out**. It asks which area the day prices are for and whether they come with a driver. Then the first car is under "1 is new" with its price, and the other says "An amount in cedis".
+
+## F. Car owners sign up
+
+Test data: sign-up is open on the test site, and a sys-admin has set **People with cars may apply to hire them out** to Yes in System → Cars for hire, with a reason. Use a phone for F1 to F3.
+
+### F1. Apply on a phone · 10 min · guest
+**Steps:**
+1. Sign up at `/signup` with a new email, and open your application. Choose **Cars for hire**.
+2. Type only your name, then close the browser. Open it again, sign in and go back to **Your application**.
+3. Tap **Now your cars** with the rest empty, then fill it in.
+
+**Expected:** 1: the form changes to your name, number, where you keep your cars, your area, how far you go and whether the business is registered. 2: your name is there. 3: each empty answer says what it needs; once filled in, **Your cars** opens.
+
+### F2. Your cars, and sending it · 10 min · guest
+**Steps:**
+1. Tap **Add a car** and add one with its price. Then **Upload a list** with two more, one of them with no price.
+2. Tap **See what's left**.
+3. Give the last car its price. Tap **Send to 82Brands** without ticking the box, then tick it and send.
+
+**Expected:** 1: three cars, and the one with no price says "needs its price". 2: "1 thing before you send it", "1 of your cars needs a price." and "0 of 6 in" for papers. 3: "Tick this before you send it.", then "82Brands is reading it" with the number you gave.
+
+### F3. While it is being read · 5 min · guest
+**Steps:** Tap **Add papers**, open a car and add its insurance. Then try to change its colour.
+
+**Expected:** The paper is in and "being checked". The car's answers can't be changed.
+
+### F4. 82Brands says yes · 10 min · sysadmin
+**Steps:**
+1. In System → Organisations, find the application.
+2. Tap **Approve**, tick the three checks and approve.
+3. In System → Cars for hire, check the paper, and the roadworthy certificate once it is added.
+
+**Expected:** 1: who they are, each car and its price, and the papers, on one screen. 2: needs two-step sign-in; they are now a partner, with 82Brands and no other. 3: that car says **On the road**; the others need their papers.
+
+### F5. Nothing says host · 5 min · guest
+**Steps:** As the car owner, now approved, open Home, **Your cars**, **Trips**, **Your money** and **Settings → Organizations**.
+
+**Expected:** Home says "You're a partner. Start here" with your cars' papers first. No page calls you a host, offers **Become a host**, or has **Your experiences** or **Treasure trails**.
+
+### F6. Switched off · 3 min · sysadmin
+**Steps:** Set **People with cars may apply to hire them out** to No, with a reason. As somebody new, open **Your application**. As somebody half-way through, open theirs.
+
+**Expected:** The first isn't offered **Cars for hire**. The second says "We aren't taking on car owners just now" and keeps what was filled in.
+
+### F7. Declined, then removed · 5 min · sysadmin
+**Steps:** Decline an application with a car and a paper. Then remove their details, typing their web address.
+
+**Expected:** They read your note and can't change their cars. After removing, the business, its cars, papers and account are gone.

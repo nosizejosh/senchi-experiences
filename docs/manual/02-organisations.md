@@ -67,6 +67,10 @@ System → Organisations → **Applications** lists the ones waiting for you, th
 
 **Before you approve:** a host can publish what it sells straight away, and guests pay 82Brands. 82Brands pays them for their own stays and experiences: by hand, until you switch them on in System → Hosts' payouts ([18 Paying a host](18-payouts.md#paying-a-host)). Agree how and when you'll pay.
 
+**Somebody with cars for hire** (#1120) is read on the same screen: who they are, each car and its price, and the papers they have sent. Ring them, ask who drives, and see their ID. **Approve** makes them 82Brands' own partner and says yes to the cars you read; if they change one meanwhile, you're asked to reload. Each car still waits for its papers, here or in System → Cars for hire.
+
+This is off until the lawyer and the insurer have answered: **People with cars may apply to hire them out** in System → Cars for hire.
+
 **Show … not waiting for you** lists drafts, ones you sent back and ones you declined. **Open it again** on a declined one lets the business change it and send it again. **Make host** in the **⋯** menu is refused while a business has an application you haven't approved.
 
 **When a business asks us to remove its details** (the privacy notice says we do):

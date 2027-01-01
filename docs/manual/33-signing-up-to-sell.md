@@ -24,7 +24,7 @@ You can have one application at a time. If you already work in someone else's or
 
 | We ask | Why |
 | --- | --- |
-| Whether you run your own place, or guide, cook or make things | A host runs its own stays or trips. A guide, cook or maker sells through a host near them |
+| Whether you run your own place, guide, cook or make things, or have cars for hire | A host runs its own stays or trips. A guide, cook or maker sells through a host near them. If you have cars, see below |
 | What you'd like to sell, and where | To see that it suits our guests |
 | Whether you're a registered business, and the number | To know who we're dealing with |
 | Your Ghana Tourism Authority licence | Many stays and tours need one. Upload it in **Files**, then choose it here |
@@ -34,12 +34,24 @@ You can have one application at a time. If you already work in someone else's or
 
 Until we approve you, you can't invite other people, and you can keep 10 files.
 
+## If you have cars for hire
+
+While 82Brands is taking on car owners, **What will you sell?** has **Cars for hire** (#1120). It's made for a phone and saves as you go, so you can stop and finish on any phone or computer by signing in.
+
+1. **About you.** Your name, a number we can ring, where you keep your cars, your area, how far you go, and whether the business is registered.
+2. **Your cars.** Tap **Add a car** for each, or **Upload a list** from Excel or Google Sheets ([97 Your cars](97-your-cars.md)). Each needs its price. You can list up to 30 until we've said yes.
+3. **What's left** shows what stops you sending it. Each car's insurance and roadworthy certificate can come later, but a car can't go until we've checked them.
+4. Tap **Send to 82Brands**. We ring you. You can't change your answers or cars while we read them, but you can add papers.
+
+When we say yes you're a partner of 82Brands, and so is every car you listed. Home says what to do next: papers, two-step sign-in, and where we pay you.
+
 ## What happens next
 
 We email your owners and admins when we decide:
 
 - **Approved.** You're a host. **Catalogue** opens, and Home lists your first steps until something of yours is on sale.
 - **Approved, if you guide, cook or make.** You're a partner of the host we chose with you. Write your first experience under **Your experiences** ([34](34-your-experiences.md)); your host tries it with you before guests can book it.
+- **Approved, if you have cars.** Each can go once its papers are checked ([97](97-your-cars.md)).
 - **Needs a change.** Read our note, change your application and send it again.
 - **Declined.** Our note says why. Write to us if something has changed: we can open your application again.
 
