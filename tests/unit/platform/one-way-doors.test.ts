@@ -820,6 +820,10 @@ describe('spotters\' tips (#1110, D507, D508)', () => {
     // The text that covers one Meta couldn't deliver asks again: still waiting, and no STOP since
     const ledger = readFileSync(join(root, 'server/utils/messageLog.ts'), 'utf8')
     expect(ledger).toMatch(/row\.kind === 'tip_late'[\s\S]{0,400}t\.verdict is null/)
+    // Nothing at all while Meta hasn't said yes to its words, and the days are the ones they were told
+    expect(late.indexOf('sendToPhone(')).toBeGreaterThan(late.indexOf('(await templateStatuses())?.tip_late !== \'APPROVED\') return 0'))
+    expect(late).toContain('(await templateStatuses())?.tip_late !== \'APPROVED\') return 0')
+    expect(late).toContain('ruleLimitsOn(\'R24\', day)')
     expect(ledger).toMatch(/\['occasion_open', 'tip_news', 'tip_late'\]\.includes\(row\.kind\) && await hasStopped\(phone\)/)
   })
 

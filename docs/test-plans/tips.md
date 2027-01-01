@@ -107,12 +107,12 @@ Tests for places people tell us of by WhatsApp: what we ask, what we answer, wha
 
 ### C3. Told that it is late · 5 min, over three days · sysadmin
 **Steps:**
-1. On staging only, in the daytime. From your own phone send `TIP Test Slow Stew` and `TIP Test Slow Soup`, a kind for each, and DONE twice. In **System → Rules**, R24, set 1 day.
+1. On staging only, in the daytime. In **System → Rules**, R24, set 1 day. Then from your own phone send `TIP Test Slow Stew` and `TIP Test Slow Soup`, a kind for each, and DONE until it says "within 1 day".
 2. Two days later look at your phone. **Say when our answer is late**, in Tips' settings, is off.
-3. Switch it on, and wait for the next hour's 41st minute.
+3. Switch it on, and wait for the next hour's 41st minute. Do it once before Meta has approved **tip_late** (System → Reminders) and once after.
 4. Wait another hour. Then answer both **Not there, or made up**, and set R24 back to 7 and the switch back to **Off**.
 
-**Expected:** 2: both say **Late** in System → Tips, and your phone has heard nothing. 3: one message, by WhatsApp when Meta has approved it, else by text: that we're still looking at Test Slow Stew "and 1 more you told us of that day", and nothing about a reward. 4: no second one. Each answer then comes as its own message.
+**Expected:** 2: both say **Late** in System → Tips, and your phone has heard nothing. 3: before Meta's approval, nothing, by text either. After it, one WhatsApp message: that we're still looking at Test Slow Stew "and 1 more you told us of that day", and nothing about a reward. 4: no second one. Each answer then comes as its own message.
 
 ## D. Cash, and forgetting
 

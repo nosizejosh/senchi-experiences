@@ -27,7 +27,7 @@ We keep the name of the place and its number. What comes after the name is cut o
 
 Those waiting longest are first. **Late** means longer than rule R24 says: seven days, unless you change it in **System → Rules**.
 
-**Tell them when it is late.** We tell people how many days it takes, so they can be told when it takes longer. In **System → Reminders → WhatsApp** tap **Send to Meta for approval**, and wait until **tip_late** says **Approved**. Then switch on **Say when our answer is late**, at the foot of this page. Whoever sent a tip gets one message, the day after the seven are up: that we're still looking, and that they needn't do anything. Tips they sent on the same day are one message. Tips that have been late for more than three days aren't written about.
+**Tell them when it is late.** We tell people how many days it takes, so they can be told when it takes longer. In **System → Reminders → WhatsApp** tap **Send to Meta for approval**, and wait until **tip_late** says **Approved**. Then switch on **Say when our answer is late**, at the foot of this page. Switched on sooner, nothing goes until Meta approves it. Whoever sent a tip gets one message, the day after the days we told them are up: that we're still looking, and that they needn't do anything. Tips they sent on the same day are one message. Tips that have been late for more than three days aren't written about, nor one we are still asking them about.
 
 1. Open it. The pin opens on a map. The business's number shows when you tap it, and that is written down with your name.
 2. Look under **It might be one of these**: the atlas may have it.
