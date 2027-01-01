@@ -116,7 +116,7 @@ describe('guest pages without Nuxt UI', () => {
     expect(road('layers/catalogue/app/pages/admin/[tenant_slug]/system/taxes.vue')).not.toBeNull()
     const vue = readdirSync(join(root, 'layers')).filter(l => existsSync(join(root, 'layers', l, 'app'))).flatMap(l => files(join('layers', l, 'app'))).filter(f => f.endsWith('.vue'))
     const byName = new Map(vue.filter(f => f.includes('/components/')).map(f => [componentName(f), f]))
-    const drawn = new Set([...vue, ...files('app/pages')].filter(f => f.includes('/pages/') && /layout: 'guest'/.test(read(f))).add('app/error.vue').add('layers/themes/app/layouts/guest.vue'))
+    const drawn = new Set([...[...vue, ...files('app/pages')].filter(f => f.includes('/pages/') && /layout: 'guest'/.test(read(f))), 'app/error.vue', 'layers/themes/app/layouts/guest.vue'])
     // What they draw, `Lazy…` pieces too: some are fetched as the page loads
     for (const f of drawn) for (const m of read(f).matchAll(/<(?:Lazy)?([A-Z][A-Za-z0-9]+)/g)) if (byName.has(m[1]!)) drawn.add(byName.get(m[1]!)!)
     expect([...drawn]).toContain('app/pages/index.vue')
