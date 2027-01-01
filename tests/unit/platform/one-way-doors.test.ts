@@ -868,7 +868,7 @@ describe('spotters\' tips (#1110, D507, D508)', () => {
     expect(late.indexOf('sendToPhone(')).toBeGreaterThan(late.indexOf('(await templateStatuses())?.tip_late !== \'APPROVED\') return 0'))
     expect(late).toContain('(await templateStatuses())?.tip_late !== \'APPROVED\') return 0')
     expect(late).toContain('ruleLimitsOn(\'R24\', day)')
-    expect(ledger).toMatch(/\['occasion_open', 'tip_news', 'tip_late'\]\.includes\(row\.kind\) && await hasStopped\(phone\)/)
+    expect(ledger).toMatch(/\[\.\.\.OPENING_KINDS, 'tip_news', 'tip_late'\]\.includes\(row\.kind\) && await hasStopped\(phone\)/)  // the guide's opening joined the list (#1128)
   })
 
   it('no route takes an amount but what a payout showed, nor a number or words to send', () => {
