@@ -173,6 +173,8 @@ export const fieldPhoto = pgTable('field_photo', {
   takenBy: text('taken_by'),
   /** A paper alone (#1104, D489). Whether the AI may look at it: only one photographed with an app whose privacy notice already said so, which the phone tells us */
   deskMayRead: boolean('desk_may_read').notNull().default(false),
+  /** …and whether the host it joins may keep a copy as the partner's check (#1346): the same, from the notice that says so */
+  hostMayKeep: boolean('host_may_keep').notNull().default(false),
   /** What the Supply desk read off it, for a person to confirm. Never used by itself */
   reading: jsonb('reading').$type<PaperReading>(),
   readAt: timestamp('read_at', { withTimezone: true }),

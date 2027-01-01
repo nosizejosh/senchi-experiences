@@ -30,6 +30,8 @@ const read = (p: Paper) => send(`read-${p.id}`, `papers/${p.id}/read`, { method:
   why[p.id] = typeof a.why === 'string' ? `${a.why}${a.task ? ' It is a task in System → AI desks too.' : ''}` : ''
   return why[p.id] ? 'Not read this time' : 'Read. Hold it against the photo'
 })
+const record = (p: Paper) => send(`record-${p.id}`, `papers/${p.id}/record`, { method: 'POST', body: { seen: p.confirmed!.at } }, 'It is the partner\'s check now')
+const partnerPage = computed(() => props.page.checksAt && `/admin/${props.page.checksAt.host}/catalogue/partners/${props.page.checksAt.partnershipId}`)
 async function confirm(p: Paper) {
   const f = forms[p.id]!
   if (await send(`paper-${p.id}`, `papers/${p.id}`, { method: 'PUT', body: { paper: f.paper, expiresOn: f.none ? null : f.day, seen: p.confirmed?.at ?? null } }, 'Written down')) changing.delete(p.id)
@@ -43,6 +45,7 @@ function useDay(id: string, value: string) {
 <template>
   <UCard>
     <template #header><h2 class="font-semibold text-highlighted">Licence and insurance</h2><p class="text-sm text-muted">{{ open ? 'Write down what each paper is and its last day. Look at the photo itself.' : 'What each paper is, and its last day.' }}</p></template>
+    <p v-if="open && page.checksAt && page.papers.some(p => p.check?.state === 'offered')" class="mb-4 text-sm">Record these papers as {{ page.checksAt.partner }}'s checks, so nobody types them again. The photo goes into the host's Files with the day of the test, {{ day(page.testedOn!) }}, as the day somebody saw it.</p>
     <ul class="space-y-6">
       <li v-for="(p, i) in page.papers" :key="p.id" class="grid gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]" :data-paper="p.id">
         <a :href="`/api/admin/scouts/photos/${p.id}`" target="_blank" rel="noopener" class="block w-40"><img :src="`/api/admin/scouts/photos/${p.id}`" :alt="`Paper ${i + 1}, added as ${PHOTO_KINDS[p.kind].toLowerCase()}. Opens large in a new tab`" loading="lazy" class="aspect-[3/4] w-full rounded-md bg-muted object-cover"></a>
@@ -52,7 +55,14 @@ function useDay(id: string, value: string) {
             <p class="text-highlighted">{{ PACK_PAPERS[p.confirmed.paper] }} <UBadge :label="STATUS[p.confirmed.status].label" :color="STATUS[p.confirmed.status].color" variant="subtle" /></p>
             <p>{{ p.confirmed.expiresOn ? `Runs out on ${day(p.confirmed.expiresOn)}.` : 'It shows no last day. Ask them for one.' }}</p>
             <p class="text-muted">Confirmed by {{ p.confirmed.by ?? 'someone who left' }}, {{ day(p.confirmed.at) }}.</p>
-            <UButton v-if="open" label="Change it" color="neutral" variant="outline" size="sm" :aria-label="`Change it: paper ${i + 1}`" @click="change(p)" />
+            <template v-if="p.check && page.checksAt && partnerPage">
+              <p v-if="p.check.state === 'recorded'">On <ULink :to="partnerPage" class="underline">{{ page.checksAt.partner }}'s page</ULink> as a check, seen on {{ day(p.check.on) }}.</p>
+              <p v-else-if="p.check.state === 'not'" class="text-warning">Not a partner check yet. {{ p.check.why }}</p>
+            </template>
+            <div v-if="open" class="flex flex-wrap gap-2 pt-1">
+              <UButton v-if="p.check?.state === 'offered'" label="Record it as their check" size="sm" :aria-label="`Record it as their check: paper ${i + 1}`" :loading="busy === `record-${p.id}`" @click="record(p)" />
+              <UButton label="Change it" color="neutral" variant="outline" size="sm" :aria-label="`Change it: paper ${i + 1}`" @click="change(p)" />
+            </div>
           </div>
           <p v-else-if="!open" class="text-sm text-muted">Nobody has confirmed it yet.</p>
           <template v-if="asks(p)">

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { askWords, badShareBp, heardWords, howWords, isDone, isHeld, isLateNews, kindTap, latePlaces, LATE_NEWS_DAYS, mineWords, newsWords, nextAsk, phoneIn, readKindTap, readTipWords, shareTips, TIP_VERDICT_KEYS, tipDays, tipEarned, tipName, tipStands, TIP_NAME_MOST, TIPS_TOLD, type WaitingReward } from '../../../layers/field/shared/utils/tips'
+import { SCOUT_PAY_RULES } from '../../../layers/field/shared/utils/scoutPayRules'
 import { TIP_RULES } from '../../../layers/field/shared/utils/tipRules'
+import { rulesFrom } from '../../../layers/shared/shared/utils/ruleSettings'
 
 describe('what somebody writes (#1110, D507)', () => {
   it('a tip is TIP and a name, with a phone when they have one', () => {
@@ -78,8 +80,17 @@ describe('what a tip earns (D508)', () => {
     expect([badShareBp(0, 0), badShareBp(20, 3), badShareBp(3, 1)]).toEqual([null, 1500, 3333])
     expect([isHeld(20, 3, 15), isHeld(19, 3, 15), isHeld(0, 0, 15)]).toEqual([false, true, false])
   })
+  it('the scout\'s fee is one setting, with scouts\' pay: tips have none of their own (#1373)', () => {
+    expect(Object.keys(TIP_RULES.defaults)).not.toContain('partnerPesewas')
+    expect(TIP_RULES.fields.map(f => f.key)).not.toContain('partnerPesewas')
+    expect(SCOUT_PAY_RULES.defaults.partnerPesewas).toBe(8_000)
+    // What was saved while tips had one still reads, and the old number goes nowhere
+    const saved = rulesFrom(TIP_RULES, { ...TIP_RULES.defaults, tips: 'on', partnerPesewas: 9_900 })
+    expect(saved.tips).toBe('on')
+    expect(saved).not.toHaveProperty('partnerPesewas')
+  })
   it('starts as the issue says: off, GHS 20, 50 and 100, GHS 600 a month, no cash', () => {
-    expect(TIP_RULES.defaults).toMatchObject({ tips: 'off', newPesewas: 2000, livePesewas: 5000, bookedPesewas: 10_000, partnerPesewas: 8000, monthPesewas: 60_000, cash: 'off' })
+    expect(TIP_RULES.defaults).toMatchObject({ tips: 'off', newPesewas: 2000, livePesewas: 5000, bookedPesewas: 10_000, monthPesewas: 60_000, cash: 'off' })
   })
 })
 

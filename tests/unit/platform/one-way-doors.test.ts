@@ -840,7 +840,9 @@ describe('spotters\' tips (#1110, D507, D508)', () => {
     const r = read('server/utils/tipRewards.ts')
     // Either of the table's two rules stops a second one: once for the tip, once for what it is about
     expect(r).toMatch(/insert\(tipReward\)\.values\(\{[^}]*about, amountPesewas \}\)\.onConflictDoNothing\(\)/)
-    expect(r).toMatch(/const amountPesewas = Number\(rules\[AMOUNT\[w\]\]\)/)
+    expect(r).toMatch(/const amountPesewas = amounts\[w\]/)
+    expect(r).toMatch(/const \{ partnerPesewas \} = await rulesNow\(SCOUT_PAY_RULES\)\n {2}return \{ new: Number\(rules\.newPesewas\), live: Number\(rules\.livePesewas\), booked: Number\(rules\.bookedPesewas\), partner: Number\(partnerPesewas\) \}/)
+    expect(r).toContain('await earn(org.id, await amountsNow(rules))')
     // Nobody forgotten is given anything, and nothing is sent after a STOP
     expect(r).toMatch(/eq\(tip\.verdict, 'new'\), isNull\(tipSpotter\.forgottenAt\)\)\)\.orderBy/)
     expect(r).toMatch(/!await hasStopped\(contact\)\) await sendCard\(id\)/)
@@ -884,7 +886,7 @@ describe('scouts\' pay (#1107, D503): money only a sys-admin moves', () => {
   })
 
   it('is changed only by a sys-admin with two-step sign-in, asked first', () => {
-    for (const f of ['lines/[id]/take-back.post.ts', 'people/[id].put.ts']) expect(at(`layers/field/server/api/admin/scout-pay/${f}`).split('defineEventHandler(async (event) => {\n')[1]!.split('\n')[0], f).toBe('  const me = await requireMoneyAdmin(event)')
+    for (const f of ['lines/[id]/take-back.post.ts', 'lines/[id]/undo.post.ts', 'people/[id].put.ts']) expect(at(`layers/field/server/api/admin/scout-pay/${f}`).split('defineEventHandler(async (event) => {\n')[1]!.split('\n')[0], f).toBe('  const me = await requireMoneyAdmin(event)')
     expect(at('layers/field/server/api/admin/scout-pay/index.get.ts').split('defineEventHandler(async (event) => {\n')[1]!.split('\n')[0]).toBe('  await requireSysAdmin(event)')
   })
 
@@ -904,6 +906,16 @@ describe('scouts\' pay (#1107, D503): money only a sys-admin moves', () => {
     expect(at('layers/field/server/utils/scoutPayChange.ts')).toMatch(/transaction\(async \(tx\) => \{[\s\S]{0,160}await lockPayoutList\(tx\)[\s\S]*inArray\(payout\.status, \['owed', 'failed'\]\), gte\(payout\.amountPesewas, fee\.amountPesewas\)\)\)[\s\S]{0,120}\.for\('update'\)/)
     expect(pay).toContain('hashtext(\'payouts.build\')')
     expect(list).toContain('hashtext(\'payouts.build\')')
+  })
+
+  it('undoes a fee taken back only before its payout is sent or paid, and never beside another for the same business (#1332, D537)', () => {
+    const undo = at('layers/field/server/utils/scoutPayChange.ts').split('export async function undoTakeBack(')[1]!.split('\n}\n')[0]!
+    // The list's lock, the line, then its payout's row as it is now: refused, or the line goes and the payout is worked out again
+    expect(undo).toMatch(/await lockPayoutList\(tx\)[\s\S]*back\.kind !== 'claw_back'\) throw[\s\S]*from\(payout\)[^\n]*\.for\('update'\)[^\n]*\n {4}if \(on && !\['owed', 'failed'\]\.includes\(on\.status\)\) throw[\s\S]*await lockFees\(tx, [^\n]*\n {4}const no = await whyNotStand\([^\n]*\n {4}if \(no\) throw[^\n]*\n {4}await tx\.delete\(scoutPayLine\)\.where\(eq\(scoutPayLine\.id, back\.id\)\)[\s\S]*putScoutPayOn\(tx, on\.id, \[\]\)\n {6}await rewithholdAffiliate\(/)
+    // Earning one takes the same lock, so neither sees the other half done
+    expect(at('layers/field/server/utils/verify.ts')).toMatch(/async function earnFee\([^\n]*\n[^\n]*\n {2}await lockFees\(tx, orgId\)/)
+    // Nothing else takes a line away
+    expect(serverFiles().filter(f => /delete\(scoutPayLine\)|delete from scout_pay_line/i.test(f.text)).map(f => f.file)).toEqual([expect.stringContaining('utils/scoutPayChange.ts')])
   })
 
   it('the docs guard labels it', () => {
@@ -975,12 +987,26 @@ describe('the partner agreement signed on a phone (#1105, D505, D506): a contrac
 
   it('keeps a product off sale before the countersignature, at the one place that puts one on', () => {
     const patch = at('layers/catalogue/server/api/host/[slug]/products/[id].patch.ts')
-    expect(patch).toMatch(/const blockers = \[[^\n]*\.\.\.\(goingOnSale \? \(await agreementBlocks\(\[next\]\)\)\.values\(\) : \[\]\)\]\n {4}if \(blockers\.length\) throw/)
+    expect(patch).toMatch(/const blockers = \[[^\n]*\.\.\.\(goingOnSale \? \(await agreementBlocks\(\[next\]\)\)\.values\(\) : await newRateBlocks\(p, next\)\)\]\n {4}if \(blockers\.length\) throw/)
     const puts = serverFiles().filter(f => f.text.includes('update(product)') && /\bstatus: (?:next\.status|'published')/.test(f.text)).map(f => f.file)
     expect(puts).toEqual([expect.stringContaining('products/[id].patch.ts')])
     const gate = at(`${U}agreementGate.ts`)
     // Its own unsigned agreement is asked first, and whatever the switch says
-    expect(gate).toMatch(/const at = newest\.get\(p\.id\)\n {4}if \(at\?\.status === 'open' \|\| at\?\.status === 'signed'\) out\.set[^\n]*\n {4}else if \(at\) \{\n[^\n]*packMoved\(at, packRules\)[^\n]*\n {4}\}\n {4}else if \(open && !paper\.has/)
+    expect(gate).toMatch(/const at = newest\.get\(p\.id\)\n {4}if \(at\?\.status === 'open' \|\| at\?\.status === 'signed'\) out\.set[^\n]*\n {4}else if \(at\) \{\n[^\n]*\n[^\n]*packMoved\(at, packRules\)[^\n]*\n {6}else if \(signed\) out\.set\(p\.id, rateWaits\(signed\)\)\n {4}\}\n {4}else if \(open && !paper\.has/)
+    // A rate that isn't the signed one keeps it off, and so does one given to it on sale, by what both signed (#1381)
+    expect(gate).toMatch(/const signed = rateNotSigned\(at\.schedule, p, commission\.has\(p\.partnershipId!\)\)/)
+    expect(gate).toMatch(/find\(a => a\.status === 'countersigned'\)\n[\s\S]{0,300}const is = rateNotSigned\(signed\.schedule, after, deal\?\.basis === 'commission'\)/)
+    // Nor does how we pay them change under what is on sale at a signed price
+    expect(at('layers/catalogue/server/api/host/[slug]/partners/[id].patch.ts')).toMatch(/if \(next\.basis !== deal\.rateBasis\) \{\n {4}const held = await signedOnSale\(deal\.id\)\n {4}if \(held\.length\) throw/)
+  })
+
+  it('takes the day of a paper one only with two-step sign-in, and never one still to come (#1381, D538)', () => {
+    const f = at('layers/catalogue/server/api/host/[slug]/partners/[id].patch.ts')
+    expect(f).toMatch(/const newDay = signedOn !== undefined && signedOn !== deal\.signedOn\n {2}if \(newDay\) \{[\s\S]{0,200}signedOn > ghanaToday\(\)\) throw[^\n]*\n {4}await requireTwoStep\(user\.id, [^\n]*\n {2}\}/)
+    expect(f.indexOf('if (newDay) {')).toBeLessThan(f.indexOf('db.transaction('))
+    // The one place that writes it, and one written down before this that is still to come lets nothing on
+    expect(serverFiles().filter(x => /update\(partnership\)/.test(x.text) && /signedOn|input\.agreement/.test(x.text)).map(x => x.file)).toEqual([expect.stringContaining('partners/[id].patch.ts')])
+    expect(at(`${U}agreementGate.ts`)).toContain('lte(partnership.signedOn, new Date().toISOString().slice(0, 10))')
   })
 
   it('its links are keys: never in the access log, nor kept by a phone', () => {
