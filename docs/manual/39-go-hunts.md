@@ -36,7 +36,7 @@ Only 82Brands' admins can open one for now, in **System → Hunts**.
 
 It is counted once, 72 hours before the start by default. Enough people have paid: it goes ahead. Too few: the day closes and everyone is moved or refunded within a few minutes, and told by text or email. When it goes ahead they are told that too, with the way to the lobby. Someone paying at that moment is waited for, up to 30 minutes by default, if they would make up the number.
 
-A hunt moves once. The ticket keeps its price. If the new day doesn't suit someone, they tap **Get my money back** on their booking's page, and it comes to you in **System → Payments**, card 8: cancel their booking, and all of it goes back, however late you get to it. Or cancel their booking any time before the next count: all of it goes back, whichever reason you choose, and the box says so. Short again, everyone is refunded.
+A hunt moves once. The ticket keeps its price. If the new day doesn't suit someone, they tap **Get my money back** on their booking's page, and it comes to you in **System → Payments**, card 8: cancel their booking, and all of it goes back, however late you get to it. If they change their mind, tap **They keep their ticket** under **By the ticket** instead. Or cancel their booking any time before the next count: all of it goes back, whichever reason you choose, and the box says so. Short again, everyone is refunded.
 
 **Call it off** refunds everyone in full, before it starts. Your reason is in the message they get, so don't name anyone.
 
@@ -46,7 +46,7 @@ While a hunt is on sale, its product's days, times and way of being sold can't c
 
 ### Open it for the people who paid
 
-Once it goes ahead, **By the ticket** shows **Open the hunt**. Do this as soon as you have the marshals: until then ticket holders read "The lobby isn't open yet".
+Once it goes ahead, **By the ticket** shows **Open the hunt**. Do this as soon as you have the marshals: until then ticket holders read "The lobby isn't open yet". If nobody has opened it 24 hours before the start, it joins **System → Payments**, card 8 (the hours are in **System → Planner**).
 
 1. Tap it. The trail, the day and the times are already set. Choose the treasures and the number of teams, name the marshals, and say yes to the checks, as for a group.
 2. Marshals and teams are counted on the tickets. People can still buy after you open it, up to what your teams hold and your marshals look after. Name more marshals first if you want to sell more.

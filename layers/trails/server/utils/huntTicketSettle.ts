@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, isNotNull, isNull, lte, sql } from 'drizzle-orm'
-import { booking, bookingLine, huntSponsor, huntTicket, huntTicketBooking, moneyAttention, product, scheduleException, scheduleRule, slot } from '~~/server/database/schema'
+import { booking, bookingLine, hunt, huntSponsor, huntTicket, huntTicketBooking, moneyAttention, product, scheduleException, scheduleRule, slot } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { MessageRetry, notifyGuest } from '~~/server/utils/notify'
+import { MessageRetry, notifyGuest, reached } from '~~/server/utils/notify'
 import { gsmText } from '~~/server/utils/sms'
 import { trace } from '../../../activity/server/utils/trace'
 import { raiseAttention } from '../../../booking/server/utils/attention'
@@ -17,7 +17,7 @@ import { CANCELLABLE } from '../../../booking/shared/utils/cancel'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
 import { logLedger } from '../../../messaging/server/utils/notices'
 import { decideAt, startsAt, ticketNews, ticketVerdict, type IfShort, type TicketNews } from '../../shared/utils/huntTicket'
-import type { HuntTicketRules } from '../../shared/utils/huntTicketRules'
+import { HUNT_TICKET_RULES, type HuntTicketRules } from '../../shared/utils/huntTicketRules'
 
 /**
  * The cutoff (#1114, D517): counted once, under locks on the hunt and its
@@ -74,10 +74,14 @@ export async function lockDay(tx: Tx, t: Pick<TicketRow, 'productId' | 'onDate'>
 /**
  * Lowers the most the day takes, in the caller's transaction, which holds the
  * ticket's row and the day (`lockDay()`): once the hunt is opened, no more can
- * buy than its marshals and its teams can take (#1336). A day a host closed
- * stays closed.
+ * buy than its marshals and its teams can take (#1336). `players` have a
+ * ticket or are paying for one; a group priced by hand may have paid without
+ * taking the day's places, so those come off too. A day a host closed stays
+ * closed.
  */
-export async function capDay(tx: Tx, t: TicketRow, places: number) {
+export async function capDay(tx: Tx, t: TicketRow, most: number, players: number) {
+  const [day] = await tx.select({ taken: sql<number>`coalesce(sum(${slot.booked} + ${slot.held}), 0)::int` }).from(slot).where(and(eq(slot.productId, t.productId), eq(slot.onDate, t.onDate)))
+  const places = most - Math.max(0, players - Number(day?.taken ?? 0))
   if (places >= t.most) return
   await tx.insert(scheduleException).values({ organizationId: t.organizationId, productId: t.productId, onDate: t.onDate, closed: false, capacity: places, note: 'What the hunt\'s marshals and teams can take' })
     .onConflictDoUpdate({ target: [scheduleException.productId, scheduleException.onDate], set: { capacity: places } })
@@ -222,7 +226,9 @@ async function tellOne(t: TicketRow, row: TodoRow, title: string, now: Date): Pr
 /**
  * It goes ahead: everyone who had paid by then is told, as its page promised
  * ("whichever way it goes"), with the way to the lobby. The message log says
- * who has been, so a run that stops half way tells nobody twice. Once it has
+ * who has been, so a run that stops half way tells nobody twice, and one that
+ * can't be told never stops the next. After a day of trying, or six hours
+ * before the start, a person rings whoever no channel reached. Once it has
  * started there is nothing to say.
  */
 async function tellGoing(t: TicketRow, title: string, now: Date): Promise<void> {
@@ -232,18 +238,41 @@ async function tellGoing(t: TicketRow, title: string, now: Date): Promise<void> 
       .where(and(isNull(booking.forgottenAt), lte(booking.createdAt, t.decidedAt!), inArray(booking.status, ['awaiting_partner', 'confirmed', 'balance_due', 'paid']), sql`exists (select 1 from booking_line l where l.booking_id = ${booking.id} and l.product_id = ${t.productId}::uuid and l.on_date = ${t.onDate}::date and l.status not in ('cancelled', 'declined'))`,
         // Somebody waiting for their money back isn't told it's on
         sql`not exists (select 1 from hunt_ticket_booking y where y.ticket_id = ${t.id}::uuid and y.booking_id = ${booking.id} and y.asked_back_at is not null)`)).orderBy(asc(booking.createdAt))
+    const untold: string[] = []
     let waiting = false
     for (const b of rows) {
       try { await writeTo(b, `on:${t.id}:${b.id}`, `hunt-on-${t.id}-${b.id}`, { what: 'on', title, date: t.onDate, from: t.starts }) }
       catch (err) {
-        if (!(err instanceof MessageRetry)) throw err
         waiting = true
+        if (!(err instanceof MessageRetry)) console.error(`[hunt-tickets] ${b.code} not told it is on: ${String((err as Error).message).split('\n')[0]!.slice(0, 160)}`)
+        if (!(err instanceof MessageRetry) || !Object.values(err.outcomes).some(reached)) untold.push(b.code)
       }
     }
-    // Their booking's page says it all the same; after a day of trying, leave it there
-    if (waiting && now.getTime() - t.decidedAt!.getTime() < GIVE_UP_MS) return
+    if (waiting && now.getTime() < Math.min(t.decidedAt!.getTime() + GIVE_UP_MS, startsAt(t.onDate, t.starts).getTime() - GIVE_UP_MS / 4)) return
+    for (const code of untold) await raiseAttention({ kind: 'notice_failed', key: `untold:hunt_on:${t.id}:${code}`, bookingCode: code, detail: `The guest hasn't been told that their hunt on ${t.onDate} at ${t.starts} goes ahead: no message went. Ring them; the way in is on their booking's page.` })
   }
   await db.update(huntTicket).set({ goingToldAt: new Date() }).where(eq(huntTicket.id, t.id))
+}
+
+/**
+ * It goes ahead and nobody has opened it, so whoever paid has no way in: said
+ * once to a person, some hours before the start (System → Planner), or after
+ * it when the job was late. Nothing is refunded by itself: it may have been
+ * played on paper.
+ */
+async function ringUnopened(now: Date): Promise<void> {
+  const db = getAdminDB()
+  const rows = await db.select({ t: huntTicket, title: product.name }).from(huntTicket).innerJoin(product, eq(product.id, huntTicket.productId)).where(and(eq(huntTicket.status, 'going'), sql`not exists (select 1 from ${hunt} where ${hunt.ticketId} = ${huntTicket.id})`, sql`not exists (select 1 from ${moneyAttention} where ${moneyAttention.dedupeKey} = 'hunt_ticket_unopened:' || ${huntTicket.id}::text)`))
+  for (const { t, title } of rows) {
+    const start = startsAt(t.onDate, t.starts)
+    const hours = (t.rules as HuntTicketRules).openHours ?? HUNT_TICKET_RULES.defaults.openHours
+    if (start.getTime() - now.getTime() > hours * 3_600_000) continue
+    const { sold } = await ticketCounts(db, t)
+    if (!sold) continue
+    await raiseAttention({ kind: 'refund_not_started', key: `hunt_ticket_unopened:${t.id}`, detail: start > now
+      ? `${title} goes ahead on ${t.onDate} at ${t.starts} with ${sold} players, and nobody has opened it, so none of them can join a team. Open it in System → Hunts, or call it off in By the ticket and everyone is refunded.`
+      : `${title} was to start on ${t.onDate} at ${t.starts} with ${sold} players, and nobody had opened it. If it wasn't played, cancel each booking with a full refund.` })
+  }
 }
 
 /** Every booking dealt with: a hunt that moved is on sale again on its second day, counted again before it; a refunded one is over */
@@ -302,6 +331,8 @@ export async function settleTickets(now = new Date()): Promise<{ decided: number
 
   const going = await db.select({ t: huntTicket, title: product.name }).from(huntTicket).innerJoin(product, eq(product.id, huntTicket.productId)).where(and(eq(huntTicket.status, 'going'), isNull(huntTicket.goingToldAt), isNotNull(huntTicket.decidedAt)))
   for (const x of going) await quietly('Ticket holders not told it is on', () => tellGoing(x.t, x.title, now))
+
+  await quietly('Unopened hunts not raised', () => ringUnopened(now))
 
   const untold = await db.select({ row: huntTicketBooking, t: huntTicket, title: product.name }).from(huntTicketBooking).innerJoin(huntTicket, eq(huntTicket.id, huntTicketBooking.ticketId)).innerJoin(product, eq(product.id, huntTicket.productId))
     .where(and(eq(huntTicketBooking.state, 'done'), isNull(huntTicketBooking.toldAt))).orderBy(asc(huntTicketBooking.doneAt)).limit(200)

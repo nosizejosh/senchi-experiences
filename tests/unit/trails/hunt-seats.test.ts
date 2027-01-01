@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { cleanPlayerName, HUNT_ADULT_WORDS, HUNT_ADULT_VERSION, HUNT_OPEN_SAFETY, huntSafety, seatTeams, ticketRoom } from '../../../layers/trails/shared/utils/huntSeats'
+import { cleanPlayerName, HUNT_ADULT_WORDS, HUNT_ADULT_VERSION, HUNT_OPEN_SAFETY, huntSafety, joinLone, seatTeams, ticketRoom } from '../../../layers/trails/shared/utils/huntSeats'
 import { HUNT_SAFETY, HUNT_SAFETY_VERSION } from '../../../layers/trails/shared/utils/hunt'
 
 const teams = (...taken: number[]) => taken.map((n, i) => ({ id: `t${i + 1}`, taken: n }))
@@ -34,6 +34,13 @@ describe('a team for every ticket (#1336)', () => {
     const t = teams(4, 3)
     const out = seatTeams([{ booking: 'late', seats: 2 }], t, 4)
     expect(sizes(out, t)).toEqual([4, 4])
+  })
+  it('whoever a cancelled booking leaves alone joins others with room', () => {
+    const on = (...t: string[]) => t.map((team, i) => ({ id: `p${i}`, team }))
+    expect(joinLone(on('a', 'b', 'b', 'b', 'c', 'c'), 4)).toEqual([{ id: 'p0', team: 'c' }])
+    expect(joinLone(on('a', 'b'), 4)).toEqual([{ id: 'p0', team: 'b' }])
+    expect(joinLone(on('a', 'b', 'b', 'b', 'b'), 4)).toEqual([])
+    expect(joinLone(on('a', 'a', 'b', 'b'), 4)).toEqual([])
   })
   it('holds for any mix that fits', () => {
     let seed = 7

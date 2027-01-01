@@ -51,6 +51,8 @@ export const hunt = pgTable('hunt', {
   checks: jsonb('checks').$type<string[]>().notNull(),
   /** Goes up on every change, so open pages know to refresh */
   version: integer('version').notNull().default(1),
+  /** Clips shared from it: a number a phone adds one to, with no clip and nothing of who (#1337). Null: not counted, which is never 0 (D518) */
+  clipsShared: integer('clips_shared'),
   stoppedAt: timestamp('stopped_at', { withTimezone: true }),
   /** Shown to the players */
   stoppedReason: text('stopped_reason'),

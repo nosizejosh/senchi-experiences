@@ -105,6 +105,7 @@ Checks: `tests/unit/trails/hunt-ticket.test.ts`, `sponsor.test.ts`; `scripts/hun
 | --- | --- |
 | `GET /api/hunt-tickets?product=` | anyone: the hunt on sale as a product, or null |
 | `GET /api/hunt-tickets/:code?token=`, `POST …/back` | the booking's own token |
+| `POST /api/admin/hunts/tickets/:id/keep` | a sys-admin with two-step sign-in: a booking that asked for its money back keeps its ticket |
 | `GET /api/hunts/:link` | anyone with the link: `{ entry }`, or the hunt with a key in `x-group-member` |
 | `POST /api/hunts/:link/join` | anyone with the link, while a ticket is free, with the yes to 18 or over |
 
@@ -115,6 +116,9 @@ Checks: `tests/unit/trails/hunt-ticket.test.ts`, `sponsor.test.ts`; `scripts/hun
 - **Tickets are counted as the cutoff counts them** (`ticketCounts()` and `holders()` read the same statuses). Change one and change the other.
 - **`huntView()` gives names for the asker's own team alone** in an open hunt; `here` and `coming` are numbers for the rest.
 - **Once it is open the day stays as it is:** `keepHuntDay()` refuses opening a day whose hunt is open, since that would lift the most it takes.
+- **Lock order: the ticket, its hunt, bookings, the day's places.** `callOffTicket()` stops the hunt before it closes the day for this.
+- **`capDay()` writes places, not players:** tickets that took no place of the day (a quote paid before #1355) come off first.
+- **`movedAlong` (`huntTicketGuard.ts`) says who has D517's promise after a move,** for the card, the button and `promisedInFull()` alike.
 - Asking for money back writes `asked_back_at` and the item for a person in one transaction, and refunds nothing.
 
 Checks: `tests/unit/trails/hunt-seats.test.ts`; `scripts/hunt-holders-check.mjs` (the server) and `scripts/hunt-holders-flow-check.mjs` (a phone in a real browser), both in the smoke test.

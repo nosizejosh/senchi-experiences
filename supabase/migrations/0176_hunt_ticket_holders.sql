@@ -1,6 +1,7 @@
 ALTER TABLE "hunt" ALTER COLUMN "group_id" DROP NOT NULL;--> statement-breakpoint
 ALTER TABLE "hunt_player" ALTER COLUMN "member_id" DROP NOT NULL;--> statement-breakpoint
 ALTER TABLE "hunt" ADD COLUMN "ticket_id" uuid;--> statement-breakpoint
+ALTER TABLE "hunt" ADD COLUMN "clips_shared" integer;--> statement-breakpoint
 ALTER TABLE "hunt_player" ADD COLUMN "booking_id" uuid;--> statement-breakpoint
 ALTER TABLE "hunt_player" ADD COLUMN "first_name" text;--> statement-breakpoint
 ALTER TABLE "hunt_player" ADD COLUMN "token_hash" text;--> statement-breakpoint

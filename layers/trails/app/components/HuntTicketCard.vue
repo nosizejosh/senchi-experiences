@@ -19,10 +19,15 @@ const ready = ref(false)
 onMounted(() => { ready.value = true })
 const busy = ref(false)
 const problem = ref('')
+/* One tap asks, the second gives the ticket up: from then it isn't counted */
+const sure = ref(false)
 async function getBack() {
   busy.value = true
   problem.value = ''
-  try { await back() }
+  try {
+    await back()
+    sure.value = false
+  }
   catch (e) { problem.value = huntError(e) }
   busy.value = false
 }
@@ -33,7 +38,7 @@ const share = () => `${location.origin}${card.value!.page}`
   <section v-if="card" class="hunt" :class="`is-${card.state}`" aria-labelledby="hunt-card">
     <template v-if="card.state === 'on'">
       <h2 id="hunt-card" class="h">It's on</h2>
-      <p class="mt-1.5">{{ card.sold }} of you, {{ day(card.onDate, true) }} at {{ card.starts }}. {{ card.opened ? 'Pick your team in the lobby before the start.' : 'The lobby opens once the marshals are set.' }}</p>
+      <p class="mt-1.5">{{ card.sold }} of you, {{ day(card.onDate, true) }} at {{ card.starts }}. {{ card.started ? (card.opened ? 'It has started: open the lobby to play.' : 'It has started.') : card.opened ? 'Pick your team in the lobby before the start.' : 'The lobby opens once the marshals are set.' }}</p>
       <NuxtLink v-if="card.opened && card.lobby" :to="card.lobby" class="btn is-main mt-3">Open the lobby</NuxtLink>
       <p v-if="card.opened && card.tickets > 1" class="mt-2 text-sm">Send its link to everyone you got a ticket for: each plays on their own phone.</p>
     </template>
@@ -43,7 +48,14 @@ const share = () => `${location.origin}${card.value!.page}`
       <p v-if="card.asked" class="mt-2 font-bold" role="status">You asked for your money back. A person is seeing to it, and all of it goes back to where it came from.</p>
       <template v-else>
         <p class="mt-2 text-sm">Doesn't suit you? Ask before {{ by }} and all your money goes back.</p>
-        <button type="button" class="btn mt-3" :disabled="!ready || busy" @click="getBack">{{ busy ? 'Asking…' : 'Get my money back' }}</button>
+        <button v-if="!sure" type="button" class="btn mt-3" :disabled="!ready" @click="sure = true">Get my money back</button>
+        <div v-else class="mt-3" role="group" aria-labelledby="hunt-sure">
+          <p id="hunt-sure" class="font-bold">Give up your {{ card.tickets === 1 ? 'ticket' : 'tickets' }}? A person sends all your money back.</p>
+          <div class="mt-2 flex flex-wrap gap-2">
+            <button type="button" class="btn" :disabled="busy" @click="getBack">{{ busy ? 'Asking…' : 'Yes, send it back' }}</button>
+            <button type="button" class="btn" :disabled="busy" @click="sure = false">Keep {{ card.tickets === 1 ? 'it' : 'them' }}</button>
+          </div>
+        </div>
       </template>
     </template>
     <template v-else-if="card.state === 'off'">

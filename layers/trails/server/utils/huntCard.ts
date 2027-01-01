@@ -10,7 +10,8 @@ import { momentWords, startsAt, type IfShort } from '../../shared/utils/huntTick
 import { HUNT_TICKET_RULES } from '../../shared/utils/huntTicketRules'
 import { EMPTY_TRAIL, type TrailDoc } from '../../shared/utils/trail'
 import { entryOf, huntEntry } from './huntEntry'
-import { huntStanding } from './huntTicketGuard'
+import { stateOf } from './huntPeople'
+import { huntStanding, movedAlong } from './huntTicketGuard'
 import { ticketCounts } from './huntTicketSettle'
 import { sponsorOf } from './sponsorData'
 
@@ -75,6 +76,8 @@ export interface HuntCardView {
   lobby: string | null
   /** The lobby is open */
   opened: boolean
+  /** Its start has come */
+  started: boolean
   movedFrom: string | null
   /** They asked for their money back after a move, and a person is seeing to it */
   asked: boolean
@@ -97,7 +100,7 @@ export async function huntCard(bookingId: string): Promise<HuntCardView | null> 
   const { sold } = await ticketCounts(db, t)
   const base: HuntCardView = {
     state: 'waiting', title: p!.name, onDate: t.onDate, starts: t.starts, tickets: e.tickets, sold, least: t.least, decideAt: t.decideAt.toISOString(),
-    page: null, lobby: null, opened: false, movedFrom: null, asked: false, calledOff: null, backPesewas: null
+    page: null, lobby: null, opened: false, started: startsAt(t.onDate, t.starts) <= new Date(), movedFrom: null, asked: false, calledOff: null, backPesewas: null
   }
   // Off for everybody, and this booking let go with it: its own line of what is coming back, whatever Paystack has done so far
   if (row?.toDo === 'refund' && row.paid && row.state !== 'due' && ['cancelled', 'refunded'].includes(b.status) && b.cancelReason === 'full_refund') {
@@ -105,10 +108,12 @@ export async function huntCard(bookingId: string): Promise<HuntCardView | null> 
     return { ...base, state: 'off', onDate: row.fromDate, calledOff: t.calledOff, backPesewas: Number(r?.n) || null }
   }
   const asked = !!row?.askedBackAt && ['awaiting_partner', 'confirmed', 'balance_due', 'paid'].includes(b.status)
-  const moved = row?.toDo === 'move' && row.state === 'done' && t.movedFrom === row.fromDate
+  const moved = !!row && (await db.execute(sql`select 1 from hunt_ticket_booking x join hunt_ticket t on t.id = x.ticket_id join booking b on b.id = x.booking_id where x.id = ${row.id}::uuid and ${movedAlong}`)).rows.length > 0
   if (asked) return { ...base, state: 'moved', movedFrom: t.movedFrom, asked }
   // A day being settled says nothing for the few minutes it takes: the message that follows does
   if (!e.tickets || !['on_sale', 'going'].includes(t.status)) return null
+  // Over, stopped once it had begun, or its day gone by with nobody in: nothing left to say
+  if (e.hunt ? ['off', 'over'].includes(stateOf(e.hunt)) : startsAt(t.onDate, t.ends) <= new Date()) return null
   if (t.status === 'going') return { ...base, state: 'on', lobby: `/hunt/${huntEntry(b)}`, opened: !!e.hunt, movedFrom: t.movedFrom }
   return { ...base, state: moved ? 'moved' : 'waiting', movedFrom: moved ? t.movedFrom : null, page: p!.status === 'published' ? `/experiences/${p!.slug}` : null }
 }
@@ -124,13 +129,14 @@ export async function askMoneyBack(bookingId: string): Promise<void> {
   const db = getAdminDB()
   const late = () => createError({ statusCode: 409, statusMessage: 'The time to ask has passed. Ask a person on WhatsApp, under Help.' })
   const raised = await db.transaction(async (tx) => {
-    const [x] = await tx.select({ row: huntTicketBooking, t: huntTicket, code: booking.code, status: booking.status, onDate: booking.onDate }).from(huntTicketBooking).innerJoin(huntTicket, eq(huntTicket.id, huntTicketBooking.ticketId)).innerJoin(booking, eq(booking.id, huntTicketBooking.bookingId))
-      .where(and(eq(huntTicketBooking.bookingId, bookingId), eq(huntTicketBooking.toDo, 'move'), eq(huntTicketBooking.state, 'done'))).limit(1).for('update', { of: huntTicket })
-    if (!x || x.t.movedFrom !== x.row.fromDate || x.onDate !== x.t.onDate || !['awaiting_partner', 'confirmed', 'balance_due', 'paid'].includes(x.status)) throw createError({ statusCode: 409, statusMessage: 'There is nothing to give back on this booking.' })
+    const [x] = await tx.select({ row: huntTicketBooking, t: huntTicket, code: booking.code, status: booking.status }).from(huntTicketBooking).innerJoin(huntTicket, eq(huntTicket.id, huntTicketBooking.ticketId)).innerJoin(booking, eq(booking.id, huntTicketBooking.bookingId))
+      .where(and(eq(huntTicketBooking.bookingId, bookingId), sql`exists (select 1 from hunt_ticket_booking x join hunt_ticket t on t.id = x.ticket_id join booking b on b.id = x.booking_id where x.id = ${huntTicketBooking.id} and ${movedAlong})`)).limit(1).for('update', { of: huntTicket })
+    if (!x || !['awaiting_partner', 'confirmed', 'balance_due', 'paid'].includes(x.status)) throw createError({ statusCode: 409, statusMessage: 'There is nothing to give back on this booking.' })
     if (x.row.askedBackAt) return null
     if (x.t.status !== 'on_sale' || x.t.decideAt <= new Date()) throw late()
-    await tx.update(huntTicketBooking).set({ askedBackAt: new Date() }).where(and(eq(huntTicketBooking.id, x.row.id), isNull(huntTicketBooking.askedBackAt)))
-    const [item] = await tx.insert(moneyAttention).values({ kind: 'refund_not_started', dedupeKey: `hunt_ticket_back:${x.row.id}`, bookingCode: x.code, detail: `Their hunt moved to ${x.t.onDate}, that day doesn't suit them, and they asked for their money back before ${momentWords(x.t.decideAt)}. All of it was promised: cancel the booking on its own page, and it refunds in full by itself.` })
+    const at = new Date()
+    await tx.update(huntTicketBooking).set({ askedBackAt: at }).where(and(eq(huntTicketBooking.id, x.row.id), isNull(huntTicketBooking.askedBackAt)))
+    const [item] = await tx.insert(moneyAttention).values({ kind: 'refund_not_started', dedupeKey: `hunt_ticket_back:${x.row.id}:${at.getTime()}`, bookingCode: x.code, detail: `Their hunt moved to ${x.t.onDate}, that day doesn't suit them, and they asked for their money back before ${momentWords(x.t.decideAt)}. All of it was promised: cancel the booking on its own page, and it refunds in full by itself. If they change their mind, give the ticket back in System → Hunts → By the ticket.` })
       .onConflictDoNothing({ target: moneyAttention.dedupeKey }).returning({ id: moneyAttention.id })
     return { id: item?.id ?? null, code: x.code }
   })

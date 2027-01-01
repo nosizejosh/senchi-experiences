@@ -1,5 +1,5 @@
 {
-  "id": "f95bae52-213c-467f-858d-4d6de59be854",
+  "id": "ff1aded3-f6fc-496e-b54e-7d29bca63e17",
   "prevId": "f4b4b5aa-4994-4657-946a-8f708163803d",
   "version": "7",
   "dialect": "postgresql",
@@ -19510,6 +19510,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": 1
+        },
+        "clips_shared": {
+          "name": "clips_shared",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "stopped_at": {
           "name": "stopped_at",

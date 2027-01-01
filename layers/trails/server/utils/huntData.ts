@@ -58,8 +58,8 @@ export interface HuntView {
   safety: readonly string[]
   /** In the lobby and under the result, where D518 allows one */
   sponsor: SponsorMark | null
-  /** `coming`: tickets on my own booking nobody has taken yet; `alone`: mine is its only one */
-  me: { id: string, firstName: string, organiser: boolean, team: string | null, ready: boolean, coming: number, alone: boolean }
+  /** `coming`: tickets on my own booking nobody has taken yet; `alone`: mine is its only one; `together`: all its people are on my team */
+  me: { id: string, firstName: string, organiser: boolean, team: string | null, ready: boolean, coming: number, alone: boolean, together: boolean }
   teams: Array<{ id: string, idx: number, name: string, /** In it now, and tickets still to be taken */ here: number, coming: number, people: Array<{ id: string, firstName: string, face: string, ready: boolean }>, finds: Array<{ treasure: string, at: string }> }>
   /** In the plan and in no team yet */
   waiting: Array<{ id: string, firstName: string, face: string }>
@@ -119,7 +119,8 @@ export async function huntView(h: HuntRow, me: HuntPerson): Promise<HuntView> {
       team: mine?.teamId ?? null,
       ready: !!mine?.readyAt,
       coming: open ? players.filter(p => p.bookingId === me.bookingId && !p.adultAt).length : 0,
-      alone: open && players.filter(p => p.bookingId === me.bookingId).length === 1
+      alone: open && players.filter(p => p.bookingId === me.bookingId).length === 1,
+      together: open && players.filter(p => p.bookingId === me.bookingId).every(p => p.teamId === mine?.teamId)
     },
     teams: teams.map(t => ({
       id: t.id,
@@ -348,7 +349,7 @@ export async function openHunt(asked: HuntAsk, userId: string): Promise<{ id: st
       await lockDay(tx, t)
       const { sold, held } = await ticketCounts(tx, t)
       if (sold + held > w.people) throw refuse(409, `${sold + held} people have tickets now, not ${w.people}. Look at it again, then open it.`)
-      await capDay(tx, t, ticketRoom({ most: t.most, teams: ask.teams, marshals: w.marshals.length, atRoad: !!ask.crossing && 'marshal' in ask.crossing, sold: sold + held }, w.rules))
+      await capDay(tx, t, ticketRoom({ most: t.most, teams: ask.teams, marshals: w.marshals.length, atRoad: !!ask.crossing && 'marshal' in ask.crossing, sold: sold + held }, w.rules), sold + held)
     }
     else {
       await tx.select({ id: groupPlan.id }).from(groupPlan).where(eq(groupPlan.id, w.group!.id)).for('update')

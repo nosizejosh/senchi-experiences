@@ -62,7 +62,7 @@ const canMove = computed(() => props.view.me.organiser && props.view.state === '
           <input id="hunt-name" v-model="name" class="field min-w-0 flex-1" maxlength="24" autocomplete="off">
           <button type="submit" class="small" :disabled="busy">Save</button>
         </form>
-        <p v-if="view.open" class="mt-2">{{ view.me.alone ? 'You came on your own, so I found you a team with room.' : 'You\'re with the friends on your booking.' }}</p>
+        <p v-if="view.open && view.me.together" class="mt-2">{{ view.me.alone ? 'You came on your own, so you\'re on a team with room.' : 'You\'re with the friends on your booking.' }}</p>
         <ul class="mt-2">
           <li v-for="p in team.people" :key="p.id" class="row">
             <span class="face" aria-hidden="true">{{ p.face }}</span>

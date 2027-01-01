@@ -66,6 +66,24 @@ export function seatTeams(bookings: Array<{ booking: string, seats: number }>, t
 }
 
 /**
+ * Whoever a cancelled booking left alone on a team joins the people on the
+ * emptiest other one with room, as new tickets do; no room anywhere, they stay.
+ */
+export function joinLone(people: Array<{ id: string, team: string }>, teamPeople: number): Array<{ id: string, team: string }> {
+  const at = new Map(people.map(p => [p.id, p.team]))
+  const out: Array<{ id: string, team: string }> = []
+  for (const p of people) {
+    const size = (team: string) => [...at.values()].filter(t => t === team).length
+    if (size(at.get(p.id)!) !== 1) continue
+    const to = [...new Set(at.values())].filter(t => t !== at.get(p.id) && size(t) < teamPeople).sort((a, b) => size(a) - size(b))[0]
+    if (!to) continue
+    at.set(p.id, to)
+    out.push({ id: p.id, team: to })
+  }
+  return out
+}
+
+/**
  * The most the day takes once its hunt is opened: what its teams hold and its
  * marshals look after, never more than it was sold with and never fewer than
  * have paid. Whoever stands at a crossing stays there (D386).

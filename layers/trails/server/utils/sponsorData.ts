@@ -145,9 +145,9 @@ export async function makeReports(): Promise<number> {
     from hunt_sponsor s join hunt h on h.id = s.hunt_id or h.ticket_id = s.ticket_id
     where s.report is null and (h.stopped_at is not null or h.ends_at <= now())
     union all
-    -- Sold by the ticket and refunded before anybody opened it: there is nothing to count
+    -- Sold by the ticket, and refunded before anybody opened it or never opened at all: there is nothing to count
     select s.id, true, 0, '[]'::json from hunt_sponsor s join hunt_ticket t on t.id = s.ticket_id
-    where s.report is null and t.status = 'refunded' and not exists (select 1 from hunt h where h.ticket_id = t.id) limit 50`)).rows as Array<{ id: string, off: boolean, treasures: number, teams: Array<{ players: number, finds: number }> }>
+    where s.report is null and (t.status = 'refunded' or (t.status = 'going' and (t.on_date + t.ends::time) at time zone 'UTC' <= now())) and not exists (select 1 from hunt h where h.ticket_id = t.id) limit 50`)).rows as Array<{ id: string, off: boolean, treasures: number, teams: Array<{ players: number, finds: number }> }>
   if (!rows.length) return 0
   const rules = await rulesNow(SPONSOR_RULES)
   for (const r of rows) {

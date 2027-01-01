@@ -5,7 +5,7 @@ import { booking, hunt, huntPlayer, huntTeam, huntTicket } from '~~/server/datab
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { hashToken, newMemberToken } from '../../../groups/server/utils/groupData'
 import { GROUP_MEMBER_HEADER } from '../../../groups/shared/utils/groupPlan'
-import { cleanPlayerName, HUNT_ADULT_VERSION, HUNT_ENTRY, seatTeams } from '../../shared/utils/huntSeats'
+import { cleanPlayerName, HUNT_ADULT_VERSION, HUNT_ENTRY, joinLone, seatTeams } from '../../shared/utils/huntSeats'
 import type { HuntRules } from '../../shared/utils/huntRules'
 import { startsAt } from '../../shared/utils/huntTicket'
 import { stateOf, type HuntRow } from './huntPeople'
@@ -95,7 +95,8 @@ export async function playerOf(event: H3Event, e: Entry): Promise<HuntPerson | n
 /**
  * Makes the places match the tickets, in the caller's transaction, which
  * holds the hunt's row: new ones get a team; those of a booking that was
- * cancelled, or has fewer tickets now, go, the ones nobody took first. Once
+ * cancelled, or has fewer tickets now, go, the ones nobody took first, and
+ * whoever that leaves alone on a team joins another. Once
  * it has started nobody is taken out. Somebody who paid always gets a place:
  * with every team full, in the smallest.
  */
@@ -112,15 +113,20 @@ export async function matchSeats(tx: Tx, h: HuntRow): Promise<boolean> {
     if (gone.length) await tx.delete(huntPlayer).where(inArray(huntPlayer.id, gone))
   }
   const stay = had.filter(p => !gone.includes(p.id))
+  const people = Number((h.rules as unknown as HuntRules).teamPeople)
+  for (const m of gone.length ? joinLone(stay.map(p => ({ id: p.id, team: p.teamId })), people) : []) {
+    stay.find(p => p.id === m.id)!.teamId = m.team
+    await tx.update(huntPlayer).set({ teamId: m.team }).where(eq(huntPlayer.id, m.id))
+  }
   const short = want.map(w => ({ booking: w.booking, seats: Number(w.seats) - stay.filter(p => p.bookingId === w.booking).length })).filter(w => w.seats > 0)
   if (short.length) {
     const taken = teams.map(x => ({ id: x.id, taken: stay.filter(p => p.teamId === x.id).length }))
-    const seated = seatTeams(short, taken, Number((h.rules as unknown as HuntRules).teamPeople))
+    const seated = seatTeams(short, taken, people)
     for (const w of short) {
       const left = w.seats - seated.filter(s => s.booking === w.booking).reduce((n, s) => n + s.seats, 0)
       for (let i = 0; i < left; i++) {
-        const people = (id: string) => taken.find(x => x.id === id)!.taken + seated.filter(s => s.team === id).reduce((n, s) => n + s.seats, 0)
-        seated.push({ booking: w.booking, team: [...teams].sort((a, b) => people(a.id) - people(b.id))[0]!.id, seats: 1 })
+        const inTeam = (id: string) => taken.find(x => x.id === id)!.taken + seated.filter(s => s.team === id).reduce((n, s) => n + s.seats, 0)
+        seated.push({ booking: w.booking, team: [...teams].sort((a, b) => inTeam(a.id) - inTeam(b.id))[0]!.id, seats: 1 })
       }
     }
     await tx.insert(huntPlayer).values(seated.flatMap(s => Array.from({ length: s.seats }, () => ({ huntId: h.id, teamId: s.team, bookingId: s.booking }))))

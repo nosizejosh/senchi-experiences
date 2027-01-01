@@ -85,6 +85,18 @@ async function callOff() {
   offBusy.value = false
 }
 
+const keeping = ref('')
+async function keep(t: TicketForAdmin, code: string) {
+  keeping.value = code
+  try {
+    await $fetch(`/api/admin/hunts/tickets/${t.id}/keep`, { method: 'POST', body: { code, confirm: true } })
+    toast.add({ title: `${code} keeps its ticket`, color: 'success' })
+  }
+  catch (e) { toast.add({ title: asApiError(e)?.data?.statusMessage ?? 'Could not give the ticket back', color: 'error' }) }
+  await refresh()
+  keeping.value = ''
+}
+
 const STATES = { on_sale: { label: 'On sale', color: 'info' }, going: { label: 'Goes ahead', color: 'success' }, moving: { label: 'Moving', color: 'warning' }, refunding: { label: 'Refunding', color: 'warning' }, refunded: { label: 'Refunded', color: 'neutral' } } as const
 const day = (d: string) => formatDate(new Date(`${d}T00:00:00Z`), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 function next(t: TicketForAdmin): string {
@@ -165,6 +177,11 @@ const hunts = computed(() => route.path.replace(/\/[^/]+\/?$/, ''))
             <p v-if="!t.published && (t.status === 'on_sale' || t.status === 'going')" class="text-sm font-medium">Nobody can buy yet: put its product on sale in Catalogue.</p>
             <p class="text-sm">{{ next(t) }}</p>
             <p v-if="t.status === 'going' && !t.hunt && !t.started" class="text-sm font-medium">Nobody can join a team yet: name its marshals and open the hunt.</p>
+            <p v-else-if="t.status === 'going' && !t.hunt" class="text-sm font-medium">Nobody opened it, so nobody could join. If it wasn't played, cancel each booking with a full refund.</p>
+            <div v-for="code in t.askedBack" :key="code" class="flex flex-wrap items-center gap-2 text-sm">
+              <span>{{ code }} asked for their money back: cancel the booking.</span>
+              <UButton v-if="(t.status === 'on_sale' || t.status === 'going') && !t.started" label="They keep their ticket" size="xs" color="neutral" variant="outline" :loading="keeping === code" @click="keep(t, code)" />
+            </div>
             <p v-if="t.left" class="text-sm">{{ t.left }} {{ t.left === 1 ? 'booking' : 'bookings' }} still to go through.</p>
             <p v-if="t.byHand.length" class="text-sm">For a person to do: {{ t.byHand.join(', ') }}. System → Payments, card 8, says why.</p>
           </div>

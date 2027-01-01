@@ -208,7 +208,7 @@ Start with F2's hunt: least 4, most 6, its second day a week later, its product 
 1. In the lobby tap **Send the link** and open it on a second phone as `Kofi`. Look at the first phone again.
 2. Open the other booking's link as `Ama`. Tap **Join** on the other team, then look at the first phone.
 
-**Expected:** 1: each sees the other by first name within 15 seconds. 2: Ama is told "You came on your own, so I found you a team with room." After she changes team the first phone shows the other team as "1 here", never her name.
+**Expected:** 1: each sees the other by first name within 15 seconds. 2: Ama is told "You came on your own, so you're on a team with room." After she changes team the first phone shows the other team as "1 here", never her name.
 
 ### H6. Another phone · 3 min · guest
 **Steps:**
@@ -220,9 +220,9 @@ Start with F2's hunt: least 4, most 6, its second day a week later, its product 
 ### H7. It moved, and it doesn't suit · 4 min · guest
 **Steps:**
 1. On a booking whose hunt moved to its second day, open the booking.
-2. Tap **Get my money back**. Reload.
+2. Tap **Get my money back**, then **Keep them**. Tap it again, then **Yes, send it back**. Reload.
 
-**Expected:** 1: "It moved to" the second day, why, and until when you can ask. 2: "You asked for your money back. A person is seeing to it", and it still says so after the reload. The booking isn't cancelled until staff do it.
+**Expected:** 1: "It moved to" the second day, why, and until when you can ask. 2: it asks once more before anything happens, and **Keep them** (**Keep it** for one ticket) goes back. After the yes, "You asked for your money back. A person is seeing to it", and it still says so after the reload. The booking isn't cancelled until staff do it.
 
 ### H8. Staff give it back · 3 min · sysadmin
 **Steps:**
@@ -230,3 +230,10 @@ Start with F2's hunt: least 4, most 6, its second day a week later, its product 
 2. Open that booking and cancel it as the guest asked.
 
 **Expected:** 1: one item: their hunt moved, they asked in time, cancel the booking. 2: the box shows all of it going back, whatever the terms and however long after they asked.
+
+### H9. They change their mind · 3 min · sysadmin
+**Steps:**
+1. After H7 open **System → Hunts → By the ticket**, before the next count.
+2. Tap **They keep their ticket**. Open the booking again, and **System → Payments**, card 8.
+
+**Expected:** 1: the hunt names the booking: it "asked for their money back: cancel the booking." 2: the line goes and the number paid goes up by its tickets; the booking says "It moved to" with **Get my money back** again, and the item is gone from card 8.
