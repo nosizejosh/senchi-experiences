@@ -2,7 +2,7 @@ import { getTableName, type Table } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // #1135: the concierge's cap and switch read while they are saved must not be kept
-const db = vi.hoisted(() => ({ row: undefined as { value: unknown, updatedAt: Date } | undefined, held: null as null | Promise<void>, reads: 0 }))
+const db = vi.hoisted(() => ({ row: undefined as { value: unknown, updatedAt: Date } | undefined, held: null as null | Promise<void>, reads: 0, spent: undefined as object | undefined }))
 
 vi.mock('../../../layers/activity/server/utils/trace', () => ({ trace: async () => {} }))
 // What a guest's message needs and the settings don't: prices, tools, emails and the job queue, which starts as its file loads
@@ -15,7 +15,7 @@ vi.mock('../../../layers/field/server/utils/atlasAsks', () => ({ forgetAsks: asy
 vi.mock('../../../server/utils/db-admin', () => {
   // As Postgres: what a read gives is the row as it was when the read began, however late the answer comes
   const select = () => ({ from: (table: Table) => ({ where: () => ({ limit: async () => {
-    if (getTableName(table) !== 'platform_setting') return []
+    if (getTableName(table) !== 'platform_setting') return db.spent ? [db.spent] : []
     db.reads++
     const seen = db.row
     if (db.held) await db.held
@@ -26,7 +26,9 @@ vi.mock('../../../server/utils/db-admin', () => {
     insert: () => ({ values: async (v: { value?: unknown, updatedAt?: Date }) => { if (v.value) db.row = { value: v.value, updatedAt: v.updatedAt! } } }),
     update: () => ({ set: (v: { value: unknown, updatedAt: Date }) => ({ where: async () => { db.row = v } }) })
   }
-  return { getAdminDB: () => ({ select, transaction: (f: (t: typeof tx) => unknown) => f(tx) }) }
+  // Nobody can claim the month's email again
+  const update = () => ({ set: () => ({ where: () => ({ returning: async () => [] }) }) })
+  return { getAdminDB: () => ({ select, update, transaction: (f: (t: typeof tx) => unknown) => f(tx) }) }
 })
 
 const AT = new Date('2027-01-02T09:00:00Z')
@@ -36,6 +38,7 @@ describe('the concierge\'s settings, read while they are saved', () => {
     db.row = undefined
     db.held = null
     db.reads = 0
+    db.spent = undefined
     vi.resetModules()
     vi.useFakeTimers({ now: AT, toFake: ['Date'] })
     vi.stubEnv('NUXT_CONCIERGE_ENABLED', 'true')
@@ -68,6 +71,15 @@ describe('the concierge\'s settings, read while they are saved', () => {
   it('a concierge switched off by its cap is off for the next guest', async () => {
     const { conciergeOn } = await import('../../../layers/concierge/server/utils/conciergeService')
     expect(await savedMeanwhile(conciergeOn)).toEqual({ on: true, why: null })
+    expect(await conciergeOn()).toEqual({ on: false, why: 'cap' })
+  })
+
+  it('at the cap it is off for the next guest, the second time in a month too, when its email has gone already', async () => {
+    const { alertIfNeeded, conciergeOn } = await import('../../../layers/concierge/server/utils/conciergeService')
+    const { CONCIERGE_DEFAULTS } = await import('../../../layers/concierge/shared/utils/concierge')
+    expect(await conciergeOn()).toEqual({ on: true, why: null })
+    db.spent = { month: '2027-01-01', costMicroUsd: 1e12, alertedCapAt: AT }
+    await alertIfNeeded(db.spent as never, CONCIERGE_DEFAULTS)
     expect(await conciergeOn()).toEqual({ on: false, why: 'cap' })
   })
 

@@ -380,14 +380,15 @@ export async function conciergeWhatsAppTurn(input: { introduced: boolean, contac
  * note each a month (D251). The stamp is set before sending, so two turns at
  * once send one; a failed send is logged, not retried.
  */
-async function alertIfNeeded(spend: typeof conciergeSpend.$inferSelect, settings: ConciergeSettings) {
+export async function alertIfNeeded(spend: typeof conciergeSpend.$inferSelect, settings: ConciergeSettings) {
   const state = capState(microUsdToPesewas(spend.costMicroUsd, settings), settings)
   if (state === 'ok') return
+  // Before the email is claimed: it goes once a month, and a cap raised can be reached again
+  if (state === 'over') status.drop()
   const column = state === 'over' ? conciergeSpend.alertedCapAt : conciergeSpend.alertedNearAt
   const [claimed] = await getAdminDB().update(conciergeSpend).set(state === 'over' ? { alertedCapAt: new Date() } : { alertedNearAt: new Date() })
     .where(and(eq(conciergeSpend.month, spend.month), sql`${column} is null`)).returning({ month: conciergeSpend.month })
   if (!claimed) return
-  if (state === 'over') status.drop()
   const to = attentionRecipients()
   const config = useRuntimeConfig()
   const from = String(config.public.appNotifyEmail || process.env.NUXT_APP_NOTIFY_EMAIL || '')
