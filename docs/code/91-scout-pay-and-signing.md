@@ -59,7 +59,7 @@ What tells a scout's payout from an affiliate's is a line of theirs, not `scout_
 
 ## To change something
 
-- **An amount or a period:** `SCOUT_PAY_RULES` (`rules.scout-pay`).
+- **An amount or a period:** `SCOUT_PAY_RULES` (`rules.scout-pay`). `partnerPesewas` is also what a partner whose tip brings another earns ([92](92-spotter-tips.md)).
 - **Another thing that earns:** a `kind` in the table's checks, a unique index that holds it to one, a function in `scoutPay.ts`, and its words in `payLineWords()`.
 - **What a day in the field is:** `fieldDays()`. Field check-ins (#1108) may be the better record.
 
