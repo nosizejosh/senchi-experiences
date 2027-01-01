@@ -61,6 +61,8 @@ try {
   if (await p.getByRole('button', { name: /^Get 3 tickets/ }).isEnabled()) {
     await p.getByRole('button', { name: /^Get 3 tickets/ }).click()
     await p.getByRole('dialog').waitFor()
+    // Slid all the way up: half way, its words are still fading in
+    await p.waitForTimeout(600)
     await step(p, 'the Book sheet', '2-book')
   }
 
