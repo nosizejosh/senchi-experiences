@@ -6,6 +6,7 @@ import { LISTING_PHOTO_MAX_BYTES, LISTING_PHOTO_WORDS } from '../../../../../../
 export default defineEventHandler(async (event) => {
   const { org, user } = await requireFleet(event, { write: true })
   const id = routeId(event)
+  await vehicleThere(org, id)
   if (!allowRequest(`vehicle-photo:${org.id}`, 60, 600_000)) throw createError({ statusCode: 429, statusMessage: LISTING_PHOTO_WORDS.often })
   return await addVehiclePhoto(org, id, await readOnePhoto(event, LISTING_PHOTO_MAX_BYTES, LISTING_PHOTO_WORDS), user.id)
 })

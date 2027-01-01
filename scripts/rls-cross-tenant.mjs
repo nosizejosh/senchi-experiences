@@ -507,8 +507,8 @@ try {
     ['invitation', 1, 0, 0, 0],
     ['org_kind_request', 0, 0, 1, 0],
     // A's own legacy upload (no organisation), not the one A's member put in B's store, and A's
-    // check document; B's two and its own document; P's one, by membership (#267, #136)
-    ['file', 2, 3, 1, 0],
+    // check document; B's two and its own document; P's one, by membership (#267, #136); each a car's paper (#1118)
+    ['file', 3, 4, 2, 0],
     // Partner checks: the host that keeps them; never the partner or another host (#136)
     ['partner_check', 1, 0, 0, 0],
     ['audit_log', 1, 0, 0, 0],

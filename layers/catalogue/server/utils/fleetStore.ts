@@ -245,6 +245,9 @@ export async function removeCarPaper(org: Org, vehicleId: string, paperId: strin
 
 // ---- Photos: drawn again by the server, as every photo is (D324)
 
+/** 404 before the bytes are read: nothing is taken in for a car that isn't theirs */
+export const vehicleThere = async (org: Org, vehicleId: string) => { await theirs(getAdminDB(), org.id, vehicleId) }
+
 export async function addVehiclePhoto(org: Org, vehicleId: string, bytes: Uint8Array, userId: string) {
   const db = getAdminDB()
   const { mostPhotos } = await rulesNow(FLEET_RULES)

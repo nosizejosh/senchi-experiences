@@ -651,11 +651,12 @@ try {
   await q(`INSERT INTO vehicle (id, organization_id, type, seats, make, model, year, colour, plate, plate_key, photo_ids, cleared_at) VALUES ($1, $2, 'car', 4, 'XT', 'car', 2020, 'White', 'XT 9911-20', 'XT991120', $3, now())`, [carId, senchi.id, [carPhoto]])
   await q(`INSERT INTO vehicle_paper (id, organization_id, vehicle_id, kind, expires_on, file_id) VALUES ($1, $2, $3, 'insurance', current_date, $4)`, [carPaper, senchi.id, carId, made.fileId])
   const aCar = { type: 'car', seats: 4, make: 'XT', model: 'taken', year: 2020, colour: 'Red', plate: 'XT 9912-20', airCon: true, bigBags: 2, childSeats: 0, price: null }
+  const soon = new Date(Date.now() + 200 * 86_400_000).toISOString().slice(0, 10)
   const carCalls = at => [
     ['GET', `/api/org/vehicles/${carId}?slug=${at}`],
     ['PATCH', `/api/org/vehicles/${carId}?slug=${at}`, { offRoad: true, seenAt: new Date().toISOString() }],
     ['DELETE', `/api/org/vehicles/${carId}?slug=${at}`],
-    ['POST', `/api/org/vehicles/${carId}/papers?slug=${at}`, { kind: 'insurance', expiresOn: '2031-01-01', fileId: made.fileId }],
+    ['POST', `/api/org/vehicles/${carId}/papers?slug=${at}`, { kind: 'insurance', expiresOn: soon, fileId: made.fileId }],
     ['DELETE', `/api/org/vehicles/${carId}/papers/${carPaper}?slug=${at}`],
     ['POST', `/api/org/vehicles/${carId}/photos?slug=${at}`, {}],
     ['GET', `/api/org/vehicles/${carId}/photos/${carPhoto}?slug=${at}`],
@@ -667,7 +668,7 @@ try {
     for (const [method, path, body] of carCalls(at)) { r = await b.call(method, path, body); check(r.status === want && !r.text.includes('XT 9911'), `${method} ${path.replace(carId, ':car')} as host B's owner → ${want} (got ${r.status})`) }
   }
   r = await b.call('GET', `/api/org/vehicles?slug=${bSlug}`); check(r.status === 200 && !r.text.includes('XT 9911'), `host B's own list holds none of Senchi's cars (got ${r.status})`)
-  for (const [method, path, body] of [['GET', '/api/admin/vehicles'], ['POST', '/api/admin/vehicles/answer', { cars: [{ id: carId, seenAt: new Date().toISOString() }], yes: true }], ['POST', `/api/admin/vehicles/papers/${carPaper}`, { ok: true, expiresOn: '2031-01-01' }], ['GET', `/api/admin/vehicles/papers/${carPaper}/file`], ['GET', '/api/admin/fleet/types'], ['PUT', '/api/admin/fleet/areas', { value: {}, reason: 'taken', basedOn: null }]]) {
+  for (const [method, path, body] of [['GET', '/api/admin/vehicles'], ['POST', '/api/admin/vehicles/answer', { cars: [{ id: carId, seenAt: new Date().toISOString() }], yes: true }], ['POST', `/api/admin/vehicles/papers/${carPaper}`, { ok: true, expiresOn: soon }], ['GET', `/api/admin/vehicles/papers/${carPaper}/file`], ['GET', '/api/admin/fleet/types'], ['PUT', '/api/admin/fleet/areas', { value: {}, reason: 'taken', basedOn: null }]]) {
     r = await b.call(method, path, body); check(r.status === 403, `${method} ${path.replace(carPaper, ':paper')} as a host owner → 403 (got ${r.status})`)
     r = await person().call(method, path, body); check(r.status === 401, `${method} ${path.replace(carPaper, ':paper')} signed out → 401 (got ${r.status})`)
   }
