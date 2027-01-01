@@ -6,6 +6,7 @@
 
 import { trace } from '~~/layers/activity/server/utils/trace'
 import { useDB } from '../../../utils/db'
+import { invitationIdOf } from '../../../utils/invitationId'
 import { invitation } from '../../../database/schema'
 import { eq, and } from 'drizzle-orm'
 import { checkOrgPermission, getActiveOrgId } from '../../../utils/orgHelpers'
@@ -13,11 +14,7 @@ import { checkOrgPermission, getActiveOrgId } from '../../../utils/orgHelpers'
 export default defineEventHandler(async (event) => {
   await checkOrgPermission(event, { invitation: ['cancel'] })
   const activeOrgId = await getActiveOrgId(event)
-  const invitationId = getRouterParam(event, 'id')
-
-  if (!invitationId) {
-    throw createError({ statusCode: 400, statusMessage: 'Invitation ID is required' })
-  }
+  const invitationId = invitationIdOf(event)
 
   const db = await useDB(event)
 
