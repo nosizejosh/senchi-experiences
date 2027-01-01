@@ -20,7 +20,7 @@ import type { NightRateGroup, StayRates } from './stayRates'
 import type { BrandNames } from '../../../themes/shared/utils/siteBrand'
 import { aheadWords, DEFAULT_BOOKING_WORDS, type BookingWords, earliestRule } from '../../../booking/shared/utils/bookingRules'
 
-export const API_V1_VERSION = '1.8.0'
+export const API_V1_VERSION = '1.9.0'
 
 const toUrl = (origin: string, path: string) => `${origin.replace(/\/+$/, '')}${path}`
 
@@ -235,6 +235,20 @@ export function v1Trip(t: TripIn, origin: string) {
   }
 }
 
+/** A place on the guide that can be booked (#1128, D515): its story, and the product that is booked. One that can't be booked yet is never here */
+export function v1GuidePlace(p: { slug: string, title: string, lead: string, kindName: string, town: string | null, area: string, howLong: string | null, product: string }, origin: string) {
+  return {
+    title: p.title,
+    url: toUrl(origin, `/guide/${p.slug}`),
+    summary: p.lead,
+    kind: p.kindName,
+    area: p.area,
+    nearestTown: p.town,
+    howLong: p.howLong,
+    experience: { slug: p.product, url: toUrl(origin, `/experiences/${p.product}`) }
+  }
+}
+
 /** One day's availability for a product and a group, from the quote engine */
 export function v1AvailabilityDay(line: { date: string, availability: string, startTimes: string[], amountPesewas: number | null, units: number | null, unitLabel: string, note: string | null, minNights: number | null, nightRates?: NightRateGroup[], fullTimes?: string[], soldOut?: true }) {
   return {
@@ -393,7 +407,7 @@ const nearParams = [
 ]
 
 /** The paths v1 serves; tests check each has a route file */
-export const V1_PATHS = ['/themes', '/themes/{slug}', '/experiences', '/experiences/{slug}', '/stays', '/partners', '/partners/{slug}', '/trips', '/availability', '/quotes', '/bookings', '/bookings/{code}'] as const
+export const V1_PATHS = ['/themes', '/themes/{slug}', '/experiences', '/experiences/{slug}', '/stays', '/partners', '/partners/{slug}', '/trips', '/guide', '/availability', '/quotes', '/bookings', '/bookings/{code}'] as const
 
 /** `w`: the numbers System → Bookings sets (#657), so agents read what the server does; today's defaults when not given */
 export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: Omit<BookingWords, 'termsVersion'> = DEFAULT_BOOKING_WORDS) {
@@ -443,6 +457,9 @@ export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: 
       },
       '/trips': {
         get: { operationId: 'listTrips', summary: 'Group trips anyone can join', description: 'Trips run by tour organisers we have spoken to and whose ID we have seen, soonest first, at most 50. A person joins from the trip\'s `url` with their first name and a code to their phone. Joining costs nothing: each person pays their own share on the site once the organiser books. There is no way to join through this API. Empty when none is open. Added in 1.7.0.', responses: { 200: json({ type: 'object', properties: { trips: { type: 'array', items: ref('Trip') } }, required: ['trips'] }, 'The trips'), 429: tooMany } }
+      },
+      '/guide': {
+        get: { operationId: 'listGuide', summary: 'The guide\'s places that can be booked', description: 'Things to do with their story, as the guide\'s pages tell it. Only those that can be booked now: read and price each by its `experience`. Empty while the guide is off. Added in 1.9.0.', responses: { 200: json({ type: 'object', properties: { places: { type: 'array', items: ref('GuidePlace') } }, required: ['places'] }, 'The places'), 429: tooMany } }
       },
       '/availability': {
         get: {
@@ -524,6 +541,12 @@ export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: 
             priceComplete: { type: 'boolean', description: 'True when every stop is priced and nobody has to confirm it' }
           },
           required: ['title', 'url', 'occasion', 'date', 'nights', 'stops', 'organiser', 'status', 'places', 'placesLeft', 'joinBy', 'perPersonPesewas', 'currency', 'stopsToPrice', 'hostConfirms', 'priceComplete']
+        },
+        GuidePlace: {
+          type: 'object',
+          description: 'A place on the guide that can be booked. Added in 1.9.0',
+          properties: { title: str, url: str, summary: str, kind: str, area: str, nearestTown: strN, howLong: strN, experience: { type: 'object', properties: { slug: str, url: str }, required: ['slug', 'url'] } },
+          required: ['title', 'url', 'summary', 'kind', 'area', 'nearestTown', 'howLong', 'experience']
         },
         ThemeSummary: { type: 'object', properties: { slug: str, name: str, status: { type: 'string', enum: ['bookable', 'coming_soon'] }, tagline: strN, summary: strN, url: str }, required: ['slug', 'name', 'status', 'url'] },
         Theme: {

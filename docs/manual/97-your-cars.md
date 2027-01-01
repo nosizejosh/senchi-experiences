@@ -1,12 +1,12 @@
 ---
 title: "Your cars: what you hire out, prices and papers"
 order: 97
-audience: [partner, host]
+audience: [partner, host, applicant]
 ---
 
 # 97 Your cars
 
-If you hire out cars, minibuses or buses, **Your cars** in the menu is your list (#1118). Owners and admins change it; everyone else in your team can read it. Guests never see a number plate until the day of their trip.
+If you hire out cars, minibuses or buses, **Your cars** in the menu is your list (#1118). Owners and admins change it; everyone else in your team can read it. New here? [Sign up with your cars](33-signing-up-to-sell.md#if-you-have-cars-for-hire). Guests never see a number plate until the day of their trip.
 
 ## What guests can choose
 
@@ -28,6 +28,36 @@ At the top, each car stands in its bay. Cars of the same type, seats and price a
 2. Tap **Next: its price** and choose how you price this car. You only fill in the form you chose.
 3. **What you'd be paid** shows a few trips at that price. Tap **Save this car**, or **Save, and add a car like it** for the next one.
 4. Add its insurance and its DVLA roadworthy certificate: take a photo of each, then type the last day it is good for.
+
+## Bring your spreadsheet
+
+Have a list already? Use it as it is, with your own column names.
+
+1. Tap **Upload a file** (on a phone, **Upload a spreadsheet**) and choose your .xlsx or .csv. Or copy the rows, headings too, in Excel or Google Sheets, and paste them in the sheet on the page.
+2. **Do these match?** shows each of your columns and where it goes. Change any that are wrong, and say what your words for the type mean ("Van" is a Minibus). Nothing is saved yet.
+   If your file has day prices and doesn't say who drives, or for which area, we ask there.
+3. **Check before you save** shows what each row will do, and what we read of each new car. Put right the cells in red there and then, or leave a row out.
+4. **Save the ready** ones. The rest stay until you've put them right.
+
+| It says | What to do |
+| --- | --- |
+| Guests only, not the driver | You wrote 14+1. Tap **Use 14** |
+| The file says 3 of these. Type this one's plate | Every car has its own plate, so type each |
+| A car has one price. By the day, or by distance? | The row has both. Choose one |
+| It looks like your GR 4821-22 | **Same car, new plate** if DVLA gave it a new one; otherwise **Another car** |
+| A row you have saved has this plate | You saved another row with this plate. Type the right one, or leave it out |
+| Row 4 has this plate too | Two rows have one plate. Put one right, or leave it out |
+| An amount in cedis | We couldn't read the price. Type it as 700 or 1,500 |
+
+**Upload it again any time.** We know a car by its plate: a second file changes what changed, adds what's new, and leaves the cars that aren't in it. An empty cell changes nothing. On a laptop, **Get our sheet** gives you your list as a spreadsheet to change and send back.
+
+We read the file on your own device, as plain values. Formulas and links in it aren't used, a column of phone numbers is left out, and the file isn't kept. One file can have 300 rows and be 2 MB by default.
+
+## Type in the sheet
+
+On a laptop the list is a sheet. Type in a cell, and press Enter to go down. Paste rows from Excel where the cursor is. The last row is for a new car. **Save** keeps the rows that are ready, and says what the others need.
+
+**Prices** beside it sets one price for several cars: pick them, fill in the form, and save. A spreadsheet has no column for an hour of waiting: a car keeps the one it has.
 
 ## How a car is priced
 

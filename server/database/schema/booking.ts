@@ -143,6 +143,15 @@ export const booking = pgTable('booking', {
   termsAcceptedAt: timestamp('terms_accepted_at', { withTimezone: true }),
   /** Which booking terms they agreed to (#439, D133): BOOKING_TERMS_VERSION, set with terms_accepted_at; null before #439 */
   termsVersion: text('terms_version'),
+  /**
+   * What the guest said to the separate box for offers as they booked (#1331, D542), for `contact_phone` alone: ticked or
+   * left empty, when, the exact words and the version of the privacy notice with them. All null where nobody was asked
+   * (an assistant's booking, one somebody signed in from a team makes, no phone number, a funeral weekend, made before #1331). 82Brands' own: no host's or partner's route returns it
+   */
+  offersAgreed: boolean('offers_agreed'),
+  offersAt: timestamp('offers_at', { withTimezone: true }),
+  offersWording: text('offers_wording'),
+  offersVersion: text('offers_version'),
   /** guest | admin (a signed-in sys-admin testing before booking opens) | agent (#119) */
   createdVia: text('created_via').notNull().default('guest'),
   /** Which assistant brought an agent's booking, as it named itself (#119, D85) */
@@ -218,6 +227,9 @@ export const booking = pgTable('booking', {
   check('booking_contact_check', sql`${t.contactPhone} is not null or ${t.contactEmail} is not null or ${t.forgottenAt} is not null`),
   check('booking_created_via_check', sql`${t.createdVia} in ('guest', 'admin', 'agent')`),
   check('booking_terms_check', sql`${t.termsAcceptedAt} is not null or ${t.createdVia} = 'agent'`),
+  check('booking_offers_check', sql`(${t.offersAgreed} is null) = (${t.offersAt} is null) and (${t.offersAgreed} is not true or (${t.offersWording} is not null and ${t.offersVersion} is not null))`),
+  // The latest answer from a number, for come-back messages (D511)
+  index('booking_offers_idx').on(t.contactPhone, t.offersAt).where(sql`${t.offersAgreed} is not null`),
   check('booking_quoted_check', sql`${t.status} <> 'quoted' or (${t.quoteValidUntil} is not null and ${t.totalPesewas} is not null and ${t.depositPesewas} is not null)`),
   check('booking_in_stay_check', sql`${t.inStayPesewas} >= 0 and (${t.inStayPesewas} = 0 or ${t.inStayPesewas} <= ${t.totalPesewas})`),
   check('booking_discount_check', sql`${t.discountPesewas} >= 0 and (${t.discountPesewas} = 0 or ${t.promoCode} is not null)`),

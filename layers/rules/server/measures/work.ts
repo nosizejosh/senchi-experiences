@@ -13,6 +13,7 @@ import { pipelineMeasures } from '../../../pipeline/server/utils/leads'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
 import { comeBackCounts } from '../../../messaging/server/utils/comeBackDue'
 import { atlasMeasure } from '../../../field/server/utils/atlas'
+import { guideInterestParts } from '../../../field/server/utils/guide'
 import { tipShareParts, tipVerdictParts } from '../../../field/server/utils/tipMeasure'
 import { triedAndSpent } from '../../../field/server/utils/scoutPayMeasure'
 import { driversWaiting } from '../../../tripdays/server/utils/tripDrivers'
@@ -364,12 +365,12 @@ export async function partnerPaidDays(a: Ask): Promise<Worked[]> {
   if (!rows.length) return [no('', 'days', 'no_stops')]
   return [is('', 'days', Math.max(...rows.map(r => Number(r.days)))), ...rows.map(r => is(`partner:${r.id}`, 'days', Number(r.days)))]
 }
-/** R21: bookings each active partner had a stop on in the last whole month, 0 included, and the fewest */
+/** R21: bookings each active partner had a stop on in the last whole month, 0 included, and the fewest. A car owner works with 82Brands itself and has nothing on sale of their own yet (#1120, until #1121), so they aren't counted */
 export async function bookingsPerPartner(a: Ask): Promise<Worked[]> {
   const { from, to } = wholeMonths(a.day, 1)
   const rows = await rowsOf<{ id: string, n: string }>(sql`
     select s.partner_organization_id as id, (select count(distinct l.booking_id) from booking_line l join booking b on b.id = l.booking_id where l.supplier_organization_id = s.partner_organization_id and l.on_date between ${from}::date and ${to}::date and ${STANDS}) as n
-    from partnership s where s.status = 'active' and s.created_at < ${from}::date and s.partner_organization_id <> s.host_organization_id group by 1`)
+    from partnership s join organization h on h.id = s.host_organization_id and not h.is_platform where s.status = 'active' and s.created_at < ${from}::date and s.partner_organization_id <> s.host_organization_id group by 1`)
   if (!rows.length) return [no('', 'count', 'no_stops')]
   return [is('', 'count', Math.min(...rows.map(r => Number(r.n)))), ...rows.map(r => is(`partner:${r.id}`, 'count', Number(r.n)))]
 }
@@ -580,6 +581,8 @@ export const MEASURES: Record<string, { work: (a: Ask) => Promise<Worked[]>, now
   bookings_per_partner: { work: bookingsPerPartner, once: true },
   cost_per_tested_experience: { work: costPerTestedExperience },
   atlas_coverage: { work: atlasCoverage },
+  // People who asked the guide to tell them (#1128, D516): watched, with no limit of its own, so no rule names it
+  guide_interest: { work: guideInterestParts, now: true },
   tip_verdict_days: { work: tipVerdictDays },
   tip_bad_share: { work: tipBadShare },
   stops_confirmed_by: { work: stopsConfirmedBy, now: true },

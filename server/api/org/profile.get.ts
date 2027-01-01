@@ -19,6 +19,8 @@ export default defineEventHandler(async (event) => {
     hostRequest: request ? { id: request.id, status: request.status, createdAt: request.createdAt, decidedAt: request.decidedAt } : null,
     /** 82Brands' own: whether the trip-day board is this person's to open (#1112) */
     tripDays: org.isPlatform && await mayWorkTripDays(user),
+    /** Signed up with cars for hire, and is 82Brands' own partner (#1120, D530): nothing about experiences sold through a host is theirs */
+    carOwner: application?.kind === 'rides' && org.isPartner && !org.isHost,
     /** A business that signed itself up: where its application stands (#68, D291); null for the rest */
     application: application ? { status: application.status, kind: application.kind } : null
   }

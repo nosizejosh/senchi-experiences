@@ -65,15 +65,15 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
     onSelect: () => {
       open.value = false
     }
-  }]), {
-    // What the partner offers, in its own words (#138, D292)
+  }]), ...(orgProfile.value?.carOwner ? [] : [{
+    // What the partner offers, in its own words (#138, D292). Not for somebody who only hires out cars (#1120)
     label: partnerOnly.value ? 'Your experiences' : 'Partner experiences',
     icon: 'i-lucide-map',
     to: `/admin/${tenantSlug.value}/partner/experiences`,
     onSelect: () => {
       open.value = false
     }
-  }, {
+  }]), {
     // The partner's own stops by day, and their payouts and statements (#64, D169)
     label: partnerOnly.value ? 'Trips' : 'Partner trips',
     icon: 'i-lucide-calendar-days',
@@ -112,7 +112,7 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
     onSelect: () => {
       open.value = false
     }
-  }, {
+  }, ...(orgProfile.value?.carOwner ? [] : [{
     // The stories and viewpoints they pin along a walk or a boat trip (#128, D306)
     label: 'Treasure trails',
     icon: 'i-lucide-gem',
@@ -120,7 +120,7 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
     onSelect: () => {
       open.value = false
     }
-  }] : []), ...(isHostOrg.value ? [{
+  }])] : []), ...(isHostOrg.value ? [{
   // Home is the host's Today (#45, D104); then every booking
   label: 'Bookings',
   icon: 'i-lucide-calendar-check',

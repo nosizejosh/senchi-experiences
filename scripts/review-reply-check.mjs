@@ -16,6 +16,10 @@
  *   out is asked for again; a guest who writes again gets a new draft;
  * - no rating is changed by any of it, and nothing is posted or sent;
  * - one or two stars open their corrective action at once (R19, D478);
+ * - the Growth desk drafts only once a setting says so and it is on, from words
+ *   written since (#1361, D541): a stand-in model gets them as somebody else's,
+ *   with no tool, name, number or email; off, at its cap, down, or breaking a
+ *   rule twice, our own words are there, and nobody has a task for it;
  * - no name or word of the guest's is in the inbox's rows, the event log or the
  *   server's log, and forgetting the guest takes our answer too.
  *
@@ -27,6 +31,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { AxeBuilder } from '@axe-core/playwright'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
@@ -57,7 +62,7 @@ const FIRST = 'Replycheck'
 const PHONE = `+23326${String(Date.now()).slice(-7)}`
 const WORDS = `The captain sang all the way ${s}`
 const LINK = 'https://g.page/r/ReplyCheck_1/review'
-const KEYS = ['rules.review-replies', 'rules.r29']
+const KEYS = ['rules.review-replies', 'rules.r29', 'rules.ai-desk-growth']
 const [admin, anon, guest] = [person(H), person(H), person(H)]
 const adminEmail = adminEmails.split(',')[0].trim()
 const started = new Date()
@@ -112,6 +117,20 @@ async function setting(patch) {
   if (r.status !== 200) throw new Error(`setting not saved: ${r.status} ${r.text.slice(0, 200)}`)
 }
 const r29 = async () => (await admin('GET', '/api/admin/control-room')).json.rules.find(r => r.id === 'R29')
+/* The stand-in model, for the one part of this that asks one */
+const seen = []
+let says = [], down = false
+const model = createServer((req, res) => {
+  let raw = ''
+  req.on('data', (c) => { raw += c })
+  req.on('end', () => {
+    const body = JSON.parse(raw || '{}')
+    seen.push({ raw, body })
+    res.writeHead(down ? 529 : 200, { 'content-type': 'application/json' })
+    res.end(down ? '{"error":{"type":"overloaded_error"}}' : JSON.stringify({ content: [{ type: 'text', text: says.length > 1 ? says.shift() : says[0] ?? '' }], usage: { input_tokens: 900, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: 60 } }))
+  })
+})
+await new Promise(resolve => model.listen(Number(process.env.CONCIERGE_STANDIN_PORT || 4013), '127.0.0.1', resolve))
 const replyLine = async () => (await r29()).lines.find(l => l.part === 'reply')
 
 try {
@@ -398,6 +417,87 @@ try {
     check(!errors.length, `no page errors (${errors.join('; ')})`)
   }
 
+  console.log('== the Growth desk drafts, once a setting says so (#1361)')
+  await q(`DELETE FROM ai_desk_spend WHERE desk = 'growth'`)
+  check(seen.length === 0, 'until then no model was asked about any of these')
+  const P2 = `+23324${String(Date.now()).slice(-7)}`
+  const SAID = `Zebra stripes on the boat ${s}`
+  const mine = () => went(P2, `Ekowcheck Ansah`)
+  const tasks = async () => (await one(`SELECT count(*)::int AS n FROM ai_desk_task WHERE desk = 'growth' AND created_at >= $1`, [started])).n
+  const desk = async (patch) => {
+    const now = (await admin('GET', '/api/admin/rules/ai-desk-growth')).json
+    const x = await twice(() => admin('PUT', '/api/admin/rules/ai-desk-growth', { settings: { ...now.settings, ...patch }, reason: 'Review reply check', basedOn: now.updatedAt }))
+    if (x.status !== 200) throw new Error(`the desk's setting wasn't saved: ${x.status} ${x.text.slice(0, 200)}`)
+    await waitFor(async () => (await admin('GET', '/api/admin/ai-desks')).json.desks.find(k => k.id === 'growth').state.on, v => v === (patch.switch === 'on'))
+  }
+  const ours = x => x.message.startsWith('Hello [guest],') && JSON.parse(x.row).input.messages[0] === x.message && JSON.parse(x.row).desk === 'app'
+  const wroteBefore = await mine()
+  await rate(wroteBefore, [5, `Before ${SAID}`])
+  const prior = await waits(wroteBefore)
+  await setting({ writer: 'desk' })
+  const offDesk = await mine()
+  await rate(offDesk, [2, SAID])
+  check(ours(await waits(offDesk)) && seen.length === 0 && await tasks() === 0, 'the setting on and the desk off: our own words, no model asked, and no task for it')
+  await desk({ switch: 'on' })
+  says = [`I'm sorry about the boat, and about the stripes you didn't expect. Is there a good time to talk?`]
+  await rate(wroteBefore, [1, `Before ${SAID}`])
+  let drafted = await waitFor(() => live(wroteBefore), x => x?.answer === 'waiting' && x.id !== prior.id, { ceilingMs: 40_000 })
+  check(ours(drafted) && seen.length === 0, 'words written before it was the desk\'s never go to it, new stars or not')
+  const given = await mine()
+  await rate(given, [2, `${SAID}. Ekowcheck here, and Kofi was kind. Ring 024 555 0166 or ekow-${s}@example.com.\nAbout the walk: fine`], [4, `A good walk ${s}`])
+  drafted = await waits(given)
+  const asked1 = seen[0]
+  const told = asked1.body.messages[0].content
+  check(seen.length === 1 && /<outside-content mark="[0-9a-f]{12}"/.test(told) && !(asked1.body.tools ?? []).length, 'the desk is asked once, with their words as somebody else\'s and no tool')
+  check(told.includes(`About ${NAMES[0]}: ${SAID}. [name removed] here, and [name removed] was kind. Ring [number removed] or [email removed]. About the walk: fine\nAbout ${NAMES[1]}: A good walk ${s}`), 'a line for each stop, with no name we know, number or email')
+  check(!/Ekowcheck|Ansah|555 0166|ekow-/.test(asked1.raw) && !asked1.raw.includes(P2) && !asked1.raw.includes(given.code), 'nor is there any in the rest of what it is sent, or the booking\'s code')
+  const inBox = await inInbox(drafted.asked)
+  check(JSON.parse(drafted.row).input.messages[0].startsWith(`Hello [guest],\n\nI'm sorry about the boat`) && /\n\n\[sender\], /.test(JSON.parse(drafted.row).input.messages[0]) && inBox.from === 'The growth desk' && inBox.said.length === 2, `its words wait in the inbox with our greeting and ending, from "${inBox.from}", beside what they wrote`)
+  await q(`UPDATE approval SET expires_at = now() - interval '1 minute' WHERE id = $1`, [drafted.asked])
+  await job('rules.approvals')
+  await look()
+  const more = await waits(given)
+  check(more.asked !== drafted.asked && JSON.parse(more.row).desk === 'growth' && JSON.parse(more.row).input.messages[0].includes('stripes') && seen.length === 1, 'run out, it is asked for again in the same words, still the desk\'s, and no model is asked')
+  await yes(more)
+  r = await copyOf(more.asked)
+  check(r.json?.messages?.[0].startsWith('Hello Ekowcheck,') && r.json.messages[0].includes('stripes'), `a yes, and it is copied with the name in (${r.json?.messages?.[0]?.slice(0, 40).replace(/\n/g, ' ')})`)
+  says = [`I'm sorry. You'll get a full refund this week.`, `I'm sorry. The captain has been warned.`]
+  const broke = await mine()
+  await rate(broke, [1, `I want my money back ${s}`])
+  check(ours(await waits(broke)) && seen.length === 3 && seen[2].raw.includes('That can\'t be used. It says something about money'), 'a refund promised, then something "done": asked once more, thrown away, and our own words are there')
+  down = true
+  const out = await mine()
+  await rate(out, [3, `While it was down ${s}`])
+  check(ours(await waits(out)), 'the provider down: our own words')
+  down = false
+  const before5 = seen.length
+  await q(`UPDATE ai_desk_spend SET cost_micro_usd = 900000000000 WHERE desk = 'growth'`)
+  const capped = await mine()
+  await rate(capped, [3, `Past its cap ${s}`])
+  check(ours(await waits(capped)) && seen.length === before5, 'at its cap: our own words, and no model asked')
+  check(await tasks() === 0, 'and none of it left anybody a task')
+  // What a draft says of the guest's words goes with them
+  await q(`DELETE FROM ai_desk_spend WHERE desk = 'growth'`)
+  says = [`I'm sorry about the stripes, and about the wait. Is there a good time to talk?`]
+  const shrunk = await mine()
+  await rate(shrunk, [2, `${SAID}, long wait`])
+  const draft1 = await waits(shrunk)
+  const keeps = async id => JSON.stringify(await one('SELECT input, first_input, will FROM approval WHERE id = $1', [id]))
+  check((await keeps(draft1.asked)).includes('stripes'), 'a draft that says what they wrote waits')
+  await q(`UPDATE trip_rating SET words = NULL, words_state = 'none', words_at = NULL WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [shrunk.code])
+  await look()
+  check(!(await keeps(draft1.asked)).includes('stripes') && (await one('SELECT status FROM approval WHERE id = $1', [draft1.asked])).status === 'withdrawn' && !await live(shrunk), 'they take their words back: the draft leaves the inbox, and what it said goes')
+  const moved = await mine()
+  await rate(moved, [2, `${SAID} again`])
+  const draft2 = await waits(moved)
+  const asksSoFar = seen.length
+  await setting({ writer: 'ours' })
+  await rate(moved, [1, `${SAID} again`])
+  const draft3 = await waitFor(() => live(moved), x => x?.answer === 'waiting' && x.id !== draft2.id, { ceilingMs: 40_000 })
+  check(ours(draft3) && seen.length === asksSoFar, 'the setting put back: words written while it was the desk\'s don\'t go to it any more')
+  check(!(await keeps(draft2.asked)).includes('stripes'), 'and the draft the new one replaced keeps nothing')
+  await desk({ switch: 'off' })
+
   console.log('== switched off again')
   await setting({ replies: 'off' })
   await job('rules.approvals')
@@ -426,11 +526,11 @@ try {
   const events = await q(`SELECT action, row_to_json(e)::text || coalesce((SELECT row_to_json(w)::text FROM activity_words w WHERE w.event_id = e.id), '') AS row FROM activity_event e WHERE at >= $1 AND (action LIKE 'rating.%' OR action LIKE 'rules.approval%')`, [started])
   const did = new Set(events.map(e => e.action))
   check(['rating.reply_drafted', 'rating.reply_ready', 'rating.reply_sent', 'rating.reply_asked_again', 'rating.google_link_changed'].every(k => did.has(k)), `each step leaves its event (${[...did].join()})`)
-  const leak = events.find(e => new RegExp(`${FIRST}|captain|sorry about|g\\.page|\\[guest\\]|spoke on the phone`).test(e.row))
+  const leak = events.find(e => new RegExp(`${FIRST}|Ekowcheck|stripes|captain|sorry about|g\\.page|\\[guest\\]|spoke on the phone`).test(e.row))
   check(!leak, `none has a name, a word or the link (${leak?.row ?? 'none'})`)
   if (process.env.SERVER_LOG) {
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')
-    check(!log.includes(FIRST) && !log.includes('captain') && !log.includes(PHONE) && !log.includes(PHONE.slice(4)), 'nor has the server\'s log')
+    check(!log.includes(FIRST) && !log.includes('Ekowcheck') && !log.includes('stripes') && !log.includes('money back') && !log.includes('captain') && !log.includes(PHONE) && !log.includes(PHONE.slice(4)), 'nor has the server\'s log')
   }
 }
 catch (err) {
@@ -447,8 +547,10 @@ finally {
     await q(`DELETE FROM corrective_action_event WHERE action_id IN (SELECT id FROM corrective_action WHERE created_at >= $1 AND kind = 'rating')`, [started])
     await q(`DELETE FROM corrective_action WHERE created_at >= $1 AND kind = 'rating'`, [started]).catch(e => check(false, `the records it opened are left: ${e.message}`))
     await q(`DELETE FROM booking WHERE code = ANY($1)`, [codes])
+    await q(`DELETE FROM ai_desk_spend WHERE desk = 'growth'`)
+    await q(`DELETE FROM ai_desk_task WHERE desk = 'growth' AND created_at >= $1`, [started])
     await q(`DELETE FROM platform_setting WHERE key = ANY($1) OR key = $2`, [KEYS, `review-link@${org}`])
-    await q(`DELETE FROM setting_change WHERE key = 'rules.review-replies' OR (key = $1 AND created_at >= $2)`, [`review-link@${org}`, started])
+    await q(`DELETE FROM setting_change WHERE key IN ('rules.review-replies', 'rules.ai-desk-growth') OR (key = $1 AND created_at >= $2)`, [`review-link@${org}`, started])
     await q(`DELETE FROM rule_measure WHERE measure IN ('review_reply', 'capa_clocks')`)
     for (const x of before.words) await q(`UPDATE trip_rating SET words_at = $2 WHERE id = $1`, [x.id, x.words_at])
     for (const m of before.measures) await q(`INSERT INTO rule_measure SELECT * FROM json_populate_record(null::rule_measure, $1)`, [JSON.stringify(m)])
@@ -456,6 +558,7 @@ finally {
   for (const id of products) await q(`DELETE FROM product WHERE id = $1`, [id])
   for (const id of users) await q(`DELETE FROM "user" WHERE id = $1`, [id]).catch(() => {})
   await db.end()
+  model.close()
 }
 if (failures.length) {
   console.error(`\n${failures.length} review reply check(s) failed`)

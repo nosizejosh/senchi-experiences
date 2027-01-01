@@ -12,7 +12,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { AGREE_TERMS, BOOKING_TERMS_VERSION, interestConsentSentence, OFFERS_CONSENT, PRIVACY_VERSION } from '../../../layers/themes/shared/utils/wording'
+import { AGREE_TERMS, BOOKING_TERMS_VERSION, interestConsentSentence, OFFERS_AT_BOOKING, OFFERS_CONSENT, PRIVACY_VERSION } from '../../../layers/themes/shared/utils/wording'
 
 /** The words a page shows: its template, without tags, attributes or spacing */
 function pageWords(file: string): string {
@@ -31,7 +31,7 @@ describe('wording versions (#439, D133)', () => {
   })
 
   it('the privacy version names the words of /privacy, the sign-up form and its sentences', () => {
-    const now = fingerprint(pageWords('app/pages/privacy.vue'), OFFERS_CONSENT, interestConsentSentence({ name: 'NAME', status: 'bookable' }), pageWords('layers/themes/app/components/InterestSignup.vue')).slice(0, 8)
+    const now = fingerprint(pageWords('app/pages/privacy.vue'), OFFERS_CONSENT, OFFERS_AT_BOOKING, interestConsentSentence({ name: 'NAME', status: 'bookable' }), pageWords('layers/themes/app/components/InterestSignup.vue')).slice(0, 8)
     expect(PRIVACY_VERSION.slice(-8), `The privacy notice's words changed: set PRIVACY_VERSION to 'privacy-${today()}-${now}'`).toBe(now)
   })
 
@@ -61,6 +61,7 @@ describe('the sentences are said in one place (#439)', () => {
       expect(src, f).not.toContain(`>${AGREE_TERMS}<`)
       expect(src, f).not.toContain('<span>I agree to the booking terms')
       expect(src, f).not.toContain('occasional offers. (Optional)<')
+      expect(src, f).not.toContain('occasional offers on WhatsApp')
       expect(src, f).not.toContain('can be booked. I can stop')
     }
   })

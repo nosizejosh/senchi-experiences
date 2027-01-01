@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
-import { affiliate, affiliateEarning, auditLog, booking, file, groupComment, groupMember, groupPlan, groupTraveller, helpQuestion, invitation, member, organiserProfile, organization, orgApplication, payout, session, settingChange, tester, user as userTable } from '~~/server/database/schema'
+import { affiliate, affiliateEarning, auditLog, booking, file, groupComment, groupMember, groupPlan, groupTraveller, helpQuestion, invitation, member, organiserProfile, organization, orgApplication, payout, session, settingChange, tester, user as userTable, vehicle } from '~~/server/database/schema'
 import { deleteStaffPhoto } from '~~/layers/files/server/utils/staffPhoto'
 import { forgetAlbumPeople } from '~~/layers/memories/server/utils/memoryForget'
 import { heldOrBooked, wishesWithout } from '~~/layers/groups/server/utils/groupData'
@@ -36,7 +36,7 @@ type Tx = Parameters<Parameters<ReturnType<typeof getAdminDB>['transaction']>[0]
 
 /** All an applicant, or its account, can have, and so all that is removed. Anything in any other table stops it */
 const GOES_WITH = {
-  organization: ['file', 'invitation', 'member', 'org_application', 'organiser_profile', 'session'],
+  organization: ['file', 'invitation', 'member', 'org_application', 'organiser_profile', 'session', 'vehicle', 'vehicle_paper'],
   user: ['account', 'member', 'session', 'two_factor']
 }
 
@@ -205,6 +205,8 @@ export async function removeApplicant(by: string, orgId: string, input: { confir
     // A signed-in tab still names the business in its cached copy: that goes too, below
     const tokens = (await tx.update(session).set({ activeOrganizationId: null }).where(eq(session.activeOrganizationId, orgId)).returning({ token: session.token })).map(s => s.token)
     await tx.delete(orgApplication).where(eq(orgApplication.organizationId, orgId))
+    // A car owner's list (#1120): its papers go with each car, before the files they name
+    await tx.delete(vehicle).where(eq(vehicle.organizationId, orgId))
     await tx.delete(file).where(eq(file.organizationId, orgId))
     await tx.delete(invitation).where(eq(invitation.organizationId, orgId))
     await tx.delete(member).where(eq(member.organizationId, orgId))

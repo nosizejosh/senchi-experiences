@@ -23,6 +23,11 @@ export const vehicleBody = z.strictObject({
 const _same = (v: z.infer<typeof vehicleBody>): VehicleInput & { price: VehiclePrice | null } => v
 
 export const vehicleChangeBody = z.strictObject({ car: vehicleBody.optional(), offRoad: z.boolean().optional(), seenAt: z.iso.datetime(), reason: z.string().trim().max(300).optional() })
+/** Rows of a sheet: as many as System allows is asked of the count, so a longer one is refused in words */
+export const sheetBody = z.strictObject({
+  rows: z.array(z.strictObject({ key: z.string().max(40), id: z.uuid().optional(), seenAt: z.iso.datetime().optional(), car: vehicleBody }).refine(r => !r.id === !r.seenAt)).min(1).max(2000),
+  reason: z.string().trim().max(300).optional()
+})
 export const paperBody = z.strictObject({ kind: z.enum(CAR_PAPER_KEYS as [typeof CAR_PAPER_KEYS[number], ...typeof CAR_PAPER_KEYS]), expiresOn: z.string().max(10), fileId: z.uuid() })
 
 /** The body, or 400 in words that say which part was wrong */

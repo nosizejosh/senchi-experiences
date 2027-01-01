@@ -669,6 +669,8 @@ try {
   ]
   r = await b.call('GET', '/api/org/vehicles?slug=senchi'); check(r.status === 403 && !r.text.includes('XT 9911'), `GET Senchi's cars → 403 (got ${r.status})`)
   r = await b.call('POST', '/api/org/vehicles?slug=senchi', aCar); check(r.status === 403, `add a car to Senchi's list → 403 (got ${r.status})`)
+  r = await b.call('POST', '/api/org/vehicles/sheet?slug=senchi', { rows: [{ key: 'a', car: aCar }] }); check(r.status === 403, `save a sheet of cars to Senchi's list → 403 (got ${r.status})`)
+  r = await b.call('POST', `/api/org/vehicles/sheet?slug=${bSlug}`, { rows: [{ key: 'a', id: carId, seenAt: (await q('SELECT updated_at FROM vehicle WHERE id = $1', [carId]))[0].updated_at.toISOString(), car: aCar }] }); check(r.status === 200 && r.json?.rows?.[0]?.ok === false && /isn't on this list/.test(r.json.rows[0].message), `a sheet with Senchi's car in it, as it is now, under host B's address: that row isn't saved, because it isn't theirs (got ${r.status} ${r.json?.rows?.[0]?.message})`)
   // What an owner's trips cost (#1121): its own team's alone
   const terms = { baseId: 'tema', reachKm: 200, comePercent: 0, homePercent: 50, routes: [], seenAt: null }
   for (const [method, path, body] of [['GET', '/api/org/ride-terms?slug=senchi'], ['PUT', '/api/org/ride-terms?slug=senchi', terms], ['POST', '/api/org/ride-terms/roads?slug=senchi', { baseId: 'tema', fromId: 'accra', toId: 'ho' }]]) {

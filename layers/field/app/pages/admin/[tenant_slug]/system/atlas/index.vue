@@ -13,6 +13,9 @@ interface Data { entries: AtlasLine[], categories: AtlasCategory[], areas: Array
 const route = useRoute()
 const toast = useToast()
 const { data, error, refresh } = await useFetch<Data>('/api/admin/atlas', { key: 'admin-atlas' })
+/** Guests who asked to be told when it can be booked (#1128, D516): how many, never who */
+const { data: asked, refresh: readAsked } = await useFetch<{ entries: Record<string, { asked: number, wanted: boolean }>, days: number }>('/api/admin/guide/asked', { key: 'admin-guide-asked', default: () => ({ entries: {}, days: 0 }) })
+const wantedOf = (e: AtlasLine) => asked.value.entries[e.id]
 const base = computed(() => route.path.replace(/\/$/, ''))
 const failed = (e: unknown, title: string) => toast.add({ title, description: asApiError(e)?.data?.statusMessage ?? 'Try again.', color: 'error' })
 const busy = ref('')
@@ -40,7 +43,9 @@ const shown = computed(() => (data.value?.entries ?? []).filter(e =>
   (stage.value === 'any' || (stage.value === 'found' ? e.stage !== 'heard' : e.stage === stage.value))
   && (kind.value === 'any' || e.category === kind.value)
   && (area.value === 'any' || (area.value === 'none' ? !openAreas.value.has(e.areaId ?? '') : e.areaId === area.value))
-  && (!nameKey(find.value) || nameKey(e.name).includes(nameKey(find.value)))).toReversed())
+  && (!nameKey(find.value) || nameKey(e.name).includes(nameKey(find.value)))).toReversed()
+  // What guests are waiting for comes first, the most asked of all on top; the rest stay newest first
+  .sort((a, b) => (wantedOf(b)?.wanted ? wantedOf(b)!.asked : 0) - (wantedOf(a)?.wanted ? wantedOf(a)!.asked : 0)))
 const filtered = computed(() => [stage, area, kind].some(f => f.value !== 'any') || !!find.value.trim())
 const clear = () => { find.value = ''; return navigateTo({ query: {} }, { replace: true }) }
 const PAGE = 50
@@ -200,7 +205,7 @@ const areaItems = computed(() => (data.value?.areas ?? []).map(a => ({ value: a.
         <p v-else-if="!shown.length" class="rounded-lg border border-dashed border-default p-6 text-sm text-muted">Nothing here matches. If you know of one, add it: it will say what it still needs.</p>
         <ul v-else class="divide-y divide-default rounded-lg border border-default" aria-label="Experiences">
           <li v-for="e in shown.slice(0, most)" :key="e.id" class="grid gap-2 p-3 md:grid-cols-[minmax(0,3fr)_minmax(9rem,auto)_minmax(0,2fr)] md:items-center md:gap-4">
-            <div class="min-w-0"><NuxtLink :to="`${base}/${e.id}`" class="break-words font-medium text-highlighted hover:underline">{{ e.name }}</NuxtLink><span class="block text-sm text-muted">{{ [kindName(e.category), e.area, `${ATLAS_SOURCES[e.source]}${e.reports > 1 ? ` and ${e.reports - 1} more` : ''}`].filter(Boolean).join(' · ') }}</span></div>
+            <div class="min-w-0"><NuxtLink :to="`${base}/${e.id}`" class="break-words font-medium text-highlighted hover:underline">{{ e.name }}</NuxtLink><span class="block text-sm text-muted">{{ [kindName(e.category), e.area, `${ATLAS_SOURCES[e.source]}${e.reports > 1 ? ` and ${e.reports - 1} more` : ''}`].filter(Boolean).join(' · ') }}</span><span v-if="wantedOf(e)" class="block text-sm" :class="wantedOf(e)!.wanted ? 'font-medium text-highlighted' : 'text-muted'">{{ wantedOf(e)!.asked }} asked to be told in {{ asked.days }} days{{ wantedOf(e)!.wanted ? ', so scouts see it first' : '' }}</span></div>
             <AtlasStageBadge :stage="e.stage" :off="e.off" />
             <p class="text-sm text-muted">{{ e.next }}</p>
           </li>
@@ -232,6 +237,7 @@ const areaItems = computed(() => (data.value?.areas ?? []).map(a => ({ value: a.
         <form class="mt-3 flex flex-wrap gap-2" @submit.prevent="addKind"><UInput v-model="newKind" :maxlength="ATLAS_TEXT.category" placeholder="Wellness" aria-label="A new kind" /><UButton type="submit" label="Add a kind" color="neutral" variant="outline" :disabled="newKind.trim().length < 2" :loading="busy === 'kind'" /></form>
       </UCard>
 
+      <AdminRuleSettings group="guide" @saved="readAsked" />
       <AdminRuleSettings group="atlas" @saved="refresh" />
     </template>
 

@@ -79,6 +79,7 @@ Call `perform()` and `putBack()`, never `act()` or `undo()`.
 - `edit()` checks what an approver may change. It never makes money more.
 - `fields` are the boxes the inbox shows: `unit: 'pesewas'` is one amount, `unit: 'words'` a list of messages with a box each, at most `max` letters (#1271, D491). `edit()` is given the same shape back.
 - `beside()` answers for all of a kind's approvals at once, each time the inbox is read: `link` to what it is about, `copies`, for each message that can be copied when it was sent or null, and `note`, what became of it since. It isn't sealed or kept, so nothing a yes depends on goes there.
+- `mail` is what the team's email says in place of `will`, for a kind whose words can hold what a guest wrote (#1361).
 - `declined()` runs after a no, for a kind with a clock of its own (#1098). What it throws never fails the no.
 - `copy()` gives an approved one's words as they go out, or `cant` with why. Names are put in here and nowhere before.
 

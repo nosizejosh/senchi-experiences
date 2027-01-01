@@ -210,7 +210,7 @@ export const DOORS = [
   },
   {
     door: 'Messages to real people',
-    paths: [/^layers\/gates\/(server\/utils\/gateAsk|shared\/utils\/gateMessages)\.ts$/, /^server\/utils\/(drivers|outbox|sms|push|notify|whatsapp|messageLog|orgEmail|teamAlert|attentionPhones|codeCover|changeEmail)\.ts$/, /^layers\/messaging\/(server|shared)\//, /^layers\/tripdays\/(server|shared)\//, /^layers\/field\/server\/utils\/(tips|tipInbound|tipLate)\.ts$/, /^layers\/field\/server\/utils\/agreement(Sign|Office)\.ts$/, /^public\/push\/sw\.js$/, /^layers\/booking\/server\/utils\/(pushReminders|companyReminders|sendOnce)\.ts$/, /^layers\/booking\/shared\/utils\/(reminderRules|tryAgain)\.ts$/],
+    paths: [/^layers\/gates\/(server\/utils\/gateAsk|shared\/utils\/gateMessages)\.ts$/, /^server\/utils\/(drivers|outbox|sms|push|notify|whatsapp|messageLog|orgEmail|teamAlert|attentionPhones|codeCover|changeEmail)\.ts$/, /^layers\/messaging\/(server|shared)\//, /^layers\/tripdays\/(server|shared)\//, /^layers\/field\/server\/utils\/(tips|tipInbound|guideWaits|tipLate)\.ts$/, /^layers\/field\/server\/utils\/agreement(Sign|Office)\.ts$/, /^public\/push\/sw\.js$/, /^layers\/booking\/server\/utils\/(pushReminders|companyReminders|sendOnce)\.ts$/, /^layers\/booking\/shared\/utils\/(reminderRules|tryAgain)\.ts$/],
     lines: /resendInstance|emails\.send\(|emailAboutOrg\(|sendSms\(|sendPush\(|sendWhatsApp\(|sendTemplate\(|sendToPhone\(|coverBySms\(|sweepCovers\(|applyStatus\(|notifyGuest\(|alertTeam\(|sendChangeLink\(|afterEmailChanged\(|NUXT_ATTENTION_|arkesel|graph\.facebook\.com|api\.twilio\.com|NUXT_MESSAGES_|NUXT_SMS_|NUXT_WHATSAPP_|NUXT_PUSH_/i,
     within: /^(server|layers\/[^/]+\/(server|shared))\//
   },
@@ -228,12 +228,12 @@ export const DOORS = [
   },
   {
     door: 'Publishing',
-    paths: [/^\.github\/workflows\/release\.yml$/, /^layers\/catalogue\/(server\/api\/v1\/|(server|shared)\/utils\/(apiV1|v1Read)|server\/routes\/(sitemap|robots|llms))/, /^layers\/booking\/server\/(api\/v1\/|utils\/agentPath|routes\/mcp|mcp\/)/, /^docs\/releases\.md$/, /^layers\/themes\/server\/api\/admin\/themes\/\[slug\]\/publish/, /^layers\/trails\/server\/(utils\/trailData\.ts|api\/host\/)/, /^layers\/field\/(server\/(utils\/agreement\w*\.ts|api\/(admin\/agreements|agreement)\/)|shared\/utils\/agreement\w*\.ts)/, /^layers\/catalogue\/(server|shared)\/utils\/paperCopy\w*\.ts$/, /^layers\/catalogue\/server\/api\/host\/\[slug\]\/partners\/\[id\]\/paper-copy/]
+    paths: [/^\.github\/workflows\/release\.yml$/, /^layers\/catalogue\/(server\/api\/v1\/|(server|shared)\/utils\/(apiV1|v1Read)|server\/routes\/(sitemap|robots|llms))/, /^layers\/booking\/server\/(api\/v1\/|utils\/agentPath|routes\/mcp|mcp\/)/, /^docs\/releases\.md$/, /^layers\/themes\/server\/api\/admin\/themes\/\[slug\]\/publish/, /^layers\/trails\/server\/(utils\/trailData\.ts|api\/host\/)/, /^layers\/field\/(server\/(utils\/guide\.ts|api\/(admin\/)?guide\/)|shared\/utils\/guideFacts\.ts)/, /^layers\/field\/(server\/(utils\/agreement\w*\.ts|api\/(admin\/agreements|agreement)\/)|shared\/utils\/agreement\w*\.ts)/, /^layers\/catalogue\/(server|shared)\/utils\/paperCopy\w*\.ts$/, /^layers\/catalogue\/server\/api\/host\/\[slug\]\/partners\/\[id\]\/paper-copy/]
   },
   {
     door: "Guests' words to an AI provider",
     // Ask Help (#666, D269) sends staff questions and manual sections through the same adapters: what it sends is the same door
-    paths: [/^layers\/concierge\/(server|shared)\//, /^layers\/manual\/server\/(utils\/askHelp|lib\/askHelpSections)/, /^layers\/manual\/shared\/utils\/askHelp\.ts$/, /^layers\/manual\/server\/api\/manual\/ask\./]
+    paths: [/^layers\/concierge\/(server|shared)\//, /^layers\/manual\/server\/(utils\/askHelp|lib\/askHelpSections)/, /^layers\/manual\/shared\/utils\/askHelp\.ts$/, /^layers\/manual\/server\/api\/manual\/ask\./, /^layers\/booking\/(server\/utils\/reviewReplyDraft|shared\/utils\/reviewReplyDesk)\.ts$/]
   },
   {
     door: "Sharing guests' photos publicly",

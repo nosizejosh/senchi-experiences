@@ -57,7 +57,7 @@ async function askToHost() {
         <UBadge v-for="k in kinds" :key="k" :label="k" variant="subtle" />
       </div>
       <p>
-        <span class="text-muted">Joined as</span> <strong>{{ kindLabel[profile.joinedAs] || profile.joinedAs }}</strong>
+        <span class="text-muted">Joined as</span> <strong>{{ profile.carOwner ? 'Car owner' : kindLabel[profile.joinedAs] || profile.joinedAs }}</strong>
         on {{ fmt(profile.joinedAt) }}, {{ viaLabel[profile.joinedVia] || profile.joinedVia }}.
       </p>
       <p v-if="profile.hostSince && (profile.joinedAs !== 'host' || profile.joinedVia === 'self_signup')">
@@ -73,8 +73,8 @@ async function askToHost() {
       <p v-if="profile.myRole" class="text-muted">Your role here: {{ profile.myRole }}</p>
     </div>
 
-    <!-- Partner → host -->
-    <div v-if="profile.isPartner && !profile.isHost" class="mt-4 rounded-md border border-default p-4 space-y-3">
+    <!-- Partner → host. Not for somebody who hires out cars (#1120, D530): they sell nothing a host does -->
+    <div v-if="profile.isPartner && !profile.isHost && !profile.carOwner" class="mt-4 rounded-md border border-default p-4 space-y-3">
       <h4 class="font-semibold">Become a host</h4>
       <p class="text-sm text-muted">
         Hosts list their own stays and packages on the site, take bookings and get paid out by 82Brands. You keep everything you have as a partner.

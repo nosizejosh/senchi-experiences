@@ -101,6 +101,112 @@ Cars for hire: an owner's list, prices and papers, 82Brands' yes, a ride sold fr
 
 **Expected:** Accra is refused while a car is priced by it: "Still used by a car: Accra. Its owner picks another first." Ho is in the owner's **Which area?** list afterwards.
 
+## E. A spreadsheet of cars
+
+### E1. Twenty cars in under five minutes · 10 min · backoffice
+**Steps:**
+1. As an owner with no cars, on a laptop, have a list of 20 cars in Excel or Google Sheets with your own column names: one row with seats `14+1`, one year `2109`, one row whose How many is `3`, one price `call`, and a column of drivers' phone numbers.
+2. Start a stopwatch. **Upload a spreadsheet**, choose it, look down **Do these match?** and tap **Check the … cars**.
+3. Save the ready ones, put the others right, and save them. Stop the watch and write the time in your report.
+
+**Expected:** 2: the phone column is **Leave it out** and says "Not read". 3: each bad cell is red with its reason: "Guests only, not the driver" with **Use 14**, "That year hasn't come yet", "The file says 3 of these. Type this one's plate" twice, and "An amount in cedis". All 20 are on the list in under five minutes.
+
+### E2. Upload it again · 5 min · backoffice
+**Steps:** On a laptop, **Get our sheet**. In it, change one car's colour and another's day price, add one car, take one out. Upload it.
+
+**Expected:** "2 change" with the old words struck through beside the new, "1 is new" with its type, seats, price and driver, the rest "are the same", and "1 isn't in your file. It stays as it is". After saving there is one more car and none twice.
+
+### E3. A new number plate · 3 min · backoffice
+**Steps:** In the sheet from E2, change a car's plate to one that isn't on the list. Upload it and tap **Same car, new plate**.
+
+**Expected:** "It looks like your …, which isn't in this file." After saving, the same car has the new plate, and the list is no longer.
+
+### E4. Our sheet and back · 3 min · backoffice
+**Steps:** **Get our sheet**, open it in Excel or Google Sheets, save it without a change, and upload it.
+
+**Expected:** It has every car. "Every car in it is as it is on your list."
+
+### E5. Type and paste · 5 min · backoffice
+**Steps:** On a laptop, change a colour in the sheet and press Enter. Copy two rows without headings from Excel (type, seats, make, model, year, colour, plate), the second with no plate, and paste them in the last row's first cell. Save.
+
+**Expected:** Enter goes down to the next car's colour. "Row … needs its number plate before it saves". The changed car and the first new one are saved; the second is still there.
+
+### E6. One price for several · 3 min · backoffice
+**Steps:** **Prices**, pick three cars, **By distance**, `8` and `120`, save.
+
+**Expected:** All three say "GH₵8 a kilometre, GH₵120 at least". Cars 82Brands has said yes to say "A change is waiting for 82Brands" and keep their old price.
+
+### E7. Not a spreadsheet · 2 min · backoffice
+**Steps:** Upload a photo, then a file over 2 MB.
+
+**Expected:** "Choose an .xlsx or .csv file…", then "That file is over 2 MB. Save only the sheet with your cars."
+
+### E8. On a phone · 5 min · backoffice
+**Steps:** On a phone, **Your cars** → **Upload a spreadsheet** with two or three cars, one of them with seats `14+1`.
+
+**Expected:** The same two looks, one under the other, nothing wider than the screen. Only the cells that are wrong are shown to fill in.
+
+### E9. Nothing typed is lost · 5 min · backoffice
+**Steps:**
+1. On a laptop, change a colour in the sheet and don't save. Copy a few rows with their headings from Excel and paste them in the last row.
+2. Tap the arrow beside **Your cars** to go back.
+3. Turn off your Wi-Fi, tap **Save 1 car**, then turn it on and save again.
+
+**Expected:** 1: **Do these match?** opens. 2: the colour you typed is still there. 3: "Not saved", and it is still there; then "1 car saved".
+
+### E10. A file that leaves things out · 5 min · backoffice
+**Steps:** Upload a .csv with the headings `Plate, Type, Seats, Make, Model, Year, Colour, Day rate, Weekly rate` and two cars, one with the day rate `700,00`. Tap **Check the 2 cars** before you answer anything.
+
+**Expected:** **Weekly rate** is **Leave it out**. It asks which area the day prices are for and whether they come with a driver. Then the first car is under "1 is new" with its price, and the other says "An amount in cedis".
+
+## F. Car owners sign up
+
+Test data: sign-up is open on the test site, and a sys-admin has set **People with cars may apply to hire them out** to Yes in System → Cars for hire, with a reason. Use a phone for F1 to F3.
+
+### F1. Apply on a phone · 10 min · guest
+**Steps:**
+1. Sign up at `/signup` with a new email, and open your application. Choose **Cars for hire**.
+2. Type only your name, then close the browser. Open it again, sign in and go back to **Your application**.
+3. Tap **Now your cars** with the rest empty, then fill it in.
+
+**Expected:** 1: the form changes to your name, number, where you keep your cars, your area, how far you go and whether the business is registered. 2: your name is there. 3: each empty answer says what it needs; once filled in, **Your cars** opens.
+
+### F2. Your cars, and sending it · 10 min · guest
+**Steps:**
+1. Tap **Add a car** and add one with its price. Then **Upload a list** with two more, one of them with no price.
+2. Tap **See what's left**.
+3. Give the last car its price. Tap **Send to 82Brands** without ticking the box, then tick it and send.
+
+**Expected:** 1: three cars, and the one with no price says "needs its price". 2: "1 thing before you send it", "1 of your cars needs a price." and "0 of 6 in" for papers. 3: "Tick this before you send it.", then "82Brands is reading it" with the number you gave.
+
+### F3. While it is being read · 5 min · guest
+**Steps:** Tap **Add papers**, open a car and add its insurance. Then try to change its colour.
+
+**Expected:** The paper is in and "being checked". The car's answers can't be changed.
+
+### F4. 82Brands says yes · 10 min · sysadmin
+**Steps:**
+1. In System → Organisations, find the application.
+2. Tap **Approve**, tick the three checks and approve.
+3. In System → Cars for hire, check the paper, and the roadworthy certificate once it is added.
+
+**Expected:** 1: who they are, each car and its price, and the papers, on one screen. 2: needs two-step sign-in; they are now a partner, with 82Brands and no other. 3: that car says **On the road**; the others need their papers.
+
+### F5. Nothing says host · 5 min · guest
+**Steps:** As the car owner, now approved, open Home, **Your cars**, **Trips**, **Your money** and **Settings → Organizations**.
+
+**Expected:** Home says "You're a partner. Start here" with your cars' papers first, and what you have done is ticked. It stays until every car's papers are in, and two-step sign-in and where we pay you are done. No page calls you a host, offers **Become a host**, or has **Your experiences** or **Treasure trails**.
+
+### F6. Switched off · 3 min · sysadmin
+**Steps:** Set **People with cars may apply to hire them out** to No, with a reason. As somebody new, open **Your application**. As somebody half-way through, open theirs.
+
+**Expected:** The first isn't offered **Cars for hire**. The second says "We aren't taking on car owners just now" and keeps what was filled in.
+
+### F7. Declined, then removed · 5 min · sysadmin
+**Steps:** Decline an application with a car and a paper. Then remove their details, typing their web address.
+
+**Expected:** They read your note and can't change their cars. After removing, the business, its cars, papers and account are gone.
+
 ## G. What a trip costs
 
 The owner needs one car, 4 seats, priced by distance at `9` a kilometre, `150` at least and `40` an hour of waiting.

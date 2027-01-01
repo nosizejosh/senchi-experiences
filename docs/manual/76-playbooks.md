@@ -16,7 +16,7 @@ When a rule's number crosses its limit, its playbook runs: it writes you a task,
 
 | Rule | What its playbook does |
 | --- | --- |
-| R5, R18 | Pauses one partner's instant booking: its stops are sold on request until you undo it |
+| R5, R18 | Pauses one partner's instant booking: its stops are sold on request until you undo it, and its things are off the menu in the flats, where nobody can be asked first |
 | R6 | Takes a company's credit terms off, so new bookings are paid like anyone's |
 | R8 | Pauses a campaign's ad set at Meta when it has cost too much for 7 days, or asks you to where the app can't ([90 Channel cost](90-channel-cost.md#when-one-is-over-for-7-days)) |
 | R11 | Writes to guests who agreed to offers when a trip comes round again: three playbooks ([35 WhatsApp](35-whatsapp.md#come-back-messages)) |
