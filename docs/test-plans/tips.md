@@ -112,7 +112,7 @@ Tests for places people tell us of by WhatsApp: what we ask, what we answer, wha
 1. Look at **Who sent them**.
 2. Switch on **Rewards in cash** and look again. Switch it off.
 
-**Expected:** 1: nobody can be set to cash. 2: each has a choice between trip credit and the names in Affiliates. Off, the choice goes. Leave it off: it waits for the accountant.
+**Expected:** 1: nobody can be set to cash. 2: each has a choice between trip credit and the names in Affiliates, and no scout's name that isn't there too. Off, the choice goes. Leave it off: it waits for the accountant.
 
 ### D2. Forget a spotter · 4 min · sysadmin
 **Steps:**

@@ -854,8 +854,8 @@ async function statementPayouts(codes: string[]) {
  * earnings on this host's bookings whose trip falls in the month, what it
  * earned, the payout it is on (or none yet) and when it was paid. Booking
  * codes only, never a guest. What a payout of this organisation paid them for
- * tips is there too (#1374), by the day it was given, so a month adds up to
- * what was paid. Another host's affiliate, or one with nothing
+ * tips is there too (#1374), by the day it was given, with
+ * when it was paid. Another host's affiliate, or one with nothing
  * here, is not found. With no host (null), over every host: a tour
  * organiser's own (#992, D429), from 82Brands, who pays them.
  */
