@@ -222,7 +222,7 @@ async function copyReport(x: Sponsored) {
         <h2 id="months-h" class="font-semibold">Sponsors' money by month</h2>
         <UButton label="Copy for a sheet" icon="i-lucide-copy" color="neutral" variant="outline" size="sm" @click="copyMonths" />
       </div>
-      <div class="overflow-x-auto">
+      <div class="overflow-x-auto" tabindex="0" role="region" aria-labelledby="months-h">
         <table class="w-full min-w-[34rem] text-sm">
           <thead><tr class="text-left text-muted"><th scope="col" class="py-2 font-medium">Month</th><th v-for="h in ['Agreed', 'Invoiced', 'Arrived', 'Taxes in it']" :key="h" scope="col" class="py-2 text-right font-medium">{{ h }}</th></tr></thead>
           <tbody class="divide-y divide-default">

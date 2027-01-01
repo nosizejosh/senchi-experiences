@@ -253,7 +253,7 @@ const KIND_OF: Record<string, ActivityKind> = {
 export function activityKind(action: string): ActivityKind {
   if (/^guest\.|\.chat_read$|\.conversation_read$|\.questions_read$|\.numbers_read$|\.export(?:ed)?$|\.contact_opened$|^agreement\.read$|^file\.opened$|^memory\.photo_opened$/.test(action)) return 'access'
   if (action.startsWith('team.')) return 'team'
-  if (/^(?:payment|payout|payee|gift_card|split|affiliate|scout_pay|host_charge|invoice)\.|^sponsor\.paid$|^booking\.(?:transfer_|payment_|refund|split|paid$|share_|charge_shares|on_credit|in_stay_on_credit|in_stay_cancelled|cancelled$|price_adjusted|organiser_reward$)|^company\.credit_|^referral\.rewarded|^tip\.(?:earned|reward_)|^brand\.invoice_|^payout_|^partner_payout$|^refund_requested$/.test(action)) return 'money'
+  if (/^(?:payment|payout|payee|gift_card|split|affiliate|scout_pay|host_charge|invoice)\.|^sponsor\.(?:paid$|invoice_|billing_)|^booking\.(?:transfer_|payment_|refund|split|paid$|share_|charge_shares|on_credit|in_stay_on_credit|in_stay_cancelled|cancelled$|price_adjusted|organiser_reward$)|^company\.credit_|^referral\.rewarded|^tip\.(?:earned|reward_)|^brand\.invoice_|^payout_|^partner_payout$|^refund_requested$/.test(action)) return 'money'
   if (/^(?:partner|partner_check|listing|prospect|agreement|field_area|field_report|check_in|atlas|tip|starter|place)\.|^schedule\.(?:partner_|host_told)|^booking\.(?:line_|move_|weather_change_(?:accepted|declined))/.test(action)) return 'partner'
   if (/^booking\.(?:message_sent|payers_reminded)$|^push_|^whatsapp\./.test(action)) return 'message'
   return KIND_OF[action.split('.')[0]!] ?? 'system'

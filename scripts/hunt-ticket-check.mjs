@@ -322,8 +322,34 @@ try {
   const seen = await Promise.all([`/api/bookings/${b8.code}?token=${encodeURIComponent(b8.token)}`, `/api/bookings/${b8.code}/trip?token=${encodeURIComponent(b8.token)}`, `/api/host/senchi/bookings/${b8.code}`].map(p => admin('GET', p)))
   check(seen.every(x => x.status === 200) && [seen[0], seen[2]].every(x => x.text.includes('Check hunt four')) && !seen.some(x => x.text.includes('Secretmark')), `a booking of it names the hunt and never the sponsor (${seen.map(x => x.status).join(' ')})`)
   const money = more => admin('POST', `/api/admin/hunts/sponsored/${on}/paid`, { on: inDays(0), reference: 'GCB 1234', amountPesewas: 500000, seen: true, ...more })
+  // Its invoice (#1338, D526)
+  const invoice = (body, at = '') => admin('POST', `/api/admin/hunts/sponsored/${on}/invoices${at}`, body)
+  const bill = { amountPesewas: 500000, po: 'PO 12', confirm: true }
+  const page = async () => (await admin('GET', '/api/admin/hunts/sponsors')).json
+  const mineOn = async () => (await page()).sponsored.find(x => x.id === on)
+  check((await invoice(bill)).status === 409 && (await mineOn()).billable === false, 'no invoice until somebody says who to bill')
+  const who = more => admin('PUT', `/api/admin/hunts/sponsors/${sid}/billing`, { name: 'Secretmark Holdings Ltd', address: 'Ring Road\nAccra', tin: 'C0012345678', ...more })
+  check((await who({ name: '' })).status === 422 && (await who({ tin: '!' })).status === 422 && (await who()).status === 200, 'a registered name and a TIN, by the companies\' rules')
+  check((await invoice({ ...bill, amountPesewas: 400000 })).status === 409 && (await invoice({ ...bill, confirm: undefined })).status === 400 && (await invoice({ ...bill, po: 'ring 024 777 0001 2' })).status === 422, 'another amount, no yes, or a number for a purchase order: refused')
+  const raised = await Promise.all([invoice(bill), invoice(bill)])
+  const number = raised.find(x => x.status === 200)?.json?.number
+  check(raised.map(x => x.status).sort().join() === '200,409' && /^SPN-20\d\d-\d{4,}$/.test(number), `raised twice at once: one (${raised.map(x => x.status).join(' ')}, ${number})`)
+  const pdf = async n => { const x = await admin('GET', `/api/admin/hunts/sponsored/${on}/invoices/${n}`); return { status: x.status, text: x.text ?? '' } }
+  const doc1 = await pdf(number)
+  check(doc1.status === 200 && doc1.text.startsWith('%PDF') && doc1.text.includes('Secretmark Holdings Ltd') && doc1.text.includes('5,000.00') && !doc1.text.includes('Sponsored check'), 'it downloads, made out to them, for what was agreed, and without the hunt\'s title')
+  check((await pdf('SPN-1999-0001')).status === 404 && (await person(H)('GET', `/api/admin/hunts/sponsored/${on}/invoices/${number}`)).status === 401, 'another number is not found, and a stranger reads none')
+  check((await admin('DELETE', `/api/admin/hunts/sponsored/${on}`)).status === 409, 'with an invoice, the sponsor stays on')
+  check((await invoice({ number, reason: 'x' }, '/void')).status === 400 && (await invoice({ number, reason: 'Wrong address' }, '/void')).status === 200 && (await invoice({ number, reason: 'Wrong address' }, '/void')).status === 409 && (await pdf(number)).text.includes('VOID'), 'voided once, with why; it still downloads, marked void')
+  const again = (await invoice(bill)).json?.number
+  check(again && again !== number && (await mineOn()).invoices.map(x => `${x.number} ${x.void}`).join() === `${again} false,${number} true`, `then another, with the next number (${again})`)
+  const month = inDays(0).slice(0, 7)
+  const monthNow = async () => (await page()).months.find(x => x.month === month)
+  const before = await monthNow()
   check((await money({ amountPesewas: 400000 })).status === 409 && (await money({ on: inDays(1) })).status === 400 && (await money({ seen: false })).status === 400, 'its money: another amount, a day to come or unseen, refused')
   check((await money()).status === 200 && (await money()).status === 409, 'written down once')
+  const after = await monthNow()
+  check(before.invoicedPesewas === 500000 && after.arrivedPesewas - before.arrivedPesewas === 500000 && (await pdf(again)).text.includes('Thank you'), `in this month's totals: invoiced once, and arrived; its invoice says paid (${JSON.stringify(after)})`)
+  check((await invoice({ number: again, reason: 'Too late' }, '/void')).status === 409, 'a paid one can\'t be voided')
   check((await admin('DELETE', `/api/admin/hunts/sponsored/${on}`)).status === 409, 'once its money is in, it can\'t be taken off')
   // Six played in two teams, one more never said yes; one team found all three
   const people = []
@@ -364,6 +390,7 @@ catch (err) {
 }
 finally {
   const quiet = (sql, params) => q(sql, params).catch(e => console.error(`  not cleared: ${e.message}`))
+  await quiet('DELETE FROM sponsor_invoice WHERE hunt_sponsor_id IN (SELECT id FROM hunt_sponsor WHERE sponsor_id = ANY($1))', [made.sponsors])
   await quiet('DELETE FROM hunt_sponsor WHERE sponsor_id = ANY($1)', [made.sponsors])
   await quiet('DELETE FROM sponsor WHERE id = ANY($1)', [made.sponsors])
   if (made.plan) await quiet('DELETE FROM group_plan WHERE id = $1', [made.plan])

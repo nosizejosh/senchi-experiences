@@ -25,7 +25,7 @@ export async function saveBilling(id: string, raw: { name: string, address?: str
 }
 
 /** Raises it, for the amount agreed: `amountPesewas` is what the page showed, and another one is refused */
-export async function raiseInvoice(huntSponsorId: string, ask: { amountPesewas: number, po?: string | null }, userId: string): Promise<{ number: string }> {
+export async function raiseSponsorInvoice(huntSponsorId: string, ask: { amountPesewas: number, po?: string | null }, userId: string): Promise<{ number: string }> {
   const po = cleanPo(ask.po)
   if (po === false) throw refuse(422, 'A purchase-order number of at most 40 letters, digits, spaces and / - . _ #')
   const { sellerName } = receiptSettings()
@@ -58,7 +58,7 @@ export async function raiseInvoice(huntSponsorId: string, ask: { amountPesewas: 
 }
 
 /** Voids one nobody has paid, with the reason; it is kept, and still downloads, marked void */
-export async function voidInvoice(huntSponsorId: string, number: string, reason: string, userId: string): Promise<void> {
+export async function voidSponsorInvoice(huntSponsorId: string, number: string, reason: string, userId: string): Promise<void> {
   const why = reason.replace(/\s+/g, ' ').trim()
   if (why.length < 3 || why.length > 300) throw refuse(400, 'Say why it is void (3 to 300 characters).')
   await getAdminDB().transaction(async (tx) => {
@@ -71,7 +71,7 @@ export async function voidInvoice(huntSponsorId: string, number: string, reason:
   await trace({ action: 'sponsor.invoice_voided', userId, subject: { type: 'hunt_sponsor', id: huntSponsorId }, facts: { invoice: number }, words: { reason: why } })
 }
 
-export async function invoiceDocument(huntSponsorId: string, number: string) {
+export async function sponsorInvoiceDocument(huntSponsorId: string, number: string) {
   const [x] = await getAdminDB().select({ i: sponsorInvoice, paidOn: huntSponsor.receivedOn }).from(sponsorInvoice).innerJoin(huntSponsor, eq(huntSponsor.id, sponsorInvoice.huntSponsorId)).where(and(eq(sponsorInvoice.huntSponsorId, huntSponsorId), eq(sponsorInvoice.number, number))).limit(1)
   if (!x) throw refuse(404, 'Invoice not found')
   return {

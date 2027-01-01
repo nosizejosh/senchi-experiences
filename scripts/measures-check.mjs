@@ -228,6 +228,16 @@ try {
   const refusedBefore = Number((await one(`SELECT count(*) AS n FROM activity_event WHERE action = 'ai.refused' AND at < '2019-05-01' AND facts->>'reason' = 'not_its_tool'`)).n)
   for (const reason of ['not_its_tool', 'switched_off']) await q(`INSERT INTO activity_event (id, at, level, kind, actor_kind, action, subject_type, subject_id, facts) VALUES (gen_random_uuid(), '2019-04-28T10:00:00Z', 'platform', 'system', 'system', 'ai.refused', 'ai_desk', 'sales', $1)`, [{ desk: 'sales', reason }])
 
+  // A hunt's sponsor (#1338): agreed and invoiced, its money in April; another's came a day after the year asked about
+  const sponsorId = randomUUID()
+  made.sponsor = sponsorId
+  await q(`INSERT INTO sponsor (id, organization_id, kind, name) SELECT $1, id, 'mall', 'Measures mall' FROM organization WHERE is_platform ORDER BY created_at LIMIT 1`, [sponsorId])
+  for (const [on, funds, seq] of [['2019-04-20', 12000, 1], ['2019-05-20', 90000, 2]]) {
+    const id = randomUUID()
+    await q(`INSERT INTO hunt_sponsor (id, organization_id, sponsor_id, title, on_date, places, funds_pesewas, received_on, received_reference) SELECT $1, organization_id, id, 'Measures hunt', $2, '["cards"]', $3, $2, 'GCB 1' FROM sponsor WHERE id = $4`, [id, on, funds, sponsorId])
+    await q(`INSERT INTO sponsor_invoice (id, organization_id, hunt_sponsor_id, year, seq, number, content, total_pesewas) SELECT gen_random_uuid(), organization_id, id, 2019, $2::int, 'SPN-2019-000' || $2, $3, $4 FROM hunt_sponsor WHERE id = $1`, [id, seq, JSON.stringify({ taxes: [{ label: 'VAT', rateBp: 2000, amountPesewas: funds / 6 }] }), funds])
+  }
+
   r = await work('2019-04-01', '2019-05-15')
   const ran45 = await one(`SELECT outcome, facts, actor_user_id FROM activity_event WHERE action = 'rules.measured' ORDER BY at DESC LIMIT 1`)
   check(r.json.days === 45 && ran45?.outcome === 'success' && ran45.facts.days === 45 && ran45.facts.byHand === true && ran45.facts.skipped === 0 && !!ran45.actor_user_id, `45 days asked for and worked out, none failed, and the event log says who asked (${JSON.stringify(ran45?.facts)})`)
@@ -260,7 +270,8 @@ try {
   console.log('== the others, by hand')
   const read = async (measure, day) => Object.fromEntries(Object.entries(await at(measure, day)).map(([k, p]) => [k, p.value]))
   const vat = await read('vat_turnover_12m', '2019-04-30')
-  same(`${vat.guest_price} ${vat.margin}`, '405000 296000', 'sales for VAT, on guest price and on margin')
+  // 405,000 and 296,000 from guests, and 10,000 of a sponsor's 12,000: 2,000 of it is taxes (#1338)
+  same(`${vat.guest_price} ${vat.margin}`, '415000 306000', 'sales for VAT, on guest price and on margin, a hunt\'s sponsor in both')
   const back = await read('refund_share_60d', '2019-04-30')
   same(`${back['']} ${back[`partner:${p1}`]} ${back[`partner:${p2}`]}`, '1633 125 7500', 'refunds: all, and each partner\'s: a no is its own partner\'s, a guest\'s change of mind nobody\'s')
   const comp = await read('company_concentration_12m', '2019-04-30')
@@ -430,6 +441,11 @@ finally {
     else await q('UPDATE concierge_spend SET cost_micro_usd = $2 WHERE month = $1', [month, made.spend])
     if (made.desk === null) await q(`DELETE FROM ai_desk_spend WHERE desk = 'finance' AND month = $1`, [month])
     else if (made.desk !== undefined) await q(`UPDATE ai_desk_spend SET cost_micro_usd = $2 WHERE desk = 'finance' AND month = $1`, [month, made.desk])
+  }
+  if (made.sponsor) {
+    await q('DELETE FROM sponsor_invoice WHERE hunt_sponsor_id IN (SELECT id FROM hunt_sponsor WHERE sponsor_id = $1)', [made.sponsor])
+    await q('DELETE FROM hunt_sponsor WHERE sponsor_id = $1', [made.sponsor])
+    await q('DELETE FROM sponsor WHERE id = $1', [made.sponsor])
   }
   if (made.lead) await q('DELETE FROM pipeline_lead WHERE id = $1', [made.lead])
   if (made.leads.length) await q('DELETE FROM pipeline_lead WHERE id = ANY($1)', [made.leads])

@@ -990,7 +990,7 @@ describe('a public hunt moves and refunds as it was sold (#1114, D517)', () => {
   const data = read('utils/huntTicketData.ts')
 
   it('selling one, calling it off, switching a sponsor on and writing down its money need two-step sign-in', () => {
-    for (const f of ['tickets/index.post.ts', 'tickets/[id]/off.post.ts', 'sponsors/[id]/switch.post.ts', 'sponsored/[id]/paid.post.ts']) {
+    for (const f of ['tickets/index.post.ts', 'tickets/[id]/off.post.ts', 'sponsors/[id]/switch.post.ts', 'sponsored/[id]/paid.post.ts', 'tickets/[id]/keep.post.ts', 'sponsors/[id]/billing.put.ts', 'sponsored/[id]/invoices/index.post.ts', 'sponsored/[id]/invoices/void.post.ts']) {
       const code = read(`api/admin/hunts/${f}`)
       expect(code, f).toMatch(/await requireMoneyAdmin\(event\)/)
       expect(code.indexOf('await requireMoneyAdmin(event)'), f).toBeLessThan(code.indexOf('readBody('))
