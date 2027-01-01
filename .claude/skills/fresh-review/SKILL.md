@@ -17,7 +17,7 @@ Fetch first: `git fetch origin develop`, and merge it if it moved. A session's c
 mkdir -p /tmp/review-<n>
 git diff --merge-base origin/develop > /tmp/review-<n>/diff.patch     # stacked branch: diff against the branch below
 # in a shallow clone there is no merge base ("fatal: no merge base found"): diff against the commit the branch was cut from, `git diff <that sha> HEAD`
-gh api repos/nosizejosh/senchi-experiences/issues/<issue> --jq .body > /tmp/review-<n>/issue.md
+gh api repos/nosizejosh/showupandgo/issues/<issue> --jq .body > /tmp/review-<n>/issue.md
 cp CLAUDE.md /tmp/review-<n>/
 cp docs/decisions/D<n1>-*.md docs/decisions/D<n2>-*.md /tmp/review-<n>/   # D214 onward; older ones: awk '/— D(<n>):/{p=1;print;next} /^## /{p=0} p' docs/decisions.md
 ```
