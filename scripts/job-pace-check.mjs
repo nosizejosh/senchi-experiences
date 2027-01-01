@@ -9,10 +9,10 @@
  * pg-boss's own 2-second asking, which was 440 MB a day out of Supabase.
  *
  * That count is of three minutes, and the lowest is judged (#1442): what asks
- * all day is in every minute, and what comes now and then is not. pg-boss's
- * daily upkeep, about 500 statements, falls five minutes after a new
- * database's first start; and Postgres counts an idle connection's last
- * statements up to ten seconds late, so the check before this one is in the first.
+ * all day is in every minute, and what comes now and then is not. The first
+ * holds the end of whatever ran before this check, since Postgres counts an
+ * idle connection's last statements up to ten seconds late; and pg-boss's daily
+ * upkeep, about 500 statements, falls five minutes after a new database's first start.
  *
  * Usage: node scripts/job-pace-check.mjs
  * Needs NUXT_DATABASE_URL and the server running with pg-boss. Refuses to run
