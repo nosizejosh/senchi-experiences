@@ -74,7 +74,7 @@ export function deskReplyProblem(reply: string, rated: RatedWords[], names: stri
   if (scrubContact(bare).removed.length || LINK.test(bare)) return 'It has a phone number, an address, a link or a code in it.'
   if (bare.includes('"')) return 'It has words in quotation marks.'
   const theirs = rated.map(r => r.words).join('\n')
-  if (MONEY.test(bare) || priceProblem(bare, theirs) || (bare.match(/\d+/g) ?? []).some(n => !(theirs.match(/\d+/g) ?? []).includes(n))) return 'It says something about money, or gives a number nobody gave you. A person answers that.'
+  if (MONEY.test(bare) || priceProblem(bare, theirs) || Array.from(bare.match(/\d+/g) ?? []).some(n => !Array.from(theirs.match(/\d+/g) ?? []).includes(n))) return 'It says something about money, or gives a number nobody gave you. A person answers that.'
   if (ANSWERS_IT.test(bare)) return 'It says yes or no to what they ask for. A person answers that.'
   if (PROMISE.test(bare)) return 'It promises something, or says somebody will do something.'
   if (saysDone(bare)) return 'It says something was done. You don\'t know that.'
