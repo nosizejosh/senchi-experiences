@@ -265,7 +265,8 @@ try {
   check(r.status === 200 && !(await orgOf('b')) && !(await one('SELECT 1 FROM vehicle WHERE id = $1', [theirs])) && !(await one('SELECT 1 FROM vehicle_paper WHERE vehicle_id = $1', [theirs])) && !(await one('SELECT 1 FROM file WHERE organization_id = $1', [orgB.id])), `removed when they ask, with its car, papers and files (got ${r.status} ${r.status === 200 ? '' : r.text.slice(0, 160)})`)
 
   console.log('== nobody\'s details in a log')
-  const held = (await one(`SELECT (SELECT count(*) FROM audit_log WHERE created_at > now() - interval '15 minutes' AND (details::text ~ $1))::int AS audit, (SELECT count(*) FROM activity_event e WHERE written_at > now() - interval '15 minutes' AND to_jsonb(e)::text ~ $1)::int AS events`, [`${digits}|0000071`]))
+  // A plate or the number as anyone would write them: four digits alone are in any id
+  const held = (await one(`SELECT (SELECT count(*) FROM audit_log WHERE created_at > now() - interval '15 minutes' AND (details::text ~ $1))::int AS audit, (SELECT count(*) FROM activity_event e WHERE written_at > now() - interval '15 minutes' AND to_jsonb(e)::text ~ $1)::int AS events`, [`G[TWENRS][ -]?${digits}|24 ?000 ?0071`]))
   check(held.audit === 0 && held.events === 0, `no plate or number in the audit log or the event log (${held.audit}, ${held.events})`)
   if (SERVER_LOG) { const log = readFileSync(SERVER_LOG).subarray(logFrom).toString(); check(!new RegExp(`${digits}-21|000 ?0071`).test(log), 'nor in the server\'s log') }
   check(!errors.length, `no page errors (${errors[0] ?? ''})`)
