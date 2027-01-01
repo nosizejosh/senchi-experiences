@@ -38,6 +38,8 @@ const f = reactive({
 })
 /** The time to answer is saved on its own (#677): reading it back keeps what's typed in the form */
 let keepForm = false
+/** The day a paper agreement was signed, as this form was filled with it */
+let dayOpened = ''
 async function hoursSaved() {
   keepForm = true
   await refresh()
@@ -46,6 +48,7 @@ async function hoursSaved() {
 }
 watch(data, (d) => {
   if (!d || keepForm) return
+  dayOpened = d.agreement.signedOn ?? ''
   Object.assign(f, {
     name: d.partner.name,
     rateBasis: d.agreement.rateBasis, commissionPercent: d.agreement.commissionPercent, ratesFixedUntil: d.agreement.ratesFixedUntil ?? '',
@@ -72,7 +75,9 @@ async function save() {
           rateBasis: f.rateBasis, commissionPercent: f.rateBasis === 'commission' ? f.commissionPercent : null,
           ratesFixedUntil: f.ratesFixedUntil || null,
           cancellationScale: f.scale, guestDataDays: f.guestDataDays, ratesAreEstimates: f.ratesAreEstimates,
-          status: f.status, signedOn: f.signedOn || null
+          status: f.status,
+          // Only when it was changed here: somebody may have put it there since this page opened
+          ...(f.signedOn !== dayOpened ? { signedOn: f.signedOn || null } : {})
         },
         profile: {
           partnerType: f.partnerType, whatsappContact: f.whatsappContact || null,

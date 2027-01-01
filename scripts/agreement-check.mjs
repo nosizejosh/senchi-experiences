@@ -374,11 +374,18 @@ try {
     check(r.status === 422 && /isn't what the partner signed, which is GH₵150 a person/.test(r.why), `but it doesn't go on sale at another than the signed one (${r.status}: ${r.why})`)
     check((await admin('GET', `/api/host/senchi/products/${product}`)).json.blockers.some(b => /GH₵150 a person/.test(b)) && (await admin('GET', '/api/host/senchi/products')).json.products.find(x => x.id === product).blockers.some(b => /GH₵150 a person/.test(b)), 'the product\'s page and the list say so')
     check((await price(15_000)).status === 200, 'put back')
+    // Its partner moved to commission: the old net rate is still on it, and isn't what we'd pay
+    await q(`UPDATE partnership SET rate_basis = 'commission', commission_percent = 20 WHERE id = $1`, [deal.deal])
+    r = await publish(product)
+    check(r.status === 422 && /isn't what the partner signed/.test(r.why), `nor while its partner is on commission, which nobody signed (${r.status}: ${r.why})`)
+    await q(`UPDATE partnership SET rate_basis = 'net_rate', commission_percent = null WHERE id = $1`, [deal.deal])
     r = await publish(product)
     check(r.status === 200, `now it goes on sale (${r.status} ${r.status === 200 ? '' : r.why})`)
     r = await price(14_000)
     check(r.status === 422 && /GH₵150 a person/.test(r.why), `on sale, its rate can't be moved off the signed one either (${r.status}: ${r.why})`)
     check((await admin('PATCH', `/api/host/senchi/products/${product}`, { description: 'Still on sale, and saved again.' })).status === 200, 'anything else about it can be saved')
+    const basis = await admin('PATCH', `/api/host/senchi/partners/${deal.deal}`, { agreement: { rateBasis: 'commission', commissionPercent: 20 } })
+    check(basis.status === 422 && /They signed the price we pay for what is on sale/.test(basis.json?.statusMessage) && (await one('SELECT rate_basis AS b FROM partnership WHERE id = $1', [deal.deal])).b === 'net_rate', `nor does how we pay them change under it (${basis.status}: ${basis.json?.statusMessage})`)
     // They sign a new price: until we have too, the old one holds; then the new one does
     await q(`UPDATE field_pack SET rates = '[{"label":"Adult","pesewas":17000,"basis":"per_person"}]' WHERE prospect_id = $1`, [boat])
     l = await make(ama, boat)

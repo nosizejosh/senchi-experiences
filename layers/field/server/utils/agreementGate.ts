@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, isNotNull, lte, ne, or } from 'drizzle-orm'
-import { fieldVerify, partnerAgreement, partnership } from '~~/server/database/schema'
+import { fieldVerify, partnerAgreement, partnership, product } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rateNotSigned, type PaidRates } from '../../shared/utils/agreement'
 import { packMoved, packRulesNow, signingNow } from './agreement'
@@ -31,11 +31,20 @@ const rateWaits = (signed: string) => `What we pay isn't what the partner signed
 const agreementsOf = (ids: string[]) => getAdminDB().select({ product: fieldVerify.productId, prospectId: fieldVerify.prospectId, status: partnerAgreement.status, schedule: partnerAgreement.schedule }).from(fieldVerify).innerJoin(partnerAgreement, eq(partnerAgreement.prospectId, fieldVerify.prospectId))
   .where(and(inArray(fieldVerify.productId, ids), ne(partnerAgreement.status, 'void'))).orderBy(desc(partnerAgreement.createdAt))
 
+/** What of a partner's is on sale with an agreement both signed on a phone: paid what that says, so how we pay them doesn't change under it (#1381) */
+export async function signedOnSale(partnershipId: string): Promise<string[]> {
+  const live = await getAdminDB().select({ id: product.id, name: product.name }).from(product).where(and(eq(product.partnershipId, partnershipId), eq(product.status, 'published')))
+  const signed = new Set(live.length ? (await agreementsOf(live.map(p => p.id))).filter(a => a.status === 'countersigned').map(a => a.product) : [])
+  return live.filter(p => signed.has(p.id)).map(p => p.name)
+}
+
 /** A rate changed on a product that stays on sale: held to the newest agreement both have signed, whatever waits beside it. As publishing is (D281); a save that leaves the rates alone is */
-export async function newRateBlocks(before: PaidRates & { id: string }, after: PaidRates): Promise<string[]> {
+export async function newRateBlocks(before: PaidRates & { id: string, partnershipId: string | null }, after: PaidRates): Promise<string[]> {
   if ((['priceBasis', 'netRatePesewas', 'weekendRatePesewas', 'peakRatePesewas', 'publicPricePesewas'] as const).every(k => before[k] === after[k])) return []
   const signed = (await agreementsOf([before.id])).find(a => a.status === 'countersigned')
-  const is = signed && rateNotSigned(signed.schedule, after)
+  if (!signed) return []
+  const [deal] = before.partnershipId ? await getAdminDB().select({ basis: partnership.rateBasis }).from(partnership).where(eq(partnership.id, before.partnershipId)).limit(1) : []
+  const is = rateNotSigned(signed.schedule, after, deal?.basis === 'commission')
   return is ? [rateWaits(is)] : []
 }
 
@@ -52,11 +61,12 @@ export async function agreementBlocks(products: Array<PaidRates & { id: string, 
   for (const r of rows) if (!newest.has(r.product!)) newest.set(r.product!, r)
   const deals = [...new Set(theirs.map(p => p.partnershipId!))]
   const paper = open ? new Set((await db.select({ id: partnership.id }).from(partnership).where(and(inArray(partnership.id, deals), or(lte(partnership.signedOn, new Date().toISOString().slice(0, 10)), isNotNull(partnership.agreementFileId))))).map(d => d.id)) : new Set<string>()
+  const commission = new Set((await db.select({ id: partnership.id }).from(partnership).where(and(inArray(partnership.id, deals), eq(partnership.rateBasis, 'commission')))).map(d => d.id))
   for (const p of theirs) {
     const at = newest.get(p.id)
     if (at?.status === 'open' || at?.status === 'signed') out.set(p.id, AGREEMENT_WAITS[at.status])
     else if (at) {
-      const signed = rateNotSigned(at.schedule, p)
+      const signed = rateNotSigned(at.schedule, p, commission.has(p.partnershipId!))
       if (await packMoved(at, packRules)) out.set(p.id, AGREEMENT_WAITS.changed)
       else if (signed) out.set(p.id, rateWaits(signed))
     }

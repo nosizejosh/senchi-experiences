@@ -966,8 +966,10 @@ describe('the partner agreement signed on a phone (#1105, D505, D506): a contrac
     // Its own unsigned agreement is asked first, and whatever the switch says
     expect(gate).toMatch(/const at = newest\.get\(p\.id\)\n {4}if \(at\?\.status === 'open' \|\| at\?\.status === 'signed'\) out\.set[^\n]*\n {4}else if \(at\) \{\n[^\n]*\n[^\n]*packMoved\(at, packRules\)[^\n]*\n {6}else if \(signed\) out\.set\(p\.id, rateWaits\(signed\)\)\n {4}\}\n {4}else if \(open && !paper\.has/)
     // A rate that isn't the signed one keeps it off, and so does one given to it on sale, by what both signed (#1381)
-    expect(gate).toMatch(/const signed = rateNotSigned\(at\.schedule, p\)/)
-    expect(gate).toMatch(/find\(a => a\.status === 'countersigned'\)\n {2}const is = signed && rateNotSigned\(signed\.schedule, after\)/)
+    expect(gate).toMatch(/const signed = rateNotSigned\(at\.schedule, p, commission\.has\(p\.partnershipId!\)\)/)
+    expect(gate).toMatch(/find\(a => a\.status === 'countersigned'\)\n[\s\S]{0,300}const is = rateNotSigned\(signed\.schedule, after, deal\?\.basis === 'commission'\)/)
+    // Nor does how we pay them change under what is on sale at a signed price
+    expect(at('layers/catalogue/server/api/host/[slug]/partners/[id].patch.ts')).toMatch(/if \(next\.basis !== deal\.rateBasis\) \{\n {4}const held = await signedOnSale\(deal\.id\)\n {4}if \(held\.length\) throw/)
   })
 
   it('takes the day of a paper one only with two-step sign-in, and never one still to come (#1381, D538)', () => {

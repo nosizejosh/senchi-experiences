@@ -6,6 +6,7 @@ import { getAdminDB } from '~~/server/utils/db-admin'
 import { trace } from '~~/layers/activity/server/utils/trace'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { whatsappOn } from '~~/server/utils/whatsapp'
+import { signedOnSale } from '../../../../../../field/server/utils/agreementGate'
 import { requireTwoStep } from '../../../../../../booking/server/utils/twoStep'
 import { PERCENT_RULES, percentProblem, scaleProblem } from '../../../../../shared/utils/percentRules'
 
@@ -82,6 +83,12 @@ export default defineEventHandler(async (event) => {
     const [now] = await db.select({ phone: partnerProfile.whatsappContact }).from(partnerProfile).where(eq(partnerProfile.organizationId, deal.partnerOrganizationId)).limit(1)
     const [me] = await db.select({ on: userTable.twoFactorEnabled }).from(userTable).where(eq(userTable.id, user.id)).limit(1)
     if ((now?.phone ?? null) !== input.profile.whatsappContact && !me?.on) throw createError({ statusCode: 403, statusMessage: 'Two-step sign-in required to change this number', message: 'Turn on two-step sign-in in Settings → Security first: a tap from this number can refund a guest' })
+  }
+
+  // What they signed on a phone says a price, and what is on sale pays it (#1381, D538)
+  if (next.basis !== deal.rateBasis) {
+    const held = await signedOnSale(deal.id)
+    if (held.length) throw createError({ statusCode: 422, statusMessage: `They signed the price we pay for what is on sale: ${held.slice(0, 3).join(', ')}${held.length > 3 ? ` and ${held.length - 3} more` : ''}. Take it off sale before you change how we pay` })
   }
 
   // Their products go on sale by this day while agreements are signed on a phone (D506), so it is written down as money is

@@ -46,13 +46,15 @@ export interface PaidRates { priceBasis: string, netRatePesewas: number | null, 
  * The prices that were signed, in words, when what a product pays isn't one
  * of them (#1381, D538); null when each rate of it is there. A schedule names
  * its prices by what the scout called them, not by product, so any of them
- * will do. One with no price at all is for the other checks to say.
+ * will do. One with no price at all is for the other checks to say. On
+ * commission the partner is paid a share of what guests pay, which nobody
+ * signed, whatever rate the product still has from before.
  */
-export function rateNotSigned(schedule: AgreementLine[], p: PaidRates): string | null {
+export function rateNotSigned(schedule: AgreementLine[], p: PaidRates, commission: boolean): string | null {
   const signed = schedule.filter(l => l.key.startsWith('rate-')).map(l => l.text)
   const pays = [p.netRatePesewas, p.weekendRatePesewas, p.peakRatePesewas].filter(n => n != null)
   if (!pays.length && p.publicPricePesewas == null) return null
-  if (p.netRatePesewas != null && pays.every(n => signed.includes(paidWords(n, p.priceBasis)))) return null
+  if (!commission && p.netRatePesewas != null && pays.every(n => signed.includes(paidWords(n, p.priceBasis)))) return null
   return [...new Set(signed)].map(t => t.replace(/^We pay you /, '')).join(', or ')
 }
 /** Each line, once, and nothing else */

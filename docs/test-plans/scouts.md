@@ -442,5 +442,6 @@ Needs a scout with a business whose pack is whole (B), two phones, and two-step 
 2. Put the rate back and publish it.
 3. While it is on sale change the net rate by GH₵10 again.
 4. Change its description and save.
+5. On the partner's page change **How we pay** to commission and save. Put it back.
 
-**Expected:** 1: "Not ready to publish": "What we pay isn't what the partner signed, which is" and the signed price. The list in Catalogue says the same. 2: it goes on sale. 3: refused, with the same words. 4: saved.
+**Expected:** 1: "Not ready to publish": "What we pay isn't what the partner signed, which is" and the signed price. The list in Catalogue says the same. 2: it goes on sale. 3: refused, with the same words. 4: saved. 5: "They signed the price we pay for what is on sale", with the product's name, and nothing is saved.

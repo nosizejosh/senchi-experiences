@@ -108,7 +108,7 @@ It is off. **Leave it off on the live site until the lawyer has said that the wo
 
 While it is on, nothing new of any partner goes on sale without an agreement both have signed, here or on paper.
 
-A product made from a pack also has to pay the partner a price that was signed. To change what we pay, have the scout change the pack and the partner sign again, sign it yourself, and then change the rate on the product.
+A product made from a pack also has to pay the partner a price that was signed. To change what we pay, have the scout change the pack and the partner sign again, sign it yourself, and then change the rate on the product. The same goes for a price the partner sent from its own login, before the product goes back on sale once it has come off. How we pay a partner, net rate or commission, can't be changed while something it signed for here is on sale.
 
 ## Signing for us
 
