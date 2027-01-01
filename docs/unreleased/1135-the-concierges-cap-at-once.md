@@ -1,2 +1,2 @@
 **The AI helper**
-- A new cap in System → Concierge holds from the moment it is saved. A guest's message that crossed it could go on under the old one for half a minute (#1135).
+- A new cap in System → Concierge holds for every message that comes after it is saved. One that crossed it could leave the old cap in use for up to 15 seconds, and the chat on offer for 30 (#1135).
