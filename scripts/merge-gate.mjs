@@ -39,22 +39,37 @@ export const asksForCi = pr => asksForSmoke(pr) || has(pr, TIP_LABEL)
 
 /** What ready.mjs prints for Proof when it is green (merge-gate.test.ts reads the words from that script) */
 const READY_LINES = [
-  ['the unit suite', /\bTests [\d,]+ passed\b/i],
+  ['the unit suite', /\bTest Files [\d,]+ passed\b.*?\bTests [\d,]+ passed\b/i],
   ['lint', /\b0 (errors|problems)\b/],
   ['db:generate', /\bno schema changes\b/i],
+  ['the migration guard', /\bmigration guard: (no migration changes|\d+ new or changed migrations?, no destructive statement|destructive statement in [^`]+ allowed by)/],
+  ['the secret scan', /\bsecret scan of this branch's commits: none found\b/],
   ['the types', /\btype errors, ceiling \d/],
   ['the docs guard', /\bdocs guard:? passed\b/i],
   ['the trial merge', /\btrial merge with \S+ no clashes\b/i]
 ]
 
+const commandsRun = body => fields(section(body, 'Proof') ?? '', PROOF_LABELS).labels[PROOF_LABELS[0]] ?? ''
+
 /**
  * What Proof lacks of a green `node scripts/ready.mjs <number>`: [] when it is
  * all there. Only "Commands run" is read: Red first holds failures on purpose.
+ * `most` is how many lint warnings package.json allows: over it lint fails with 0 errors.
  */
-export function readyMissing(body, number) {
-  const ran = fields(section(body, 'Proof') ?? '', PROOF_LABELS).labels[PROOF_LABELS[0]] ?? ''
+export function readyMissing(body, number, most = Infinity) {
+  const ran = commandsRun(body)
   if (!new RegExp(`node scripts/ready\\.mjs #?${number}\\b`).test(ran)) return ['the command']
-  return READY_LINES.filter(([, green]) => !green.test(ran)).map(([name]) => name)
+  const warnings = Number(ran.match(/\b0 errors, (\d+) warnings?\b/)?.[1] ?? 0)
+  return READY_LINES.filter(([name, green]) => !green.test(ran) || (name === 'lint' && warnings > most)).map(([name]) => name)
+}
+
+/**
+ * The commit ready.mjs says it ran on, when it isn't the one being answered for.
+ * Said, not refused (D522): a chain's merges move every branch after its chat ran it.
+ */
+export function ranOnAnother(body, sha) {
+  const on = commandsRun(body).match(/node scripts\/ready\.mjs #?\d+`? on `?([0-9a-f]{7,40})\b/)?.[1]
+  return on && !sha.startsWith(on) ? on : null
 }
 
 const smokeJobs = groups => ['build', ...groups.map(g => `smoke (${g})`)]
@@ -74,7 +89,7 @@ export const needed = ({ ci, smoke, groups }) => [ci ? 'build-and-test' : 'docs-
  *
  * `missing` is what Proof lacks (readyMissing); `label`: it needs CI and nothing has asked for it.
  */
-export function verdict({ docs = false, ci = false, smoke = false, label = false, missing = [], number, groups, runs, self }) {
+export function verdict({ docs = false, ci = false, smoke = false, label = false, missing = [], older = null, number, groups, runs, self }) {
   const began = names => runs.some(r => names.includes(r.name) && !['skipped', 'cancelled'].includes(r.conclusion))
   const full = !docs && (smoke || began(smokeJobs(groups)))
   const names = needed({ ci, smoke: full, groups })
@@ -92,7 +107,7 @@ export function verdict({ docs = false, ci = false, smoke = false, label = false
   if (missing.length) bad.push(`Proof must show \`node scripts/ready.mjs ${number}\` green (not there: ${missing.join(', ')})`)
   if (bad.length) return { state: 'failure', why: `Not yet: ${bad.join('; ')}` }
   if (waiting.length) return { state: 'pending', why: `Waiting for ${waiting.join(', ')}` }
-  return { state: 'success', why: full ? 'The smoke test, CI and the guards passed' : names.includes('build-and-test') ? 'CI and the guards passed' : docs ? 'Only docs changed; the guards passed' : 'The guards passed, and Proof shows ready.mjs green' }
+  return { state: 'success', why: full ? 'The smoke test, CI and the guards passed' : names.includes('build-and-test') ? 'CI and the guards passed' : docs ? 'Only docs changed; the guards passed' : `The guards passed, and Proof shows ready.mjs green${older ? `, run on an older commit (${older})` : ''}` }
 }
 
 /** What is asked of this pull request, in words, for the log */
@@ -135,13 +150,14 @@ async function main() {
   }
 
   const groups = smokeGroups(readFileSync('.github/workflows/smoke.yml', 'utf8'))
+  const most = Number(JSON.parse(readFileSync('package.json', 'utf8')).scripts.lint.match(/--max-warnings (\d+)/)[1])
   const ask = async () => {
     const pr = await pull()
     if (pr.draft) return null
     const dependabot = isDependabot({ author: pr.user.login, head: pr.head.ref })
     const proof = !docs && !dependabot && !isRelease(pr)
     const what = { docs, ci: asksForCi(pr), smoke: asksForSmoke(pr) }
-    return { asked: asked({ ...what, proof }), ...verdict({ ...what, label: dependabot && !docs && !what.ci, missing: proof ? readyMissing(pr.body, pr.number) : [], number: pr.number, groups, runs: await all(`/commits/${SHA}/check-runs`, 'check_runs'), self: how === 'again' ? { name: SELF, result: RESULT } : undefined }) }
+    return { asked: asked({ ...what, proof }), ...verdict({ ...what, label: dependabot && !docs && !what.ci, missing: proof ? readyMissing(pr.body, pr.number, most) : [], older: proof ? ranOnAnother(pr.body, SHA) : null, number: pr.number, groups, runs: await all(`/commits/${SHA}/check-runs`, 'check_runs'), self: how === 'again' ? { name: SELF, result: RESULT } : undefined }) }
   }
   let v = await ask()
   if (!v) return console.log('A draft: no status')

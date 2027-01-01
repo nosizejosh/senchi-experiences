@@ -13,8 +13,8 @@ description: The docs guard and the migration guard, as steps of one job, since 
 # For a deliberate exception, Josh adds the label `destructive-migration-approved` after a plan for the data
 # is agreed. It also fails a new journal entry whose `when` isn't later than the base branch's (#770, D345).
 #
-# The description and the labels are read from GitHub as they are now, not as the event had them: after
-# putting the description right or adding a label, **Re-run jobs** is enough.
+# The description, the labels and the base branch are read from GitHub as they are now, not as the event had
+# them: after putting the description right or adding a label, **Re-run jobs** is enough.
 #
 # The job checks out the whole history first.
 
@@ -30,16 +30,20 @@ runs:
   using: composite
   steps:
     - name: The pull request as it is now
+      id: now
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}
         PR: ${{ github.event.pull_request.number }}
-      run: gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > "$RUNNER_TEMP/pr.json"
+      run: |
+        gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > "$RUNNER_TEMP/pr.json"
+        base="$(jq -r .base.ref "$RUNNER_TEMP/pr.json")"
+        echo "base=$base" >> "$GITHUB_OUTPUT"
 
     - name: Require a docs/ change alongside guarded changes
       shell: bash
       env:
-        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        BASE_SHA: origin/${{ steps.now.outputs.base }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       run: |
         changed="$(git diff --name-only "$BASE_SHA"..."$HEAD_SHA")"
@@ -61,10 +65,10 @@ runs:
       if: success() || failure()
       shell: bash
       env:
-        BASE_REF: ${{ github.event.pull_request.base.ref }}
+        BASE_REF: ${{ steps.now.outputs.base }}
         HEAD_REF: ${{ github.event.pull_request.head.ref }}
         PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        BASE_SHA: origin/${{ steps.now.outputs.base }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       run: |
         now() { jq -r "$1" "$RUNNER_TEMP/pr.json"; }
@@ -91,7 +95,7 @@ runs:
       if: success() || failure()
       shell: bash
       env:
-        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        BASE_SHA: origin/${{ steps.now.outputs.base }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       run: |
         n="$(git diff --name-only "$BASE_SHA"..."$HEAD_SHA" -- supabase/ | wc -l)"
@@ -105,7 +109,7 @@ runs:
       if: (success() || failure()) && steps.migrations.outputs.changed == 'true'
       shell: bash
       env:
-        BASE_REF: ${{ github.event.pull_request.base.ref }}
+        BASE_REF: ${{ steps.now.outputs.base }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         HEAD_REF: ${{ github.event.pull_request.head.ref }}
       run: node scripts/migration-journal-guard.mjs "origin/$BASE_REF" "$HEAD_SHA" "$HEAD_REF"
@@ -114,7 +118,7 @@ runs:
       if: (success() || failure()) && steps.migrations.outputs.changed == 'true'
       shell: bash
       env:
-        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        BASE_SHA: origin/${{ steps.now.outputs.base }}
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       # One script, which ready.mjs runs too (#1385)
       run: APPROVED="$(jq -r 'any(.labels[]; .name == "destructive-migration-approved")' "$RUNNER_TEMP/pr.json")" node scripts/migration-destructive-guard.mjs "$BASE_SHA" "$HEAD_SHA"

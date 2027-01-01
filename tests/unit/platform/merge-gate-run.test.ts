@@ -22,6 +22,8 @@ const PROOF = `## Proof
   - \`npm run test:run\`: Test Files 314 passed (314), Tests 5464 passed (5464)
   - \`npm run lint\`: 76 problems (0 errors, 76 warnings)
   - \`npm run db:generate\`: No schema changes
+  - migration guard: no migration changes
+  - secret scan of this branch's commits: none found
   - \`node scripts/type-slips.mjs\`: 286 type errors, ceiling 286
   - docs guard: passed
   - trial merge with develop: no clashes
@@ -78,7 +80,7 @@ describe('a pull request that isn\'t a tip (D522)', () => {
   it('goes green on the guards and a Proof that shows ready.mjs green, and the log says what was asked', async () => {
     gh.checks = [[run('docs-guard', null)]]
     const { log } = await gate('again', 'docs-guard')
-    expect(gh.said).toEqual([expect.objectContaining({ state: 'success', context: 'All checks passed', description: 'The guards passed, and Proof shows ready.mjs green' })])
+    expect(gh.said).toEqual([expect.objectContaining({ state: 'success', context: 'All checks passed', description: 'The guards passed, and Proof shows ready.mjs green, run on an older commit (ff3607de)' })])
     expect(log).toContain('Asked of this pull request (D522): the docs guard; a Proof that shows `node scripts/ready.mjs` green')
   })
   it('goes red without it, saying what is missing in the 140 letters GitHub shows', async () => {

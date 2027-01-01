@@ -2,18 +2,18 @@ name: CI
 
 # Lint, build and unit tests, with the guards as its first steps. GitHub's minutes are a fixed allowance
 # (D522, #1395), so it runs only on a ready pull request labelled `tip` (the last of a chain, which holds all
-# the others) or `smoke`, and on release/* and hotfix/*; on each push to one of those. Never on a push to
+# the others) or `smoke`, and on release/* and hotfix/*; on each push to one of those, and if its base branch changes. Never on a push to
 # develop: the tip just proved that tree. Everywhere else the job is skipped, which bills nothing, and
 # node scripts/ready.mjs has run the same on the chat's own machine.
 on:
   pull_request:
     branches: [master, develop]
-    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, edited]
 
-# A newer push cancels the run it replaces (D68). A run that will only be skipped (a draft, another label)
+# A newer push cancels the run it replaces (D68). A run that will only be skipped (a draft, another label, an edited description)
 # has a group of its own, or it would cancel the real one
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}${{ (github.event.pull_request.draft || (github.event.action == 'labeled' && !contains(fromJSON('["tip", "smoke"]'), github.event.label.name))) && format('-skipped-{0}', github.run_id) || '' }}
+  group: ci-${{ github.event.pull_request.number }}${{ (github.event.pull_request.draft || (github.event.action == 'labeled' && !contains(fromJSON('["tip", "smoke"]'), github.event.label.name)) || (github.event.action == 'edited' && !github.event.changes.base)) && format('-skipped-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -22,7 +22,8 @@ jobs:
       !github.event.pull_request.draft &&
       (contains(github.event.pull_request.labels.*.name, 'tip') || contains(github.event.pull_request.labels.*.name, 'smoke') ||
       startsWith(github.head_ref, 'release/') || startsWith(github.head_ref, 'hotfix/')) &&
-      (github.event.action != 'labeled' || contains(fromJSON('["tip", "smoke"]'), github.event.label.name))
+      (github.event.action != 'labeled' || contains(fromJSON('["tip", "smoke"]'), github.event.label.name)) &&
+      (github.event.action != 'edited' || github.event.changes.base)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # It runs every dependency's code, so it writes only the status a merge waits for (#881): no label
@@ -36,6 +37,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0  # the guards compare with the base branch
+          persist-credentials: false  # every dependency's code runs here, and nothing later fetches
 
       - id: start
         name: Yellow until this has answered, over a green from before the label; and whether only docs changed

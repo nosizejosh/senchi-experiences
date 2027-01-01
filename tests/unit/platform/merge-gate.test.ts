@@ -2,7 +2,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
-import { asked, asksForCi, asksForSmoke, needed, readyMissing, smokeGroups, STATUS, verdict } from '../../../scripts/merge-gate.mjs'
+import { asked, asksForCi, asksForSmoke, needed, ranOnAnother, readyMissing, smokeGroups, STATUS, verdict } from '../../../scripts/merge-gate.mjs'
+import { verdict as guardLine } from '../../../scripts/migration-destructive-guard.mjs'
+import { readyLines } from '../../../scripts/security-scan.mjs'
 
 /**
  * The status a merge waits for (#881, D357), what it asks of which pull request,
@@ -89,7 +91,7 @@ describe('what the merge gate asks', () => {
 })
 
 describe('a Proof that shows ready.mjs green', () => {
-  const LINES = ['`npm run test:run`: Test Files 314 passed (314), Tests 5464 passed (5464)', '`npm run lint`: 76 problems (0 errors, 76 warnings)', '`npm run db:generate`: No schema changes', 'migration guard: no migration changes', '`node scripts/type-slips.mjs`: 286 type errors, ceiling 286', 'docs guard: passed', 'trial merge with develop: no clashes', 'trial merge with the 5 other open pull requests: clashes with #8 (a.ts)']
+  const LINES = ['`npm run test:run`: Test Files 314 passed (314), Tests 5464 passed (5464)', '`npm run lint`: 76 problems (0 errors, 76 warnings)', '`npm run db:generate`: No schema changes', 'migration guard: no migration changes', 'secret scan of this branch\'s commits: none found, and 1 it can\'t tell, to look at: a.ts 3', '`node scripts/type-slips.mjs`: 286 type errors, ceiling 286', 'docs guard: passed', 'trial merge with develop: no clashes', 'trial merge with the 5 other open pull requests: clashes with #8 (a.ts)']
   const body = (lines: string[], command = '`node scripts/ready.mjs 7` on ff3607de') => `## Proof\n\n- Commands run, with their result lines: ${command}\n${lines.map(l => `  - ${l}`).join('\n')}\n- Red first: with develop's code, Tests 3 failed | 6 passed\n- Screenshots: no UI change\n`
   const but = (from: string, to: string) => body(LINES.map(l => l.replace(from, to)))
 
@@ -103,21 +105,35 @@ describe('a Proof that shows ready.mjs green', () => {
     expect(readyMissing(but('type errors, ceiling', 'type errors, over the ceiling of'), 7)).toEqual(['the types'])
     expect(readyMissing(but('docs guard: passed', 'docs guard: failed'), 7)).toEqual(['the docs guard'])
     expect(readyMissing(but('develop: no clashes', 'develop: clashes in a.ts'), 7)).toEqual(['the trial merge'])
-    expect(readyMissing(body([]), 7)).toHaveLength(6)
+    // A file that can't load fails the suite with every test passed, and too many warnings fail lint with no error
+    expect(readyMissing(but('Test Files 314 passed', 'Test Files 1 failed | 313 passed'), 7)).toEqual(['the unit suite'])
+    expect([readyMissing(body(LINES), 7, 76), readyMissing(body(LINES), 7, 75)]).toEqual([[], ['lint']])
+    expect(readyMissing(but('guard: no migration changes', 'guard: destructive statement in supabase/migrations/0002_b.sql'), 7)).toEqual(['the migration guard'])
+    for (const ok of ['1 new or changed migration, no destructive statement', 'destructive statement in supabase/migrations/0002_b.sql, allowed by `destructive-migration-approved`']) expect(readyMissing(but('no migration changes', ok), 7), ok).toEqual([])
+    for (const red of ['secret scan of this branch\'s commits: 1 found', 'secret scan: it didn\'t run']) expect(readyMissing(but('secret scan of this branch\'s commits: none found', red), 7), red).toEqual(['the secret scan'])
+    expect(readyMissing(body([]), 7)).toHaveLength(8)
   })
   it('wants the command, for this pull request', () => {
     for (const b of [null, '', '## Summary\n\nnode scripts/ready.mjs 7', body(LINES, '`node scripts/ready.mjs 71`'), body(LINES, '`npm run test:run`')]) expect(readyMissing(b, 7)).toEqual(['the command'])
   })
+  it('says when it ran on another commit, and refuses nothing for it', () => {
+    expect(ranOnAnother(body(LINES), 'ff3607de12345678')).toBeNull()
+    expect(ranOnAnother(body(LINES), 'aa3607de12345678')).toBe('ff3607de')
+    expect(ranOnAnother(null, 'aa')).toBeNull()
+    expect(ask([run('docs-guard', 'success')], { older: 'ff3607de' })).toMatchObject({ state: 'success', why: expect.stringContaining('run on an older commit (ff3607de)') })
+  })
   it('reads the words ready.mjs writes: change them there and here together', () => {
     const script = readFileSync(join(root, 'scripts/ready.mjs'), 'utf8')
     for (const words of ['- Commands run, with their result lines: \\`node scripts/ready.mjs ${number}\\`', '/^\\s*(Test Files|Tests)\\s+\\d/', "'0 problems'", "'No schema changes'", 'type errors, (?:over the ceiling of|ceiling)', "docs guard: ${d.status === 0 ? 'passed'", "trial merge with ${base}: ${withBase.length ? `clashes in ${withBase.join(', ')}` : 'no clashes'}"]) expect(script, words).toContain(words)
+    expect(guardLine({ files: ['a.sql'], bad: [] }, false).line).toBe('migration guard: 1 new or changed migration, no destructive statement')
+    expect(readyLines({ scans: { secrets: { findings: [] }, code: { findings: [] }, dependencies: { findings: [] } } })[0].line).toBe('secret scan of this branch\'s commits: none found')
   })
 })
 
-type Event = { action: string, draft?: boolean, labels?: string[], ref?: string, label?: string }
+type Event = { action: string, draft?: boolean, labels?: string[], ref?: string, label?: string, base?: boolean }
 /** A workflow expression, worked out as GitHub would for this event */
-function evaluate(expression: string, { action, draft = false, labels = [], ref = 'feature/1-x', label }: Event) {
-  const github = { event: { action, label: { name: label ?? null }, pull_request: { draft, number: 7 } }, head_ref: ref, run_id: 99, workflow: 'W' }
+function evaluate(expression: string, { action, draft = false, labels = [], ref = 'feature/1-x', label, base }: Event) {
+  const github = { event: { action, changes: base ? { base: {} } : {}, label: { name: label ?? null }, pull_request: { draft, number: 7 } }, head_ref: ref, run_id: 99, workflow: 'W' }
   return new Function('github', 'names', 'contains', 'startsWith', 'fromJSON', 'format', `return (${expression.replaceAll('github.event.pull_request.labels.*.name', 'names')})`)(
     github, labels, (a: string[], b: string) => a.includes(b), (a: string, b: string) => a.startsWith(b), JSON.parse, (f: string, v: unknown) => f.replace('{0}', String(v)))
 }
@@ -127,7 +143,7 @@ describe('what starts on GitHub (D522)', () => {
   const FIRST = { 'docs-guard.yml': 'docs-guard', 'ci.yml': 'build-and-test', 'smoke.yml': 'build' }
   const starts = (e: Event) => Object.entries(FIRST).filter(([f, job]) => {
     const { on, jobs } = flow(f)
-    return on.pull_request.types.includes(e.action) && evaluate(jobs[job].if, e)
+    return on.pull_request.types.includes(e.action) && Boolean(evaluate(jobs[job].if, e))
   }).map(([, job]) => job)
   const CASES: [string, Event, string[]][] = [
     ['a draft opened', { action: 'opened', draft: true }, []],
@@ -146,6 +162,10 @@ describe('what starts on GitHub (D522)', () => {
     ['a push with the label smoke', { action: 'synchronize', labels: ['smoke'] }, ['build-and-test', 'build']],
     ['a label coming off', { action: 'unlabeled', label: 'smoke' }, []],
     ['a description edited', { action: 'edited' }, []],
+    ['a tip\'s description edited', { action: 'edited', labels: ['tip'] }, []],
+    ['pointed at another base', { action: 'edited', base: true }, ['docs-guard']],
+    ['a draft pointed at another base', { action: 'edited', base: true, draft: true }, []],
+    ['a tip pointed at another base', { action: 'edited', base: true, labels: ['tip'] }, ['build-and-test']],
     ['a release marked ready', { action: 'ready_for_review', ref: 'release/1.0.0' }, ['build-and-test', 'build']],
     ['a push to a ready hotfix', { action: 'synchronize', ref: 'hotfix/1.0.1' }, ['build-and-test', 'build']]
   ]
@@ -154,7 +174,7 @@ describe('what starts on GitHub (D522)', () => {
     // A run that will only be skipped never cancels one that is going; two that run do replace each other (#434)
     for (const [f, job] of Object.entries(FIRST)) {
       const { on, concurrency } = flow(f)
-      if (on.pull_request.types.includes(e.action) && f !== 'docs-guard.yml') expect(filled(concurrency.group, e).endsWith('-skipped-99'), `${f} ${filled(concurrency.group, e)}`).toBe(e.draft || (e.action === 'labeled' && !jobs.includes(job)))
+      if (on.pull_request.types.includes(e.action)) expect(filled(concurrency.group, e).endsWith('-skipped-99'), `${f} ${filled(concurrency.group, e)}`).toBe(Boolean(e.draft) || (e.action === 'labeled' && !jobs.includes(job)) || (e.action === 'edited' && !e.base))
     }
   })
   it('the workflows and the gate ask the same question', () => {
@@ -206,11 +226,17 @@ describe('the workflows as the gate reads them', () => {
     const guards = (f: string, job: string) => flow(f).jobs[job].steps.find((s: { uses?: string }) => s.uses === './.github/actions/guards').with.label
     expect([guards('docs-guard.yml', 'docs-guard'), guards('ci.yml', 'build-and-test')]).toEqual(['true', undefined])
     for (const f of ['ci.yml', 'smoke.yml']) for (const [name, job] of Object.entries<{ permissions?: Record<string, string> }>(flow(f).jobs)) {
-      expect([job.permissions?.issues, job.permissions?.['pull-requests']].includes('write'), `${f} ${name}`).toBe(false)
+      // Said for every job: one that says nothing gets whatever the repository's setting is
+      const may = job.permissions ?? flow(f).permissions
+      expect(may?.contents, `${f} ${name}`).toBe('read')
+      expect(Object.keys(may).filter(k => may[k] === 'write'), `${f} ${name}`).toEqual(job.permissions ? ['statuses'] : [])
     }
+    expect(flow('ci.yml').jobs['build-and-test'].steps[0].with['persist-credentials']).toBe(false)
   })
   it('each guard says its piece when the one before it failed, and the migration guard only when supabase/ changed', () => {
     const steps = parse(read('actions/guards/action.yml')).runs.steps as { name: string, run: string, if?: string }[]
+    // The base as it is now, so a re-run after pointing it elsewhere checks the right one
+    expect(read('actions/guards/action.yml')).not.toMatch(/event\.pull_request\.base/)
     for (const s of steps.slice(2)) expect(s.if, s.name).toMatch(/^\(?success\(\) \|\| failure\(\)/)
     const migration = steps.filter(s => /migration-(journal|destructive)-guard/.test(s.run))
     expect(migration).toHaveLength(2)

@@ -31,6 +31,10 @@ concurrency:
   group: smoke-${{ github.event.pull_request.number }}${{ (github.event.pull_request.draft || (github.event.action == 'labeled' && github.event.label.name != 'smoke')) && format('-skipped-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
+# Every job reads the code and nothing else, unless it says so itself
+permissions:
+  contents: read
+
 # The platform's name (D355), for the build (the manifest is made then) and the server. Not the
 # code's defaults, so a page or the manifest that ignores the settings fails here (#870, #878)
 env:

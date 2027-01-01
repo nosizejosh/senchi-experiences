@@ -1,16 +1,17 @@
 name: Docs guard
 
 # The guards (.github/actions/guards) by themselves, once, when a pull request is marked ready or opened
-# ready (D522). One that asks for CI has them as CI's first steps instead (ci.yml), so this job is skipped
+# ready (D522), and again if its base branch changes. One that asks for CI has them as CI's first steps instead (ci.yml), so this job is skipped
 # there, and a skipped job bills nothing. A push starts nothing, on a draft or on a ready one: after a fix,
 # make the pull request a draft and mark it ready again. After a change to the description alone, Re-run jobs.
 on:
   pull_request:
     branches: [master, develop]
-    types: [opened, reopened, ready_for_review]
+    types: [opened, reopened, ready_for_review, edited]
 
+# A run that will only be skipped (an edited title or description) has a group of its own, or it would cancel the real one
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: docs-guard-${{ github.event.pull_request.number }}${{ (github.event.pull_request.draft || (github.event.action == 'edited' && !github.event.changes.base)) && format('-skipped-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -18,7 +19,8 @@ jobs:
     if: >-
       !github.event.pull_request.draft &&
       !(contains(github.event.pull_request.labels.*.name, 'tip') || contains(github.event.pull_request.labels.*.name, 'smoke') ||
-      startsWith(github.head_ref, 'release/') || startsWith(github.head_ref, 'hotfix/'))
+      startsWith(github.head_ref, 'release/') || startsWith(github.head_ref, 'hotfix/')) &&
+      (github.event.action != 'edited' || github.event.changes.base)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # Read the code; write only a label on the pull request (D88) and the status a merge waits for (#881)
