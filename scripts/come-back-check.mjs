@@ -8,6 +8,11 @@
  *   that name WhatsApp. Skipped: no sign-up, no tick, a yes taken back, a yes
  *   to email alone, a sign-up forgotten, a STOP, a funeral weekend, a trip
  *   still to come, a second trip since;
+ * - booking asks too (#1331, D542), in a box of its own that starts empty: a
+ *   tick makes them due, an empty box takes an earlier yes back and the other
+ *   way round, and nothing is kept where nobody was asked (an assistant, a
+ *   sys-admin, no number, words that have changed). Hosts never see it, the
+ *   guest's copy has it, and forgetting clears it;
  * - every rule off: nothing is asked, claimed or sent; words Meta hasn't
  *   approved: nothing either;
  * - the first of each rule waits for a yes, though R11 says act; a run made to
@@ -25,7 +30,8 @@
  * - no number in the log, the events, the runs or the approvals.
  *
  * Usage: SERVER_LOG=server.log NODE_ENV=test node scripts/come-back-check.mjs
- * Needs the smoke test's environment and the catalogue seeds. Removes what it made.
+ * Needs the smoke test's environment and the catalogue seeds, and the system Chrome
+ * (CHROME_PATH elsewhere); SHOTS=<folder> keeps pictures of the box. Removes what it made.
  */
 import { spawn } from 'node:child_process'
 import { createHmac, randomUUID } from 'node:crypto'
@@ -33,7 +39,9 @@ import { closeSync, openSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
-import { checker, person, runJob, waitFor, withTwoStep } from './lib/money-test.mjs'
+import { AxeBuilder } from '@axe-core/playwright'
+import { chromium } from 'playwright-core'
+import { checker, inDays, person, runJob, waitFor, withTwoStep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { clearEvents } from './lib/the-log.mjs'
 
@@ -66,6 +74,9 @@ const WHO = {
   anniversary: phone(1), noSignup: phone(2), noTick: phone(3), tookBack: phone(4), emailOnly: phone(5), forgotten: phone(6), upcoming: phone(7), funeral: phone(8),
   quiet: phone(9), twice: phone(10), company: phone(11), held: phone(12), stopped: phone(13), late: phone(14), later: phone(15), undone: phone(16), off: phone(17), withdrew: phone(18), nextDay: phone(19), tooOld: phone(20), tooSoon: phone(21), hidden: phone(22), moved: phone(23), crashed: phone(24)
 }
+/* Who books here, for the box on the Book sheet (#1331) */
+const BOOKS = { ticked: phone(25), empty: phone(26), notAsked: phone(27), then: phone(28), oldWords: phone(29), staff: phone(30), sheet: phone(31), agent: phone(32) }
+const OFFERS = 'Also send me occasional offers on WhatsApp. I can stop them at any time. (Optional)'
 const NAME = `Come Back Guest ${s}`
 
 /* Meta: each message kept, the templates it has approved, and one it can say to slow down on (its code for that, 130429) */
@@ -115,7 +126,7 @@ const [admin, guest] = [person(H), person(H)]
 const adminEmail = adminEmails.split(',')[0].trim()
 const said = r => r.json?.statusMessage ?? r.status
 let ip = 0
-const made = { bookings: [], company: null }
+const made = { bookings: [], company: null, product: null }
 
 const setting = (key, value) => q('INSERT INTO platform_setting (key, value, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = now()', [key, JSON.stringify(value)])
 const switchOn = (...ids) => setting('rules.playbooks', Object.fromEntries(ids.map(id => [`come-back-${id}`, 'on'])))
@@ -163,7 +174,135 @@ async function aYearLater(p, rule, booking, ago) {
 }
 const yes = async (run, seal) => admin('POST', `/api/admin/approvals/${(await inboxOf(run)).id}/approve`, { seal: seal ?? (await inboxOf(run)).seal })
 
+const dueNow = async () => {
+  await runJob(db, boss, 'rules.measures-now')
+  return Object.fromEntries((await q(`SELECT part, value FROM rule_measure WHERE measure = 'come_backs_due' AND day = (now() at time zone 'UTC')::date`)).map(x => [x.part, Number(x.value)]))
+}
+
+/** The box for offers on the Book sheet (#1331, D542): guests who book for real, signed out, with booking open */
+async function asTheyBook() {
+  console.log('== the box for offers, as they book')
+  const slug = `test-come-back-${s}`
+  made.product = (await one(`INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
+    VALUES (gen_random_uuid(), $1, $1, $2, 'experience', 'Come back check cruise', 'per_person', 10000, 'instant', 'published', true, true, current_date) RETURNING id`, [host, slug])).id
+  await q(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{10:00}', 50, current_date)`, [host, made.product])
+  const version = /PRIVACY_VERSION = '([^']+)'/.exec(readFileSync('layers/themes/shared/utils/wording.ts', 'utf8'))[1]
+  const ids = {}
+  const book = async (who, offers, o = {}) => {
+    const body = { theme: 'lake-day-out', date: inDays(30), guests: 1, stops: [slug], idempotencyKey: o.key ?? randomUUID(), contact: { name: NAME, ...(BOOKS[who] && !o.emailOnly ? { phone: BOOKS[who] } : { email: `come-back-${s}-${who}@example.com` }) }, acceptTerms: true, ...(offers === undefined ? {} : { offers: { agreed: offers, version: o.version ?? version } }) }
+    const r = await (o.as ?? guest)('POST', '/api/bookings', body, `10.96.1.${++ip}`)
+    if (![200, 201].includes(r.status)) throw new Error(`booking returned ${r.status}: ${r.text.slice(0, 200)}`)
+    const row = await one('SELECT id, code, offers_agreed AS agreed, offers_at AS at, offers_wording AS words, offers_version AS version FROM booking WHERE code = $1', [r.json.code])
+    ids[who] = row.id
+    if (!made.bookings.includes(row.id)) made.bookings.push(row.id)
+    return { ...row, json: r.json, status: r.status }
+  }
+  const nothing = b => [b.agreed, b.at, b.words, b.version].every(x => x === null)
+
+  let b = await book('ticked', true)
+  check(b.agreed === true && b.words === OFFERS && b.version?.startsWith(version) && Date.now() - new Date(b.at).getTime() < 60_000, `ticked: kept with its day, its words and their version (${JSON.stringify([b.agreed, b.words, b.version])})`)
+  check(!/offers/i.test(JSON.stringify(b.json)), 'the booking itself says nothing of it')
+  const atHost = await admin('GET', `/api/host/senchi/bookings/${b.code}`)
+  check(atHost.status === 200 && !/offers(?:Agreed|At|Wording|Version)/.test(atHost.text), `nor does the host's page (${atHost.status})`)
+  await signUp(BOOKS.empty)
+  b = await book('empty', false)
+  check(b.agreed === false && b.at !== null && b.status === 201, `left empty: booked all the same, and the no is kept (${b.status} ${b.agreed})`)
+  await signUp(BOOKS.notAsked)
+  check(nothing(await book('notAsked')), 'a booking that wasn\'t asked keeps nothing')
+  await book('then', true)
+  await signUp(BOOKS.then, false)
+  check(nothing(await book('oldWords', true, { version: 'privacy-2026-12-01-00000000' })), 'a yes to words that have changed since is none')
+  check((await book('oldWords', false, { version: 'privacy-2026-12-01-00000000' })).agreed === false, 'a no to them is still a no')
+  check(nothing(await book('byEmail', true, { emailOnly: true })), 'ticked with an email alone: booked, and nothing kept')
+  check(nothing(await book('staff', true, { as: admin })), 'a system administrator can\'t say yes for a guest')
+  // Sent again with the same key, as Try again does: what they said last
+  const key = randomUUID()
+  const first = await book('sheet', true, { key })
+  b = await book('sheet', false, { key })
+  check(b.status === 200 && b.id === first.id && first.agreed === true && b.agreed === false, `tried again with the box cleared: the same booking, and a no (${b.status} ${b.agreed})`)
+  b = await book('sheet', undefined, { key })
+  check(b.agreed === false, 'again without a word of it: as it was')
+
+  // As if each had gone ninety days ago, asked as they were
+  await q(`UPDATE booking SET status = 'completed', on_date = (now() at time zone 'UTC')::date - 90 WHERE id = ANY($1)`, [Object.values(ids)])
+  let n = (await dueNow()).quiet
+  check(n === 2, `due: whoever ticked it, and whoever said yes on a list and wasn't asked. Not an empty box after a yes, nor a list without the tick after one (${n} of ${Object.keys(ids).length})`)
+  await q(`UPDATE booking SET offers_at = now() - interval '1 hour' WHERE id = $1`, [ids.ticked])
+  await book('ticked', false)
+  await q(`UPDATE booking SET status = 'cancelled' WHERE id = $1`, [ids.ticked])
+  n = (await dueNow()).quiet
+  check(n === 1, `a later booking with the box left empty takes the yes back, even once it is cancelled (${n})`)
+  await q(`UPDATE booking SET offers_at = now() - interval '2 hours' WHERE id = $1`, [ids.ticked])
+  n = (await dueNow()).quiet
+  check(n === 2, `and the later answer is the one that counts, whichever booking it is on (${n})`)
+
+  // Their copy has both; forgetting clears both
+  let r = await admin('POST', '/api/admin/guests/export', { q: BOOKS.ticked })
+  check(r.status === 200 && (r.text.match(/"agreed":\s*(?:true|false)/g) ?? []).length === 2 && r.text.includes(OFFERS), `their copy has each answer and its words (${r.status})`)
+  await q(`UPDATE booking SET status = 'completed', on_date = (now() at time zone 'UTC')::date - 90 WHERE contact_phone = $1`, [BOOKS.ticked])
+  r = await admin('POST', '/api/admin/guests/forget', { q: BOOKS.ticked, confirm: BOOKS.ticked, reason: 'Come-back check', expect: { bookings: 2, signups: 0, plans: 0, surprises: 0, asks: 0, albumItems: 0 } })
+  const left = await q('SELECT 1 FROM booking WHERE id = ANY($1) AND forgotten_at IS NOT NULL AND (offers_agreed, offers_at, offers_wording, offers_version) IS NULL', [made.bookings])
+  check(r.status === 200 && left.length === 2 && (await dueNow()).quiet === 1, `forgotten: nothing of it stays, and they aren't due (${r.status} ${left.length})`)
+
+  await onThePage()
+  await q('DELETE FROM booking WHERE id = ANY($1)', [made.bookings])
+  await q('DELETE FROM interest_signup WHERE phone = ANY($1)', [Object.values(BOOKS)])
+  made.bookings = []
+}
+
+/** The box itself, on a phone and a laptop, signed out */
+async function onThePage() {
+  const chrome = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome' })
+  try {
+    for (const [device, size] of [['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }], ['laptop', { viewport: { width: 1280, height: 900 } }]]) {
+      const ctx = await chrome.newContext({ ...size, serviceWorkers: 'block', extraHTTPHeaders: { 'x-forwarded-for': `10.96.2.${++ip}` } })
+      await ctx.route(/images\.unsplash\.com/, r => r.abort())
+      const page = await ctx.newPage()
+      let sent = null
+      // Sent for real, and read on its way; what follows (the payment) isn't part of this
+      await page.route('**/api/bookings', async (r) => { sent = r.request().postDataJSON(); await r.continue() })
+      const day = new Date(`${inDays(device === 'phone' ? 50 : 64)}T00:00:00Z`)
+      day.setUTCDate(day.getUTCDate() + ((2 - day.getUTCDay() + 7) % 7))
+      await page.goto(`${H}/plan/lake-day-out?stay=test-weekend-cabin&date=${day.toISOString().slice(0, 10)}&guests=2&nights=1`, { waitUntil: 'networkidle' })
+      await page.getByRole('button', { name: /^Book$/ }).click({ timeout: 15_000 })
+      const box = page.getByRole('checkbox', { name: OFFERS })
+      const terms = page.getByRole('checkbox', { name: /I agree to the booking terms/ })
+      await terms.waitFor({ timeout: 15_000 })
+      check(await box.count() === 1 && !await box.isChecked() && await terms.count() === 1, `${device}: a box of its own, beside the terms' and empty`)
+      const shot = async (name) => {
+        if (!process.env.SHOTS) return
+        await box.scrollIntoViewIfNeeded()
+        await page.screenshot({ path: `${process.env.SHOTS}/offers-box-${name}-${device}.png` })
+      }
+      await page.getByLabel('Your name').fill(NAME)
+      await page.getByLabel('Or email').fill(`come-back-${s}-sheet@example.com`)
+      await terms.check()
+      await shot('empty')
+      await box.check()
+      check(await page.getByText('Add your WhatsApp number above').isVisible(), `${device}: ticked with no number, it asks for one`)
+      await shot('ticked')
+      const { violations } = await new AxeBuilder({ page }).include('dialog[open]').analyze()
+      check(violations.length === 0, `${device}: no axe problem in the open sheet (${violations.map(v => v.id)})`)
+      await page.getByLabel('Phone (WhatsApp)').fill(BOOKS.sheet)
+      check(!await page.getByText('Add your WhatsApp number above').isVisible(), `${device}: with a number it doesn't`)
+      // One books with it ticked, the other left as it came
+      if (device === 'laptop') await box.uncheck()
+      await page.getByRole('button', { name: /^Hold my places and pay/ }).click()
+      await waitFor(() => page.evaluate(() => JSON.parse(localStorage.getItem('senchi:last-booking') ?? 'null')).catch(() => null), Boolean)
+      const code = await page.evaluate(() => JSON.parse(localStorage.getItem('senchi:last-booking') ?? 'null')?.code).catch(() => null) ?? null
+      const row = (code && await one('SELECT id, offers_agreed AS agreed, offers_wording AS words FROM booking WHERE code = $1', [code])) || null
+      if (row) made.bookings.push(row.id)
+      check(row?.agreed === (device === 'phone') && row.words === OFFERS && sent?.offers?.agreed === row.agreed, `${device}: booked with it ${device === 'phone' ? 'ticked' : 'empty'}, and that is what is kept (${JSON.stringify([code, row?.agreed])})`)
+      await ctx.close()
+    }
+  }
+  finally {
+    await chrome.close()
+  }
+}
+
 async function work() {
+  await asTheyBook()
   console.log('== who is due')
   const trips = {}
   trips.anniversary = await trip(WHO.anniversary, '12 months', { theme: 'anniversary-or-birthday' })
@@ -408,7 +547,7 @@ async function work() {
   check(!(await kept(WHO.quiet, 'quiet')) && replied?.stopped_at && replied.booking_id === null, 'forgotten: the row goes; a reply stays, as a hash with no trip')
 
   console.log('== nobody is named')
-  const people = /24 ?000 ?07(?:0[1-9]|1\d|2[0-4])/
+  const people = /24 ?000 ?07(?:0[1-9]|[1-3]\d)/
   const out = readFileSync(LOG, 'utf8').slice(logFrom)
   check(!people.test(out) && !out.includes(NAME) && !out.includes(TOKEN), 'the server log')
   const events = await q(`SELECT e.*, w.about, w.reason, w.error FROM activity_event e LEFT JOIN activity_words w ON w.event_id = e.id WHERE e.at >= $1 AND (e.action LIKE 'come_back%' OR e.action LIKE 'rules.%')`, [startedAt])
@@ -447,8 +586,12 @@ finally {
   await q('DELETE FROM whatsapp_event')
   await q('DELETE FROM whatsapp_stop WHERE contact_hash = ANY($1)', [Object.values(WHO).flatMap(p => [hashOf(p), hashOf(metaId(p))])])
   await q('DELETE FROM platform_setting WHERE key = ANY($1)', [Object.values(WHO).map(p => `whatsapp.id:${hashOf(metaId(p))}`)])
-  await q(`DELETE FROM interest_signup WHERE phone = ANY($1) OR email LIKE 'come-back-%@example.com' OR (phone IS NULL AND email IS NULL AND created_at >= $2)`, [Object.values(WHO), startedAt])
-  await q('DELETE FROM booking WHERE id = ANY($1)', [made.bookings])
+  await q(`DELETE FROM interest_signup WHERE phone = ANY($1) OR email LIKE 'come-back-%@example.com' OR (phone IS NULL AND email IS NULL AND created_at >= $2)`, [[...Object.values(WHO), ...Object.values(BOOKS)], startedAt])
+  await q('DELETE FROM booking WHERE id = ANY($1) OR contact_phone = ANY($2)', [made.bookings, Object.values(BOOKS)])
+  if (made.product) {
+    await q('DELETE FROM slot WHERE product_id = $1', [made.product])
+    await q('DELETE FROM product WHERE id = $1', [made.product])
+  }
   if (made.company) await q('DELETE FROM corporate_account WHERE id = $1', [made.company])
   await q(`DELETE FROM platform_setting WHERE ${MINE}`)
   for (const b of before) await q('INSERT INTO platform_setting (key, value, updated_by, updated_at) VALUES ($1, $2, $3, $4)', [b.key, JSON.stringify(b.value), b.updated_by, b.updated_at])

@@ -12,10 +12,11 @@
  * An offer code (#384, D100, D112) prices the day again through the quote
  * engine, with the code; the sheet then shows the day, the code's amount off
  * and the total, and the booking carries the code and where the guest came
- * from (useCameFrom). Loaded only when Book is tapped. docs/code/34-bookings.md, "Guest screens".
+ * from (useCameFrom). A separate box, unticked, asks about offers on WhatsApp
+ * (#1331, D542): booking is the same either way. Loaded only when Book is tapped. docs/code/34-bookings.md, "Guest screens".
  */
 import { forgetCompanyLink } from '../../shared/utils/companyLink'
-import { AGREE_TERMS } from '../../../themes/shared/utils/wording'
+import { AGREE_TERMS, OFFERS_AT_BOOKING, PRIVACY_VERSION } from '../../../themes/shared/utils/wording'
 /** The hold and the terms' version from System → Bookings (#657) */
 const bookingWords = useBookingWords()
 interface SheetQuote {
@@ -82,6 +83,8 @@ const name = ref('')
 const phone = ref('')
 const email = ref('')
 const agreed = ref(false)
+/** Offers on WhatsApp (#1331): unticked, and never needed to book */
+const offers = ref(false)
 const nameInput = ref<HTMLInputElement | null>(null)
 const problem = ref<string | null>(null)
 const state = ref<'form' | 'sending' | 'paying' | 'changed' | 'offline' | 'refused'>('form')
@@ -274,8 +277,9 @@ async function submit() {
     ...(q.value.totalPesewas != null ? { expectedTotalPesewas: q.value.totalPesewas } : {}),
     ...(applied.value?.code ? { code: applied.value.code } : linkRef ? { ref: linkRef } : {})
   }
-  // Where the guest came from: tags only, and never part of what makes a retry the same booking
+  // Where the guest came from, and the box for offers as it is now: never part of what makes a retry the same booking
   const attribution = cameFromNow()
+  const offersSaid = { agreed: offers.value, version: PRIVACY_VERSION }
   // The same submission keeps its key, here and after a reload; anything changed gets a new one. The phone's own copy
   // comes first: another tab may have booked this trip anew since this sheet last sent it (#958)
   const sig = submissionSig(trip)
@@ -290,7 +294,7 @@ async function submit() {
   state.value = 'sending'
   try {
     const groupToken = props.group ? readGroupToken(props.group) : null
-    const send = (idempotencyKey: string) => $fetch<BookingAnswer>('/api/bookings', { method: 'POST', headers: groupToken ? { [GROUP_MEMBER_HEADER]: groupToken } : {}, body: { ...trip, ...(attribution ? { attribution } : {}), ...(props.group ? { group: props.group } : {}), idempotencyKey } })
+    const send = (idempotencyKey: string) => $fetch<BookingAnswer>('/api/bookings', { method: 'POST', headers: groupToken ? { [GROUP_MEMBER_HEADER]: groupToken } : {}, body: { ...trip, offers: offersSaid, ...(attribution ? { attribution } : {}), ...(props.group ? { group: props.group } : {}), idempotencyKey } })
     let a = await asItStands(await send(sheetKey.key))
     // The kept key's booking has ended (its time to pay ran out, or it was cancelled), so this is a new one (#958, D396).
     // The new key is kept before it goes: no signal from here on still books once
@@ -451,6 +455,13 @@ async function go(a: BookingAnswer) {
           <li v-for="o in q.ownTerms" :key="o.product">{{ o.label }} has its own terms: {{ termsLine(o.refundTiers) }}</li>
         </ul>
         <p class="mt-2.5 text-[0.8125rem] text-ds-ink-muted">Sold by {{ seller }}; each partner runs their part.</p>
+        <!-- Offers (#1331): its own box, apart from the terms, and empty until the guest ticks it -->
+        <label class="agree mt-4 border-t border-ds-line pt-4">
+          <input v-model="offers" type="checkbox" :aria-describedby="offers && !phone.trim() ? 'offers-number' : undefined">
+          <span>{{ OFFERS_AT_BOOKING }}</span>
+        </label>
+        <p v-if="offers && !phone.trim()" id="offers-number" class="mt-1 pl-8 text-[0.8125rem]">Add your WhatsApp number above, or I have nowhere to send them.</p>
+        <p class="mt-2 pl-8 text-[0.8125rem] text-ds-ink-muted">What I keep is in the <a href="/privacy" target="_blank" class="font-semibold underline underline-offset-2">privacy notice</a>.</p>
         <p v-if="problem" class="mt-3 text-sm font-semibold text-ds-danger" role="alert">{{ problem }}</p>
         <p v-if="state === 'offline'" class="mt-3 text-sm" role="alert">No signal, so nothing was booked or paid. <b>Try again</b> sends the same booking, so you can't book twice.</p>
         <p v-if="staff" class="mt-3 rounded-ds-m bg-ds-surface-muted p-2.5 text-[0.8125rem]">Staff test: booking isn't open to guests yet. You can book because you're signed in as a sys-admin.</p>

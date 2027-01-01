@@ -6,7 +6,7 @@
  * D27; the API checks again). The phone or email typed here never goes into
  * the address bar or the browser's history. docs/manual/19-reports-and-guest-data.md
  */
-interface GuestBooking { code: string, host: string, theme: string, date: string, nights: number | null, guests: number, status: string, contactName: string, contactPhone: string | null, contactEmail: string | null, termsAcceptedAt: string | null, termsVersion: string | null, createdVia: string, createdAt: string, totalPesewas: number | null, organiser: boolean, live: boolean }
+interface GuestBooking { code: string, host: string, theme: string, date: string, nights: number | null, guests: number, status: string, contactName: string, contactPhone: string | null, contactEmail: string | null, termsAcceptedAt: string | null, termsVersion: string | null, /** What they said about offers as they booked (#1331); null: not asked */ offersAgreed: boolean | null, offersAt: string | null, createdVia: string, createdAt: string, totalPesewas: number | null, organiser: boolean, live: boolean }
 interface Signup { theme: string, name: string | null, phone: string | null, email: string | null, consentAt: string, consentOffers: boolean, consentWording: string | null, consentVersion: string | null, source: string | null, createdAt: string }
 /** A shared trip plan they joined (#515, D231): never its link code */
 interface Plan { theme: string, date: string, firstName: string, role: string, joinedAt: string, comments: number, albumItems: number, live: boolean }
@@ -187,7 +187,7 @@ async function forget() {
           <li v-for="b in found.bookings" :key="b.code" class="flex flex-wrap justify-between gap-2 p-3">
             <span class="min-w-0">
               <span class="font-medium text-highlighted">{{ b.code }}</span> · {{ b.host }} · {{ b.theme }} · {{ b.date }} · {{ b.status }}<span v-if="b.live" class="font-medium text-warning"> · still to come</span>
-              <span class="block text-xs text-muted">{{ b.organiser ? `${b.contactName} · ${b.contactPhone ?? ''} ${b.contactEmail ?? ''} · terms agreed ${b.termsAcceptedAt ? `${b.termsAcceptedAt.slice(0, 10)}, ${b.termsVersion ?? 'version not recorded'}` : 'not yet'}` : 'As a payer on someone else\'s booking: only their own payer details and payments are theirs' }}</span>
+              <span class="block text-xs text-muted">{{ b.organiser ? `${b.contactName} · ${b.contactPhone ?? ''} ${b.contactEmail ?? ''} · terms agreed ${b.termsAcceptedAt ? `${b.termsAcceptedAt.slice(0, 10)}, ${b.termsVersion ?? 'version not recorded'}` : 'not yet'}${b.offersAgreed == null ? '' : ` · ${b.offersAgreed ? 'yes' : 'no'} to offers ${b.offersAt?.slice(0, 10) ?? ''}`}` : 'As a payer on someone else\'s booking: only their own payer details and payments are theirs' }}</span>
             </span>
           </li>
         </ul>

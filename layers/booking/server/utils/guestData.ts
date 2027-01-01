@@ -57,9 +57,12 @@ export function guestKey(q: string): { phone: string } | { email: string } | nul
 const NOT_RECORDED = 'not recorded (made before wording versions were kept, #439)'
 
 /** The fields the monthly retention job lists in its audit entry (D134), as before #515: shared trip plans forget themselves System's days after the trip (D160, #664) */
-export const RETENTION_FIELDS = ['booking.contact_name (to "Forgotten guest")', 'booking.contact_phone', 'booking.contact_email', 'booking.quote_note', 'booking.request_hash (made from the contact)', 'booking_line.arrival\'s flight number (an airport pick-up\'s, #540)', 'gate (where their car fetches them, with its words and photo, #1307)', 'stay_order.note (what they wrote on orders in their flat, #66)', 'booking_note.body (what they asked their host for in the planner, #865)', 'trip_rating.words (what they said about each stop, off its page too; the stars stay, #742)', 'review_reply.message (what we wrote back to them, and in its approval, #1098)', 'around_person.first_name and what they were up for, with their tables, asks and chats (#935, #982)', 'booking_payer.name, phone and email (theirs only)', 'interest_signup.name', 'interest_signup.phone', 'interest_signup.email', 'push_subscription.endpoint and keys (ended)', 'gift_card.send_to, recipient_name, from_name and note (the card keeps working)']
+export const RETENTION_FIELDS = ['booking.contact_name (to "Forgotten guest")', 'booking.contact_phone', 'booking.contact_email', 'booking.quote_note', 'booking.request_hash (made from the contact)', 'booking.offers_agreed (what they said about offers as they booked), its day and its words (#1331)', 'booking_line.arrival\'s flight number (an airport pick-up\'s, #540)', 'gate (where their car fetches them, with its words and photo, #1307)', 'stay_order.note (what they wrote on orders in their flat, #66)', 'booking_note.body (what they asked their host for in the planner, #865)', 'trip_rating.words (what they said about each stop, off its page too; the stars stay, #742)', 'review_reply.message (what we wrote back to them, and in its approval, #1098)', 'around_person.first_name and what they were up for, with their tables, asks and chats (#935, #982)', 'booking_payer.name, phone and email (theirs only)', 'interest_signup.name', 'interest_signup.phone', 'interest_signup.email', 'push_subscription.endpoint and keys (ended)', 'gift_card.send_to, recipient_name, from_name and note (the card keeps working)']
 /** The fields forgetting on request clears, for the audit entry and the page */
 export const FORGOTTEN_FIELDS = [...RETENTION_FIELDS, 'group_member.first_name (to "Guest"), phone, link key and flights (shared trip plans, #515, #644)', 'group_comment.body (their comments, emptied)', 'group_traveller.first_name (to "Guest") and note (their own place on the list; the stops they skip stay, so the plan\'s prices don\'t change)', 'group_ask (their requests to join shared plans, deleted; a no before the trip keeps only the number\'s keyed hash, #1130)', 'group_plan.wishes (the ones they wrote for the host on a shared plan, #868)', 'the photos and clips they added to their trips\' albums (destroyed with both stored copies, #589), with their album member, hearts, album keys and anniversary push address', 'tip_spotter.contact, credit_name and payee (places they told us of; the tips stay, and a reward not given yet lapses, #1110)', 'group_plan.surprise (the first name, teaser, what to wear and clues the organisers wrote for them), surprise_code and surprise_phone_key, when the plan was a surprise for them (#604): their link stops, as when organisers turn the surprise off']
+
+/** What a booking kept of the box for offers (#1331): an answer with nobody's number beside it says nothing */
+const FORGET_OFFERS = { offersAgreed: null, offersAt: null, offersWording: null, offersVersion: null }
 
 /** With Trip days' setting on, forgetting also clears these in the same go (#1292, D519) */
 export const INCIDENT_FIELDS = 'trip_incident_event.words, trip_incident.outcome and its message (what our team typed about anything that went wrong on their trips, #1292)'
@@ -91,6 +94,10 @@ async function matches(key: Key) {
     contactEmail: booking.contactEmail,
     termsAcceptedAt: booking.termsAcceptedAt,
     termsVersion: booking.termsVersion,
+    offersAgreed: booking.offersAgreed,
+    offersAt: booking.offersAt,
+    offersWording: booking.offersWording,
+    offersVersion: booking.offersVersion,
     createdVia: booking.createdVia,
     createdAt: booking.createdAt,
     totalPesewas: booking.totalPesewas,
@@ -149,7 +156,7 @@ async function matches(key: Key) {
     // Someone else's booking: the organiser's details and the terms they agreed are not this person's
     const contact = isOrganiser
       ? { contactName: b.contactName, contactPhone: b.contactPhone, contactEmail: b.contactEmail, termsAcceptedAt: b.termsAcceptedAt, termsVersion: b.termsVersion }
-      : { contactName: null, contactPhone: null, contactEmail: null, termsAcceptedAt: null, termsVersion: null }
+      : { contactName: null, contactPhone: null, contactEmail: null, termsAcceptedAt: null, termsVersion: null, offersAgreed: null, offersAt: null, offersWording: null, offersVersion: null }
     return { ...b, ...contact, organiser: isOrganiser, payerIds: b.payerIds ?? [], live: (LIVE.includes(b.status) && b.lastDay >= today) || Boolean(b.refundPending) }
   })
   // The other phone numbers and emails on their own bookings and sign-ups: they may need forgetting too
@@ -276,7 +283,9 @@ export async function exportGuest(q: string, by: string) {
         status: b.status,
         madeAt: b.createdAt,
         role: b.organiser ? 'organiser' : 'a payer on someone else\'s booking',
-        ...(b.organiser ? { contactName: b.contactName, contactPhone: b.contactPhone, contactEmail: b.contactEmail, termsAgreedAt: b.termsAcceptedAt, termsVersion: b.termsAcceptedAt ? (b.termsVersion ?? NOT_RECORDED) : null } : {}),
+        ...(b.organiser ? { contactName: b.contactName, contactPhone: b.contactPhone, contactEmail: b.contactEmail, termsAgreedAt: b.termsAcceptedAt, termsVersion: b.termsAcceptedAt ? (b.termsVersion ?? NOT_RECORDED) : null,
+          // What they said to the box for offers as they booked (#1331); null when they weren't asked
+          offers: b.offersAgreed == null ? null : { agreed: b.offersAgreed, at: b.offersAt, words: b.offersWording ?? NOT_RECORDED, version: b.offersVersion ?? NOT_RECORDED } } : {}),
         // An airport pick-up's flight, landing time and who was on it (#540): on their own bookings only
         stops: lines.filter(l => l.bookingId === b.id).map(({ bookingId: _b, arrival, ...l }) => b.organiser && arrival ? { ...l, arrival } : l),
         // What they asked their host for in the planner (#865), on their own bookings only
@@ -414,7 +423,7 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
   await getAdminDB().transaction(async (tx) => {
     if (clears) await lockIncidentsOf(tx, own)
     if (own.length) {
-      await tx.update(booking).set({ contactName: 'Forgotten guest', contactPhone: null, contactEmail: null, quoteNote: null, requestHash: 'forgotten', forgottenAt: now }).where(inArray(booking.id, own))
+      await tx.update(booking).set({ contactName: 'Forgotten guest', contactPhone: null, contactEmail: null, quoteNote: null, requestHash: 'forgotten', ...FORGET_OFFERS, forgottenAt: now }).where(inArray(booking.id, own))
       // Staff notes may name them (#379, D147): the words go, the row and who wrote it stay
       await tx.update(bookingNote).set({ body: 'Cleared when the guest asked to be forgotten.' }).where(inArray(bookingNote.bookingId, own))
       // An airport pick-up's flight number (#540): the landing time and counts stay with the line
@@ -595,7 +604,7 @@ export async function retentionSweep(opts: { today?: string, dryRun?: boolean } 
       const own = ids('booking')
       if (clears) await lockIncidentsOf(tx, own)
       if (own.length) {
-        await tx.update(booking).set({ contactName: 'Forgotten guest', contactPhone: null, contactEmail: null, quoteNote: null, requestHash: 'forgotten', forgottenAt: at }).where(inArray(booking.id, own))
+        await tx.update(booking).set({ contactName: 'Forgotten guest', contactPhone: null, contactEmail: null, quoteNote: null, requestHash: 'forgotten', ...FORGET_OFFERS, forgottenAt: at }).where(inArray(booking.id, own))
         await tx.update(bookingLine).set({ arrival: sql`${bookingLine.arrival} - 'flight'` }).where(and(inArray(bookingLine.bookingId, own), isNotNull(bookingLine.arrival)))
         await tx.update(stayOrder).set({ note: null }).where(inArray(stayOrder.bookingId, own))
         await forgetGates(tx, own)

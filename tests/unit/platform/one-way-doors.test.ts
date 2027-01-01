@@ -1041,7 +1041,10 @@ describe('come-back messages go only to guests who agreed to offers (#1099)', ()
 
   it('one query picks them, and it always asks for the last yes: offers ticked, dated, from that number, not forgotten', () => {
     const picks = fn(due, 'agreedAndDue')
-    expect(picks).toMatch(/join lateral \(select s\.consent_offers, s\.consent_at, s\.consent_wording from interest_signup s\n\s+where s\.phone = b\.contact_phone and s\.forgotten_at is null and s\.consent_at <= [^\n]*\n\s+order by s\.consent_at desc, s\.id desc limit 1\) yes on yes\.consent_offers and yes\.consent_at is not null/)
+    // Two places they say it, a list and the Book sheet (#1331, D542), each by this very number and not forgotten; the latest of both, and a no wins a tie
+    expect(picks).toMatch(/from interest_signup s\n\s+where s\.phone = b\.contact_phone and s\.forgotten_at is null and s\.consent_at is not null\n\s+union all\n/)
+    expect(picks).toMatch(/from booking o\n\s+where o\.contact_phone = b\.contact_phone and o\.forgotten_at is null and o\.offers_agreed is not null\) a\n\s+where a\.at <= [^\n]* order by a\.at desc, a\.agreed, a\.id desc limit 1\) yes on yes\.agreed\n/)
+    expect(picks.match(/union all/g)).toHaveLength(1)
     expect(picks).toMatch(/b\.forgotten_at is null/)
     expect(picks).toMatch(/b\.theme_slug not in \(\$\{listOf\(QUIET_OCCASIONS\)\}\)/)
     expect(picks).toMatch(/return rows\.filter\(x => agreedToWhatsApp\(x\.agreed\)\)/)
@@ -1049,6 +1052,19 @@ describe('come-back messages go only to guests who agreed to offers (#1099)', ()
     expect(due.match(/from booking b\b/g)).toHaveLength(1)
     expect(send).not.toMatch(/from booking\b|interest_signup|contact_phone/)
     expect(fn(due, 'comeBacksDue')).toMatch(/await agreedAndDue\(key, now\)[\s\S]*saidNoToUs\(\[\.\.\.people\.keys\(\)\]\)[\s\S]*!no\.has\(d\.personHash\) && !told\.has\(d\.personHash\)/)
+  })
+
+  it('the Book sheet\'s box is the guest\'s own, starts empty and is never needed to book (#1331, D542)', () => {
+    const sheet = readFileSync(join(root, 'layers/booking/app/components/BookSheet.vue'), 'utf8')
+    expect(sheet).toMatch(/const offers = ref\(false\)/)
+    expect(sheet.match(/offers\.value/g)).toHaveLength(1)
+    expect(sheet.slice(sheet.indexOf('async function submit()'), sheet.indexOf('const trip = {'))).not.toMatch(/offers/)
+    const submit = readFileSync(join(root, 'layers/booking/server/utils/submitBooking.ts'), 'utf8')
+    expect(submit).toMatch(/offers: z\.object\([^\n]*\)\.optional\(\)/)
+    expect(submit).toMatch(/if \(!offers \|\| via !== 'guest' \|\| !phone\) return null/)
+    // Nothing else on the server writes an answer or reads one: not a host's or a partner's route
+    const named = all.filter(f => /offersAgreed|offers_agreed/.test(f.text)).map(f => f.file.replaceAll('\\', '/').replace(/^.*?(?=layers\/|server\/|app\/)/, '')).sort()
+    expect(named).toEqual(['layers/booking/server/utils/guestData.ts', 'layers/booking/server/utils/submitBooking.ts', 'layers/messaging/server/utils/comeBackDue.ts', 'server/database/schema/booking.ts'])
   })
 
   it('one line sends, to the number that query gave, looked at again just before', () => {
