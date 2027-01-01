@@ -1,13 +1,14 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 import { generateRuntimeConfig } from './server/utils/runtimeConfig'
 import { resolve } from 'path'
-import { inGuestChunk } from './guest-chunk'
+import { GUEST_GROUPS, guestGroup, staffPreloads } from './guest-chunk'
 import { pwaOff, pwaOptions } from './pwa-options'
 import { siteBrand } from './layers/themes/shared/utils/siteBrand'
 import VueI18nPlugin from '@intlify/unplugin-vue-i18n/vite'
 
 // The platform's brand as the build sees it (#870, D355): the manifest and the iPhone's icon label are fixed at build time
 const brand = siteBrand()
+const preloads = staffPreloads()
 
 export default defineNuxtConfig({
   compatibilityDate: '2025-07-15',
@@ -128,12 +129,14 @@ export default defineNuxtConfig({
       allowedHosts: ['.loca.lt',
       '.ngrok-free.dev', 'localhost']
     },
-    // Fewer, larger chunks on the first page (#115, #827): what every guest page downloads comes as one file, not two dozen
+    // Fewer, larger chunks on the first page (#115, #827, #1081): what guest pages share comes as three files, not five dozen
     // pieces of a kilobyte. Rolldown splits a module that several files use into a file of its own, and ignores Rollup's
     // `experimentalMinChunkSize`. The list is `guest-chunk.ts`; `docs/code/30-quality-gates.md` says how to see it
     $client: {
+      plugins: [preloads.plugin],
       build: {
-        rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'guest', test: inGuestChunk }] } } }
+        modulePreload: { resolveDependencies: preloads.resolveDependencies },
+        rolldownOptions: { output: { codeSplitting: { groups: Object.keys(GUEST_GROUPS).map((name, n) => ({ name, priority: 10 - n, test: (id: string) => guestGroup(id) === name })) } } }
       }
     },
     // Back-office text (D58): vue-i18n runs only inside BackofficeShell, never on guest pages.
