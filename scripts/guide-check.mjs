@@ -21,6 +21,8 @@
  * - on sale: one message each, to who asked before, never twice, none after
  *   STOP or forgetting; then its page says Book, and it joins the public API;
  * - a number asked about, copied and forgotten as any guest's (R35);
+ * - with no signal: the guide from the phone and how old it is, the map that
+ *   can't come, and an ask kept on the phone that goes by itself;
  * - the way in, the map, the sheets and the office card in a real browser,
  *   with axe at two sizes; no number, email or name in the log or an event.
  *
@@ -103,6 +105,7 @@ const made = { entries: [], areas: [], products: [], users: [], prospects: [] }
 const A = '/api/admin/atlas', G = '/api/admin/guide'
 let ip = 0
 const guest = (method, path, body) => anon(method, path, body, `10.151.${Math.floor(ip / 250)}.${ip++ % 250 + 1}`)
+const settle = ms => new Promise(r => setTimeout(r, ms))
 const setRules = (group, change) => withTwoStep(db, adminEmail, async () => {
   const now = (await admin('GET', `/api/admin/rules/${group}`)).json
   const r = await admin('PUT', `/api/admin/rules/${group}`, { settings: { ...now.settings, ...change }, reason: `Guide check ${s}`, basedOn: now.updatedAt })
@@ -354,8 +357,42 @@ try {
     check(!bad1.length, `no error in the page (${bad1.join('; ') || 'none'})`)
     await ctx.close()
   }
+
+  console.log('== with no signal')
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', extraHTTPHeaders: { 'x-forwarded-for': '10.154.0.1' } })
+    const p1 = await ctx.newPage()
+    await p1.goto(`${H}/guide/${secondSlug}`, { waitUntil: 'networkidle' })
+    await p1.evaluate(() => navigator.serviceWorker.ready.then(() => true))
+    await p1.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 20_000 }).catch(() => {})
+    await p1.reload({ waitUntil: 'networkidle' })
+    await p1.goto(`${H}/guide/in/${areaSlug}`, { waitUntil: 'networkidle' })
+    await ctx.setOffline(true)
+    await p1.goto(`${H}/guide/in/${areaSlug}`)
+    await p1.getByText(/No signal\. This is the guide as I had it at \d{1,2}:\d\d (this|yesterday|on)/).waitFor({ timeout: 15_000 })
+    check(await p1.getByText('I need a signal to check a day and book it.').isVisible() && await p1.getByText('I keep your number on this phone and send it later.').isVisible(), 'the guide opens from the phone, says how old it is, and what needs a signal')
+    if (SHOTS) await p1.screenshot({ path: `${SHOTS}/guide-offline-phone.png`, fullPage: true })
+    await p1.getByRole('button', { name: /on the map/ }).click()
+    await p1.getByText('The map didn\'t load').waitFor()
+    check(await p1.getByText('The same places, town by town').isVisible(), 'a map that can\'t come says so, with the same places by town')
+    if (SHOTS) await p1.screenshot({ path: `${SHOTS}/guide-no-map-phone.png`, fullPage: true })
+    await p1.goto(`${H}/guide/${secondSlug}`)
+    await p1.getByRole('button', { name: 'Tell me when' }).click()
+    await p1.getByRole('button', { name: 'Use email instead' }).click()
+    await p1.getByLabel('Your email').fill(`guide-later-${s}@example.test`)
+    await p1.locator('#guide-tell input[type=checkbox]').check()
+    await p1.locator('button[form=guide-tell]').click()
+    await p1.getByText('No signal, so I\'ve kept it on this phone').waitFor({ timeout: 20_000 })
+    if (SHOTS) await p1.screenshot({ path: `${SHOTS}/guide-kept-phone.png` })
+    const sent = Date.now()
+    await settle(3000)
+    await ctx.setOffline(false)
+    const kept = await waitFor(async () => (await waits(secondSlug)).find(x => x.email === `guide-later-${s}@example.test`), Boolean, { ceilingMs: 60_000 })
+    check(kept && Math.abs(new Date(kept.consent_at).getTime() - sent) < 30_000, `one sent with no signal waits on the phone and goes by itself, with the time they agreed (${kept?.consent_at?.toISOString() ?? 'never came'})`)
+    await ctx.close()
+  }
   o = await office(second)
-  check(o.asked === 2, `and both of those are counted (${o.asked})`)
+  check(o.asked === 3, `and all three are counted (${o.asked})`)
 
   const out = readFileSync(LOG, 'utf8').slice(logFrom)
   const all = await q('SELECT a::text AS x FROM activity_event a WHERE at >= $1', [started])
