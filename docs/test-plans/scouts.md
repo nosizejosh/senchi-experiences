@@ -329,6 +329,25 @@ First, as a sys-admin: put yourself on the duty roster in **Trip days**, with a 
 
 **Expected:** 1: there is no choice for Safety; the line above says it always calls whoever is on duty. Saving needs two-step sign-in. 2: safety, guests' and partners' reports, and no reports about our site.
 
+### E6. The week in groups, and the desk off · 5 min · sysadmin
+**Steps:**
+1. Open **From the field** and look for **What came up this week**.
+2. In **System → Scouts**, in **Field reports and check-ins**, set **Sort the week's reports by what they are about** to **On**, with a reason.
+3. From scout mode send two reports about **A partner** and one about **Our site or app**, each with a note, and one about **A guest**.
+4. Back in **From the field** tap **Sort the last 7 days**, with the Supply desk off in **System → AI desks**. Wait a minute.
+5. Look in **System → AI desks**, on the Supply desk's card.
+
+**Expected:** 1: it isn't there. 4: "The Supply desk couldn't sort them. It is switched off." Your three are under **Not sorted**, and the guest's is under **Not read by AI**. 5: a task, "Sort the week's field reports by what they are about".
+
+### E7. The week in groups, sorted · 5 min · sysadmin
+**Steps:**
+1. Once the Supply desk's tests have passed and it is on: in **From the field** tap **Sort again**, after E6's reports. Wait a minute.
+2. Tap a report in a group.
+3. Tap **I've read it**, then **Show it**.
+4. Look at the page as somebody on duty who isn't a sys-admin.
+
+**Expected:** 1: groups with a short heading each, and the number of reports in them. Two reports about the same trouble are together; no heading has a name or a price. The guest's report is under **Not read by AI**. 2: the page goes to that report. 3: "Read by" and your name, and the groups fold away; then they are back. 4: there is no **What came up this week**.
+
 ## F. System → Scouts' pay
 
 Needs a scout with two packs waiting for their call (C1), and two-step sign-in on your own account. Staging uses test keys: no money moves.

@@ -174,5 +174,6 @@ Off until you switch them on, in the **Field reports and check-ins** card. Set t
 - **Who has which field reports** says who is emailed about a guest, a partner or our site: whoever is on duty, the platform's owner or another sys-admin. Safety always goes to whoever is on duty.
 - **How long there is to answer** is a setting for each: 15 minutes for safety, 30 for right now, 4 hours for today and 48 for when you can, by default.
 - **Where a scout was,** where they said they were going and their number go after 30 days by default. What they wrote goes 12 months after a report is closed.
+- **Sort the week's reports by what they are about** has the Supply desk (AI) put them in groups each Monday. Off by default. It reads what was written about partners and our site from then on, never a report about a guest or safety.
 
 Ask each scout to check in every day they go out, where there is signal. What they report is in **Trip days → [From the field](82-trip-days.md#from-the-field)**.
