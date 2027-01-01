@@ -1,6 +1,6 @@
 {
-  "id": "f7f69239-c362-4774-831c-8ecd97224cc4",
-  "prevId": "056ae275-bbef-4ed9-9cae-f53afc36ab5c",
+  "id": "3f73a9c4-133e-41cd-a441-07ce40f59d58",
+  "prevId": "9dd8f663-b21d-4ba6-83d0-ea4a462a3dd2",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3606,18 +3606,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "home_area": {
-          "name": "home_area",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reach": {
-          "name": "reach",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "licence": {
           "name": "licence",
           "type": "text",
@@ -3773,10 +3761,6 @@
         "org_application_business_check": {
           "name": "org_application_business_check",
           "value": "\"org_application\".\"business_type\" is null or \"org_application\".\"business_type\" in ('person', 'registered')"
-        },
-        "org_application_reach_check": {
-          "name": "org_application_reach_check",
-          "value": "\"org_application\".\"reach\" is null or \"org_application\".\"reach\" in ('town', 'region', 'anywhere')"
         },
         "org_application_licence_check": {
           "name": "org_application_licence_check",
@@ -19468,7 +19452,13 @@
           "name": "group_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "ticket_id": {
+          "name": "ticket_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "product_id": {
           "name": "product_id",
@@ -19543,6 +19533,12 @@
           "notNull": true,
           "default": 1
         },
+        "clips_shared": {
+          "name": "clips_shared",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "stopped_at": {
           "name": "stopped_at",
           "type": "timestamp with time zone",
@@ -19606,6 +19602,22 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "hunt_one_a_ticket": {
+          "name": "hunt_one_a_ticket",
+          "columns": [
+            {
+              "expression": "ticket_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"hunt\".\"ticket_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -19620,6 +19632,19 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "hunt_ticket_id_hunt_ticket_id_fk": {
+          "name": "hunt_ticket_id_hunt_ticket_id_fk",
+          "tableFrom": "hunt",
+          "tableTo": "hunt_ticket",
+          "columnsFrom": [
+            "ticket_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
           "onUpdate": "no action"
         },
         "hunt_product_id_product_id_fk": {
@@ -19653,6 +19678,10 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "hunt_for_one_check": {
+          "name": "hunt_for_one_check",
+          "value": "(\"hunt\".\"group_id\" is null) <> (\"hunt\".\"ticket_id\" is null)"
+        },
         "hunt_times_check": {
           "name": "hunt_times_check",
           "value": "\"hunt\".\"ends_at\" > \"hunt\".\"starts_at\""
@@ -19804,7 +19833,37 @@
           "name": "member_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "booking_id": {
+          "name": "booking_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "first_name": {
+          "name": "first_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "adult_at": {
+          "name": "adult_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "adult_version": {
+          "name": "adult_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "ready_at": {
           "name": "ready_at",
@@ -19838,6 +19897,37 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "hunt_player_booking_idx": {
+          "name": "hunt_player_booking_idx",
+          "columns": [
+            {
+              "expression": "booking_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "hunt_player_token_unique": {
+          "name": "hunt_player_token_unique",
+          "columns": [
+            {
+              "expression": "token_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"hunt_player\".\"token_hash\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -19882,6 +19972,19 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        },
+        "hunt_player_booking_id_booking_id_fk": {
+          "name": "hunt_player_booking_id_booking_id_fk",
+          "tableFrom": "hunt_player",
+          "tableTo": "booking",
+          "columnsFrom": [
+            "booking_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -19897,6 +20000,18 @@
       },
       "policies": {},
       "checkConstraints": {
+        "hunt_player_who_check": {
+          "name": "hunt_player_who_check",
+          "value": "(\"hunt_player\".\"member_id\" is null) <> (\"hunt_player\".\"booking_id\" is null)"
+        },
+        "hunt_player_adult_check": {
+          "name": "hunt_player_adult_check",
+          "value": "(\"hunt_player\".\"adult_at\" is null) = (\"hunt_player\".\"adult_version\" is null) and (\"hunt_player\".\"adult_at\" is not null or (\"hunt_player\".\"first_name\" is null and \"hunt_player\".\"token_hash\" is null and (\"hunt_player\".\"booking_id\" is null or \"hunt_player\".\"ready_at\" is null)))"
+        },
+        "hunt_player_name_check": {
+          "name": "hunt_player_name_check",
+          "value": "\"hunt_player\".\"first_name\" is null or char_length(\"hunt_player\".\"first_name\") between 1 and 40"
+        },
         "hunt_player_ready_check": {
           "name": "hunt_player_ready_check",
           "value": "(\"hunt_player\".\"ready_at\" is null) = (\"hunt_player\".\"safety_version\" is null)"
@@ -20063,6 +20178,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "prize": {
+          "name": "prize",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "rules": {
           "name": "rules",
           "type": "jsonb",
@@ -20077,6 +20198,12 @@
         },
         "decided_at": {
           "name": "decided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "going_told_at": {
+          "name": "going_told_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -20281,6 +20408,12 @@
         },
         "done_at": {
           "name": "done_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "asked_back_at": {
+          "name": "asked_back_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

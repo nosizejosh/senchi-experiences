@@ -297,7 +297,7 @@ try {
   check((await flip(true)).status === 403, 'switching it on needs two-step sign-in')
   await twoStep(true)
   check((await flip(true)).status === 200, 'switched on, with a reason')
-  check((await putOn({ places: ['receipt'] })).status === 422 && (await putOn({ places: ['lobby'] })).status === 422, 'a place that isn\'t one, or whose screen isn\'t drawn, is refused')
+  check((await putOn({ places: ['receipt'] })).status === 422 && (await putOn({ places: [] })).status === 422, 'a place that isn\'t one is refused, and so is none')
   r = await putOn()
   const on = r.json?.id
   check(r.status === 200 && (await putOn()).status === 409, `one sponsor a hunt (${r.status})`)
