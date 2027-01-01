@@ -55,7 +55,7 @@ The policies live in the repository, in `seeds/policy-presets.json`, not in the 
 1. Ask Claude Code in the Senchi project, for example: "Make the Standard policy a 40% deposit with the balance 10 days before." Claude changes `depositPercent` and `balanceDaysBefore`, and the guest wording under `wording.payment` with them. Claude also updates this page, the worked examples and the test, then opens a pull request.
    - To do it yourself instead: on GitHub, open `seeds/policy-presets.json` on a new branch, click the pencil, edit the two numbers and the sentence, and open a pull request into `develop`.
 2. CI's docs guard requires a `docs/` change with any seed change, so add a dated line to `docs/decisions.md` saying what changed and why.
-3. Merge into `develop`. Because a file under `seeds/` changed, the Migrate workflow (`.github/workflows/migrate.yml`) re-runs the seed script, which updates the policy in the database by its slug. No one runs anything by hand.
+3. Merge into `develop`. Then load it: on GitHub, **Actions** → **Migrate database** → **Run workflow**, on `develop` (and on `master` after the release that carries it). That runs the seed script, which updates the policy in the database by its slug. Without it, the change waits for the next merge that has a database migration.
 4. Check: open the planner for an occasion on that policy. The "What happens when you book" line shows the new split.
 
 To move an occasion to a different policy, change its `policyPreset` in `seeds/themes.json` the same way.
