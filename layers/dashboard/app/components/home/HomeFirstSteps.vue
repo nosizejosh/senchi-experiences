@@ -6,16 +6,18 @@
  * (#1120, `cars`), whose work is with 82Brands alone
  */
 const props = defineProps<{ slug: string, partner?: boolean, cars?: boolean }>()
-const { data } = await useFetch<{ products?: { status: string }[], listings?: unknown[], cars?: { goes: { ok: boolean }, papers: { state: string }[] }[], needed?: string[] }>(() => props.cars ? `/api/org/vehicles?slug=${props.slug}` : props.partner ? `/api/partner/${props.slug}/listings` : `/api/host/${props.slug}/products`, { lazy: true })
+const { data } = await useFetch<{ products?: { status: string }[], listings?: unknown[], cars?: { papers: { kind: string, state: string, expiresOn: string }[] }[], needed?: string[], today?: string }>(() => props.cars ? `/api/org/vehicles?slug=${props.slug}` : props.partner ? `/api/partner/${props.slug}/listings` : `/api/host/${props.slug}/products`, { lazy: true })
 const started = computed(() => !!data.value && (data.value.products?.length ?? 0) + (data.value.listings?.length ?? 0) > 0)
 const at = (path: string) => `/admin/${props.slug}/${path}`
-/** Every paper a car needs is in, whether we have read it yet or not */
-const papersIn = computed(() => !!data.value?.cars?.length && data.value.cars.every(c => c.papers.filter(p => p.state !== 'refused').length >= (data.value!.needed?.length ?? 0)))
+/** Every car has each paper it needs in, in date and not sent back, whether we have read it yet or not */
+const papersIn = computed(() => !!data.value?.cars?.length && data.value.cars.every(c => data.value!.needed!.every(k => c.papers.some(p => p.kind === k && p.state !== 'refused' && p.expiresOn >= data.value!.today!))))
+/** Two-step sign-in, and where they are paid: what is done is said so (#1120) */
+const { data: paid } = await useFetch<{ set: boolean, on: boolean, twoStep: boolean }>(() => `/api/partner/${props.slug}/payout-details`, { lazy: true, immediate: !!props.cars })
 const steps = computed(() => props.cars
   ? [
-      { done: papersIn.value, title: 'Add each car\'s papers', text: 'Its insurance and roadworthy certificate. A car can go as soon as we\'ve checked both.', to: at('cars'), label: 'Open Your cars' },
-      { done: false, title: 'Turn on two-step sign-in', text: 'You\'ll need it to say where we pay you.', to: at('settings/security'), label: 'Open Security' },
-      { done: false, title: 'Say where we pay you', text: 'Under Your money, once payouts are open. Until then we ask you.', to: at('partner/money'), label: 'Open Your money' }
+      { done: papersIn.value, title: 'Add each car\'s papers', text: 'A car can go once we\'ve checked its papers. Your cars says which ones each needs.', to: at('cars'), label: 'Open Your cars' },
+      { done: !!paid.value?.twoStep, title: 'Turn on two-step sign-in', text: 'You\'ll need it to say where we pay you.', to: at('settings/security'), label: 'Open Security' },
+      { done: !!paid.value?.set, title: 'Say where we pay you', text: 'Under Your money, once payouts are open. Until then we ask you.', to: at('partner/money'), label: 'Open Your money' }
     ]
   : props.partner
   ? [
@@ -28,7 +30,7 @@ const steps = computed(() => props.cars
       { done: false, title: 'Publish it', text: 'Its page lists what\'s still missing. Guests see it once you publish it.', to: at('help/catalogue'), label: 'How publishing works' },
       { done: false, title: 'Turn on two-step sign-in', text: 'You\'ll need it to cancel a booking or send a refund.', to: at('settings/security'), label: 'Open Security' }
     ])
-const show = computed(() => !!data.value && (props.cars ? !data.value.cars?.some(c => c.goes.ok) : !data.value.products?.some(p => p.status === 'published')))
+const show = computed(() => !!data.value && (props.cars ? !papersIn.value || (!!paid.value && (!paid.value.twoStep || (paid.value.on && !paid.value.set))) : !data.value.products?.some(p => p.status === 'published')))
 </script>
 
 <template>

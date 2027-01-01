@@ -215,7 +215,7 @@ const typeItems = computed(() => data.value?.types.map(t => ({ value: t.key, lab
     <template #body>
       <UAlert v-if="error" :color="error.statusCode === 404 ? 'neutral' : 'error'" variant="subtle" :title="error.statusCode === 404 ? 'That car isn\'t on your list' : 'Could not load this car'" :description="error.statusCode === 404 ? 'It may have been taken off.' : 'Reload the page to try again.'" />
       <div v-else-if="data" class="flex w-full max-w-xl flex-col gap-8 pb-10">
-        <FleetApplying v-if="data.applying" :slug="slug" :status="data.applying" />
+        <FleetApplying v-if="data.applying" :slug="slug" :status="data.applying" :can-edit="data.canEdit" :can-paper="data.canPaper" />
         <template v-if="car && now">
           <section class="flex flex-col items-start gap-2">
             <h1 class="text-lg font-semibold text-highlighted">

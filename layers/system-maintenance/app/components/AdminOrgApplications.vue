@@ -141,13 +141,14 @@ async function remove() {
             </h4>
             <FleetCarsToRead :cars="a.fleet.cars" :types="a.fleet.types" :day-fuel="a.fleet.dayFuel" />
           </section>
-          <FleetPapersToCheck :cars="a.fleet.cars" @answered="refresh()" />
         </template>
         <div class="flex flex-wrap gap-2">
           <UButton label="Approve" size="sm" @click="start(a, 'approve')" />
           <UButton label="Send back" size="sm" color="neutral" variant="outline" @click="start(a, 'changes')" />
           <UButton label="Decline" size="sm" color="neutral" variant="ghost" @click="start(a, 'decline')" />
         </div>
+        <!-- After the answer's buttons: thirty cars have sixty papers, and none stops a yes -->
+        <FleetPapersToCheck v-if="a.fleet" :cars="a.fleet.cars" @answered="refresh()" />
       </li>
     </ul>
     <div v-if="others.length" class="mt-4 border-t border-default pt-3">
@@ -169,7 +170,7 @@ async function remove() {
         <div class="flex flex-col gap-4">
           <template v-if="deciding?.action === 'approve'">
             <p class="text-sm">
-              {{ isCars ? `They become 82Brands' own partner, and ${deciding!.row.fleet?.cars.length === 1 ? 'their car gets' : `their ${deciding!.row.fleet?.cars.length} cars get`} your yes as you read them here. Each can go only once its insurance and roadworthy certificate are checked: here, or later in System → Cars for hire.` : isOrganiser ? 'Their page opens straight away, and they can open trips for anyone with the link to join. Every traveller pays their own share here. They become neither a host nor a partner, and see no net rates. Ring them and see their ID first: their page says you have.' : isCreator ? 'They write experiences and send them to the host you choose. It reads each one and tries it before guests can book, and they\'re paid from its payout list.' : 'They can publish what they sell straight away. 82Brands takes their guests\' money and pays them for their own stays and experiences: from the payout list once it is on for them (System → Hosts\' payouts), by hand until then. Agree the terms before you approve.' }}
+              {{ isCars ? `They become 82Brands' own partner, and ${deciding!.row.fleet?.cars.length === 1 ? 'their car gets' : `their ${deciding!.row.fleet?.cars.length} cars get`} your yes as you read them here. Each can go only once its papers are checked: here, or later in System → Cars for hire.` : isOrganiser ? 'Their page opens straight away, and they can open trips for anyone with the link to join. Every traveller pays their own share here. They become neither a host nor a partner, and see no net rates. Ring them and see their ID first: their page says you have.' : isCreator ? 'They write experiences and send them to the host you choose. It reads each one and tries it before guests can book, and they\'re paid from its payout list.' : 'They can publish what they sell straight away. 82Brands takes their guests\' money and pays them for their own stays and experiences: from the payout list once it is on for them (System → Hosts\' payouts), by hand until then. Agree the terms before you approve.' }}
             </p>
             <template v-if="isCreator">
               <UFormField label="The host they'll work with" name="host">

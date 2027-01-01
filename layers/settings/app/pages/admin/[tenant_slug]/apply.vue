@@ -44,6 +44,8 @@ const asFields = (): ApplicationFields => ({
   contactName: form.contactName.trim() || null,
   contactPhone: form.contactPhone.trim() || null
 })
+/** What a car owner is asked too: typed here, it is there when they choose that, and the other way round (#1120) */
+const shared = () => { const { contactName, contactPhone, area, businessType, registrationNumber } = asFields(); return { contactName, contactPhone, area, businessType, registrationNumber } }
 // What is missing shows once they try to send it, then keeps up as they type
 const tried = ref(false)
 const problems = computed(() => applicationProblems(asFields()))
@@ -123,11 +125,17 @@ async function send() {
               {{ data.decisionNote }}
             </p>
           </div>
+          <p v-if="isCars && !data.ridesOpen && data.status === 'submitted'" class="text-sm text-muted">
+            We aren't taking on car owners just now, so papers can't be added either.
+          </p>
           <p v-if="!data.canEdit && canEditApplication(data.status)" class="text-sm text-muted">
             Your owners and admins can fill this in and send it.
           </p>
         </section>
 
+        <p v-if="!isCars && editable && data.cars?.count" class="rounded-lg bg-elevated p-4 text-sm">
+          The {{ data.cars.count === 1 ? 'car' : `${data.cars.count} cars` }} you listed {{ data.cars.count === 1 ? 'stays' : 'stay' }} on your list. 82Brands reads {{ data.cars.count === 1 ? 'it' : 'them' }} only if you apply with <b>Cars for hire</b>.
+        </p>
         <UFormField v-if="!isCars || (editable && carStep === 'about')" name="kind">
           <URadioGroup v-model="form.kind" legend="What will you sell?" :disabled="!editable" :items="KIND_ITEMS" variant="card" size="lg" />
           <p class="mt-2 text-sm text-muted">
@@ -135,7 +143,7 @@ async function send() {
           </p>
         </UFormField>
 
-        <FleetApply v-if="isCars" v-model:step="carStep" :slug="slug" :application="data" @saved="x => { data = { ...data!, ...x }; if (x.status !== 'draft') refreshProfile() }" />
+        <FleetApply v-if="isCars" v-model:step="carStep" :slug="slug" :application="data" :typed="shared()" @typed="x => Object.assign(form, { ...x, businessType: x.businessType ?? undefined, contactName: x.contactName ?? '', contactPhone: x.contactPhone ?? '', area: x.area ?? '', registrationNumber: x.registrationNumber ?? '' })" @saved="x => { data = { ...data!, ...x }; if (x.status !== 'draft') refreshProfile() }" />
         <form v-else class="flex flex-col gap-5" @submit.prevent="send">
           <fieldset :disabled="!editable" class="flex flex-col gap-5">
             <UFormField :label="form.kind === 'creator' ? 'What do you guide, cook or make?' : 'What would you like to sell?'" name="about" :help="`At least ${ABOUT_MIN} characters. What guests do, how many at a time, and how long you've done it.`" :error="problem('about')">

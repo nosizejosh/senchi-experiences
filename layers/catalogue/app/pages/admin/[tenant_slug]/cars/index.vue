@@ -52,7 +52,7 @@ function close() {
       <p v-if="fileFailed" class="text-sm font-semibold text-error" role="alert">
         {{ fileFailed }}
       </p>
-      <FleetApplying v-if="data?.applying && !source" :slug="slug" :status="data.applying" />
+      <FleetApplying v-if="data?.applying && !source" :slug="slug" :status="data.applying" :can-edit="data.canEdit" :can-paper="data.canPaper" />
       <LazyFleetUpload v-if="data && source" ref="sheet" :key="source.n" :data="data" :slug="slug" :source="source" :refresh="refresh" @done="source = null" @another="upload" />
       <!-- Kept while a file is open over it, so what was typed in the sheet is there after -->
       <div v-if="data" v-show="!source" class="flex flex-col gap-8">
@@ -74,7 +74,8 @@ function close() {
           Your owners and admins can add cars.
         </p>
         </div>
-        <section v-else class="flex flex-col gap-3" aria-labelledby="yard">
+        <!-- Nothing of somebody who is applying can be chosen yet: their list and its papers come first -->
+        <section v-else-if="!data.applying" class="flex flex-col gap-3" aria-labelledby="yard">
           <div>
             <h2 id="yard" class="font-semibold text-highlighted">
               What guests can choose

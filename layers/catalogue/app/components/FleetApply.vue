@@ -8,9 +8,11 @@
 import { APPLICATION_LIMITS as MAX, REACH_WORDS, type ApplicationFields, type ApplicationStatus, type Reach } from '../../../shared/shared/utils/orgApplication'
 import type { CountryAreas } from '../../shared/utils/fleet'
 
-export interface CarApplication extends ApplicationFields { status: ApplicationStatus, submittedAt: string | null, decisionNote: string | null, canEdit: boolean, ridesOpen: boolean, areas: CountryAreas | null, cars: { count: number, unpriced: number, papersIn: number, papersNeeded: number } | null, problems: { field: string, message: string }[] }
-const props = defineProps<{ slug: string, application: CarApplication }>()
-const emit = defineEmits<{ saved: [CarApplication] }>()
+export interface CarApplication extends ApplicationFields { status: ApplicationStatus, submittedAt: string | null, decisionNote: string | null, canEdit: boolean, ridesOpen: boolean, areas: CountryAreas | null, cars: { count: number, unpriced: number, papersIn: number, papersNeeded: number, most: number } | null, problems: { field: string, message: string }[] }
+/** What they had typed in the other kinds' form before they chose this one */
+type Shared = Pick<ApplicationFields, 'contactName' | 'contactPhone' | 'area' | 'businessType' | 'registrationNumber'>
+const props = defineProps<{ slug: string, application: CarApplication, typed: Shared }>()
+const emit = defineEmits<{ saved: [CarApplication], typed: [Shared] }>()
 const a = computed(() => props.application)
 const editable = computed(() => a.value.canEdit && a.value.ridesOpen && canEditApplication(a.value.status))
 
@@ -26,51 +28,73 @@ function go(to: Step) {
 }
 
 // ---- About you, saved as they go
-const form = reactive({ contactName: a.value.contactName ?? '', contactPhone: a.value.contactPhone ?? '', area: a.value.area ?? '', homeArea: a.value.homeArea ?? undefined as string | undefined, reach: a.value.reach ?? undefined as Reach | undefined, businessType: a.value.businessType ?? undefined as 'person' | 'registered' | undefined, registrationNumber: a.value.registrationNumber ?? '' })
+type About = Shared & Pick<ApplicationFields, 'homeArea' | 'reach'>
+const KEYS = ['contactName', 'contactPhone', 'area', 'homeArea', 'reach', 'businessType', 'registrationNumber'] as const
+const from = { ...a.value, ...props.typed }
+const form = reactive({ contactName: from.contactName ?? '', contactPhone: from.contactPhone ?? '', area: from.area ?? '', homeArea: from.homeArea ?? undefined as string | undefined, reach: from.reach ?? undefined as Reach | undefined, businessType: from.businessType ?? undefined as 'person' | 'registered' | undefined, registrationNumber: from.registrationNumber ?? '' })
 const areaItems = computed(() => [...(a.value.areas?.cities ?? []), ...(a.value.areas?.regions ?? []).filter(r => !a.value.areas?.cities.includes(r))])
 const state = ref<'saved' | 'saving' | 'failed'>('saved')
 const failed = ref('')
+const now = (): About => ({ contactName: form.contactName.trim() || null, contactPhone: form.contactPhone.trim() || null, area: form.area.trim() || null, homeArea: form.homeArea ?? null, reach: form.reach ?? null, businessType: form.businessType ?? null, registrationNumber: form.businessType === 'registered' ? form.registrationNumber.trim() || null : null })
+const onServer = (x: ApplicationFields): About => ({ contactName: x.contactName, contactPhone: x.contactPhone, area: x.area, homeArea: x.homeArea, reach: x.reach, businessType: x.businessType, registrationNumber: x.registrationNumber })
+/** As the server last had it. Only what differs is sent, so a page left open on another phone never puts an older answer back (#868) */
+let kept = onServer(a.value)
+/** "Cars for hire" is the first thing they say, so it is kept before anything else is */
+let chosen = a.value.kind === 'rides'
+const unsaved = (): Partial<About> => { const n = now(); return Object.fromEntries(KEYS.filter(k => n[k] !== kept[k]).map(k => [k, n[k]])) }
+const behind = () => editable.value && (!chosen || Object.keys(unsaved()).length > 0)
 let due: ReturnType<typeof setTimeout> | undefined
-let sending: Promise<boolean> | null = null
-const asBody = () => ({ slug: props.slug, kind: 'rides', about: null, licence: null, licenceFileId: null, contactName: form.contactName.trim() || null, contactPhone: form.contactPhone.trim() || null, area: form.area.trim() || null, homeArea: form.homeArea ?? null, reach: form.reach ?? null, businessType: form.businessType ?? null, registrationNumber: form.registrationNumber.trim() || null })
-let kept = JSON.stringify(asBody())
-/** One at a time, and again for what was typed meanwhile, so an older answer never lands on a newer one */
-async function save(): Promise<boolean> {
+let running: Promise<boolean> | null = null
+/** One at a time, until nothing is left to send: whoever asks meanwhile waits for the same answer */
+function save(): Promise<boolean> {
   clearTimeout(due)
-  if (sending && !await sending) return false
-  const body = JSON.stringify(asBody())
-  if (body === kept && a.value.kind === 'rides') { state.value = 'saved'; return true }
-  state.value = 'saving'
-  failed.value = ''
-  sending = (async () => {
+  running ??= (async () => {
     try {
-      emit('saved', { ...a.value, ...await $fetch<CarApplication>('/api/org/application', { method: 'PUT', body: JSON.parse(body) }) })
-      kept = body
-      state.value = JSON.stringify(asBody()) === kept ? 'saved' : 'saving'
+      // Never more than it could be typing for: an answer that comes back another way isn't sent for ever
+      for (let i = 0; i < 50 && behind(); i++) {
+        state.value = 'saving'
+        const part = unsaved()
+        const before = now()
+        const x = await $fetch<CarApplication>('/api/org/application', { method: 'PUT', body: { slug: props.slug, kind: 'rides', ...part } })
+        chosen = true
+        kept = onServer(x)
+        // Answered elsewhere meanwhile, and not being typed here: it shows here too
+        const typing = now()
+        for (const k of KEYS) if (!(k in part) && typing[k] === before[k] && kept[k] !== typing[k]) Object.assign(form, { [k]: kept[k] ?? (['homeArea', 'reach', 'businessType'].includes(k) ? undefined : '') })
+        emit('saved', { ...a.value, ...x })
+      }
+      state.value = 'saved'
+      failed.value = ''
       return true
     }
     catch (e) {
       state.value = 'failed'
-      failed.value = asApiError(e)?.data?.statusMessage ?? 'We couldn\'t save that. Check your signal: it saves again as you type.'
+      const said = asApiError(e)?.data?.statusMessage
+      failed.value = said ?? 'We couldn\'t save that. Check your signal: we keep trying.'
+      // Only what may pass by itself is tried again
+      if (!said) due = setTimeout(save, 8000)
       return false
     }
-    finally { sending = null }
+    finally { running = null }
   })()
-  return await sending
+  return running
 }
 watch(form, () => {
-  if (!editable.value) return
-  state.value = 'saving'
+  emit('typed', now())
+  if (!behind()) return
+  if (state.value === 'saved') state.value = 'saving'
   clearTimeout(due)
   due = setTimeout(save, 700)
 })
-// Choosing "Cars for hire" is the first thing they say, so it is kept before anything else is
-onMounted(() => { if (editable.value && a.value.kind !== 'rides') void save() })
-onBeforeUnmount(() => { if (editable.value && state.value === 'saving') void save() })
+onMounted(() => { if (behind()) void save() })
+useEventListener('online', () => { if (behind()) void save() })
+useEventListener('beforeunload', (e) => { if (behind()) e.preventDefault() })
+onBeforeRouteLeave(async () => !behind() || await save() || confirm('Your last answer isn\'t saved. Leave without it?'))
+onBeforeUnmount(() => { clearTimeout(due); if (behind()) void save() })
 
 const tried = ref(false)
 const ABOUT = ['contactName', 'contactPhone', 'area', 'homeArea', 'reach', 'businessType', 'registrationNumber']
-const missing = computed(() => applicationProblems({ ...asBody(), kind: 'rides' } as ApplicationFields, a.value.cars ?? undefined))
+const missing = computed(() => applicationProblems({ ...now(), kind: 'rides', about: null, licence: null, licenceFileId: null }, a.value.cars ?? undefined))
 const aboutLeft = computed(() => missing.value.filter(p => ABOUT.includes(p.field)))
 const problem = (k: string) => tried.value ? missing.value.find(p => p.field === k)?.message : undefined
 async function toCars() {
@@ -87,9 +111,10 @@ async function toCars() {
 const slugRef = computed(() => props.slug)
 const { data: fleet, refresh: refreshFleet } = await useFleetList(slugRef, a.value.kind === 'rides')
 const { source, reading, failed: fileFailed, upload, ourSheet } = useFleetFile(fleet, slugRef, useToast())
+/** What the list and the application are now. With no signal both stay as they were last */
 async function again() {
-  const [, now] = await Promise.all([refreshFleet(), $fetch<CarApplication>('/api/org/application', { query: { slug: props.slug } })])
-  emit('saved', now)
+  const [, x] = await Promise.all([refreshFleet().catch(() => {}), $fetch<CarApplication>('/api/org/application', { query: { slug: props.slug } }).catch(() => null)])
+  if (x) emit('saved', x)
 }
 watch(step, (s) => { if (s === 'cars' || s === 'left') void again() })
 const cars = computed(() => fleet.value?.cars ?? [])
@@ -98,6 +123,7 @@ const driverWords = (c: FleetCarData) => !c.price ? 'needs its price' : c.price.
 // ---- What's left
 const carsLeft = computed(() => missing.value.find(p => p.field === 'cars'))
 const count = (n: number) => `${n} ${n === 1 ? 'car' : 'cars'}`
+const paperNames = computed(() => (fleet.value?.needed ?? []).map(k => CAR_PAPERS[k].label).join(', ') || 'None needed just now')
 const papersLeft = computed(() => (a.value.cars?.papersNeeded ?? 0) - (a.value.cars?.papersIn ?? 0))
 const toDo = computed(() => (aboutLeft.value.length ? 1 : 0) + (carsLeft.value ? 1 : 0))
 const declare = ref(false)
@@ -187,7 +213,7 @@ const PICK = { fieldset: 'w-full', item: 'flex-1' }
               More than a few?
             </h3>
             <p class="text-sm">
-              Put them in Excel or Google Sheets and upload the list, here or on a computer. Your own column names are fine.
+              Put them in Excel or Google Sheets and upload the list, here or on a computer. Your own column names are fine.{{ a.cars ? ` Up to ${count(a.cars.most)} for now.` : '' }}
             </p>
             <div class="grid grid-cols-2 gap-2">
               <UButton icon="i-lucide-upload" label="Upload a list" color="neutral" variant="outline" size="lg" block :loading="reading" :disabled="!fleet" @click="upload" />
@@ -224,7 +250,7 @@ const PICK = { fieldset: 'w-full', item: 'flex-1' }
       <ul class="overflow-hidden rounded-xl border border-default bg-default">
         <li class="flex items-center gap-3 p-4">
           <UIcon :name="papersLeft || !a.cars?.count ? 'i-lucide-circle' : 'i-lucide-circle-check-big'" class="size-6 shrink-0" :class="papersLeft || !a.cars?.count ? 'text-muted' : 'text-success'" />
-          <span class="min-w-0 flex-1"><b class="block text-highlighted">Papers for each car</b><span class="block text-sm text-muted">Insurance and roadworthy certificate{{ a.cars?.count ? `: ${a.cars.papersIn} of ${a.cars.papersNeeded} in` : '' }}</span></span>
+          <span class="min-w-0 flex-1"><b class="block text-highlighted">Papers for each car</b><span class="block text-sm text-muted">{{ paperNames }}{{ a.cars?.count ? `: ${a.cars.papersIn} of ${a.cars.papersNeeded} in` : '' }}</span></span>
           <UButton v-if="a.cars?.count && papersLeft" label="Add" aria-label="Add papers" color="neutral" variant="link" :to="`/admin/${slug}/cars`" />
         </li>
         <li class="flex items-center gap-3 border-t border-default p-4">
