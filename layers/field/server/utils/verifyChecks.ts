@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { and, eq, ne } from 'drizzle-orm'
 import { fieldPhoto, file } from '~~/server/database/schema'
 import { rulesNow } from '~~/server/utils/ruleSettings'
@@ -45,14 +46,14 @@ export async function recordPaper(by: string, id: string, photoId: string, /** W
   const bytes = await readFieldPhoto(first.photo)
   const type = bytes && sniffFileType(bytes)
   if (!bytes || !type) throw createError({ statusCode: 409, statusMessage: 'The photo isn\'t in the store. Ask the scout for it again.' })
-  const copy = await keepOrgFile({ organizationId: first.deal.hostId, bytes, type, name: `${CHECK_KINDS[first.check.kind].label}, ${first.deal.partner}.${type.split('/')[1]}`, uploadedBy: by })
+  const copy = await keepOrgFile({ organizationId: first.deal.hostId, bytes: Buffer.from(bytes), type, name: `${CHECK_KINDS[first.check.kind].label}, ${first.deal.partner}.${type.split('/')[1]}`, uploadedBy: by })
   try {
     await act(by, id, ['passed'], async (tx, { r }) => {
       const { deal, check } = await look(tx, r)
       if (deal.hostId !== first.deal.hostId) throw createError({ statusCode: 409, statusMessage: 'Its agreement changed meanwhile. Reload the page.', data: { reason: 'moved' } })
       await tx.insert(file).values(copy.row)
       await trace({ action: 'org_upload', userId: by, subject: { type: 'file', id: copy.row.id }, facts: { org: deal.host, type, size: copy.row.size } }, tx)
-      await addPartnerCheck({ ...check, hostId: deal.hostId, host: deal.host, partnershipId: deal.id, partnerId: deal.partnerId, fileId: copy.row.id, note: null, by }, tx)
+      await addPartnerCheck({ ...check, hostId: deal.hostId, host: deal.host!, partnershipId: deal.id, partnerId: deal.partnerId, fileId: copy.row.id, note: null, by }, tx)
       await trace({ action: 'prospect.paper_recorded', userId: by, subject: { type: 'field_prospect', id: r.prospectId }, facts: { photo: photoId, kind: first.photo.kind, item: deal.id } }, tx)
     })
   }
