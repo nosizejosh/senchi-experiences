@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { agreementHashInput, agreementLines, agreementParts, agreementSchedule, foldLines, sameSchedule, signerName, signingOpen, tickedAll } from '../../../layers/field/shared/utils/agreement'
+import { agreementHashInput, agreementLines, agreementParts, agreementSchedule, foldLines, rateNotSigned, sameSchedule, signerName, signingOpen, tickedAll } from '../../../layers/field/shared/utils/agreement'
 import { AGREEMENT_RULES } from '../../../layers/field/shared/utils/agreementRules'
 import { AGREEMENT_NOW, AGREEMENT_TEXTS, agreementBody, termsApart } from '../../../layers/field/shared/utils/agreementText'
 import { emptyPack, type PackFields } from '../../../layers/field/shared/utils/packs'
@@ -39,6 +39,22 @@ describe('the schedule, from the pack', () => {
       ['When', 'Sat, Sun. 12 places each time'], ['How it is booked', 'They say yes first. We ask at least 1 day before'], ['Where guests meet you', 'The blue gate'], ['Your papers', 'Your licence and your insurance, in date. We hold copies before the first booking']
     ])
     expect(new Set(s.map(l => l.key)).size).toBe(s.length)
+  })
+  it('a product pays one of the signed prices, for what it is per, or says what was signed (#1381, D538)', () => {
+    const p = (over = {}) => ({ priceBasis: 'per_person', netRatePesewas: 15_000, weekendRatePesewas: null, peakRatePesewas: null, publicPricePesewas: null, ...over })
+    expect(rateNotSigned(s, p(), false)).toBeNull()
+    expect(rateNotSigned(s, p({ priceBasis: 'group', netRatePesewas: 90_000 }), false)).toBeNull()
+    const signed = 'GH₵150 a person, or GH₵900 a group'
+    // A pesewa out, the other price's number, the same number per something else, and what we'd keep a share of
+    for (const over of [{ netRatePesewas: 15_001 }, { netRatePesewas: 14_999 }, { netRatePesewas: 90_000 }, { priceBasis: 'group' }, { netRatePesewas: null, publicPricePesewas: 15_000 }]) expect(rateNotSigned(s, p(over), false), JSON.stringify(over)).toBe(signed)
+    // A weekend or peak night's rate is one we pay too
+    expect(rateNotSigned(s, p({ weekendRatePesewas: 15_000, peakRatePesewas: 15_000 }), false)).toBeNull()
+    expect(rateNotSigned(s, p({ weekendRatePesewas: 18_000 }), false)).toBe(signed)
+    expect(rateNotSigned(s, p({ peakRatePesewas: 18_000 }), false)).toBe(signed)
+    // On commission we pay a share of the price, whatever rate is left on it from before
+    expect(rateNotSigned(s, p({ publicPricePesewas: 10_000 }), true)).toBe(signed)
+    // With no price at all the other checks speak
+    expect(rateNotSigned(s, p({ netRatePesewas: null }), false)).toBeNull()
   })
   it('has no line for what isn\'t there, and none for papers nobody needs', () => {
     expect(agreementSchedule({ ...pack, included: [], meetingNote: null, meeting: null }, false).map(l => l.key)).toEqual(['sell', 'rate-1', 'rate-2', 'days', 'booking'])
