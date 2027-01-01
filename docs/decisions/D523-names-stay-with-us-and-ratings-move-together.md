@@ -7,3 +7,12 @@
     - **The model is told what "[name removed]" stands for:** to go on without it, and never to write it or ask for the name. A new version of both of the guests' prompts.
     - **Only a guest's own words.** A partner's page, a listing and a colleague's note to a staff desk go through the filter they had.
     - **The host's Inbox keeps the name,** for the person who answers.
+  - **Ratings (#1202, amends D334 and D464).** With a handful of ratings, the average and the number give the exact stars, so a look before a trip and one after gave away its guest to a partner who knows who came. Now the figures guests see move only once **3** more bookings have rated it since they last moved, all together, and everywhere at once: the page, its structured data, the lists, the partner's page and the public API.
+    - **A setting** (System → Bookings → Ratings from guests), 3 to 10. Three is the floor for the reason it is in D334: fewer could point to one guest.
+    - **Stars changed since move with the new ones, and don't count towards the 3.** Counted, one guest could change theirs back and forth until only the next guest's was missing, and read it off.
+    - **The first time** they show is when enough have rated it (5 by default), all of them together.
+    - **Each rating keeps the stars it counts for there** (`trip_rating.shown_stars`), because a changed rating would otherwise be missed: taking it out, or in, at once says what it was. So this needed a column.
+    - **The cost, as #1202 says:** a rating takes longer to show, and a guest who rates won't see it move. The booking page tells them so.
+    - **The host still sees every rating at once,** beside the booking, as since D334. It is the partner and everyone else this is for.
+    - **82Brands leaving one out** still takes effect at once: that is for a rating that isn't a real guest's.
+    - **Not solved:** someone who knows what two of the three gave can work out the third, as they could with any number, and three who all gave the same are plain to see. So the page says one guest's is hard to pick out, never that it can't be.

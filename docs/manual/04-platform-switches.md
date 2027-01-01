@@ -108,6 +108,7 @@ A day's price on the site and in the API says its own host's group size; the API
 | Setting | Default | Range |
 | --- | --- | --- |
 | Ratings a product needs before guests see them (its page, the lists, its partner's page and the public API) | 5 | 3 to 50 |
+| New ratings before those figures move, all at once (stars changed since move with them) | 3 | 3 to 10 |
 | A guest can rate a trip for | 30 days | 7 to 60 days |
 | …and for at least this long after **How was it?** goes | 7 days | 3 to 14 days |
 | Guests' words on a product's page, at most | 6 | 0 to 12 |

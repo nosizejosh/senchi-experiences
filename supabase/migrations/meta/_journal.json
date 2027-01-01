@@ -1156,6 +1156,13 @@
       "when": 1798759357881,
       "tag": "0175_pack_papers",
       "breakpoints": true
+    },
+    {
+      "idx": 176,
+      "version": "7",
+      "when": 1798800903255,
+      "tag": "0176_ratings_shown_and_order_changes",
+      "breakpoints": true
     }
   ]
 }
