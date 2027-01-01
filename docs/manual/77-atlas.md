@@ -6,7 +6,7 @@ audience: [sys-admin]
 
 # 77 The atlas
 
-**System → Atlas** holds every experience 82Brands knows of, from something a driver mentioned to what guests book today (#1109). Only sys-admins see it. Guests, hosts, partners and scouts never do. Names it might want wait in **System → Atlas leads**: [Leads](#leads-what-the-atlas-might-want).
+**System → Atlas** holds every experience 82Brands knows of, from something a driver mentioned to what guests book today (#1109). Only sys-admins see it. Guests, hosts, partners and scouts never do. Guests see only the words written for them on [the guide](95-guide.md). Names it might want wait in **System → Atlas leads**: [Leads](#leads-what-the-atlas-might-want).
 
 ## What each area has
 

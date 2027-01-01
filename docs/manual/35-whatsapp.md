@@ -35,7 +35,7 @@ When a guest asks to move or change a stop because of the weather, the partner g
 | Guest | A partner couldn't confirm, so the booking can't go ahead and is refunded |
 | Guest | A balance: 3 days before and on the day; the trip: 7 and 2 days before, and that morning with the pick-up partner's number (or, where switched on and a driver is entered, the driver's name, number and car): from 08:00, or 90 minutes before an earlier start |
 | Guest | How was it?, the day after, with **Rate my trip** for the stars on their booking page; a reply comes to your Inbox. Never after a funeral weekend, or when no stop on the booking can be rated |
-| Someone waiting | An occasion they asked to hear about can be booked: an hour after it opens, once |
+| Someone waiting | An occasion, or a place on the guide, they asked to hear about can be booked: an hour after it opens, once |
 | Someone joining a shared plan | Their 6-digit code; a second one always comes by text |
 | Partner | An ask with Yes and No, a new booking, a reminder 24 hours before, a cancellation |
 | Partner | An ask again when a stop tomorrow has no answer; who is driving a pick-up. Only once 82Brands switches these on |

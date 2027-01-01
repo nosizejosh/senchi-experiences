@@ -95,3 +95,5 @@ The worker is plain JavaScript and repeats `holds`, `isLater`, `inOrder` and the
 ## Their gate (#1307, D484)
 
 A pack's `gate` is the rest of where guests meet them, beside its pin (`meeting`) and its line (`meetingNote`): the landmark and its pin, the side, the towns, how sure the phone was and the day. The photo is a `field_photo` with `is_gate`, one a pack; to the phone its kind is `gate`. `gateFromPack()` (`verify.ts`) makes it the partner's own when the product is made, or when the pack is linked to one in Catalogue already, unless either has a gate. The route's body lists each answer by name, so a new part of it is added in `pack/index.patch.ts` too.
+
+**Guests are asking for these** (#1128, D516): `home.get.ts` gives `wanted`, the prospects whose place on the guide enough people asked about, with how many and never who. The list shows them first ([95](95-guide.md)).
