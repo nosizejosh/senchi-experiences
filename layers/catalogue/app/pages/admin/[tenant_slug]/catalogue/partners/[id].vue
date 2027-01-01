@@ -5,7 +5,7 @@
  * in yet. Payout details are a Paystack recipient code only.
  */
 import type { PartnerAnswer } from '~~/layers/catalogue/app/components/PartnerAnswerHours.vue'
-import type { PartnerPaper } from '~~/layers/catalogue/app/components/PaperCopyOwn.vue'
+import type { PartnerPaper } from '~~/layers/catalogue/app/components/PartnerPaperRule.vue'
 import { stepKept, PERCENT_RULES, percentBounds, percentLimits, type PercentKind, type PercentRules } from '~~/layers/catalogue/shared/utils/percentRules'
 
 const route = useRoute()
@@ -187,7 +187,7 @@ const scaleLine = (t: Tier) => t.minDaysBefore === 0 ? `Under ${Math.min(...f.sc
               <UFormField v-if="f.rateBasis === 'commission'" label="Commission (%)" :help="`Whole percents, ${percentBounds('commission', data?.percents ?? PERCENT_RULES.defaults).join(' to ')}`"><UInputNumber v-model="f.commissionPercent" :step-snapping="false" :min="limits('commission', data?.agreement.commissionPercent)[0]" :max="limits('commission', data?.agreement.commissionPercent)[1]" class="w-full" /></UFormField>
               <UFormField label="Rates fixed until"><UInput v-model="f.ratesFixedUntil" type="date" class="w-full" /></UFormField>
               <UFormField label="Signed on" help="The day a paper agreement was signed. Changing it needs two-step sign-in."><UInput v-model="f.signedOn" type="date" :max="today" class="w-full" /></UFormField>
-              <PaperAgreementCopy v-if="canEdit" v-model="f.copyId" :slug="slug" :needed="data.paper.needed" :files="orgFiles.files" :kept="data.paper.copy" :day="!!f.signedOn" :changed="f.signedOn !== dayOpened || f.copyId !== copyOpened" :disabled="!canEdit" @added="refreshFiles()" />
+              <PartnerPaperCopy v-if="canEdit" v-model="f.copyId" :slug="slug" :needed="data.paper.needed" :files="orgFiles.files" :kept="data.paper.copy" :day="!!f.signedOn" :changed="f.signedOn !== dayOpened || f.copyId !== copyOpened" :disabled="!canEdit" @added="refreshFiles()" />
               <UFormField label="Keep guest details (days)"><UInputNumber v-model="f.guestDataDays" :min="1" :max="365" class="w-full" /></UFormField>
               <UFormField label="Agreement">
                 <USelect v-model="f.status" :items="[{ label: 'Active', value: 'active' }, { label: 'Paused', value: 'paused' }, { label: 'Ended', value: 'ended' }]" class="w-full" />
@@ -229,7 +229,7 @@ const scaleLine = (t: Tier) => t.minDaysBefore === 0 ? `Under ${Math.min(...f.sc
             </fieldset>
           </UCard>
 
-          <PaperCopyOwn v-if="data.paper.exception" :slug="slug" :partner-id="id" :paper="data.paper.exception" :kind="data.profile?.partnerType ?? null" @saved="hoursSaved" />
+          <PartnerPaperRule v-if="data.paper.exception" :slug="slug" :partner-id="id" :paper="data.paper.exception" :kind="data.profile?.partnerType ?? null" @saved="hoursSaved" />
 
           <PartnerAnswerHours :slug="slug" :partner-id="id" :answer="data.answer" @saved="hoursSaved" />
 

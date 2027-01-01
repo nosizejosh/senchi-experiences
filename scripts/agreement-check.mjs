@@ -323,6 +323,8 @@ try {
     check(before.status === 403 && noSecondStep.join() === '403,403', `a host's owner can't ask for them, nor anyone without two-step sign-in (${before.status}, ${noSecondStep})`)
     r = [await setOwn(fresh, 'needed', { who: anon }), await setOwn(fresh, 'needed', { who: boss.who }), await setOwn(fresh, 'needed', { reason: ' ' }), await setOwn(fresh, 'maybe'), await setOwn(fresh, 'needed', { was: 'not_needed' })].map(x => x.status)
     check(r.join() === '401,403,400,400,409', `one partner's answer: signed out, the host's owner, no reason, no such answer, a page from before (${r})`)
+    r = await admin('PUT', `/api/host/82brands/partners/${fresh.deal}/paper-copy`, { own: 'needed', was: null, reason: 'agreement-check' })
+    check(r.status === 404 && (await one('SELECT paper_copy AS c FROM partnership WHERE id = $1', [fresh.deal])).c === null, `nor is it changed from another organisation's address (${r.status})`)
     r = await paperRules(admin, { copy_cruise: 'yes' })
     check(r.status === 200 && (await partnerPage(fresh)).paper.needed && (await missing()).includes(paperless.deal), `asked of a kind, its partners need one, and who has a day and none is listed (${r.status})`)
     await put({ signing: 'off' })
