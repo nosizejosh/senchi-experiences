@@ -1006,6 +1006,14 @@ Use three browsers, each with its own number: **Kojo**, who shares the plan (+44
 
 **Expected:** a screen reader says a link: "Going with friends? Plan it together, vote on the stops, and each pay your own share. Pick an occasion to start." After Enter the page is at **Pick an occasion**, and Tab goes on to the kinds of occasion.
 
+### S6. By way of Tell me · 3 min · guest
+**Steps:**
+1. In a new private window tap the **Going with friends?** box, then scroll up to the box at the top, type `a boat day on the lake` and send.
+2. In the sheet change the words to `a day on the boat for my birthday` and send again.
+3. Tap the first occasion, then **Show me my day**.
+
+**Expected:** 3: the day appears and **Plan it together** opens by itself, as in S1.
+
 ## T. The organiser's reward (#1100, D493)
 
 The gorge walk (`test-gorge-walk`) is GH₵235 a person. Two people and 25% stand in for eight and the whole place, so three testers are enough.
