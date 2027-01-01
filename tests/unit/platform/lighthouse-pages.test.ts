@@ -49,7 +49,7 @@ describe('the Lighthouse gate in two halves (#1188)', () => {
   it('every page a check leaves is measured, or the group fails', () => {
     const gate = steps.find(s => s.env?.LHCI_PAGES === 'trips')!.run!
     // Every file some smoke check leaves for the gates: a new one must be read here
-    const kept = ['.group-page', '.live-page', '.booking-page', '.memories-page', '.in-stay-page', '.rating-pages', '.hunt-page', '.around-page', '.organiser-page', '.sign-page']
+    const kept = ['.group-page', '.live-page', '.booking-page', '.memories-page', '.in-stay-page', '.rating-pages', '.hunt-page', '.hunt-ticket-pages', '.around-page', '.organiser-page', '.sign-page']
     const written = new Set(execFileSync('git', ['grep', '-hoE', 'writeFileSync\\(\'\\.[a-z-]+-pages?\'', '--', 'scripts'], { cwd: root, encoding: 'utf8' }).match(/\.[a-z-]+-pages?(?=')/g))
     expect([...written].sort()).toEqual([...kept].sort())
     for (const f of kept) expect(gate, f).toContain(`cat ${f}`)

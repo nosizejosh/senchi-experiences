@@ -15,9 +15,9 @@ export type SponsorKind = keyof typeof SPONSOR_KINDS
  */
 export const SPONSOR_PLACES = [
   { key: 'cards', label: 'The cards the teams look for', help: 'Under each word, on the printed cards.', ready: true },
-  { key: 'page', label: 'The hunt\'s own page', help: 'Under its name, before anyone buys.', ready: false },
-  { key: 'lobby', label: 'The lobby', help: 'Under the hunt\'s name, before the start.', ready: false },
-  { key: 'result', label: 'The result', help: 'Under who won, at the end.', ready: false }
+  { key: 'page', label: 'The hunt\'s own page', help: 'Under its name, before anyone buys. Only for a hunt by the ticket.', ready: true },
+  { key: 'lobby', label: 'The lobby', help: 'Under the hunt\'s name, before the start.', ready: true },
+  { key: 'result', label: 'The result', help: 'Under who won, at the end.', ready: true }
 ] as const
 export type SponsorPlace = typeof SPONSOR_PLACES[number]['key']
 const READY = new Set<string>(SPONSOR_PLACES.filter(p => p.ready).map(p => p.key))
@@ -77,14 +77,20 @@ export interface SponsorMark { name: string, line: string | null, logo: string |
 export const sponsorOn = (place: SponsorPlace, s: { enabled: boolean, places: SponsorPlace[], name: string, line: string | null, logoUrl: string | null } | null, open: boolean): SponsorMark | null =>
   s && open && s.enabled && s.places.includes(place) ? { name: s.name, line: s.line, logo: s.logoUrl } : null
 
+/**
+ * The same on a page a guest opens. Its logo only from our own address: a
+ * link would give the sponsor's server each player's IP address (D518).
+ */
+export const guestMark = (m: SponsorMark | null): SponsorMark | null => m && { name: m.name, line: m.line, logo: m.logo?.startsWith('/media/') ? m.logo : null }
+
 /* ----- The report ----- */
 
 /** Under this many players a count can be a person */
 export const REPORT_FLOOR = 3
 /**
  * Counts and nothing else. `players`, `finishers`: null when too few played
- * to say (`few`). `clips`: null because the site doesn't count clips yet
- * (#890, slice 4); it is never written as 0.
+ * to say (`few`). `clips`: null when the hunt is from before they were counted
+ * (#1337); it is never written as 0.
  */
 export interface SponsorReport { held: boolean, few: boolean, players: number | null, /** Null, with players known: so few finished, or so few didn't, that it would say who */ finishers: number | null, clips: number | null }
 
@@ -100,6 +106,9 @@ export function sponsorReport(h: { calledOff: boolean, treasures: number, teams:
   return { held: true, few: false, players, finishers: tells ? null : finishers, clips: h.clips }
 }
 
+/** The report with its clips as they stand now: people share them after the hunt too, so that count alone keeps going. Nothing where nothing is given */
+export const withClips = (r: SponsorReport | null, clips: number | null): SponsorReport | null => r && r.held && !r.few ? { ...r, clips } : r
+
 /**
  * The report as it is sent on: counts, in words, under the day alone. A hunt's
  * own title is somebody's words ("Ama's 40th") and stays with us.
@@ -108,5 +117,5 @@ export function reportWords(day: string, r: SponsorReport): string[] {
   const head = `The hunt you sponsored, ${day}`
   if (!r.held) return [head, 'It was called off, so there is nothing to count.']
   if (r.few) return [head, 'Too few people played to give numbers without saying who they were.']
-  return [head, `Players: ${r.players}`, `Finished it: ${r.finishers ?? 'not given, since the number would say who'}`, r.clips == null ? 'Clips shared: not counted yet' : `Clips shared: ${r.clips}`]
+  return [head, `Players: ${r.players}`, `Finished it: ${r.finishers ?? 'not given, since the number would say who'}`, r.clips == null ? 'Clips shared: not counted' : `Clips shared: ${r.clips}`]
 }

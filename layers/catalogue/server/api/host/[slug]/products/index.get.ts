@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
     .select({
       id: product.id, slug: product.slug, name: product.name, kind: product.kind, status: product.status,
       bookingMode: product.bookingMode, priceBasis: product.priceBasis,
-      netRatePesewas: product.netRatePesewas, publicPricePesewas: product.publicPricePesewas, markupPercent: product.markupPercent,
+      netRatePesewas: product.netRatePesewas, weekendRatePesewas: product.weekendRatePesewas, peakRatePesewas: product.peakRatePesewas, publicPricePesewas: product.publicPricePesewas, markupPercent: product.markupPercent,
       guestPricePesewas: product.guestPricePesewas, weekendGuestPricePesewas: product.weekendGuestPricePesewas, peakGuestPricePesewas: product.peakGuestPricePesewas, peakDates: product.peakDates, rateIsEstimate: product.rateIsEstimate,
       rateInWriting: product.rateInWriting, termsOnFile: product.termsOnFile, testedOn: product.testedOn,
       needsLicence: product.needsLicence, licenceOnFile: product.licenceOnFile, requiredChecks: product.requiredChecks, supplierId: product.supplierOrganizationId,
@@ -47,7 +47,7 @@ export default defineEventHandler(async (event) => {
   const unsigned = await agreementBlocks(rows.filter(r => r.status !== 'published'))
   return {
     canEdit,
-    products: rows.map(({ supplierId, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, ...r }) => ({
+    products: rows.map(({ supplierId, weekendRatePesewas: _w, peakRatePesewas: _p, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, ...r }) => ({
       ...r,
       priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }),
       saves30: savesOf.get(r.id) ?? 0,

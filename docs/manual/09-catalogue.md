@@ -46,7 +46,7 @@ When nothing is missing, tap **Save and publish**. A product already on sale can
 
 **What guests see about the partner.** The product's page has a **Who runs this** box: the partner, the day you marked it tested ("I tried it in person on 12 January 2027"), one line per check in date with the month it runs to (for example "Boat registered with the Ghana Maritime Authority, until June 2027"), and for a boat trip or a drive a short safety note. The occasion page's tickets show up to three short badges ("GTA-licensed", "Life jackets for all", "Tried 12 Jan"). The words come from the kind of check, never from your note, and nothing is shown once it runs out. Anything not recorded isn't shown.
 
-**Vehicles.** A transfer priced by the car says which vehicle it is (Car, Big car, Minibus or Bus), and **Max guests** is how many one takes. Give the vehicles for one ride the same words in **Ride guests choose it for**, and guests pick between them, in the planner (#1083) and when ordering in the flat (#1012, D419; [37 In-stay ordering](37-in-stay-ordering.md)). **Max guests** can be any number: make one product for the bus with 20 seats and another for the one with 28. Airport pick-ups and drop-offs have vehicles too, each with its own bags and children's seats.
+**Vehicles.** A transfer priced by the car says which vehicle it is (Car, Big car, Minibus or Bus), and **Max guests** is how many one takes. Give the vehicles for one ride the same words in **Ride guests choose it for**, and guests pick between them, in the planner (#1083) and when ordering in the flat (#1012, D419; [37 In-stay ordering](37-in-stay-ordering.md)). **Max guests** can be any number: make one product for the bus with 20 seats and another for the one with 28. Airport pick-ups and drop-offs have vehicles too, each with its own bags and children's seats. Tick **As many as … has on its list of cars** and its places follow the real cars of whoever runs it ([97 Your cars](97-your-cars.md#for-hosts-your-own-cars), #1118).
 
 **Airport pick-ups.** A transfer priced by the car can tick **Picks up from the airport** (#540, D262). Guests then give each arrival's flight number, landing time, people, children's seats and big bags, and get one car or more per arrival: enough seats for everyone (**Max guests** is the seats in a car) and room for the bags (**Big bags a car**, 4 if left empty, or what System → Planner sets). **Children's seats** is how many the driver has: 0 means none, and empty means you haven't said. A guest asking for more is told to use Ask a person. **Minutes after landing** is how long the driver allows from landing to the car leaving (immigration, bags, customs; 45 if left empty, or what System → Planner sets): the guest's day is timed from it. A guest landing at Kotoka gets the pick-up as the first stop of their plan. Until real drivers are signed, a made-up one, "Test driver: Airport Cars", has a published **Kotoka arrivals to Senchi** (GH₵1,408 a car for up to 4 and 4 big bags, 1 children's seat, 45 minutes after landing, 10 cars every day), test data like the test lodges.
 
@@ -99,10 +99,12 @@ Guests see when it runs on the experience page ("Weekends at 10:00 and 14:00") a
 ## Partners
 
 The **Partners** tab shows each partner. Tap one to set:
-- the agreement: how we pay, rates fixed until, how long they keep guest details, and the cancellation scale (what they keep when a guest cancels);
+- the agreement: how we pay, rates fixed until, the day a paper one was signed (**Signed on**: needs two-step sign-in, and can't be a day still to come) and a photo or scan of it, how long they keep guest details, and the cancellation scale (what they keep when a guest cancels);
 - their details: WhatsApp for notices, and where they're paid (read only: the partner sets it under Your money, or a sys-admin on [Payouts](18-payouts.md#pay-now-by-paystack-transfer-82brands));
 - their **time to answer** (below);
 - their **licences and checks** (below).
+
+**A copy of a paper agreement.** Beside **Signed on**, tap **Add a photo or scan**: a phone offers its camera. It holds one file: a photo of the signed page, or a PDF of all pages. It goes into your Files, and **Save** puts it on the agreement. It is optional unless 82Brands asks for one from this partner. Then the day can't be saved without it. Files won't archive it while it is on the agreement. Where a copy is asked of this **Type** of partner, only 82Brands can change it to one that isn't asked.
 
 ### Time to answer
 

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNotNull, ne, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { fieldProspect, fieldVerify, member, organization, partnerAgreement, partnership, product, scoutPhone, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -8,6 +8,7 @@ import { isScoutRole } from '~~/server/utils/permissions'
 import { textPdf } from '~~/server/utils/simplePdf'
 import { gsmText, sendSms } from '~~/server/utils/sms'
 import { trace } from '../../../activity/server/utils/trace'
+import { withoutCopy } from '../../../catalogue/server/utils/paperCopy'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
 import { agreementLines, signerName, type AgreementLine, type AgreementStatus, type AgreementVoidWhy } from '../../shared/utils/agreement'
 import { AGREEMENT_NOW, AGREEMENT_TEXTS, termsApart } from '../../shared/utils/agreementText'
@@ -34,6 +35,16 @@ const state = (a: AgreementRow) => ({
   countersignedName: a.countersignedName, countersignedAt: a.countersignedAt?.toISOString() ?? null, /** One still on its way after some minutes didn't get there: the server stopped in between */ copy: (a.copyStatus === 'sending' && a.countersignedAt! < new Date(Date.now() - COPY_LATE_MS) ? 'failed' : a.copyStatus) as 'sending' | 'sent' | 'held' | 'failed' | 'not_sent' | null, voidWhy: a.voidWhy as AgreementVoidWhy | null
 })
 
+const host = alias(organization, 'host')
+/** Paper agreements in force with a day, no photo or scan, and one needed (#1436) */
+async function copiesMissing() {
+  const rows = await getAdminDB().select({ id: partnership.id, partner: organization.name, host: host.name, hostSlug: host.slug, signedOn: partnership.signedOn }).from(partnership)
+    .innerJoin(organization, eq(organization.id, partnership.partnerOrganizationId)).innerJoin(host, eq(host.id, partnership.hostOrganizationId))
+    .where(and(eq(partnership.status, 'active'), isNotNull(partnership.signedOn), isNull(partnership.agreementFileId))).orderBy(asc(organization.name), asc(host.name))
+  const missing = await withoutCopy(rows.map(r => r.id))
+  return rows.filter(r => missing.has(r.id))
+}
+
 /** System → Agreements: whether anyone can sign, what waits for us, everything else, and each scout's own number */
 export async function agreementOffice() {
   const org = await platformOrg()
@@ -48,12 +59,13 @@ export async function agreementOffice() {
   return {
     open, switchedOn: rules.signing === 'on', lawyer: rules.lawyer === 'yes', draft: AGREEMENT_TEXTS[AGREEMENT_NOW]!.draft,
     agreements: rows.map(({ a, scout }) => ({ ...state(a), scout })), more: rows.length === SHOWN,
+    /** Paper ones that need a photo or scan and have none (#1436) */
+    copies: await copiesMissing(),
     scouts, left: left.filter(l => !scouts.some(p => p.id === l.id))
   }
 }
 export type AgreementOffice = Awaited<ReturnType<typeof agreementOffice>>
 
-const host = alias(organization, 'host')
 /** The agreements in Catalogue it can be: in force, and paid by net rate, as its words are */
 const dealsNow = () => getAdminDB().select({ id: partnership.id, partner: organization.name, host: host.name, cancellationScale: partnership.cancellationScale, ratesFixedUntil: partnership.ratesFixedUntil, guestDataDays: partnership.guestDataDays }).from(partnership).innerJoin(organization, eq(organization.id, partnership.partnerOrganizationId)).innerJoin(host, eq(host.id, partnership.hostOrganizationId))
   .where(and(eq(partnership.status, 'active'), eq(partnership.rateBasis, 'net_rate'))).orderBy(asc(organization.name), asc(host.name))

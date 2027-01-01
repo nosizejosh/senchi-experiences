@@ -112,6 +112,8 @@ const arkesel = createServer((req, res) => {
 await new Promise(ok => arkesel.listen(4011, '127.0.0.1', ok))
 /* Resend: a repeat of a key it took answers as the first did and sends nothing (https://resend.com/docs/dashboard/emails/idempotency-keys); a refusal is a 422 with a name and a message (https://resend.com/docs/api-reference/errors) */
 const mails = { tries: [], went: new Map(), refuse: false, killOn: null }
+/** The first email about this booking that says `about` kills the server. Set before the app can owe it: the server's own run each minute may send it (#1400) */
+const killOnEmail = about => (code) => { mails.killOn = { code, about } }
 const resend = createServer((req, res) => {
   let raw = ''
   req.on('data', (c) => { raw += c })
@@ -120,7 +122,7 @@ const resend = createServer((req, res) => {
     const key = req.headers['idempotency-key']
     mails.tries.push({ key, subject })
     // Killed before Resend had it: nothing went
-    if (mails.killOn && subject.includes(mails.killOn)) {
+    if (mails.killOn && subject.includes(mails.killOn.code) && subject.includes(mails.killOn.about)) {
       mails.killOn = null
       return server.kill('SIGKILL')
     }
@@ -158,9 +160,10 @@ let server = start()
 const up = async () => {
   if (!await waitFor(() => fetch(`${H}/api/health`).then(x => x.ok).catch(() => false), Boolean, { ceilingMs: 60_000 })) throw new Error('the server did not start')
 }
+const gone = () => server.exitCode !== null || server.signalCode !== null
 /** Waits for the kill, then starts the server again; the job it died in is put away, so it doesn't come back by itself */
 async function restart() {
-  if (server.exitCode === null && server.signalCode === null) await new Promise(resolve => server.once('exit', resolve))
+  if (!await waitFor(gone, Boolean, { ceilingMs: 60_000 })) throw new Error(`the server was never killed: the ${mails.killOn ? `email "${mails.killOn.about}"` : 'WhatsApp message'} it should die on didn't come`)
   await db.query(`UPDATE pgboss.job SET state = 'cancelled' WHERE state = 'active' AND name IN ('booking.weather', 'bookings.partner-timeouts')`)
   server = start()
   await up()
@@ -186,11 +189,13 @@ async function job(queue) {
   if (state !== 'completed') throw new Error(`${queue} ended as ${state}`)
 }
 const minute = () => job('bookings.partner-timeouts')
-async function trip(phone, email, slug = WX) {
+/** `booked` is told the code before the booking is paid, when nobody is owed a message about it yet */
+async function trip(phone, email, slug = WX, booked) {
   const r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: DAY, guests: 2, stops: [slug], times: { [slug]: '14:00' }, idempotencyKey: randomUUID(), contact: { name: `Wxw Guest ${RUN}`, phone, ...(email ? { email } : {}) }, acceptTerms: true }, from())
   if (r.status !== 201) throw new Error(`booking returned ${r.status}: ${r.text.slice(0, 200)}`)
   const b = r.json
   codes.push(b.code)
+  booked?.(b.code)
   const c = (await admin('POST', `/api/bookings/${b.code}/pay`, { token: b.token }, from())).json
   const id = paystack.state.nextId++
   paystack.state.charges.set(c.reference, { amount: c.amountPesewas, status: 'success', id })
@@ -365,8 +370,8 @@ try {
     /** As if the last try of every email to staff was 11 minutes ago */
     const elevenLater = () => db.query(`UPDATE message_log SET updated_at = now() - interval '11 minutes' WHERE channel = 'email' AND audience = 'staff' AND booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [codes])
 
+    killOnEmail('Weather change')(m.killed.code)
     await swap(m.killed)
-    mails.killOn = m.killed.code
     await boss.send('bookings.partner-timeouts', {})
     await restart()
     const leftBy = { row: await kept(m.killed), marked: !!(await changeOf(m.killed)).notified_at }
@@ -479,7 +484,7 @@ try {
     const aged = (x, first, last) => db.query(`UPDATE message_log SET created_at = now() - $2::interval, updated_at = now() - $3::interval WHERE kind = ANY($4) AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [x.code, first, last, KINDS])
     const raised = async x => (await db.query(`SELECT dedupe_key AS key, detail FROM money_attention WHERE booking_code = $1`, [x.code])).rows
     const row = async (x, kind) => (await db.query(`SELECT m.status FROM message_log m JOIN booking b ON b.id = m.booking_id WHERE b.code = $1 AND m.kind = $2 AND m.channel = 'email'`, [x.code, kind])).rows.map(t => t.status).join()
-    const ask = (phone = '+447700900620') => trip(phone, null, ASK)
+    const ask = (phone = '+447700900620', booked) => trip(phone, null, ASK, booked)
     // Nothing may ask while the bookings are being made
     mails.refuse = true
     const a = { refused: await ask(), hour: await ask('+447700900621'), soon: await ask('+447700900622') }
@@ -501,8 +506,7 @@ try {
     await minute()
     check(early[0] === 1 && early[1] === null && sentTo(a.refused, 'Please answer').length === 1 && tried(a.refused) === 2 && !!(await line(a.refused)).partner_notified_at, `an ask the email service refused: tried once in three runs, not marked as told, then it goes once (${early[0]}, ${early[1]}, ${sentTo(a.refused, 'Please answer').length}, ${tried(a.refused)} tries)`)
 
-    a.killed = await ask('+447700900623')
-    mails.killOn = a.killed.code
+    a.killed = await ask('+447700900623', killOnEmail('Please answer'))
     await boss.send('bookings.partner-timeouts', {})
     await restart()
     const leftBy = { row: await row(a.killed, 'partner_ask'), marked: !!(await line(a.killed)).partner_notified_at }
@@ -550,8 +554,8 @@ try {
     const unit = (await one('SELECT u.id, u.label FROM stay_unit u WHERE u.organization_id = $1 LIMIT 1', [host]))
     if (!unit) throw new Error('no flat with a card to order from')
     /** A paid order for one thing on a trip, as joinBooking() leaves it */
-    const order = async (phone, slug, supplier, time = '18:00') => {
-      const x = await trip(phone)
+    const order = async (phone, slug, supplier, time = '18:00', booked) => {
+      const x = await trip(phone, null, WX, booked)
       await paidOrder(db, x.code, 26300, paystack.state.nextId++)
       const o = await one('SELECT o.id, o.booking_id FROM stay_order o JOIN booking b ON b.id = o.booking_id WHERE b.code = $1', [x.code])
       const p = await one('SELECT id, name FROM product WHERE slug = $1', [slug])
@@ -581,8 +585,7 @@ try {
     check(once[0] === 1 && once[1] === null && sentTo(o.refused, 'Booked:').length === 1 && !!(await lineRow(o.refused)).partner_notified_at, `a partner's notice of an order, refused: once in two runs, then it goes once (${once[0]}, ${once[1]}, ${sentTo(o.refused, 'Booked:').length})`)
     check(sentTo(o.moved).length === 1 && / 19:30\./.test(sentTo(o.moved)[0].text), `moved before they had heard: one notice, with the new time (${sentTo(o.moved).map(t => t.text.split('\n')[0])})`)
     check(call.length === 1 && call[0].key.startsWith('untold:in_stay_partner:') && /couldn't be told/.test(call[0].detail), `refused for an hour: a person is told to call them (${call.map(x => x.detail)})`)
-    o.killed = await order('+447700900633', ASK, dodi.id)
-    mails.killOn = o.killed.code
+    o.killed = await order('+447700900633', ASK, dodi.id, '18:00', killOnEmail('Booked:'))
     await boss.send('bookings.partner-timeouts', {})
     await restart()
     const midway = [await row(o.killed, 'in_stay_partner'), (await lineRow(o.killed)).partner_notified_at]
@@ -755,10 +758,8 @@ catch (err) {
   failures.push(String(err?.message ?? err))
 }
 finally {
-  if (server.exitCode === null && server.signalCode === null) {
-    server.kill()
-    await new Promise(resolve => server.once('exit', resolve))
-  }
+  server.kill()
+  if (!await waitFor(gone, Boolean, { ceilingMs: 15_000 })) server.kill('SIGKILL')
   closeSync(log)
   for (const x of steppedDown) await db.query('UPDATE member SET role = $2 WHERE id = $1', [x.id, x.was])
   if (madeMembers.length) await db.query('DELETE FROM member WHERE id = ANY($1)', [madeMembers])

@@ -327,7 +327,7 @@ export async function listReferralCodes(limit = 200) {
 export const goneRow = (slug: string) => slug.startsWith('gone-')
 
 /** An affiliate, not a scout's row (#1107): by what it was paid, so it stays one once the person is deleted */
-const notAScout = sql`${affiliate.scoutId} is null and not exists (select 1 from scout_pay_line sp where sp.affiliate_id = affiliate.id)`
+export const notAScout = sql`${affiliate.scoutId} is null and not exists (select 1 from scout_pay_line sp where sp.affiliate_id = affiliate.id)`
 
 export async function listAffiliates() {
   const db = getAdminDB()

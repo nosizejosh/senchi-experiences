@@ -1,5 +1,5 @@
 {
-  "id": "04cf779c-e99e-4bc5-9860-19fcfa2b969a",
+  "id": "6263bc80-b794-4043-906b-57ccf1ced55f",
   "prevId": "f4b4b5aa-4994-4657-946a-8f708163803d",
   "version": "7",
   "dialect": "postgresql",
@@ -17559,30 +17559,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "tell_partner": {
-          "name": "tell_partner",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tell_host": {
-          "name": "tell_host",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "changed_at": {
-          "name": "changed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "told_for": {
-          "name": "told_for",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -17631,22 +17607,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "stay_order_item_tell_idx": {
-          "name": "stay_order_item_tell_idx",
-          "columns": [
-            {
-              "expression": "changed_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"stay_order_item\".\"tell_partner\" is not null or \"stay_order_item\".\"tell_host\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -17753,10 +17713,6 @@
         "stay_order_item_stay_moved_check": {
           "name": "stay_order_item_stay_moved_check",
           "value": "\"stay_order_item\".\"stay_moved_at\" is null or (\"stay_order_item\".\"status\" = 'cant' and \"stay_order_item\".\"guest_cancelled_at\" is null)"
-        },
-        "stay_order_item_tell_check": {
-          "name": "stay_order_item_tell_check",
-          "value": "coalesce(\"stay_order_item\".\"tell_partner\" in ('moved', 'stay_moved', 'off'), true) and coalesce(\"stay_order_item\".\"tell_host\" in ('moved', 'cancelled', 'stay_moved'), true) and ((\"stay_order_item\".\"tell_partner\" is null and \"stay_order_item\".\"tell_host\" is null) or (\"stay_order_item\".\"changed_at\" is not null and \"stay_order_item\".\"told_for\" is not null))"
         },
         "stay_order_item_money_check": {
           "name": "stay_order_item_money_check",
@@ -19267,12 +19223,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "shown_stars": {
-          "name": "shown_stars",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
         "words": {
           "name": "words",
           "type": "text",
@@ -19450,10 +19400,6 @@
         "trip_rating_stars_check": {
           "name": "trip_rating_stars_check",
           "value": "\"trip_rating\".\"stars\" between 1 and 5"
-        },
-        "trip_rating_shown_stars_check": {
-          "name": "trip_rating_shown_stars_check",
-          "value": "\"trip_rating\".\"shown_stars\" between 1 and 5"
         },
         "trip_rating_words_check": {
           "name": "trip_rating_words_check",
@@ -22836,6 +22782,13 @@
         },
         "desk_may_read": {
           "name": "desk_may_read",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "host_may_keep": {
+          "name": "host_may_keep",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,

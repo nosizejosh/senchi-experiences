@@ -180,6 +180,8 @@ export const partnership = pgTable('partnership', {
   guestDataDays: integer('guest_data_days').notNull().default(30),
   /** The signed agreement (file table) */
   agreementFileId: uuid('agreement_file_id').references(() => file.id, { onDelete: 'set null' }),
+  /** Whether a paper agreement of this one partner needs a photo or scan, when a sys-admin said so (#1436, D538); null goes by its kind. Only `savePaperCopy()` writes it */
+  paperCopy: text('paper_copy').$type<'needed' | 'not_needed'>(),
   /** The agreement's rates are estimates until Build and Operations has written ones */
   ratesAreEstimates: boolean('rates_are_estimates').notNull().default(true),
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -187,7 +189,8 @@ export const partnership = pgTable('partnership', {
 }, t => [
   uniqueIndex('partnership_host_partner_idx').on(t.hostOrganizationId, t.partnerOrganizationId),
   // Lets a product prove its partnership links its host and its supplier
-  unique('partnership_id_host_partner_unique').on(t.id, t.hostOrganizationId, t.partnerOrganizationId)
+  unique('partnership_id_host_partner_unique').on(t.id, t.hostOrganizationId, t.partnerOrganizationId),
+  check('partnership_paper_copy_check', sql`${t.paperCopy} in ('needed', 'not_needed')`)
 ])
 
 /**

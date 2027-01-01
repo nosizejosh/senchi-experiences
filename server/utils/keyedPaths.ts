@@ -48,7 +48,7 @@ export const KEYED_PATHS: KeyedPath[] = [
   { path: '/api/memories/*' },
   { path: '/s/*', kept: 'the guest of honour\'s day, with no signal' },
   { path: '/api/surprise/*' },
-  // A plan's Go hunt is reached by the plan's own code (D383, D386)
+  // A plan's Go hunt is reached by the plan's own code (D383, D386), a public one by a booking's own signed link (D524)
   { path: '/hunt/*', kept: 'the hunt, out walking with a weak signal' },
   { path: '/api/hunts/*' },
   // A team invitation: its id shows who was asked, to anyone who has it
@@ -68,6 +68,7 @@ export const KEYED_PATHS: KeyedPath[] = [
 export const NOT_KEYS: Array<{ start: string, why: string }> = [
   { start: '/booking/[code]', why: 'a booking\'s code is its reference; the page needs the signed token in the query. With the phone\'s last four digits it opens that stay\'s orders, at 10 tries an hour (D309)' },
   { start: '/api/bookings/[code]', why: 'a booking\'s code; every route needs its token, or a team\'s sign-in' },
+  { start: '/api/hunt-tickets/[code]', why: 'a booking\'s code; the card on its page needs the token' },
   { start: '/api/v1/bookings/[code]', why: 'a booking\'s code; needs the token in the query' },
   { start: '/around/[code]', why: 'a booking\'s code; needs the token in the query' },
   { start: '/pickup/[code]', why: 'a booking\'s code; needs the token in the query' },
@@ -116,3 +117,6 @@ export function maskRequestError(text: string): string {
   for (const key of keys) if (key.length >= 6) out = out.split(key).join('…')
   return out
 }
+
+/** A request whose line in the access log would say what we promised not to note: that a clip was shared now (#1337, D526). One that failed is logged as any other */
+export const leftOutOfLog = (path: string, status: number): boolean => status === 204 && /^\/api\/hunts\/[^/]+\/clip\/?$/.test(path)

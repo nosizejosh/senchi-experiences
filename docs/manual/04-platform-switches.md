@@ -66,6 +66,8 @@ The plan says so before anyone pays, the price changes by itself, and an organis
 
 It comes out of our margin, never from what a partner or the host is owed. **A trip with too little margin doesn't offer it, and the plan doesn't say why.** At our usual 15% markup a whole place needs about nine people, whatever number you set. A trip that is mostly the host's own flats usually has no room for it. On a booking's page it is shown as **The organiser's place**.
 
+It isn't taken back by itself when a booking moves to a cheaper day: whoever moves it is told first ([17 Changing the date](17-bookings.md)). A change for the weather that the trip has no room for isn't offered, and the guest is told to ask us. Change the date with them, or agree something else.
+
 ## Bookings and holds
 
 **System → Bookings** sets the numbers every booking runs on (#657, D270). The defaults are the numbers the site was built with. Saving needs two-step sign-in and a reason, says what changes before it saves, and is refused if someone else saved since you opened the page. A booking already made keeps the hold it was given; new bookings follow the new numbers within 15 seconds. The page keeps the history of changes, with who and why.
