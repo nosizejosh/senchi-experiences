@@ -16,7 +16,7 @@ import { weekday } from '../../../catalogue/shared/utils/quote'
 import { CANCELLABLE } from '../../../booking/shared/utils/cancel'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
 import { logLedger } from '../../../messaging/server/utils/notices'
-import { decideAt, startsAt, ticketNews, ticketVerdict, type IfShort } from '../../shared/utils/huntTicket'
+import { decideAt, startsAt, ticketNews, ticketVerdict, type IfShort, type TicketNews } from '../../shared/utils/huntTicket'
 import type { HuntTicketRules } from '../../shared/utils/huntTicketRules'
 
 /**
@@ -178,34 +178,36 @@ async function settleOne(t: TicketRow, row: TodoRow): Promise<void> {
   await done(false)
 }
 
-/** Tells one ticket holder, on the booking's own contact and nobody else, once a channel */
+type Told = Pick<typeof booking.$inferSelect, 'id' | 'code' | 'onDate' | 'contactEmail' | 'contactPhone'>
+/** Every message to a ticket holder goes here: to the booking's own contact and nobody else, once a channel for each `subject` */
+async function writeTo(b: Told, subject: string, idempotencyKey: string, news: Omit<TicketNews, 'code' | 'brand' | 'link'>): Promise<void> {
+  const r = receiptSettings()
+  const n = ticketNews({ ...news, code: b.code, brand: r.brand, link: `${r.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate, await linkKeep()))}` })
+  const target = { bookingId: b.id, code: b.code, audience: 'guest' as const, kind: 'hunt_ticket' as const, subject }
+  const smsMissing = r.missing.filter(x => x !== 'NUXT_APP_NOTIFY_EMAIL')
+  await notifyGuest({
+    kind: target.kind, subject,
+    booking: { id: b.id, code: b.code, contactEmail: b.contactEmail, contactPhone: b.contactPhone }, payer: { isOrganiser: true, email: null, phone: null }, ledger: logLedger(target),
+    content: {
+      // No WhatsApp template says this yet: a text goes
+      whatsapp: () => null,
+      sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(n.sms), label: `hunt_ticket for ${b.code}` },
+      email: () => r.missing.length ? { missing: r.missing } : { subject: n.subject, text: n.text, from: `${r.brand.name} <${r.from}>`, idempotencyKey }
+    }
+  })
+}
+
+/** Tells one ticket holder what became of a booking that was gone through */
 async function tellOne(t: TicketRow, row: TodoRow, title: string, now: Date): Promise<void> {
   const db = getAdminDB()
   const told = () => db.update(huntTicketBooking).set({ toldAt: new Date() }).where(eq(huntTicketBooking.id, row.id))
   const [b] = await db.select().from(booking).where(eq(booking.id, row.bookingId)).limit(1)
   // Forgotten, or changed again by somebody since: these words are no longer true, or have nobody to go to
   if (!b || b.forgottenAt || (row.toDo === 'move' ? !CANCELLABLE.has(b.status) : b.cancelReason !== 'full_refund')) return void await told()
-  const r = receiptSettings()
   const moved = row.toDo === 'move'
   const day = moved ? b.onDate : null
-  const n = ticketNews({
-    what: moved ? 'moved' : row.paid ? 'refunded' : 'unpaid', title, code: b.code, brand: r.brand,
-    link: `${r.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate, await linkKeep()))}`,
-    date: row.fromDate, from: t.starts, moveTo: day, until: day ? decideAt(day, t.starts, (t.rules as HuntTicketRules).cutoffHours) : null, calledOff: t.calledOff
-  })
-  const target = { bookingId: b.id, code: b.code, audience: 'guest' as const, kind: 'hunt_ticket' as const, subject: row.id }
-  const smsMissing = r.missing.filter(x => x !== 'NUXT_APP_NOTIFY_EMAIL')
   try {
-    await notifyGuest({
-      kind: target.kind, subject: row.id,
-      booking: { id: b.id, code: b.code, contactEmail: b.contactEmail, contactPhone: b.contactPhone }, payer: { isOrganiser: true, email: null, phone: null }, ledger: logLedger(target),
-      content: {
-        // No WhatsApp template says this yet: a text goes
-        whatsapp: () => null,
-        sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(n.sms), label: `hunt_ticket for ${b.code}` },
-        email: () => r.missing.length ? { missing: r.missing } : { subject: n.subject, text: n.text, from: `${r.brand.name} <${r.from}>`, idempotencyKey: `hunt-ticket-${row.id}` }
-      }
-    })
+    await writeTo(b, row.id, `hunt-ticket-${row.id}`, { what: moved ? 'moved' : row.paid ? 'refunded' : 'unpaid', title, date: row.fromDate, from: t.starts, moveTo: day, until: day ? decideAt(day, t.starts, (t.rules as HuntTicketRules).cutoffHours) : null, calledOff: t.calledOff })
     await told()
   }
   catch (err) {
@@ -227,24 +229,12 @@ async function tellGoing(t: TicketRow, title: string, now: Date): Promise<void> 
   const db = getAdminDB()
   if (startsAt(t.onDate, t.starts) > now) {
     const rows = await db.select({ id: booking.id, code: booking.code, onDate: booking.onDate, contactEmail: booking.contactEmail, contactPhone: booking.contactPhone }).from(booking)
-      .where(and(isNull(booking.forgottenAt), lte(booking.createdAt, t.decidedAt!), inArray(booking.status, ['awaiting_partner', 'confirmed', 'balance_due', 'paid']), sql`exists (select 1 from booking_line l where l.booking_id = ${booking.id} and l.product_id = ${t.productId}::uuid and l.on_date = ${t.onDate}::date and l.status not in ('cancelled', 'declined'))`)).orderBy(asc(booking.createdAt))
-    const r = receiptSettings()
-    const smsMissing = r.missing.filter(x => x !== 'NUXT_APP_NOTIFY_EMAIL')
+      .where(and(isNull(booking.forgottenAt), lte(booking.createdAt, t.decidedAt!), inArray(booking.status, ['awaiting_partner', 'confirmed', 'balance_due', 'paid']), sql`exists (select 1 from booking_line l where l.booking_id = ${booking.id} and l.product_id = ${t.productId}::uuid and l.on_date = ${t.onDate}::date and l.status not in ('cancelled', 'declined'))`,
+        // Somebody waiting for their money back isn't told it's on
+        sql`not exists (select 1 from hunt_ticket_booking y where y.ticket_id = ${t.id}::uuid and y.booking_id = ${booking.id} and y.asked_back_at is not null)`)).orderBy(asc(booking.createdAt))
     let waiting = false
     for (const b of rows) {
-      const n = ticketNews({ what: 'on', title, code: b.code, brand: r.brand, link: `${r.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate, await linkKeep()))}`, date: t.onDate, from: t.starts })
-      const target = { bookingId: b.id, code: b.code, audience: 'guest' as const, kind: 'hunt_ticket' as const, subject: `on:${t.id}:${b.id}` }
-      try {
-        await notifyGuest({
-          kind: target.kind, subject: target.subject,
-          booking: { id: b.id, code: b.code, contactEmail: b.contactEmail, contactPhone: b.contactPhone }, payer: { isOrganiser: true, email: null, phone: null }, ledger: logLedger(target),
-          content: {
-            whatsapp: () => null,
-            sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(n.sms), label: `hunt_ticket for ${b.code}` },
-            email: () => r.missing.length ? { missing: r.missing } : { subject: n.subject, text: n.text, from: `${r.brand.name} <${r.from}>`, idempotencyKey: `hunt-on-${t.id}-${b.id}` }
-          }
-        })
-      }
+      try { await writeTo(b, `on:${t.id}:${b.id}`, `hunt-on-${t.id}-${b.id}`, { what: 'on', title, date: t.onDate, from: t.starts }) }
       catch (err) {
         if (!(err instanceof MessageRetry)) throw err
         waiting = true

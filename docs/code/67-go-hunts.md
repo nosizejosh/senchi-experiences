@@ -1,6 +1,6 @@
 # 67 Go hunts
 
-Decisions [D383](../decisions/D383-go-hunts-rounds-or-a-town-with-two-views.md) (how it is played) and [D386](../decisions/D386-a-hunt-is-opened-for-one-group-and-found-by-a-word.md) (the first slice, #934); by the ticket [D517](../decisions/D517-a-public-hunt-is-decided-at-its-cutoff.md) and sponsors [D518](../decisions/D518-a-sponsor-is-a-name-in-chosen-places-and-gets-counts.md) (#1114), at the end. Manual: [39 Go hunts](../manual/39-go-hunts.md). Test plan: `docs/test-plans/hunts.md`.
+Decisions [D383](../decisions/D383-go-hunts-rounds-or-a-town-with-two-views.md) (how it is played) and [D386](../decisions/D386-a-hunt-is-opened-for-one-group-and-found-by-a-word.md) (the first slice, #934); by the ticket [D517](../decisions/D517-a-public-hunt-is-decided-at-its-cutoff.md) and sponsors [D518](../decisions/D518-a-sponsor-is-a-name-in-chosen-places-and-gets-counts.md) (#1114), and ticket holders in the lobby [D524](../decisions/D524-a-ticket-is-a-place-on-a-team.md) (#1336), at the end. Manual: [39 Go hunts](../manual/39-go-hunts.md). Test plan: `docs/test-plans/hunts.md`.
 
 | What | Where |
 | --- | --- |
@@ -90,4 +90,31 @@ Decisions [D383](../decisions/D383-go-hunts-rounds-or-a-town-with-two-views.md) 
 
 Checks: `tests/unit/trails/hunt-ticket.test.ts`, `sponsor.test.ts`; `scripts/hunt-ticket-check.mjs` (a stand-in Paystack; smoke test, money group).
 
-**Waiting on #890:** ticket holders in a lobby and its teams, the 18-and-over dialog, and counting clips.
+## Ticket holders in the lobby (#1336, D524)
+
+| What | Where |
+| --- | --- |
+| A place for each ticket: `hunt_player` with `booking_id` in place of `member_id`, its first name, its key's hash, the day and wording of 18 and over. `hunt.ticket_id` in place of `group_id` | `server/database/schema/hunt.ts` |
+| Which team each booking is in, how many can still buy, the 18-and-over words, an open hunt's safety lines, a player's name, the link's shape | `layers/trails/shared/utils/huntSeats.ts` (pure) |
+| The link, places following the tickets (`matchSeats()`), taking one, forgetting | `layers/trails/server/utils/huntEntry.ts` |
+| Who is asking, for a plan's code or a booking's link | `layers/trails/server/utils/huntReader.ts` |
+| Its page before anyone buys, a booking's card, asking for the money back | `layers/trails/server/utils/huntCard.ts` |
+| Screens | `HuntOnSale` on `/experiences/<slug>`, `HuntTicketCard` on `/booking/<code>`, `HuntJoin` and `HuntLobby` on `/hunt/<the booking's link>`, `HuntThanks`, `HuntDots` |
+
+| Route | Who |
+| --- | --- |
+| `GET /api/hunt-tickets?product=` | anyone: the hunt on sale as a product, or null |
+| `GET /api/hunt-tickets/:code?token=`, `POST …/back` | the booking's own token |
+| `GET /api/hunts/:link` | anyone with the link: `{ entry }`, or the hunt with a key in `x-group-member` |
+| `POST /api/hunts/:link/join` | anyone with the link, while a ticket is free, with the yes to 18 or over |
+
+**Things to keep**
+
+- **A key is written in one place,** `takeSeat()`, in the same update as the yes; the table refuses one without the other.
+- **`matchSeats()` never runs while a day's places are locked:** a row in `hunt_player` takes its booking's lock, which a payment landing holds while it waits for them. `openHunt()` calls it after its transaction, and the job does it again every five minutes.
+- **Tickets are counted as the cutoff counts them** (`ticketCounts()` and `holders()` read the same statuses). Change one and change the other.
+- **`huntView()` gives names for the asker's own team alone** in an open hunt; `here` and `coming` are numbers for the rest.
+- **Once it is open the day stays as it is:** `keepHuntDay()` refuses opening a day whose hunt is open, since that would lift the most it takes.
+- Asking for money back writes `asked_back_at` and the item for a person in one transaction, and refunds nothing.
+
+Checks: `tests/unit/trails/hunt-seats.test.ts`; `scripts/hunt-holders-check.mjs` (the server) and `scripts/hunt-holders-flow-check.mjs` (a phone in a real browser), both in the smoke test.

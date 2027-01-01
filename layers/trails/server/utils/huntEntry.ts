@@ -4,8 +4,8 @@ import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, sql } from 'drizzle-
 import { booking, hunt, huntPlayer, huntTeam, huntTicket } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { hashToken, newMemberToken } from '../../../groups/server/utils/groupData'
-import { cleanFirstName, GROUP_MEMBER_HEADER } from '../../../groups/shared/utils/groupPlan'
-import { HUNT_ADULT_VERSION, HUNT_ENTRY, seatTeams } from '../../shared/utils/huntSeats'
+import { GROUP_MEMBER_HEADER } from '../../../groups/shared/utils/groupPlan'
+import { cleanPlayerName, HUNT_ADULT_VERSION, HUNT_ENTRY, seatTeams } from '../../shared/utils/huntSeats'
 import type { HuntRules } from '../../shared/utils/huntRules'
 import { startsAt } from '../../shared/utils/huntTicket'
 import { stateOf, type HuntRow } from './huntPeople'
@@ -163,8 +163,8 @@ export async function entryView(e: Entry): Promise<EntryView> {
  * says no never reaches here, and nothing is kept of it.
  */
 export async function takeSeat(e: Entry, ask: { name: string, adult: string, as?: string }): Promise<{ token: string }> {
-  const name = cleanFirstName(ask.name)
-  if (!ask.as && !name) throw refuse(422, 'Give a first name, up to 30 letters.')
+  const name = cleanPlayerName(ask.name)
+  if (!ask.as && !name) throw refuse(422, 'Give a first name: letters only, up to 30.')
   if (ask.adult !== HUNT_ADULT_VERSION) throw refuse(409, 'The words changed while this was open. Load the page again.')
   if (!e.tickets) throw refuse(409, 'This booking has no places now. Ask whoever sent you the link.')
   if (!e.hunt) throw refuse(409, 'The lobby isn\'t open yet. This link will work once it is.')

@@ -168,3 +168,65 @@ Tests for a hunt between one group's teams (#934, D383, D386). Expected results 
 3. After that hunt has ended (D1), look again a few minutes later.
 
 **Expected:** 1: "With thanks to Hill Road Mall" is on every card, and not on the list of where they go. The hunt's page, its lobby and its result don't name it. 2: "GH₵500.00 agreed, arrived" and the day; **Take it off** is gone. 3: with 2 players, "Too few people played to give numbers without saying who they were." With 5 or more: how many played, how many finished ("not given" when only one or two did, or didn't), and "Clips shared: not counted yet".
+
+## H. Ticket holders play
+
+Start with F2's hunt: least 4, most 6, its second day a week later, its product on sale. H2 needs two phones.
+
+### H1. Set the scene · 8 min · sysadmin
+**Steps:**
+1. Put `Test ticket hunt` on sale for a new day 20 days ahead, as in F1 and F2, with the prize `Lunch for the winning team`. Put its product on sale.
+2. Book 3 tickets on its page and pay, then book 1 more as another guest and pay. Keep both bookings' links.
+3. After the cutoff (72 hours before the start) look under **By the ticket** and tap **Open the hunt**. Choose 2 teams, name one marshal with a number, say nobody crosses a road, tick the three yeses and open it.
+
+**Expected:** 1: it is listed as **On sale**. 3: before the cutoff the button isn't there. After it, the card says **Goes ahead**, "4 had paid when it was decided." and "Nobody can join a team yet: name its marshals and open the hunt." The form has no plan, day or times to fill in, and says "4 people have a ticket, or are paying for one now." Opened, the list says "by the ticket, Test ticket hunt", and one team has 4 still to come.
+
+### H2. Its page · 3 min · guest
+**Steps:**
+1. Before anyone has bought, open the hunt's page, `/experiences/test-ticket-hunt`.
+2. Tap **+** and **−**.
+
+**Expected:** 1: "Open to anyone" and "18 and over", the day, the prize, "Four more and it's on" over four empty spots, "0 have a ticket. It goes ahead with 4, and there's room for 6.", then "If there aren't 4 by" the cutoff, and that it moves to the second day or all your money goes back. 2: the number on the button and its total change together, and it stops at 6.
+
+### H3. The card on the booking · 4 min · guest
+**Steps:**
+1. Open the booking for 3 tickets before the cutoff.
+2. Open it again once the hunt goes ahead, and again once it has been opened (H1).
+
+**Expected:** 1: under the ticket, "1 more" in words ("One more and it's on") with 3 of 4 spots filled, and **Bring a friend**. 2: "It's on", how many of you, the day and the time; first "The lobby opens once the marshals are set.", then **Open the lobby**.
+
+### H4. 18 and over · 4 min · guest
+**Steps:**
+1. Tap **Open the lobby**. Tap **Take my place** with no name, then with `www.example.com`.
+2. Write `Yaa`, tap **Take my place**, then **No, I'm not**.
+3. Tap **Someone else has the phone now**, write `Yaa` again and tap **Yes, I'm 18 or over**.
+
+**Expected:** 1: "Give a first name: letters only, up to 30." each time. 2: "Are you 18 or over?" with two sentences, then "This one is for 18 and over" and "I kept nothing about you." 3: the lobby, "You're with the friends on your booking.", You, and "3 on the way" when the fourth ticket is on your team.
+
+### H5. Friends, and strangers · 4 min · guest
+**Steps:**
+1. In the lobby tap **Send the link** and open it on a second phone as `Kofi`. Look at the first phone again.
+2. Open the other booking's link as `Ama`. Tap **Join** on the other team, then look at the first phone.
+
+**Expected:** 1: each sees the other by first name within 15 seconds. 2: Ama is told "You came on your own, so I found you a team with room." After she changes team the first phone shows the other team as "1 here", never her name.
+
+### H6. Another phone · 3 min · guest
+**Steps:**
+1. Let all 3 tickets in. Open the same link in a private window.
+2. Tap `Kofi` and say yes. Look at Kofi's first phone.
+
+**Expected:** 1: "All 3 tickets are in", with the three names. 2: the new window is in the lobby as Kofi, and has to say the safety lines again; the old phone shows "All 3 tickets are in".
+
+### H7. It moved, and it doesn't suit · 4 min · guest
+**Steps:**
+1. On a booking whose hunt moved to its second day, open the booking.
+2. Tap **Get my money back**. Reload.
+
+**Expected:** 1: "It moved to" the second day, why, and until when you can ask. 2: "You asked for your money back. A person is seeing to it", and it still says so after the reload. The booking isn't cancelled until staff do it.
+
+### H8. Staff give it back · 3 min · sysadmin
+**Steps:**
+1. After H7 open **System → Payments**, card 8.
+2. Open that booking and cancel it as the guest asked.
+
+**Expected:** 1: one item: their hunt moved, they asked in time, cancel the booking. 2: the box shows all of it going back, whatever the terms and however long after they asked.

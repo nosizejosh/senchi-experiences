@@ -6,8 +6,9 @@
  * (D383). Saying no keeps nothing. Taking over a place from an old phone asks
  * the same.
  */
-import { HUNT_ADULT_WORDS } from '../../shared/utils/huntSeats'
+import { cleanPlayerName, HUNT_ADULT_WORDS } from '../../shared/utils/huntSeats'
 import { huntCount } from '../../shared/utils/hunt'
+import { huntError } from '../composables/useHunt'
 import type { EntryView } from '../../server/utils/huntEntry'
 
 const props = defineProps<{ entry: EntryView, join: (name: string, as?: string) => Promise<void> }>()
@@ -28,8 +29,8 @@ const busy = ref(false)
 function ask(who: { id: string, firstName: string } | null = null) {
   as.value = who
   problem.value = ''
-  if (!who && !cleanFirstName(name.value)) {
-    problem.value = 'Give a first name, up to 30 letters.'
+  if (!who && !cleanPlayerName(name.value)) {
+    problem.value = 'Give a first name: letters only, up to 30.'
     box.value?.focus()
     return
   }

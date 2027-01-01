@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { HUNT_ADULT_WORDS, HUNT_ADULT_VERSION, HUNT_OPEN_SAFETY, huntSafety, seatTeams, ticketRoom } from '../../../layers/trails/shared/utils/huntSeats'
+import { cleanPlayerName, HUNT_ADULT_WORDS, HUNT_ADULT_VERSION, HUNT_OPEN_SAFETY, huntSafety, seatTeams, ticketRoom } from '../../../layers/trails/shared/utils/huntSeats'
 import { HUNT_SAFETY, HUNT_SAFETY_VERSION } from '../../../layers/trails/shared/utils/hunt'
 
 const teams = (...taken: number[]) => taken.map((n, i) => ({ id: `t${i + 1}`, taken: n }))
@@ -80,4 +80,9 @@ describe('18 and over (D383)', () => {
     expect(s.match(/tokenHash: hashToken\(/g)).toHaveLength(1)
     expect(s).toMatch(/adultAt: now, adultVersion: HUNT_ADULT_VERSION[^}]*tokenHash: hashToken\(|tokenHash: hashToken\([^}]*adultAt: now, adultVersion: HUNT_ADULT_VERSION/)
   })
+})
+
+describe('what a team calls somebody: strangers may be in it', () => {
+  it.each([['  Yaa ', 'Yaa'], ['Nana  Kwame', 'Nana Kwame'], ['Adjoa-Mansa', 'Adjoa-Mansa'], ['Zoë', 'Zoë'], ['Kofi B.', 'Kofi B.']])('%s', (typed, name) => expect(cleanPlayerName(typed)).toBe(name))
+  it.each(['', ' ', 'www.example.com', 'shop.gh', 'Yaa 0244123456', 'a@b.co', 'x'.repeat(31), 7, null])('%s is not a name', v => expect(cleanPlayerName(v)).toBeNull())
 })

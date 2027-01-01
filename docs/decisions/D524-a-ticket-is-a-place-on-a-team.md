@@ -1,0 +1,17 @@
+## 2027-01-01 — D524: Every ticket to a public hunt is a place on a team, and a phone takes it with a first name and a yes to 18 or over
+
+- **Decision (#1336; Josh said yes to the canvas page "Hunts by the ticket (#1114)", both rows, 1 January 2027):**
+  - **A hunt is opened for a shared plan or for a public hunt's ticket holders,** never both. For ticket holders its trail, day and times are the ticket's, and it can be opened only once the cutoff has said it goes ahead (D517). One public hunt is played once.
+  - **Marshals and teams are counted on the tickets paid for, and on those being paid for that minute.** People can still buy afterwards, so opening it lowers the most the day takes to what its teams hold and its marshals look after. It is never fewer than have paid.
+  - **Every ticket has a place on a team from the moment the hunt is opened.** Friends of one booking are together, split only when no team has room for them; the teams come out even, and nobody is left alone in one while another has room. Anyone can change team until the start. A booking cancelled before the start gives its places up; once it has started nobody is taken out.
+  - **One link for each booking,** signed for this alone: it opens no booking, and shows the first names of the people on it, the day and how many tickets there are. It lets in as many people as there are tickets.
+  - **Each person says 18 or over for themselves,** in a dialog, before their phone is given a key. The day and the version of the wording are kept with their place, and stay when their name goes. Somebody who says no is not let in, and nothing is kept of it. The safety lines lose the one about being under 18.
+  - **Nothing more is asked for:** a first name, letters only, seen by their own team and the friends on their booking. Strangers in other teams are numbers.
+  - **A changed phone** takes its place along: once every ticket is in, the link offers the names on that booking. Whoever takes one over says 18 or over and the safety lines again, and the old phone stops working.
+  - **They are told that it goes ahead,** by text or email, as its page promised ("whichever way it goes"). The message has their booking's page, where the lobby is.
+  - **"Get my money back" after a move asks a person** (Josh, 1 January). The tap moves no money. It is raised with the money that needs attention, and from then they have no ticket: they aren't counted again, and all of it goes back however long the cancelling takes.
+  - **A sponsor** put on a ticket goes with it to the hunt that is played: its page, its lobby and its result, where chosen, and its counts (D518). On a page a guest opens, a logo is loaded only from our own files; one on another site shows on the printed cards alone.
+  - **Forgetting:** names, keys, the teams' names and the marshals go as long after the hunt as a shared plan's do, and a booking's at once when its guest is forgotten.
+- **Why:** whoever pays must have a way to play that needs no account and no number. The one who buys can't say 18 for a friend. Places made with the tickets mean friends are never split by who taps first.
+- **Not here:** counting clips (#1337), a WhatsApp template and a sponsor's invoice (#1338). If nobody opens a hunt that is going ahead, the list says so, and nothing rings.
+- **Replaces:** in D517, "the switch stays off on the live site until those are there"; in D518, the places that waited for a screen.

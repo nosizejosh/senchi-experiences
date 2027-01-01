@@ -3,6 +3,7 @@
  * how many can still buy once the hunt is opened, and the words an open
  * hunt's players say yes to. Unit-tested in tests/unit/trails/hunt-seats.test.ts.
  */
+import { cleanFirstName } from '../../../groups/shared/utils/groupPlan'
 import { HUNT_SAFETY, HUNT_SAFETY_VERSION } from './hunt'
 
 /* ----- 18 and over (D383) ----- */
@@ -71,6 +72,12 @@ export function seatTeams(bookings: Array<{ booking: string, seats: number }>, t
  */
 export function ticketRoom(h: { most: number, teams: number, marshals: number, atRoad: boolean, sold: number }, rules: { teamPeople: number, peoplePerMarshal: number }): number {
   return Math.max(h.sold, Math.min(h.most, h.teams * rules.teamPeople, (h.marshals - (h.atRoad ? 1 : 0)) * rules.peoplePerMarshal))
+}
+
+/** What their team calls them: a first name as a shared plan has it, and nothing a stranger on their team could follow or ring */
+export function cleanPlayerName(raw: unknown): string | null {
+  const s = cleanFirstName(raw)
+  return s && /^\p{L}[\p{L}\p{M} '’-]*\.?$/u.test(s) ? s : null
 }
 
 /* ----- The link ----- */

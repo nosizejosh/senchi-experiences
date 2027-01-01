@@ -1020,6 +1020,13 @@ describe('a public hunt moves and refunds as it was sold (#1114, D517)', () => {
     const tell = settle.slice(settle.indexOf('async function tellOne('), settle.indexOf('/** Every booking dealt with'))
     expect(tell).not.toMatch(/sponsor/i)
   })
+  it('a guest who asks for their money back after a move asks a person: nothing is refunded or cancelled by it (#1336)', () => {
+    const card = read('utils/huntCard.ts')
+    expect(card).not.toMatch(/cancelBooking|createRefund|prepareRefund|refundPayment|insert\(paymentRefund/)
+    const ask = card.slice(card.indexOf('export async function askMoneyBack'))
+    expect(ask.indexOf('.set({ askedBackAt:')).toBeGreaterThan(ask.indexOf('db.transaction('))
+    expect(ask.indexOf('tx.insert(moneyAttention)')).toBeGreaterThan(ask.indexOf('.set({ askedBackAt:'))
+  })
   it('the docs guard labels it', () => {
     const { paths } = (DOORS as Array<{ door: string, paths: RegExp[] }>).find(d => d.door === 'Money moving')!
     for (const f of ['huntTicketSettle', 'huntTicketData']) expect(paths.some(r => r.test(`layers/trails/server/utils/${f}.ts`)), f).toBe(true)
