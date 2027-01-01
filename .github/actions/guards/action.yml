@@ -1,0 +1,120 @@
+name: The guards
+description: The docs guard and the migration guard, as steps of one job, since GitHub bills every job a whole minute (D522)
+
+# The docs guard fails a pull request that changes the database schema, seeds, pricing, policies or payment
+# code without also changing a file in docs/ (approved decisions live only in docs/), and runs
+# scripts/pr-guard.mjs on the description: a ready pull request shows its Proof (D86); the base branch, the
+# Test plan sections and the decision numbers (D87). It labels a pull request that opens a one-way door
+# `one-way-door` for Josh's review (D88).
+#
+# The migration guard runs only when supabase/ changed. Migrations run against Supabase automatically on
+# merge (D29), so a pull request may only add: new tables, new columns, new constraints and policies.
+# Dropping (a constraint too, D173), renaming or retyping breaks the code still running (CLAUDE.md rule 6).
+# For a deliberate exception, Josh adds the label `destructive-migration-approved` after a plan for the data
+# is agreed. It also fails a new journal entry whose `when` isn't later than the base branch's (#770, D345).
+#
+# The description and the labels are read from GitHub as they are now, not as the event had them: after
+# putting the description right or adding a label, **Re-run jobs** is enough.
+#
+# The job checks out the whole history first.
+
+inputs:
+  token:
+    description: The job's own token
+    required: true
+  label:
+    description: "'true' where the job's token may put the label one-way-door on. CI's may not, so there it must be on already"
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: The pull request as it is now
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        PR: ${{ github.event.pull_request.number }}
+      run: gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > "$RUNNER_TEMP/pr.json"
+
+    - name: Require a docs/ change alongside guarded changes
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: |
+        changed="$(git diff --name-only "$BASE_SHA"..."$HEAD_SHA")"
+        echo "Changed files:"
+        echo "$changed"
+        guarded="$(echo "$changed" | grep -iE '^(server/database/|layers/[^/]+/server/database/|seeds/|layers/payments/|layers/booking/)|pric|polic' || true)"
+        docs="$(echo "$changed" | grep -E '^docs/' || true)"
+        if [ -n "$guarded" ] && [ -z "$docs" ]; then
+          echo "::error::This pull request changes schema, seeds, pricing, policies or payments without a docs/ change."
+          echo "Guarded files:"
+          echo "$guarded"
+          echo "Add a decision file in docs/decisions/ (or update the relevant doc) in this pull request."
+          exit 1
+        fi
+        echo "Docs guard passed."
+
+    - name: The description proves the work (D86); base, test plan sections and decision numbers (D87); one-way doors (D88)
+      id: guard
+      if: success() || failure()
+      shell: bash
+      env:
+        BASE_REF: ${{ github.event.pull_request.base.ref }}
+        HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: |
+        now() { jq -r "$1" "$RUNNER_TEMP/pr.json"; }
+        PR_BODY="$(now '.body // ""')" PR_DRAFT="$(now .draft)" PR_LABELS="$(now '[.labels[].name] | tojson')" node scripts/pr-guard.mjs
+
+    - name: Label a one-way door for Josh's review (D88)
+      if: (success() || failure()) && steps.guard.outputs.one_way_door == 'true' && inputs.label == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        PR: ${{ github.event.pull_request.number }}
+      run: gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" -f 'labels[]=one-way-door' --silent
+
+    - name: A one-way door has its label, where this job can't put it on (D88)
+      if: (success() || failure()) && steps.guard.outputs.one_way_door == 'true' && inputs.label != 'true'
+      shell: bash
+      run: |
+        if jq -e 'any(.labels[]; .name == "one-way-door")' "$RUNNER_TEMP/pr.json" > /dev/null; then echo "Labelled one-way-door."
+        elif [[ "$GITHUB_HEAD_REF" =~ ^(release|hotfix)/ ]]; then echo "::notice::This opens a one-way door, as every release does; the label one-way-door isn't on it."
+        else echo "::error::This opens a one-way door (above). Add the label one-way-door for Josh's review (D88), then Re-run jobs."; exit 1; fi
+
+    - name: Whether supabase/ changed
+      id: migrations
+      if: success() || failure()
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: |
+        n="$(git diff --name-only "$BASE_SHA"..."$HEAD_SHA" -- supabase/ | wc -l)"
+        echo "Files changed in supabase/: $n"
+        echo "changed=$([ "$n" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+    - name: A new journal entry must be later than every entry on the base branch (#770, D345), and follow the one before it (#1133, D424)
+      # drizzle runs only migrations whose `when` is later than the last one a database ran, so one
+      # merged after a later-made one is skipped on staging and production with no error. CI migrates
+      # an empty database, where every one runs. Compared with the base branch as it is now
+      if: (success() || failure()) && steps.migrations.outputs.changed == 'true'
+      shell: bash
+      env:
+        BASE_REF: ${{ github.event.pull_request.base.ref }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        HEAD_REF: ${{ github.event.pull_request.head.ref }}
+      run: node scripts/migration-journal-guard.mjs "origin/$BASE_REF" "$HEAD_SHA" "$HEAD_REF"
+
+    - name: Refuse destructive statements in new or changed migrations
+      if: (success() || failure()) && steps.migrations.outputs.changed == 'true'
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      # One script, which ready.mjs runs too (#1385)
+      run: APPROVED="$(jq -r 'any(.labels[]; .name == "destructive-migration-approved")' "$RUNNER_TEMP/pr.json")" node scripts/migration-destructive-guard.mjs "$BASE_SHA" "$HEAD_SHA"
