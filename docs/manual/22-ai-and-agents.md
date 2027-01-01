@@ -33,7 +33,7 @@ The month comes from when the visit, call or booking happened (UTC). Refresh, th
 
 | Desk | What it does | It never |
 | --- | --- | --- |
-| **Guests** | The concierge: answers guests in the planner and on WhatsApp ([32 The concierge](32-concierge.md)) | takes payment, holds places, or sees phone numbers, emails or booking codes. A name someone types isn't taken out |
+| **Guests** | The concierge: answers guests in the planner and on WhatsApp ([32 The concierge](32-concierge.md)) | takes payment, holds places, or sees phone numbers, emails or booking codes. Names a guest types are taken out too, where the site can tell a word is a name; it can miss one |
 | **Help** | Ask Help: answers from this manual | answers from anywhere else |
 | **Sales** | Reads the pages you paste about a lead, and drafts first messages, follow-ups and quotes ([73 The pipeline](73-pipeline.md#the-sales-desk)) | sends a message, opens a web page itself, or gives a price the quote engine didn't |
 | **Supply** | Checks what partners and scouts send in, and drafts listings | publishes a product, or changes a rate |

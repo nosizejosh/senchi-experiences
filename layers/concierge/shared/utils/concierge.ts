@@ -55,7 +55,7 @@ export const CONCIERGE_FIXED = {
 export interface ScrubResult {
   text: string
   /** What was taken out, for the reply's hint; never the values */
-  removed: Array<'phone' | 'email' | 'code'>
+  removed: Array<'phone' | 'email' | 'code' | 'name'>
 }
 
 /**
