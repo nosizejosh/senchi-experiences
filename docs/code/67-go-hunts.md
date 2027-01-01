@@ -122,3 +122,12 @@ Checks: `tests/unit/trails/hunt-ticket.test.ts`, `sponsor.test.ts`; `scripts/hun
 - Asking for money back writes `asked_back_at` and the item for a person in one transaction, and refunds nothing.
 
 Checks: `tests/unit/trails/hunt-seats.test.ts`; `scripts/hunt-holders-check.mjs` (the server) and `scripts/hunt-holders-flow-check.mjs` (a phone in a real browser), both in the smoke test.
+
+## A clip, and its count (#1337, D526)
+
+- `HuntFilm.vue` is the camera in a hunt: `trailSensors.ts` opens it, `trailRecorder.ts` records with no pins and the hunt's own frame, `TrailClip.vue` (`hunt`) shares or saves. Loaded on the first tap; the camera is off when it closes, when the page is hidden, and once there is a clip.
+- `TrailClip` says `shared` once for a clip, when the phone says the share went. The page then calls `POST /api/hunts/:code/clip`: no body, 204, `hunt.clips_shared` plus one (`countClip()`). No event, no log line of ours, no new `version`: the other phones would otherwise see that somebody just shared.
+- `clips_shared` starts at 0 when a hunt is opened. Null is a hunt from before this: "not counted", never 0.
+- A sponsor's report is made once, but `withClips()` puts today's count in as it is read, only where its other numbers are given.
+
+Checks: `trail-privacy.test.ts`, `sponsor.test.ts`; `hunt-holders-check.mjs`, `hunt-ticket-check.mjs` and, filming with a stand-in camera, `hunt-flow-check.mjs`.

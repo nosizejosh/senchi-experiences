@@ -13,6 +13,9 @@ const props = defineProps<{ title: string, team: string, seconds: number }>()
 const emit = defineEmits<{ close: [], shared: [] }>()
 const appName = useSiteBrand().name
 
+/** Along the bottom of the clip, and of the screen while it is filmed */
+const frame = { title: [props.title, props.team].filter(Boolean).join(', '), line: `${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} · ${appName}` }
+
 const dialog = ref<HTMLDialogElement | null>(null)
 const stage = ref<HTMLElement | null>(null)
 const video = ref<HTMLVideoElement | null>(null)
@@ -73,7 +76,7 @@ async function record() {
     video: video.value!,
     shape: { width: stage.value?.clientWidth || innerWidth, height: stage.value?.clientHeight || innerHeight },
     pins: () => [],
-    words: { title: [props.title, props.team].filter(Boolean).join(', '), line: `${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} · ${appName}` },
+    words: frame,
     seconds: props.seconds,
     tick: (s) => { if (taken.value !== Math.floor(s)) taken.value = Math.floor(s) },
     done: (c) => {
@@ -126,7 +129,7 @@ onBeforeUnmount(() => {
         <button type="button" class="round" aria-label="Close the camera" @click="dialog?.close()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
       </div>
       <div v-if="!clip" class="foot">
-        <div class="frame"><p class="font-bold">{{ [title, team].filter(Boolean).join(', ') }}</p></div>
+        <div class="frame"><p class="font-bold">{{ frame.title }}</p><p class="text-sm">{{ frame.line }}</p></div>
         <div class="deck">
           <p v-if="note" class="text-center text-sm font-bold" role="status">{{ note }}</p>
           <button v-if="note && !on" type="button" class="again" @click="start">Try again</button>

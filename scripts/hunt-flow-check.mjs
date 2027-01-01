@@ -130,7 +130,10 @@ try {
     window.__refuse = true
     navigator.canShare = () => true
     navigator.share = async (d) => {
-      if (window.__refuse) throw new DOMException('closed', 'AbortError')
+      if (window.__refuse) {
+        window.__closed = true
+        throw new DOMException('closed', 'AbortError')
+      }
       window.__shared.push({ text: d.text, type: d.files[0].type, name: d.files[0].name, size: d.files[0].size })
     }
   })
@@ -152,14 +155,14 @@ try {
   expect(await filming.getByText('I never get the clip, or who shared it.').isVisible() && await filming.getByRole('button', { name: 'Add to our album' }).count() === 0, 'its sheet says what is counted')
   await step(filming, 'the clip', 'c3-clip')
   await filming.getByRole('button', { name: 'Share it' }).click()
-  await filming.waitForTimeout(400)
+  await filming.waitForFunction(() => window.__closed)
   expect(await clips() === 0 && !sent.length, 'the share sheet closed again: nothing counted, nothing sent')
   await filming.evaluate(() => { window.__refuse = false })
+  const counted = filming.waitForResponse(y => y.url().endsWith('/clip'))
   await filming.getByRole('button', { name: 'Share it' }).click()
-  await filming.waitForFunction(() => window.__shared.length === 1)
+  expect((await counted).status() === 204, 'counted once it was shared')
   await filming.getByRole('button', { name: 'Share it' }).click()
   await filming.waitForFunction(() => window.__shared.length === 2)
-  await filming.waitForTimeout(400)
   const [went] = await filming.evaluate(() => window.__shared)
   expect(/^video\//.test(went.type) && went.size > 1000 && went.text.startsWith('Our treasure hunt, Garden hunt: http'), `the phone shares the clip itself (${went.type}, ${went.text})`)
   expect(await clips() === 1 && sent.join() === `POST /api/hunts/${code}/clip`, `one clip, shared twice, counts once, and only that leaves the phone (${await clips()}; ${sent.join(', ')})`)
