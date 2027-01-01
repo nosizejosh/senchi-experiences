@@ -237,3 +237,13 @@ Start with F2's hunt: least 4, most 6, its second day a week later, its product 
 2. Tap **They keep their ticket**. Open the booking again, and **System → Payments**, card 8.
 
 **Expected:** 1: the hunt names the booking: it "asked for their money back: cancel the booking." 2: the line goes and the number paid goes up by its tickets; the booking says "It moved to" with **Get my money back** again, and the item is gone from card 8.
+
+## I. A group's quote for a public hunt
+
+### I1. It takes its places · 6 min · sysadmin
+**Steps:**
+1. Put a hunt on sale as in F1 with the most at 20, and its product on sale. As a guest ask to book it for 12, and as another guest for 11. Price both in **Bookings**.
+2. Pay the quote for 12. Look at the hunt under **By the ticket**, then try to book 9 tickets on its page.
+3. Pay the quote for 11.
+
+**Expected:** 2: "12 paid, 0 paying now", and 9 more can't be booked; 8 can. 3: the payment goes through, then the booking ends and all of it is refunded, since 23 would pass the 20. The hunt still says 12 paid.

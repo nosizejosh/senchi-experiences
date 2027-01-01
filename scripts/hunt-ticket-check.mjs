@@ -14,6 +14,8 @@
  *   waited for; called off, everyone is refunded, for the number that was read
  * - moved: the booking, its places and its price go to the second day; short
  *   again, refunded; one that can't move goes to a person after five tries
+ * - a group's paid quote takes its places; one that would pass the most is
+ *   refunded (#1355)
  * - a server that stopped between the refund and writing it down goes on
  * - each ticket holder is told once, and no guest is in the server's log
  * - a sponsor's words and logo are held to a host's brand's checks, show on the
@@ -265,6 +267,42 @@ try {
   await job()
   check((await ticket(m)).status === 'refunded' && (await row(b4)).status === 'cancelled' && sentBack([p4]) === 1 && await told(b4) === 2, 'short again: refunded, not moved twice, and told so')
   check((await q(`SELECT 1 FROM money_attention WHERE booking_code = $1 AND dedupe_key LIKE 'hunt_ticket_off:%'`, [b5.code])).length === 1, 'and a person is told not to move the other one any more')
+
+  console.log('== a group\'s quote takes its places on the day, and never more than the most (#1355, D525)')
+  const G = await product('Check hunt groups')
+  const [dg, dg2] = [inDays(33), inDays(40)]
+  r = await sell(ask(G, dg, { least: 4, most: 20, ifShort: 'move', moveTo: dg2, agreed: true }))
+  const gid = r.json.id
+  const priced = async (guests) => {
+    const b = await book(G, dg, guests)
+    const sent = await admin('POST', `/api/host/senchi/bookings/${b.code}/quote`, { lines: [{ product: G.slug, amountPesewas: guests * 15000, reason: 'Group price' }], validUntil: inDays(9) })
+    if (sent.status !== 200) throw new Error(`quote for ${b.code}: ${sent.status} ${sent.text.slice(0, 200)}`)
+    return b
+  }
+  // Two groups with a quote each, and room for one
+  const [b20, b21] = [await priced(12), await priced(11)]
+  const p20 = await pay(b20)
+  check((await places(G, dg)).n === 12, `a group of 12 paid its quote: 12 places taken (${(await places(G, dg)).n})`)
+  const p21 = await pay(b21)
+  check((await row(b21)).status === 'expired' && (await places(G, dg)).n === 12 && sentBack([p21]) === 1 && sentBack([p20]) === 0, `the next group of 11 would make 23 of 20: refunded in full, and the day stays at 12 (${(await row(b21)).status}, ${(await places(G, dg)).n})`)
+  const b22 = await book(G, dg, 9)
+  const b23 = await book(G, dg, 8)
+  check(b22.http === 409 && b23.http === 201, `9 more can't be bought, 8 can (${b22.http}, ${b23.http})`)
+  await pay(b23)
+  t = await ticket(gid)
+  check(t.sold === 20, `each group is counted once (${t.sold})`)
+  const back = (await admin('GET', `/api/host/senchi/bookings/${b20.code}/cancel?why=guest`)).json
+  r = await admin('POST', `/api/host/senchi/bookings/${b20.code}/cancel`, { why: 'guest', expectRefundPesewas: back?.refundPesewas })
+  check(r.status === 200 && (await places(G, dg)).n === 8, `a group that cancels gives its places back (${r.status}, ${(await places(G, dg)).n})`)
+  // A trip with another stop isn't cancelled when its hunt is called off: its quote still stands, and is paid afterwards
+  const other = await product('Check other outing', { rule: true })
+  const mix = await book(G, dg, 11, [other.slug])
+  const sent = await admin('POST', `/api/host/senchi/bookings/${mix.code}/quote`, { lines: [G.slug, other.slug].map(p => ({ product: p, amountPesewas: 110000, reason: 'Group price' })), validUntil: inDays(9) })
+  await admin('POST', `/api/admin/hunts/tickets/${gid}/off`, { reason: 'Heavy rain all day', players: (await ticket(gid)).sold, confirm: true })
+  await job()
+  const [c, was] = [await checkout(mix), (await places(G, dg)).n]
+  await lands(c)
+  check(sent.status === 200 && (await ticket(gid)).status === 'refunded' && (await row(mix)).status === 'expired' && sentBack([c]) === 1 && (await places(G, dg)).n === was, `paid once its hunt was called off: all of it goes back (${sent.status}, ${(await ticket(gid)).status}, ${(await row(mix)).status})`)
 
   console.log('== a server that stopped half way')
   const S = await product('Check hunt three')
