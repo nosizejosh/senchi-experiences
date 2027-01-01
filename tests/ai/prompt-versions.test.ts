@@ -10,6 +10,7 @@ import { AI_DESK_IDS } from '../../layers/concierge/shared/utils/aiDesks'
 import { conciergeTools, conciergeWhatsAppTools } from '../../layers/concierge/shared/utils/concierge'
 import { DESK_PROMPTS } from '../../layers/concierge/server/prompts/index'
 import { outsideContentV1 } from '../../layers/concierge/server/prompts/outside-content.v1'
+import { outsidePhotoV1 } from '../../layers/concierge/server/prompts/outside-photo.v1'
 import type { DeskPrompt } from '../../layers/concierge/server/prompts/types'
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex')
@@ -32,6 +33,7 @@ const VERSIONS: Record<string, string> = {
   'sales.quote@2': '8d2fba4abd88970572b9069484ffe9b19a85e2d78143d58e525d7fdc356aa5c9',
   'supply.desk@1': '0972a07ecfb2ae73e00f041e9c3ae507f0b9cbd6cdba937089b44540c59380c4',
   'supply.listing@1': '37f93a3a74ab39944a51152da88257343c21d11b2452f07bd23c1ac3b939590a',
+  'supply.paper@1': '44e947f3989cc9aa3a913e1fd5fa0081df698f60cbd081b496f774a0a4b7cf83',
   'supply.leads@1': '08c8b9873ed86dd69f7707ce39b58b2e7e925700358991b95d03657bba6abfa7',
   'trip-days.desk@1': '3e7f9655658f6a698d0a961d6339dcc6e87eceeb4fadb0413375dd49ee346b83',
   'growth.desk@1': '296a1293240c2cfe77f509b485d9dbc689495e8d0a1ea649dbfacc315fb824f7',
@@ -63,6 +65,8 @@ describe('prompts are versioned files (#1093)', () => {
   })
   it('nor have the words that go with outside content (#1116, D437)', () => {
     expect(sha(outsideContentV1)).toBe('f537550b3eecbabbe8a40d4306c5ab534f1eb1d72ae14140ed1831082108530e')
+    // And with a photo (#1264, D488)
+    expect(sha(outsidePhotoV1)).toBe('28c0885eba67ae8836177a72322c64362b4232558b757acd1472c4aacef4ae1e')
   })
   it('the guests\' tools are the ones from before the gateway, word for word', () => {
     expect(sha(JSON.stringify(conciergeTools(14)))).toBe('5fc47462e7c141eac4fceee9ed9df655420199a96e49ee1b8269e2c17851ef75')

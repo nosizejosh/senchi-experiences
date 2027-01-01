@@ -80,7 +80,7 @@ const WORDS = new Set([
   // What is in the content queue, and how far it has come (#1101)
   'post', 'kit', 'writing', 'written', 'ready',
   // An AI desk: its switch, why the gateway refused a call or a tool (layers/concierge/shared/utils/aiDesks.ts, #1093), and a task it left on purpose (#1200)
-  'drafted', 'on', 'switched_off', 'no_key', 'not_tested', 'over_cap', 'not_its_prompt', 'not_its_tool', 'needs_approval', 'outside_with_tools',
+  'drafted', 'on', 'switched_off', 'no_key', 'not_tested', 'over_cap', 'not_its_prompt', 'not_its_tool', 'needs_approval', 'outside_with_tools', 'no_photos', 'photos_off', 'photo_limits', 'not_a_photo', 'photo_in_question',
   // Why a desk outside the app was refused (#1092)
   'bad_arguments', 'no_such_tool',
   // Who finds places and roads (#1270)

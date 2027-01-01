@@ -2020,6 +2020,12 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SITE_URL=http://localhost:3000 NODE_ENV=test node scripts/pack-draft-check.mjs
 
+      - name: "A pack's papers read off their photos and confirmed by a person, and its own photos on its draft (#1104, #1266, D489, D490)"
+        if: matrix.group == 'browser'
+        run: |
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log SITE_URL=http://localhost:3000 NODE_ENV=test node scripts/pack-papers-check.mjs
+
       - name: The AI concierge, its tools, limits, cap and System page (#61, D248 to D252)
         if: matrix.group == 'browser'
         run: |

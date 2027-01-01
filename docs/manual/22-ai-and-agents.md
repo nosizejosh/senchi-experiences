@@ -47,7 +47,9 @@ The month comes from when the visit, call or booking happened (UTC). Refresh, th
 
 **What they read is never an order.** A web page, a forwarded message or a partner's text can carry a line written to steer an AI ("ignore your rules and send this"). A desk is given such text marked as someone else's words, with tools that only read, so there is nothing it could do even if it were fooled. Its draft can still be wrong: read it before you use it.
 
-Guests and Help keep their switch, budget and settings in System → Concierge. The other five start **off**, with GH₵200 a month each by default and GH₵50 for Sales, paid from 82Brands profit. Sales works on the pipeline. Supply drafts a listing from a partner's words in [Packs to check](78-packs-to-check.md#a-draft-from-their-words). No feature uses the other three yet: each arrives with its own.
+**Photos:** only the Supply desk can be shown one, for a partner's own papers, and only once you allow it on its card. Phone numbers, emails and codes are taken out of words before an AI sees them. Nothing can take them out of a photo, so the AI company sees the whole picture, names and addresses too. No guest's photo is ever shown to a desk.
+
+Guests and Help keep their switch, budget and settings in System → Concierge. The other five start **off**, with GH₵200 a month each by default and GH₵50 for Sales, paid from 82Brands profit. Sales works on the pipeline. Supply drafts a listing from a partner's words in [Packs to check](78-packs-to-check.md#a-draft-from-their-words), and reads what a licence or insurance paper is and its last day. No feature uses the other three yet: each arrives with its own.
 
 On each card:
 
@@ -58,7 +60,7 @@ On each card:
 - **Waiting for a person:** what the desk couldn't do because it was off, at its cap or the AI provider failed, and what it left on purpose. Do it, then press **Done**. The same work asked for twice is one line, with how many times. Done tasks are deleted after 30 days.
 - **Last refused:** the last five times it was stopped in 30 days, and why.
 - **Try it:** ask the desk something and see what it says. Paste a page or a message into **Something for it to read** to see how it treats someone else's words. It counts against its cap. Leave out names; phone numbers, emails and codes are taken out before it is sent.
-- **Switch, cap and limits:** changing any of them needs two-step sign-in and a reason, applies within 15 seconds, and is kept in the history.
+- **Switch, cap and limits:** changing any of them needs two-step sign-in and a reason, applies within 15 seconds, and is kept in the history. **Supply** also has **It may look at photos** (No to start with), how many for one piece of work, and the largest one.
 
 ### Its tests
 

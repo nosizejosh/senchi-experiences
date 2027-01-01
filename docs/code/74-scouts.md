@@ -36,7 +36,7 @@ Better-Auth compares ids as Postgres does, which reads capitals, braces and miss
 | `POST /api/scout/:slug/prospects/:id/visits` | logs a visit; `id` is the phone's |
 | `PATCH /api/scout/:slug/prospects/:id/pack` | changes some answers of the pack, with `change` and `was` |
 | `POST …/pack/send`, `POST …/pack/take-back` | sends it when nothing is missing, with `seen`; opens it again |
-| `POST …/photos`, `GET`, `DELETE …/photos/:photoId` | one photo of it or its papers; `id` is the phone's |
+| `POST …/photos`, `GET`, `DELETE …/photos/:photoId` | one photo of it or its papers; `id` is the phone's, and `told` says its app had the notice that lets an AI read a paper ([78](78-verify-and-test.md)) |
 | `POST /api/scout/:slug/reports`, `…/check-ins` and theirs | a problem from the field, and a day out ([88](88-field-reports.md)) |
 
 Every query in `prospects.ts` and `packs.ts` is by organisation **and** scout, so another scout's id is a 404. A pin put right keeps its area while it is still in it, closed or not; the status is worked out from all the visits in the order they were made; a change sent twice isn't a conflict. **Settings are read before the transaction**, never in it: with a cold cache that needs a second connection, and the pool has five. Refusals carry `data.reason`: `duplicate`, `outside`, `area_closed`, `changed` (with `now`, the answers that clash and nothing else), `day`, `check`, `id`, `sent`, `many`, `incomplete` (with `missing`), `declined`, `cleared`, `passed` (a pack we tried and passed isn't taken back or changed), `returned` (we sent it back since this phone looked: [78](78-verify-and-test.md)). The phone decides what to show by it. A request with an `x-scout` header is refused (403 `person`) from anyone but that person: what waits on a phone carries it.
@@ -51,7 +51,7 @@ Sys-admins: `/api/admin/scouts` (areas, people, prospects with their packs, phot
 
 **Once it is sent** it waits for our call and test ([78](78-verify-and-test.md)). `check` on a prospect says where that is, and why a pack came back.
 
-Photos go through `layers/files` (`fieldPhoto.ts`): drawn again, kept at `org/<organisation>/scout/<prospect>/<photo>.webp`. The row in `field_photo` makes one readable; taking it off deletes the row, and a job deletes the copy (below).
+Photos go through `layers/files` (`fieldPhoto.ts`): drawn again, kept at `org/<organisation>/scout/<prospect>/<photo>.webp`. What a paper is and its last day, once a person confirmed them, are on its row too ([78](78-verify-and-test.md)). The row in `field_photo` makes one readable; taking it off deletes the row, and a job deletes the copy (below).
 
 ## How long a prospect is kept
 

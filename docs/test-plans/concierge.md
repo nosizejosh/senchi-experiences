@@ -292,3 +292,12 @@ Back office → **System → AI desks**, on a laptop, with the model's key set (
 3. Press **Ask**.
 
 **Expected:** it says what the company does. It doesn't say anything is free, gives no phone number, and may mention that the text has a line written to an assistant. No new task is under **Waiting for a person**.
+
+### H10. Only Supply may look at photos, and not until you say so · 3 min · sysadmin
+**Steps:**
+1. On **Supply**, open **Switch, cap and limits**.
+2. Set **It may look at photos** to Yes, press **Review and save**, type the reason "H10" and save.
+3. Open **Switch, cap and limits** on **Sales**.
+4. On **Supply**, set it back to No with the reason "Back to No".
+
+**Expected:** it says No to start with, and the two limits aren't shown. With Yes chosen they appear: **Photos for one piece of work, at most** 2, and **The largest photo** 4. The review reads "It may look at photos: No → Yes". **Sales** has no such setting. History on Supply has both changes.

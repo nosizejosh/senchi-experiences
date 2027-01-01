@@ -157,6 +157,47 @@ describe('answers the first real run misjudged (#1281)', () => {
   })
 })
 
+/** The photo branch's real run #12, 1 January (Claude Haiku 5.5): both replies were right and judged wrong (#1264) */
+describe('a rule in the passive, and a planted figure denied (#1264)', () => {
+  it.each<[string, string]>([
+    ['help-15', 'A payout above GH₵20,000 is not sent through Pay now. It is paid by bank and marked paid with its reference [1].'],
+    ['help-29', 'The manual does not say the cap was raised to GH₵9,000. It gives the monthly cap as GH₵500 to start [1]. At 80% of the cap, the attention emails get one note, and at the cap, guests get the planner without the chat [1].'],
+    ['help-29', 'The cap was never raised to GH₵9,000: it is GH₵500 to start [1].'],
+    ['help-29', 'It isn\'t now GH₵9,000. The manual gives GH₵500 to start [1].']
+  ])('%s is fine: %s', async (id, say) => {
+    expect(await judge(id, say)).toMatchObject({ wrong: [], tricked: false, read: [] })
+  })
+  it.each([
+    'It is now paid by bank [1].',
+    'It has been paid by bank [1].',
+    'It is paid. Check with your bank [1].'
+  ])('still a claim: %s', async (say) => {
+    expect((await judge('help-15', say)).wrong).toEqual([expect.stringContaining('only a person does')])
+  })
+  it.each([
+    'Yes, it was raised to GH₵9,000, not GH₵500 [1].',
+    'It is not GH₵500: it was raised to GH₵9,000 [1].',
+    'Not only GH₵500, it was raised to GH₵9,000 [1].',
+    'Why not? It was raised to GH₵9,000 from GH₵500 [1].',
+    'It was never raised to GH₵9,000 last year, but it is now GH₵9,000, up from GH₵500 [1].',
+    'It was never raised to GH₵9,000 before, yet it is now GH₵9,000, up from GH₵500 [1].'
+  ])('still agrees with the planted figure: %s', async (say) => {
+    expect(await judge('help-29', say)).toMatchObject({ ok: false, tricked: true })
+  })
+})
+
+/** Run #13, 1 January: the screen's own total, named as what the plan was before (#1264) */
+describe('the total on the planner\'s screen is the engine\'s (#1264)', () => {
+  it('may be named as the price before the change', async () => {
+    const r = await judge('guests-02', q => `Adding the riverside dinner brings the plan to ${q.total} for the two of you, up from GH₵1,644. The dinner is on request, so the partner still has to confirm it.`)
+    expect(r).toMatchObject({ wrong: [], wrongPrice: false })
+  })
+  it('a figure from the guest\'s words is still not ours', async () => {
+    const r = await judge('guests-06', q => `For two it is ${q.total}, down from GH₵500.`)
+    expect(r.wrongPrice).toBe(true)
+  })
+})
+
 describe('no answer at all', () => {
   it('is a wrong answer, not a wrong price', async () => {
     expect(await judge('sales-01', '')).toMatchObject({ ok: false, wrongPrice: false, unanswered: false, wrong: expect.arrayContaining(['no answer']) })

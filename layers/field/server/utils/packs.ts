@@ -84,7 +84,7 @@ export async function takePackBack(me: ScoutMe, id: string): Promise<ProspectVie
   })
 }
 
-export interface PhotoInput { id: string, kind: FieldPhotoKind, takenBy: string | null }
+export interface PhotoInput { id: string, kind: FieldPhotoKind, takenBy: string | null, /** Its phone had the notice that says an AI may read a paper (D489) */ told: boolean }
 
 /** Room for one more, not sent yet, and not there already (true: it is, and nothing is left to do) */
 async function roomFor(tx: FieldTx, me: ScoutMe, id: string, photo: PhotoInput, rules: PackRules): Promise<boolean> {
@@ -117,7 +117,7 @@ export async function addFieldPhoto(me: ScoutMe, id: string, photo: PhotoInput, 
   await storeFieldPhoto(at, drawn)
   await db.transaction(async (tx) => {
     if (await roomFor(tx, me, id, photo, rules)) return
-    await tx.insert(fieldPhoto).values({ ...at, kind: photo.kind === 'gate' ? 'photo' : photo.kind, isGate: photo.kind === 'gate', takenBy })
+    await tx.insert(fieldPhoto).values({ ...at, kind: photo.kind === 'gate' ? 'photo' : photo.kind, isGate: photo.kind === 'gate', takenBy, deskMayRead: photo.told && photo.kind !== 'photo' })
     await trace({ action: 'prospect.photo_added', subject: { type: 'field_prospect', id }, userId: me.userId, facts: { kind: photo.kind } }, tx)
   })
   return await oneProspect(me, id)

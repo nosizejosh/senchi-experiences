@@ -141,6 +141,13 @@ describe.each([['the page', inOrder], ['its worker, with the app closed', worker
   })
 })
 
+describe('a photo says that its app had the notice about papers (#1104, D489)', () => {
+  it('from the moment the phone keeps it, and whoever sends it passes that on', () => {
+    expect(DO.photo('p1', { id: 'f1', kind: 'licence', takenBy: null }).send).toMatchObject({ told: true })
+    for (const f of ['public/scout/sw.js', 'layers/field/app/composables/useScoutPhone.ts']) expect(readFileSync(join(root, f), 'utf8'), f).toContain('if (e.send.told) body.set(\'told\', \'1\')')
+  })
+})
+
 describe('what waits for what', () => {
   it('nothing goes before the prospect itself, nor a pack before its parts', () => {
     for (const k of KINDS) {

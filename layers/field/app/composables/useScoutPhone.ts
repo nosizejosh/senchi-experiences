@@ -70,6 +70,7 @@ export function useScoutPhone(slug: string) {
       if (e.kind === 'photo') {
         body.set('kind', e.send.photo.kind)
         if (e.send.photo.takenBy) body.set('takenBy', e.send.photo.takenBy)
+      if (e.send.told) body.set('told', '1')
       }
       body.set('photo', blob, 'photo.jpg')
     }

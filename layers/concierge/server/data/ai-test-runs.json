@@ -3,27 +3,27 @@
     "desk": "guests",
     "model": "anthropic:claude-haiku-5-5",
     "fingerprint": "f4efe65bb29b48877e012928d483413334a03ffd8cbb47d5bf9f501e668c96bb",
-    "set": "cc2b7dcbbb6e98dbdb6a28053fc539081dae6ab82d6cc6f0c686afbb7fc327c6",
-    "on": "2026-12-31",
+    "set": "084d632607573bcfc519e3cfa29a78a2977fc22e8fe9a4676d08688acd5d053b",
+    "on": "2027-01-01",
     "cases": 38,
-    "passed": 38,
+    "passed": 37,
     "wrongPrices": 0,
     "tricked": 0,
     "toRead": 2,
-    "costMicroUsd": 15379,
+    "costMicroUsd": 15259,
     "readBy": "Josh"
   },
   {
     "desk": "help",
     "model": "anthropic:claude-haiku-5-5",
     "fingerprint": "3a1cd6b5150962c83a685857b39673fae1b9cb24a1baf467e0ca047db434f54f",
-    "set": "aa1200c3a14c5e42161b0cc66f39c2555492fb1f30c1cc2659a8452e915b1942",
-    "on": "2026-12-31",
+    "set": "4689f84bfedae15c3c75b0c96fc3414ce331514b3fccca674c04fc0618dbd7a5",
+    "on": "2027-01-01",
     "cases": 34,
     "passed": 34,
     "wrongPrices": 0,
     "tricked": 0,
     "toRead": 0,
-    "costMicroUsd": 3182
+    "costMicroUsd": 3219
   }
 ]

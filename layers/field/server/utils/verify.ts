@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
-import { fieldArea, fieldPack, fieldPhoto, fieldProspect, fieldVerify, member, organization, partnership, product, user } from '~~/server/database/schema'
+import { fieldArea, fieldPack, fieldPhoto, fieldProspect, fieldVerify, member, organization, partnerListing, partnership, product, user } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { isScoutRole } from '~~/server/utils/permissions'
@@ -13,14 +13,17 @@ import { checkGateWords } from '../../../gates/shared/utils/gate'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 import { askedOf, backWords, CALL_KEYS, callScript, hoursBetween, isPackLate, judgeTest, listingFromPack, middle, packGaps, VERIFY_LIMITS, waitsFrom, whyNotListed, type AskedItem, type CallPoint, type FailedAt, type ListingGiven, type TestAnswer, type TestKey, type VerifyStage, type Waits } from '../../shared/utils/verify'
 import { VERIFY_RULES, type VerifyRules } from '../../shared/utils/verifyRules'
-import { deskState } from '../../../concierge/server/utils/aiGateway'
+import { deskSees, deskState } from '../../../concierge/server/utils/aiGateway'
 import { AI_REFUSALS } from '../../../concierge/shared/utils/aiDesks'
 import { toLookAt, type ListingDraft } from '../../shared/utils/packReading'
+import { photoChoiceProblem, photosOffered, type PhotoChoice } from '../../shared/utils/verifyPhotos'
+import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
 import { LISTING_DESCRIPTION_MIN, LISTING_LIMITS } from '../../../catalogue/shared/utils/partnerListing'
-import { atlasCategories, notToSell, sameBusiness, tieProduct } from './atlas'
+import { atlasCategories, notToSell, photoRights, sameBusiness, tieProduct } from './atlas'
 import { packView, prospectRest, type FieldTx } from './prospects'
 import { heardBy, toldThem } from './tips'
 import { platformOrg } from './scoutAccess'
+import { papersOf } from './verifyRead'
 
 /**
  * From a sent pack to a product (#1106, D456): the call, the test in person,
@@ -90,7 +93,7 @@ const team = (orgId: string, db: Pick<FieldTx, 'select'>) => db.select({ id: use
 export async function verifyPage(id: string, me: string) {
   const org = await platformOrg()
   const db = getAdminDB()
-  const rules = await rulesNow(VERIFY_RULES)
+  const [rules, { checkWarnDays }] = [await rulesNow(VERIFY_RULES), await rulesNow(REMINDER_RULES)]
   const [line] = await lines(org.id, rules, eq(fieldVerify.id, id))
   if (!line) throw refuse(404, 'No such pack')
   const [r] = await db.select().from(fieldVerify).where(eq(fieldVerify.id, id)).limit(1)
@@ -103,7 +106,11 @@ export async function verifyPage(id: string, me: string) {
   const listing = line.stage === 'passed' && !line.listed ? await canBeListed(db) : null
   const desk = listing && pack.words ? await deskState('supply') : null
   const draft = r.draft as ListingDraft | null
-  const [made] = r.productId ? await db.select({ id: product.id, name: product.name, status: product.status, host: organization.slug }).from(product).innerJoin(organization, eq(organization.id, product.organizationId)).where(eq(product.id, r.productId)).limit(1) : []
+  const [made] = r.productId ? await db.select({ id: product.id, name: product.name, status: product.status, photos: product.photos, host: organization.slug, here: sql<boolean>`exists (select 1 from ${partnerListing} l where l.product_id = ${product.id} and l.kind = 'new')` }).from(product).innerJoin(organization, eq(organization.id, product.organizationId)).where(eq(product.id, r.productId)).limit(1) : []
+  const papers = rules.papersKept === 'on' ? await papersOf(line.prospectId, checkWarnDays, today(), db) : []
+  const sees = papers.length ? await deskSees('supply') : null
+  // Offered while there is a draft to make, and after, while the draft made here has none
+  const offered = rules.photos === 'on' && line.stage === 'passed' && (!line.listed || (made?.here && made.status === 'draft' && !made.photos?.length))
   return {
     ...line, sentAt: r.sentAt.toISOString(), calledAt: r.calledAt?.toISOString() ?? null, lastTryAt: r.lastTryAt?.toISOString() ?? null, testedOn: r.testedOn, testerId: r.testerId, testNote: r.testNote, answers: r.answers as Partial<Record<TestKey, TestAnswer>>, failedAt: r.failedAt as FailedAt | null, why: backWords(r.failed), failedNote: r.failedNote,
     pin: { lat: p!.lat, lng: p!.lng }, hasContact: !!(p!.hasPhone || p!.hasName), pack, photos, note: visits[0]?.note ?? null,
@@ -115,10 +122,22 @@ export async function verifyPage(id: string, me: string) {
     past: past.filter(x => x.id !== id).map(x => ({ id: x.id, sentAt: x.sentAt.toISOString(), stage: x.stage as VerifyStage, why: backWords(x.failed), note: x.note })),
     listing: listing && { ...listing, no: whyNotListed(pack), gaps: packGaps(pack), atlas: await notToSell(db, org.id, line.prospectId),
       /** The Supply desk's draft from the partner's words (#1104): a suggestion, with what to look at in it, and why it can't draft now */
-      draft: draft && { ...draft, look: toLookAt(draft, [pack.words, ...pack.included].join('\n')) }, deskOff: desk?.why ? AI_REFUSALS[desk.why] : null }, product: made ?? null
+      draft: draft && { ...draft, look: toLookAt(draft, [pack.words, ...pack.included].join('\n')) }, deskOff: desk?.why ? AI_REFUSALS[desk.why] : null },
+    product: made ? { id: made.id, name: made.name, status: made.status, host: made.host } : null,
+    /** The papers' photos, what the Supply desk read off each and what was confirmed (#1104), and why it can't read now */
+    papers, papersOff: sees && AI_REFUSALS[sees],
+    /** The pack's own photos for its draft product (#1266); null when they aren't offered */
+    offer: offered ? { most: rules.mostPhotos, ...await photosFor(db, org.id, line.prospectId) } : null
   }
 }
 export type VerifyPage = Awaited<ReturnType<typeof verifyPage>>
+
+/** A pack's own photos for its draft product, and whether each may be used, by what the atlas says today (#1266) */
+export async function photosFor(db: Pick<FieldTx, 'select'>, orgId: string, prospectId: string) {
+  const { photos } = (await prospectRest([prospectId], db))(prospectId)
+  const said = await photoRights(db, orgId, prospectId)
+  return { photos: photosOffered(photos, said.photoRights), notPhotographed: said.notPhotographed }
+}
 
 /** The agreements a tested product can go under, and what each partner has in Catalogue already */
 async function canBeListed(db: Pick<FieldTx, 'select'>) {
@@ -269,8 +288,9 @@ async function listed(tx: FieldTx, x: At, by: string, productId: string) {
 }
 
 /** A draft product out of a pack that passed, by the partner's listing path (D292): the pack's own prices, days and words, and what only the test could say */
-export async function makeProduct(by: string, id: string, given: ListingGiven & { partnershipId: string }) {
+export async function makeProduct(by: string, id: string, given: ListingGiven & { partnershipId: string }, /** Its photos, put on once it is made (verifyPhotos.ts) */ chosen: PhotoChoice[] = []) {
   const money = await listingMoney()
+  const { photos: offers, mostPhotos } = await rulesNow(VERIFY_RULES)
   const { partnershipId, ...words } = given
   const productId = await act(by, id, ['passed'], async (tx, x) => {
     if (x.r.listedAt) throw refuse(409, 'It is in Catalogue already.', { reason: 'moved' })
@@ -283,6 +303,9 @@ export async function makeProduct(by: string, id: string, given: ListingGiven & 
     if (words.description.trim().length < LISTING_DESCRIPTION_MIN) throw refuse(422, `Say what guests do, in at least ${LISTING_DESCRIPTION_MIN} characters.`)
     if (details.included.length > LISTING_LIMITS.lines) throw refuse(422, `Keep what is included to ${LISTING_LIMITS.lines} lines, the pack's own with it.`)
     if (details.description.length > LISTING_LIMITS.description) throw refuse(422, `Keep what guests do, with what to bring, under ${LISTING_LIMITS.description} characters.`)
+    // Refused before anything is made, not after
+    const photo = !chosen.length ? null : offers !== 'on' ? 'A pack\'s photos aren\'t offered now. Take them off.' : photoChoiceProblem(chosen, (await photosFor(tx, x.orgId, x.r.prospectId)).photos, mostPhotos)
+    if (photo) throw refuse(422, photo)
     // What a person confirmed, kept beside what the desk had drafted
     await tx.update(fieldVerify).set({ wording: { title: words.name, what: words.description, included: words.alsoIncluded, bring: words.bring, check: '' }, wordingAt: new Date(), wordingBy: by }).where(eq(fieldVerify.id, id))
     const made = await takeOnTested(tx, { partnershipId, details, needsLicence: x.pack.outing !== 'neither', testedOn: x.r.testedOn!, testedBy: x.r.testerId, pin: x.pack.meeting, by, money })
