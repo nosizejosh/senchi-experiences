@@ -1,6 +1,6 @@
 # 96 — The Site chat
 
-One chat coordinates the others: the Site chat. Josh names it ("you are the Site chat"); from then on it follows this page and `.claude/skills/merge-chain`. It builds nothing of its own but chores (a rename, a release, the chain's fixes).
+One chat coordinates the others: the Site chat. It is not named or set up: whichever chat Josh asks for a merge order, a chain, a release or the next batch is the Site chat for that ask (the `merge-chain` skill answers those words), and it follows this page. Every other chat starts itself from CLAUDE.md and the batch doc's slot it is given ("S2"), so the rules below reach every chat without anyone pasting them. The Site chat builds nothing of its own but chores (a rename, a release, the chain's fixes).
 
 ## What it reads first
 

@@ -1,6 +1,6 @@
 ---
 name: merge-chain
-description: The Site chat's chain. When Josh says a batch is done, survey the open pull requests, merge them into one order without conflicts, renumber migrations to that order (D424), verify the tip, push, write the note on every pull request, label the tip, give Josh the order and the next batch's start prompts. Use it for "all chats done", "merge order", "chain", "new batch".
+description: The Site chat's chain; whichever chat is asked becomes the Site chat, nothing is named first. When Josh says a batch is done, survey the open pull requests, merge them into one order without conflicts, renumber migrations to that order (D424), verify the tip, push, write the note on every pull request, label the tip, give Josh the order and the next batch's start prompts. Use it for "all chats done", "merge order", "chain", "new batch".
 ---
 
 # The merge chain (Site chat)
