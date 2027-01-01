@@ -32,4 +32,9 @@ describe('lists the checks take from the code (#1378)', () => {
     expect(sheets.length).toBeGreaterThan(0)
     expect(sheets.filter(p => !BACKOFFICE_PAGES.includes(p!))).toEqual([])
   })
+
+  it('that list holds the addresses the sweep\'s own list had, where a page differs by organisation or article', () => {
+    const had = ['/admin/82brands', '/admin/82brands/help', '/admin/82brands/help/payments-console', '/admin/82brands/whats-new', '/admin/senchi/help/catalogue', '/admin/senchi/settings/audit-log', '/admin/senchi/settings/organizations', '/admin/senchi/settings/roles']
+    expect(had.filter(p => !BACKOFFICE_PAGES.includes(p))).toEqual([])
+  })
 })
