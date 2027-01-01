@@ -20,14 +20,14 @@ export const instantPaused = sql<boolean>`exists (select 1 from ${partnership} i
 /** How a product is booked today */
 export const bookingModeNow = sql<string>`case when ${product.bookingMode} = 'instant' and ${instantPaused} then 'on_request' else ${product.bookingMode} end`
 
-/** The partner's stops on sale that a guest books at once today, by themselves or in an occasion: what a pause would change */
-export async function instantProducts(partnerId: string): Promise<Array<{ id: string, name: string }>> {
+/** What of the partner's a guest gets at once today, by itself, in an occasion or from a flat's menu (`inStay`): what a pause would change */
+export async function instantProducts(partnerId: string): Promise<Array<{ id: string, name: string, inStay: 'no' | 'also' | 'only' }>> {
   const { rows } = await getAdminDB().execute(sql`
-    select p.id, p.name from product p join partnership s on s.id = p.partnership_id
-    where s.partner_organization_id = ${partnerId}::uuid and s.instant_paused_at is null and p.status = 'published' and p.in_stay <> 'only'
-      and (p.booking_mode = 'instant' or exists (select 1 from theme t cross join jsonb_array_elements(coalesce(t.default_bundle, '[]'::jsonb)) i where t.status = 'bookable' and i->>'product' = p.slug and i->>'booking' = 'instant'))
+    select p.id, p.name, case when p.booking_mode = 'instant' then p.in_stay else 'no' end as "inStay" from product p join partnership s on s.id = p.partnership_id
+    where s.partner_organization_id = ${partnerId}::uuid and s.instant_paused_at is null and p.status = 'published'
+      and (p.booking_mode = 'instant' or exists (select 1 from theme t cross join jsonb_array_elements(coalesce(t.default_bundle, '[]'::jsonb)) i where t.status = 'bookable' and i->>'product' = p.slug and i->>'booking' = 'instant') and p.in_stay <> 'only')
     order by p.name, p.id`)
-  return rows as Array<{ id: string, name: string }>
+  return rows as Array<{ id: string, name: string, inStay: 'no' | 'also' | 'only' }>
 }
 
 /** Paused with every host it supplies: one that took it on since the pause sells its stops at once, so that isn't paused */

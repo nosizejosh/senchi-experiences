@@ -1,6 +1,6 @@
 # Senchi test plan: rides
 
-Cars for hire: an owner's list, prices and papers, 82Brands' yes, a ride sold from the list (#1118), and what a trip costs (#1121). On staging or the production build.
+Cars for hire: an owner's list, prices and papers, 82Brands' yes, a ride sold from the list (#1118), what a trip costs (#1121), and which car is coming (#1123). On staging or the production build.
 
 ## 0. Test data
 
@@ -101,6 +101,112 @@ Cars for hire: an owner's list, prices and papers, 82Brands' yes, a ride sold fr
 
 **Expected:** Accra is refused while a car is priced by it: "Still used by a car: Accra. Its owner picks another first." Ho is in the owner's **Which area?** list afterwards.
 
+## E. A spreadsheet of cars
+
+### E1. Twenty cars in under five minutes · 10 min · backoffice
+**Steps:**
+1. As an owner with no cars, on a laptop, have a list of 20 cars in Excel or Google Sheets with your own column names: one row with seats `14+1`, one year `2109`, one row whose How many is `3`, one price `call`, and a column of drivers' phone numbers.
+2. Start a stopwatch. **Upload a spreadsheet**, choose it, look down **Do these match?** and tap **Check the … cars**.
+3. Save the ready ones, put the others right, and save them. Stop the watch and write the time in your report.
+
+**Expected:** 2: the phone column is **Leave it out** and says "Not read". 3: each bad cell is red with its reason: "Guests only, not the driver" with **Use 14**, "That year hasn't come yet", "The file says 3 of these. Type this one's plate" twice, and "An amount in cedis". All 20 are on the list in under five minutes.
+
+### E2. Upload it again · 5 min · backoffice
+**Steps:** On a laptop, **Get our sheet**. In it, change one car's colour and another's day price, add one car, take one out. Upload it.
+
+**Expected:** "2 change" with the old words struck through beside the new, "1 is new" with its type, seats, price and driver, the rest "are the same", and "1 isn't in your file. It stays as it is". After saving there is one more car and none twice.
+
+### E3. A new number plate · 3 min · backoffice
+**Steps:** In the sheet from E2, change a car's plate to one that isn't on the list. Upload it and tap **Same car, new plate**.
+
+**Expected:** "It looks like your …, which isn't in this file." After saving, the same car has the new plate, and the list is no longer.
+
+### E4. Our sheet and back · 3 min · backoffice
+**Steps:** **Get our sheet**, open it in Excel or Google Sheets, save it without a change, and upload it.
+
+**Expected:** It has every car. "Every car in it is as it is on your list."
+
+### E5. Type and paste · 5 min · backoffice
+**Steps:** On a laptop, change a colour in the sheet and press Enter. Copy two rows without headings from Excel (type, seats, make, model, year, colour, plate), the second with no plate, and paste them in the last row's first cell. Save.
+
+**Expected:** Enter goes down to the next car's colour. "Row … needs its number plate before it saves". The changed car and the first new one are saved; the second is still there.
+
+### E6. One price for several · 3 min · backoffice
+**Steps:** **Prices**, pick three cars, **By distance**, `8` and `120`, save.
+
+**Expected:** All three say "GH₵8 a kilometre, GH₵120 at least". Cars 82Brands has said yes to say "A change is waiting for 82Brands" and keep their old price.
+
+### E7. Not a spreadsheet · 2 min · backoffice
+**Steps:** Upload a photo, then a file over 2 MB.
+
+**Expected:** "Choose an .xlsx or .csv file…", then "That file is over 2 MB. Save only the sheet with your cars."
+
+### E8. On a phone · 5 min · backoffice
+**Steps:** On a phone, **Your cars** → **Upload a spreadsheet** with two or three cars, one of them with seats `14+1`.
+
+**Expected:** The same two looks, one under the other, nothing wider than the screen. Only the cells that are wrong are shown to fill in.
+
+### E9. Nothing typed is lost · 5 min · backoffice
+**Steps:**
+1. On a laptop, change a colour in the sheet and don't save. Copy a few rows with their headings from Excel and paste them in the last row.
+2. Tap the arrow beside **Your cars** to go back.
+3. Turn off your Wi-Fi, tap **Save 1 car**, then turn it on and save again.
+
+**Expected:** 1: **Do these match?** opens. 2: the colour you typed is still there. 3: "Not saved", and it is still there; then "1 car saved".
+
+### E10. A file that leaves things out · 5 min · backoffice
+**Steps:** Upload a .csv with the headings `Plate, Type, Seats, Make, Model, Year, Colour, Day rate, Weekly rate` and two cars, one with the day rate `700,00`. Tap **Check the 2 cars** before you answer anything.
+
+**Expected:** **Weekly rate** is **Leave it out**. It asks which area the day prices are for and whether they come with a driver. Then the first car is under "1 is new" with its price, and the other says "An amount in cedis".
+
+## F. Car owners sign up
+
+Test data: sign-up is open on the test site, and a sys-admin has set **People with cars may apply to hire them out** to Yes in System → Cars for hire, with a reason. Use a phone for F1 to F3.
+
+### F1. Apply on a phone · 10 min · guest
+**Steps:**
+1. Sign up at `/signup` with a new email, and open your application. Choose **Cars for hire**.
+2. Type only your name, then close the browser. Open it again, sign in and go back to **Your application**.
+3. Tap **Now your cars** with the rest empty, then fill it in.
+
+**Expected:** 1: the form changes to your name, number, where you keep your cars, your area, how far you go and whether the business is registered. 2: your name is there. 3: each empty answer says what it needs; once filled in, **Your cars** opens.
+
+### F2. Your cars, and sending it · 10 min · guest
+**Steps:**
+1. Tap **Add a car** and add one with its price. Then **Upload a list** with two more, one of them with no price.
+2. Tap **See what's left**.
+3. Give the last car its price. Tap **Send to 82Brands** without ticking the box, then tick it and send.
+
+**Expected:** 1: three cars, and the one with no price says "needs its price". 2: "1 thing before you send it", "1 of your cars needs a price." and "0 of 6 in" for papers. 3: "Tick this before you send it.", then "82Brands is reading it" with the number you gave.
+
+### F3. While it is being read · 5 min · guest
+**Steps:** Tap **Add papers**, open a car and add its insurance. Then try to change its colour.
+
+**Expected:** The paper is in and "being checked". The car's answers can't be changed.
+
+### F4. 82Brands says yes · 10 min · sysadmin
+**Steps:**
+1. In System → Organisations, find the application.
+2. Tap **Approve**, tick the three checks and approve.
+3. In System → Cars for hire, check the paper, and the roadworthy certificate once it is added.
+
+**Expected:** 1: who they are, each car and its price, and the papers, on one screen. 2: needs two-step sign-in; they are now a partner, with 82Brands and no other. 3: that car says **On the road**; the others need their papers.
+
+### F5. Nothing says host · 5 min · guest
+**Steps:** As the car owner, now approved, open Home, **Your cars**, **Trips**, **Your money** and **Settings → Organizations**.
+
+**Expected:** Home says "You're a partner. Start here" with your cars' papers first, and what you have done is ticked. It stays until every car's papers are in, and two-step sign-in and where we pay you are done. No page calls you a host, offers **Become a host**, or has **Your experiences** or **Treasure trails**.
+
+### F6. Switched off · 3 min · sysadmin
+**Steps:** Set **People with cars may apply to hire them out** to No, with a reason. As somebody new, open **Your application**. As somebody half-way through, open theirs.
+
+**Expected:** The first isn't offered **Cars for hire**. The second says "We aren't taking on car owners just now" and keeps what was filled in.
+
+### F7. Declined, then removed · 5 min · sysadmin
+**Steps:** Decline an application with a car and a paper. Then remove their details, typing their web address.
+
+**Expected:** They read your note and can't change their cars. After removing, the business, its cars, papers and account are gone.
+
 ## G. What a trip costs
 
 The owner needs one car, 4 seats, priced by distance at `9` a kilometre, `150` at least and `40` an hour of waiting.
@@ -147,3 +253,71 @@ The owner needs one car, 4 seats, priced by distance at `9` a kilometre, `150` a
 **Steps:** As the host, take **Priced by the trip** off the same transfer, give it a rate of GH₵500 and publish it. Then tick **Priced by the trip** again and save, with a reason if it asks.
 
 **Expected:** Not saved: "Selling rides by the trip is off in System → Cars for hire". Guests still pay the price it had.
+
+## I. Which car is coming
+
+Set up as the host: the same ride, `Airport to Senchi`, sold twice from the owner's list, with `Airport to Senchi` under **Ride guests choose it for**, **As many as … has on its list of cars** ticked and a start time of 12:00: once as a **Minibus** with Max guests 14, and once as a **Car** with Max guests 4 at a lower rate. The owner has two 14-seat minibuses and a 4-seat car that can go, and one more minibus that is off the road. As a guest, book the minibus for 3 people, three days ahead, and pay.
+
+### I1. What can go · 4 min · backoffice
+**Steps:** As the owner, on a phone, open **Drivers** and tap **Choose the car**.
+
+**Expected:** The ride says "No car yet" and "Minibus booked. 3 people". The page says when the car is out from and until about when. The two minibuses are under **What they booked**, the car under **Smaller, if the guest says yes**, and the one off the road under **Not for this ride**, with why. There is nothing about the guest.
+
+### I2. Send it · 3 min · backoffice
+**Steps:** Tap a minibus. Under **Who is driving?** give `Kwame Test` and `024 000 0093`. Tap **Send this car**.
+
+**Expected:** Back on **Drivers**, its plate is on the ride with "Kwame Test driving" and "The guest sees the car and the driver's first name". The guest is sent nothing yet.
+
+### I3. What the guest sees · 3 min · guest
+**Steps:** Open the booking from its link.
+
+**Expected:** **Your ride on** and its day, a drawing in the car's colour, its make and model and seats, and "Kwame is driving". No plate, no number and no surname, and it says from when they show: 10:00 that day, two hours before.
+
+### I4. One car, one ride · 5 min · backoffice
+**Steps:** As a guest book the same ride for the same day again. As the owner choose its car.
+
+**Expected:** The minibus from I2 is under **Not for this ride**, "out until" its time, and **Kwame Test** can't be tapped. The other minibus can go with somebody else driving.
+
+### I5. Another day · 4 min · sysadmin
+**Steps:** As the host move the first booking to the next day. As the owner open **Drivers**.
+
+**Expected:** It says "No car yet" again, and the guest's page names no car until one is chosen.
+
+### I6. Two hours before · 10 min · sysadmin
+**Steps:** On a booked ride whose pick-up is less than two hours away, choose a car and a driver as its owner. Open the guest's booking.
+
+**Expected:** The guest is sent one message with the plate, the driver's name and the number. The page shows the plate and **Call** with the driver's first name, and "If the plate doesn't match, don't get in." Two hours after the pick-up both are gone.
+
+### I7. The evening before · 10 min · sysadmin
+**Steps:** In System → Rules → Playbooks switch on **Tomorrow's ride has no car chosen: remind its owner** and **Still no car: tell the ride's host**. Leave a ride for tomorrow with no car, and look after 18:00 and after 20:00.
+
+**Expected:** From 18:00 its owner is asked who is driving, or there is a task to do it. From 20:00 its host is emailed, and the host's **Drivers** lists it under **Your partners' rides with no car yet**. Choosing a car stops both.
+
+## J. A smaller car
+
+Use a minibus ride as in section I, at least two days ahead, with no car chosen.
+
+### J1. Ask · 3 min · backoffice
+**Steps:** As the owner tap **Choose the car**, then the 4-seat car. Read **We ask the guest first**, choose who is driving and tap **Ask the guest**.
+
+**Expected:** It says what you'd be paid for this car and not for the minibus, and what the guest gets back: the minibus's price less the car's, as guests see them. Then "Asked the guest at" the time, and the ride still has no car.
+
+### J2. The guest says no · 3 min · guest
+**Steps:** Open the booking from the message. Tap **No, keep the minibus**.
+
+**Expected:** The page asked "Is a smaller car all right", with the car, the seats, the bags it takes and what comes back. After the answer the question is gone. The owner is emailed, and **Drivers** says "The guest said no to the smaller car, so send one like they booked".
+
+### J3. The guest says yes · 6 min · sysadmin
+**Steps:** Ask again as in J1 and say yes as the guest. As somebody else in 82Brands open **System → Approvals**.
+
+**Expected:** The guest's page shows the smaller car. One refund for the amount shown waits in Approvals. Nothing has been sent back until it is approved, and whoever sent the car can't approve it.
+
+### J4. Not a seat for everyone · 3 min · backoffice
+**Steps:** Book the minibus for 6 people and choose its car as the owner.
+
+**Expected:** The 4-seat car is under **Not for this ride**: "4 seats, and they need 6".
+
+### J5. No answer · 5 min · backoffice
+**Steps:** Ask about a smaller car for a ride tomorrow, before 18:00. Answer nothing, and look after 18:00.
+
+**Expected:** The guest's page no longer asks and can't be answered. **Drivers** says "The guest didn't answer about the smaller car, so send one like they booked".

@@ -35,11 +35,11 @@ When a guest asks to move or change a stop because of the weather, the partner g
 | Guest | A partner couldn't confirm, so the booking can't go ahead and is refunded |
 | Guest | A balance: 3 days before and on the day; the trip: 7 and 2 days before, and that morning with the pick-up partner's number (or, where switched on and a driver is entered, the driver's name, number and car): from 08:00, or 90 minutes before an earlier start |
 | Guest | How was it?, the day after, with **Rate my trip** for the stars on their booking page; a reply comes to your Inbox. Never after a funeral weekend, or when no stop on the booking can be rated |
-| Someone waiting | An occasion they asked to hear about can be booked: an hour after it opens, once |
+| Someone waiting | An occasion, or a place on the guide, they asked to hear about can be booked: an hour after it opens, once |
 | Someone joining a shared plan | Their 6-digit code; a second one always comes by text |
 | Partner | An ask with Yes and No, a new booking, a reminder 24 hours before, a cancellation |
 | Partner | An ask again when a stop tomorrow has no answer; who is driving a pick-up. Only once 82Brands switches these on |
-| Guest | Their driver's name, number and car: at 18:00 the day before, or as soon as it is entered after that |
+| Guest | Their driver's name, number and car: two hours before the pick-up, or as soon as it is entered after that |
 | Partner | A guest asks to move or change their stop for the weather, with Yes and No |
 | Guest | News when something goes wrong on their trip, in the words of whoever is on duty |
 | Guest who agreed to offers | An anniversary or birthday, a company's day or a first trip comes round again. Only once 82Brands switches these on |
@@ -67,7 +67,7 @@ Three rules can write to guests about coming back. All are off until you switch 
 | A company's day | 11 months after it | Whoever booked it for the company |
 | A first trip | 90 days after, with nothing booked since | The guest who booked |
 
-**Who gets one:** only somebody whose number joined a **Tell me when** list and ticked offers there, the last time they joined one. Booking doesn't ask about offers yet (#1331), so expect few. Never somebody with a trip still to come, after a funeral weekend, or after STOP.
+**Who gets one:** only somebody who ticked the box for offers, as they booked or on a **Tell me when** list, with that same number. Their latest answer counts: a later booking or sign-up with the box left empty takes it back. Never somebody with a trip still to come, after a funeral weekend, or after STOP.
 
 **Switch one on:**
 

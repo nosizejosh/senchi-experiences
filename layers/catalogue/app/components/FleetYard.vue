@@ -2,13 +2,18 @@
 /** What guests can choose from an owner's cars (#1118, D419, D527): a bay for each car, in the groups a guest picks from; a dotted one can't go today */
 import { carPriceWords, typeOf, type FleetChoice, type VehicleType } from '../../shared/utils/fleet'
 
-defineProps<{ choices: FleetChoice[], types: VehicleType[] }>()
+const props = defineProps<{ choices: FleetChoice[], types: VehicleType[] }>()
+/** A row of them; the rest on a press, so a long list doesn't push the cars themselves off the screen */
+const FIRST = 4
+const all = ref(false)
+const shown = computed(() => all.value || props.choices.length <= FIRST + 1 ? props.choices : props.choices.slice(0, FIRST))
 const freeWords = (c: FleetChoice) => c.free === c.cars.length ? c.free === 1 ? 'It can go' : c.free === 2 ? 'Both can go' : `All ${c.free} can go` : c.free ? `${c.free} of ${c.cars.length} can go` : c.cars.length === 1 ? 'It can\'t go' : 'None can go'
 </script>
 
 <template>
-  <ul class="grid gap-px overflow-hidden rounded-xl bg-default sm:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]">
-    <li v-for="c in choices" :key="c.cars[0]" class="flex flex-col gap-2 bg-elevated p-4">
+  <div class="flex flex-col items-start gap-2">
+  <ul class="grid w-full gap-px overflow-hidden rounded-xl bg-default sm:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]">
+    <li v-for="c in shown" :key="c.cars[0]" class="flex flex-col gap-2 bg-elevated p-4">
       <div>
         <h3 class="font-semibold text-highlighted">
           {{ typeOf(types, c.type).name }}, {{ c.seats }} {{ c.seats === 1 ? 'seat' : 'seats' }}
@@ -25,4 +30,6 @@ const freeWords = (c: FleetChoice) => c.free === c.cars.length ? c.free === 1 ? 
       </p>
     </li>
   </ul>
+    <UButton v-if="shown.length < choices.length || all" :label="all ? 'Show fewer' : `Show all ${choices.length}`" color="neutral" variant="ghost" :aria-expanded="all" @click="all = !all" />
+  </div>
 </template>

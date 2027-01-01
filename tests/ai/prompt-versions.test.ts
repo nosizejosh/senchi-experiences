@@ -38,11 +38,14 @@ const VERSIONS: Record<string, string> = {
   'supply.reports@1': 'a1b5d93eaf0953641ccabcf7738118fad07a77464a20b5438162b11cdfe10fa2',
   'trip-days.desk@1': '3e7f9655658f6a698d0a961d6339dcc6e87eceeb4fadb0413375dd49ee346b83',
   'growth.desk@1': '296a1293240c2cfe77f509b485d9dbc689495e8d0a1ea649dbfacc315fb824f7',
+  'growth.reply@1': 'ea41e39f48b3bfc2af9e6d21e7a913a505218a7312bf3853c401c84be61db1a2',
   'growth.photo@1': 'c6c8f739e67e6504a20879ca968519cf9081658af20ca3ac17e0d9717e3ecddf',
   'growth.kit@1': 'd3c91b411958c0adde060e4b56f5c7e72c1dd62ad907e3470d690f6063c13656',
   'finance.desk@1': '00705840b152eaf1aa586e21dbcb564e3cee91fe79c6cd60073f1a6440b3a83b',
   'guests.planner@2': '27790bcee06858819aee2cbb855e4291bc5b5bd58a4975ef4de7c9dccd6b129a',
+  'guests.planner@3': '2d0eeec9c89ae04d2447d5acd9f50957a6422d0a73a80136dcfe0178308f0c75',
   'guests.whatsapp@2': 'b132916c705ea9d44a329d3b3544cba10282f5c99cfa688f99f11ff4c8c27579',
+  'guests.whatsapp@3': '677dd59467542f94988e0ddd871a2b71cd8267a38be732be86d832811baf087f',
   'help.ask@2': '5b246b1ba8f6b1359d75b3c3f3937df7481bae38223bfc2692ac0684b731642c'
 }
 

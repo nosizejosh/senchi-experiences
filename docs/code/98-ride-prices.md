@@ -1,6 +1,6 @@
-# 98 The price of a ride
+# 98 The price of a ride, and which car is coming
 
-Decisions D531 and D532 (#1121). The files are `ridePrice*` in `layers/catalogue/`; the cars themselves are [97](97-fleet.md). Test plan: `docs/test-plans/rides.md`.
+Decisions D531 and D532 (#1121), D533 and D534 (#1123). The files are `ridePrice*` in `layers/catalogue/` and `rideCar*` in `layers/tripdays/`; the cars themselves are [97](97-fleet.md). Test plan: `docs/test-plans/rides.md`.
 
 **The rule:** the request says which places and how long to wait. Everything that makes an amount is read on the server, and the same sum shows a price and charges it.
 
@@ -48,11 +48,45 @@ Reading an owner's terms: its members, and sys-admins. Changing them: its owners
 | `POST /api/org/ride-terms/roads?slug=` | The kilometres of a trip the owner tries; 60 a minute each |
 | `GET /api/admin/ride-terms`, `POST …/answer` | What waits, in words, and the yes or no |
 
+## Which car is coming
+
+| What | Where |
+| --- | --- |
+| Same, bigger or smaller; how long a car is out; when the plate shows; the words | `layers/tripdays/shared/utils/rideCar.ts` (pure; `tests/unit/tripdays/ride-car.test.ts`) |
+| What can go, choosing, the question and its answer, the money back, rides with no car | `layers/tripdays/server/utils/rideCars.ts`, the only writer of `ride_car` |
+| Reading a ride's cars, and what its guest may read | `layers/tripdays/server/utils/rideCarRead.ts` (`standingCars()`, `guestRides()`); the booking layer imports only this |
+| What the ride costs in another car | `priceInCar()` in `ridePriceQuote.ts` |
+| Pages | `partner/drivers/index.vue`, `partner/drivers/[line].vue`; the guest's `GuestRideCar` with `RideDrawing`, and "Look for" in `LiveDay` |
+
+```
+owner picks a car and a driver ─▶ chooseCar(): one owner at a time, what is free read again
+   same or bigger ─▶ chosen ─┬▶ guestRides(): the car and a first name now
+   smaller ─▶ asked ─▶ yes ──┤   plate and number only while plateOpen()
+                  │     └─▶ car-money-back: System → Approvals, as whoever sent it
+                  └ no, or 18:00 the evening before ─▶ needs a car again
+   every car of the ride chosen ─▶ syncDriver() writes trip_driver ─▶ the message, two hours before (82)
+```
+
+- **A row stands** while `ended_at` is empty. It counts only while `for_date` is the ride's day, and an unanswered question only until `ask_until`; `standingCars()` says which (`chosen`, `asked`, `lapsed`). Nothing has to run for a question to close or a moved ride to need its car again.
+- **`no`** is which of the ride's cars: a booking for two has 1 and 2, each chosen by itself.
+- **A question holds its car:** it isn't offered elsewhere until it is answered or closes.
+- **No amount, size or fit comes from the request.** `back` is what the page showed, and another amount now is a 409.
+- **Adding a place that shows a driver or a car to a guest:** read it from `guestRides()` or `driversOf()`, never `ride_car`, and never put a plate in an address, an email, an event, an error or a log. A chosen car's plate goes to the guest by the one message, which is kept out of the log like its number.
+
+| Route | Who | Does |
+| --- | --- | --- |
+| `GET /api/partner/:slug/drivers` | its members | The rides, their cars, what each needs; a host's partners' rides with no car |
+| `GET /api/partner/:slug/drivers/:id/cars?no=` | its members | What can go, what can't and why, and who can drive |
+| `PUT …/cars` | its owners and admins | The choice, or the question |
+| `POST /api/bookings/:code/ride-car` | the guest's signed link | Yes or no |
+
 ## For #1122
+
 
 - **The switch** is `sellTrips`. One car for two rides at once is still possible (97), so it stays off until that is counted.
 - **Each product is one vehicle and its seats.** `vehicleChoices()` prices each of a ride's vehicles for the same trip, with `fuelEstimatePesewas`, and lists them by the two together; `lowestVehicle()`, for the page before there are places, doesn't count the fuel yet.
 - **No guest page sends `trip` yet:** the two fields, and "GHS X + about GHS Y fuel", are that page's.
+- **Cars chosen for rides are known now:** `ride_car`, and `outFor()` for how long each is out.
 - **Cars at different prices for one booking,** and cars already out that day (D531).
 - **"From" can go stale** when a car's own price changes: work the product's price out again, or don't show it.
 - **The day's layout** still gives any transfer one pick-up time and Accra's drive. `booking_line.trip.roads.minutes` has the real one.
@@ -60,4 +94,4 @@ Reading an owner's terms: its members, and sys-admins. Changing them: its owners
 
 ## Checks
 
-`scripts/ride-price-check.mjs` (each way in, the yes, prices to the pesewa, the booking and its move, a company's card, the switch, a phone and a laptop with axe), `rls-cross-tenant.mjs`, `api-cross-tenant.mjs`.
+`scripts/ride-price-check.mjs` (each way in, the yes, prices to the pesewa, the booking and its move, a company's card, the switch, a phone and a laptop with axe), `scripts/ride-car-check.mjs` on its own server (who may, a car and a driver out, two at once, bigger and smaller, the yes and its money, the window, a moved ride, the evening before, the pages with axe, no plate in a log), `rls-cross-tenant.mjs`, `api-cross-tenant.mjs`.

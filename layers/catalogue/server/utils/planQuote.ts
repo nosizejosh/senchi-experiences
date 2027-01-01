@@ -211,7 +211,7 @@ export async function planDay(input: PlanRequest, ignore: SpaceIgnore = {}, opts
 
   const bundle = t.defaultBundle ?? []
   const fromBundle = new Map(bundle.map(i => [i.product, i]))
-  const asked = (input.stops ?? bundle.map(i => i.product)).map(x => typeof x === 'string' ? { product: x, day: 0, guests: undefined, arrivals: undefined, trip: undefined } : { product: x.product, day: x.day ?? 0, guests: x.guests, arrivals: x.arrivals, trip: x.trip })
+  const asked = (input.stops ?? bundle.map(i => i.product)).map(x => typeof x === 'string' ? { product: x, day: 0, guests: undefined, arrivals: undefined, trip: undefined } : { product: x.product, day: x.day ?? 0, guests: x.guests, arrivals: x.arrivals, trip: x!.trip })
   const wanted = asked.map(x => x.product)
   const dayOf = new Map(asked.map(x => [x.product, x.day]))
   // A share bigger than the group is the whole group (the engine clamps it too)

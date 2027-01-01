@@ -59,7 +59,7 @@ Row-level security is on with no policy: only the server reads them.
 
 **A desk outside the app** with a token for it reads names, kinds, areas and stages, never a contact, a rate or a pin (D498), and can add an entry that is only heard of ([89](89-ops-api.md)).
 
-**No public route reads the atlas.** A contact comes with what to say first when a tip led us to them and nobody has told them (`heard`, D507). `tests/unit/field/atlas-private.test.ts` lists the files that may name its tables or use its functions; the guide (#1128) adds its own there. That includes places to stay: the guide, when it is built, will show one only once a scout has proved it (D486).
+**No public route reads the atlas but the guide's** ([95](95-guide.md)), and it gets only what `guideEntries()` gives: never a contact, a rate, a pin, a name or a note (D515). A contact comes with what to say first when a tip led us to them and nobody has told them (`heard`, D507). `tests/unit/field/atlas-private.test.ts` lists the files that may name its tables or use its functions. A place to stay is on the guide only once a scout has been there (D486).
 
 ## What happened
 

@@ -77,7 +77,7 @@ async function send(what: 'move' | 'cancel') {
           <p v-else class="chg-hint">{{ dayName(day) }}, any time</p>
           <button type="button" class="chg-btn is-main" :disabled="busy" @click="send('move')">{{ busy ? 'Moving…' : 'Move it' }}</button>
         </template>
-        <p v-else class="chg-hint">There's no other time with room for it during your stay.</p>
+        <p v-else class="chg-hint">{{ menu ? 'There\'s no other time with room for it during your stay.' : 'It can\'t be moved just now. You can cancel it, or keep it as it is.' }}</p>
         <button type="button" class="chg-btn" :disabled="busy" @click="show('sure')">Cancel it</button>
         <button type="button" class="chg-link" @click="step = 'closed'">Leave it as it is</button>
       </template>

@@ -234,7 +234,7 @@ PORT=3000
 NUXT_APP_URL=https://<railway-domain>
 NUXT_PUBLIC_BRAND_NAME=Show Up And Go
 NUXT_PUBLIC_BRAND_SHORT=ShowUpGo
-NUXT_APP_REPO=nosizejosh/senchi-experiences
+NUXT_APP_REPO=nosizejosh/showupandgo
 # your own email until the brand domain exists (we don't own senchi.com)
 NUXT_APP_NOTIFY_EMAIL=<your-email>
 NUXT_APP_CONTACT_EMAIL=<your-email>

@@ -1,5 +1,5 @@
 {
-  "id": "62706b2f-fee2-4324-b5fe-b19b04b55089",
+  "id": "0e6236cc-d16f-441c-9023-aaa97879eb17",
   "prevId": "265256a1-71c1-4b2f-bac7-d5c0e0aa1b63",
   "version": "7",
   "dialect": "postgresql",
@@ -1710,13 +1710,6 @@
           "notNull": true,
           "default": false
         },
-        "trip_priced": {
-          "name": "trip_priced",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "show_places": {
           "name": "show_places",
           "type": "boolean",
@@ -2020,10 +2013,6 @@
         "product_from_fleet_check": {
           "name": "product_from_fleet_check",
           "value": "not \"product\".\"from_fleet\" or (\"product\".\"kind\" = 'transfer' and \"product\".\"price_basis\" = 'car' and \"product\".\"max_guests\" is not null)"
-        },
-        "product_trip_priced_check": {
-          "name": "product_trip_priced_check",
-          "value": "not \"product\".\"trip_priced\" or (\"product\".\"from_fleet\" and not \"product\".\"airport_pickup\" and not \"product\".\"airport_dropoff\")"
         },
         "product_kind_check": {
           "name": "product_kind_check",
@@ -7462,12 +7451,6 @@
         },
         "night_rates": {
           "name": "night_rates",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "trip": {
-          "name": "trip",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
@@ -17598,6 +17581,30 @@
           "primaryKey": false,
           "notNull": false
         },
+        "tell_partner": {
+          "name": "tell_partner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tell_host": {
+          "name": "tell_host",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "changed_at": {
+          "name": "changed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "told_for": {
+          "name": "told_for",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -17646,6 +17653,22 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "stay_order_item_tell_idx": {
+          "name": "stay_order_item_tell_idx",
+          "columns": [
+            {
+              "expression": "changed_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"stay_order_item\".\"tell_partner\" is not null or \"stay_order_item\".\"tell_host\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -17752,6 +17775,10 @@
         "stay_order_item_stay_moved_check": {
           "name": "stay_order_item_stay_moved_check",
           "value": "\"stay_order_item\".\"stay_moved_at\" is null or (\"stay_order_item\".\"status\" = 'cant' and \"stay_order_item\".\"guest_cancelled_at\" is null)"
+        },
+        "stay_order_item_tell_check": {
+          "name": "stay_order_item_tell_check",
+          "value": "coalesce(\"stay_order_item\".\"tell_partner\" in ('moved', 'stay_moved', 'off'), true) and coalesce(\"stay_order_item\".\"tell_host\" in ('moved', 'cancelled', 'stay_moved'), true) and ((\"stay_order_item\".\"tell_partner\" is null and \"stay_order_item\".\"tell_host\" is null) or (\"stay_order_item\".\"changed_at\" is not null and \"stay_order_item\".\"told_for\" is not null))"
         },
         "stay_order_item_money_check": {
           "name": "stay_order_item_money_check",
@@ -19262,6 +19289,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "shown_stars": {
+          "name": "shown_stars",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
         "words": {
           "name": "words",
           "type": "text",
@@ -19439,6 +19472,10 @@
         "trip_rating_stars_check": {
           "name": "trip_rating_stars_check",
           "value": "\"trip_rating\".\"stars\" between 1 and 5"
+        },
+        "trip_rating_shown_stars_check": {
+          "name": "trip_rating_shown_stars_check",
+          "value": "\"trip_rating\".\"shown_stars\" between 1 and 5"
         },
         "trip_rating_words_check": {
           "name": "trip_rating_words_check",
@@ -33809,124 +33846,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.ride_terms": {
-      "name": "ride_terms",
-      "schema": "",
-      "columns": {
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "terms": {
-          "name": "terms",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "asked": {
-          "name": "asked",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "asked_at": {
-          "name": "asked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "asked_note": {
-          "name": "asked_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cleared_at": {
-          "name": "cleared_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cleared_by": {
-          "name": "cleared_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "ride_terms_waiting_idx": {
-          "name": "ride_terms_waiting_idx",
-          "columns": [
-            {
-              "expression": "asked_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"ride_terms\".\"asked_at\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "ride_terms_organization_id_organization_id_fk": {
-          "name": "ride_terms_organization_id_organization_id_fk",
-          "tableFrom": "ride_terms",
-          "tableTo": "organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "ride_terms_cleared_by_user_id_fk": {
-          "name": "ride_terms_cleared_by_user_id_fk",
-          "tableFrom": "ride_terms",
-          "tableTo": "user",
-          "columnsFrom": [
-            "cleared_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ride_terms_asked_check": {
-          "name": "ride_terms_asked_check",
-          "value": "(\"ride_terms\".\"asked\" is null) = (\"ride_terms\".\"asked_at\" is null) and (\"ride_terms\".\"terms\" is null) = (\"ride_terms\".\"cleared_at\" is null) and (\"ride_terms\".\"asked_note\" is null or char_length(\"ride_terms\".\"asked_note\") between 1 and 300)"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.vehicle": {
       "name": "vehicle",
       "schema": "",
@@ -34197,10 +34116,6 @@
         "vehicle_price_check": {
           "name": "vehicle_price_check",
           "value": "\"vehicle\".\"price\" is null or coalesce((\"vehicle\".\"price\" ->> 'mode' = 'day' and not \"vehicle\".\"price\" ?| array['kmPesewas', 'leastPesewas', 'startPesewas']) or (\"vehicle\".\"price\" ->> 'mode' = 'km' and not \"vehicle\".\"price\" ?| array['area', 'insidePesewas', 'outsidePesewas', 'driver', 'driverPesewas', 'startPesewas']) or (\"vehicle\".\"price\" ->> 'mode' = 'meter' and not \"vehicle\".\"price\" ?| array['area', 'insidePesewas', 'outsidePesewas', 'driver', 'driverPesewas', 'leastPesewas']), false)"
-        },
-        "vehicle_wait_check": {
-          "name": "vehicle_wait_check",
-          "value": "\"vehicle\".\"price\" is null or \"vehicle\".\"price\" ->> 'mode' <> 'day' or not \"vehicle\".\"price\" ? 'waitPesewas'"
         },
         "vehicle_asked_check": {
           "name": "vehicle_asked_check",

@@ -17,7 +17,7 @@ Fetch first: `git fetch origin develop`, and merge it if it moved. A session's c
 mkdir -p /tmp/review-<n>
 git diff --merge-base origin/develop > /tmp/review-<n>/diff.patch     # stacked branch: diff against the branch below
 # in a shallow clone there is no merge base ("fatal: no merge base found"): diff against the commit the branch was cut from, `git diff <that sha> HEAD`
-gh api repos/nosizejosh/senchi-experiences/issues/<issue> --jq .body > /tmp/review-<n>/issue.md
+gh api repos/nosizejosh/showupandgo/issues/<issue> --jq .body > /tmp/review-<n>/issue.md
 cp CLAUDE.md /tmp/review-<n>/
 cp docs/decisions/D<n1>-*.md docs/decisions/D<n2>-*.md /tmp/review-<n>/   # D214 onward; older ones: awk '/— D(<n>):/{p=1;print;next} /^## /{p=0} p' docs/decisions.md
 ```
@@ -113,6 +113,11 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - Something approved for a person to do by hand: can it be taken back before it is done, and recorded when it was done just before the approval went out of date? (#1098)
   - A `catch` that swallows a refusal as "nothing to do" looks for that one reason, and logs every other. (#1098)
   - A job that cancels, moves or refunds: what happens to a payment on its way at that moment, and is a hand-over to a person written in the same transaction as the state that stops the job looking again? (#1354, #1339)
+  - Words a desk wrote about what somebody said are that person's words too: does the draft go out in an email or a push, stay in the approvals after they take theirs back, or outlive a forgetting that lands while the model is writing? (#1361: a guest's words reached the team's email.)
+  - A setting put back to off: does work already waiting under the old value stop, or only what comes after? (#1361)
+  - A yes and a no from two places: whose clock dates each? Try a phone hours slow, a retry whose answer is the same as the first, and a slow first try that lands after the second. (#1331: each let an older yes stand.)
+  - Forget somebody by one contact, where their latest no is on that record and an older yes is on another: does the yes come back? (#1331)
+  - A box only the guest may answer: try it signed in from a host's team, not only as a system administrator. (#1331)
 
 Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
 

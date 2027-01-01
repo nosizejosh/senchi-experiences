@@ -461,9 +461,13 @@ try {
   for (const path of [`${pBase}/launch-kit`, `${pBase}/launch-kit/picture`]) { r = await b.call('GET', path); check(r.status === 403, `GET ${path} as host B's owner → 403 (got ${r.status})`) }
   // Who is driving (#1112, D474): another organisation's owner neither reads nor says it
   const aDriver = { name: 'Kofi Check', phone: '024 000 0086', car: 'White Hiace' }
+  const aRideCar = { no: 1, vehicle: made.lineId, name: 'Kofi Check', phone: '024 000 0086' }
   r = await b.call('GET', `${pBase}/drivers`); check(r.status === 403 && !r.text.includes(made.bookingCode), `read Senchi's partner's pick-ups → 403 (got ${r.status})`)
   r = await b.call('PUT', `${pBase}/drivers/${made.lineId}`, aDriver); check(r.status === 403, `say who drives one → 403 (got ${r.status})`)
   r = await b.call('POST', `${pBase}/drivers/${made.lineId}/gate`); check(r.status === 403, `open a guest's own gate → 403 (got ${r.status})`)
+  // Which car goes on it, and who drives (#1123)
+  r = await b.call('GET', `${pBase}/drivers/${made.lineId}/cars`); check(r.status === 403, `read which of a partner's cars can go on one → 403 (got ${r.status})`)
+  r = await b.call('PUT', `${pBase}/drivers/${made.lineId}/cars`, aRideCar); check(r.status === 403, `choose the car on one → 403 (got ${r.status})`)
   // The partner's gate (#1307, D484)
   r = await b.call('GET', `${pBase}/gate`); check(r.status === 403, `read Senchi's partner's gate → 403 (got ${r.status})`)
   r = await b.call('POST', `${pBase}/gate`, { pin: { lat: 6.2, lng: 0.1 } }); check(r.status === 403, `pin it → 403 (got ${r.status})`)
@@ -542,6 +546,8 @@ try {
   r = await b.call('GET', `/api/partner/${bSlug}/lines/${made.lineId}/contact`); check(r.status === 404 && !r.text.includes('+233'), `read the guest's number on it under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('PUT', `/api/partner/${bSlug}/drivers/${made.lineId}`, aDriver); check(r.status === 404, `say who drives it under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('POST', `/api/partner/${bSlug}/drivers/${made.lineId}/gate`); check(r.status === 404, `open the guest's own gate on it under host B's partner address → 404 (got ${r.status})`)
+  r = await b.call('GET', `/api/partner/${bSlug}/drivers/${made.lineId}/cars`); check(r.status === 404, `read its cars under host B's partner address → 404 (got ${r.status})`)
+  r = await b.call('PUT', `/api/partner/${bSlug}/drivers/${made.lineId}/cars`, aRideCar); check(r.status === 404, `choose its car under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('GET', `/api/partner/${bSlug}/trails/${sProduct.id}`); check(r.status === 404, `the trail of Senchi's product under host B's partner address → 404 (got ${r.status})`)
   r = await b.call('PUT', `/api/partner/${bSlug}/trails/${sProduct.id}`, aTrail); check(r.status === 404, `writing it there → 404 (got ${r.status})`)
   r = await b.call('GET', `/api/partner/${bSlug}/photo-sets/${made.lineId}`); check(r.status === 404, `Senchi's partner's stop as a photo set under host B's partner address → 404 (got ${r.status})`)
@@ -669,6 +675,8 @@ try {
   ]
   r = await b.call('GET', '/api/org/vehicles?slug=senchi'); check(r.status === 403 && !r.text.includes('XT 9911'), `GET Senchi's cars → 403 (got ${r.status})`)
   r = await b.call('POST', '/api/org/vehicles?slug=senchi', aCar); check(r.status === 403, `add a car to Senchi's list → 403 (got ${r.status})`)
+  r = await b.call('POST', '/api/org/vehicles/sheet?slug=senchi', { rows: [{ key: 'a', car: aCar }] }); check(r.status === 403, `save a sheet of cars to Senchi's list → 403 (got ${r.status})`)
+  r = await b.call('POST', `/api/org/vehicles/sheet?slug=${bSlug}`, { rows: [{ key: 'a', id: carId, seenAt: (await q('SELECT updated_at FROM vehicle WHERE id = $1', [carId]))[0].updated_at.toISOString(), car: aCar }] }); check(r.status === 200 && r.json?.rows?.[0]?.ok === false && /isn't on this list/.test(r.json.rows[0].message), `a sheet with Senchi's car in it, as it is now, under host B's address: that row isn't saved, because it isn't theirs (got ${r.status} ${r.json?.rows?.[0]?.message})`)
   // What an owner's trips cost (#1121): its own team's alone
   const terms = { baseId: 'tema', reachKm: 200, comePercent: 0, homePercent: 50, routes: [], seenAt: null }
   for (const [method, path, body] of [['GET', '/api/org/ride-terms?slug=senchi'], ['PUT', '/api/org/ride-terms?slug=senchi', terms], ['POST', '/api/org/ride-terms/roads?slug=senchi', { baseId: 'tema', fromId: 'accra', toId: 'ho' }]]) {

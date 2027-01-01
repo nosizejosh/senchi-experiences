@@ -1,5 +1,5 @@
-import { guestsPlannerV2 } from './guests-planner.v2.ts'
-import { guestsWhatsAppV2 } from './guests-whatsapp.v2.ts'
+import { guestsPlannerV3 } from './guests-planner.v3.ts'
+import { guestsWhatsAppV3 } from './guests-whatsapp.v3.ts'
 import { helpAskV2 } from './help-ask.v2.ts'
 import { salesDeskV1 } from './sales-desk.v1.ts'
 import { salesReadV2 } from './sales-read.v2.ts'
@@ -14,6 +14,7 @@ import { tripDaysDeskV1 } from './trip-days-desk.v1.ts'
 import { growthDeskV1 } from './growth-desk.v1.ts'
 import { growthPhotoV1 } from './growth-photo.v1.ts'
 import { growthKitV1 } from './growth-kit.v1.ts'
+import { growthReplyV1 } from './growth-reply.v1.ts'
 import { financeDeskV1 } from './finance-desk.v1.ts'
 
 /**
@@ -21,8 +22,8 @@ import { financeDeskV1 } from './finance-desk.v1.ts'
  * add a file with the next number and name it here; the old file stays.
  */
 export const DESK_PROMPTS = {
-  'guests.planner': guestsPlannerV2,
-  'guests.whatsapp': guestsWhatsAppV2,
+  'guests.planner': guestsPlannerV3,
+  'guests.whatsapp': guestsWhatsAppV3,
   'help.ask': helpAskV2,
   'sales.desk': salesDeskV1,
   'sales.read': salesReadV2,
@@ -37,6 +38,7 @@ export const DESK_PROMPTS = {
   'growth.desk': growthDeskV1,
   'growth.photo': growthPhotoV1,
   'growth.kit': growthKitV1,
+  'growth.reply': growthReplyV1,
   'finance.desk': financeDeskV1
 } as const
 export type DeskPromptId = keyof typeof DESK_PROMPTS

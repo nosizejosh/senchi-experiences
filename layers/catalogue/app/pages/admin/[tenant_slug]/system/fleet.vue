@@ -29,7 +29,6 @@ const failed = (e: unknown) => toast.add({ title: 'Not saved', description: asAp
 
 /** Cars never looked at, answered together: a row each, read before the one button */
 const fresh = (o: Owner) => o.cars.filter(c => !c.cleared && c.price)
-const papers = (o: Owner) => o.cars.flatMap(c => c.papers.filter(p => p.state === 'waiting').map(p => ({ car: c, paper: p })))
 async function answer(key: string, cars: FleetCarData[], body: { yes: boolean, note?: string, reason?: string }, done: string) {
   busy.value = key
   try {
@@ -41,21 +40,8 @@ async function answer(key: string, cars: FleetCarData[], body: { yes: boolean, n
   catch (e) { failed(e) }
   finally { busy.value = '' }
 }
-/** What is typed beside each answer, by the car or paper it is about */
+/** What is typed beside each answer, by the car it is about */
 const words = ref<Record<string, string>>({})
-const days = ref<Record<string, string>>({})
-const back = ref('')
-async function answerPaper(id: string, body: ({ ok: true, expiresOn: string } | { ok: false, note: string }) & { plate: string }) {
-  busy.value = id
-  try {
-    await $fetch(`/api/admin/vehicles/papers/${id}`, { method: 'POST', body })
-    toast.add({ title: body.ok ? 'Paper checked' : 'Sent back to its owner', color: 'success' })
-    back.value = ''
-    await refresh()
-  }
-  catch (e) { failed(e) }
-  finally { busy.value = '' }
-}
 </script>
 
 <template>
@@ -89,13 +75,7 @@ async function answerPaper(id: string, body: ({ ok: true, expiresOn: string } | 
             <h3 class="font-medium text-highlighted">
               New cars ({{ fresh(o).length }})
             </h3>
-            <ul class="divide-y divide-default">
-              <li v-for="c in fresh(o)" :key="c.id" class="grid gap-x-4 gap-y-1 py-3 text-sm sm:grid-cols-[9rem_minmax(0,1fr)_minmax(0,1fr)]">
-                <b class="text-highlighted">{{ c.plate }}</b>
-                <span>{{ fleetCarName(c) }}. {{ typeOf(o.types, c.type).name }}, {{ c.seats }} seats</span>
-                <span>{{ carPriceWords(c.price) }}<template v-if="c.price">. {{ fuelWords(c.price, o) }}</template></span>
-              </li>
-            </ul>
+            <FleetCarsToRead :cars="fresh(o)" :types="o.types" :day-fuel="o.dayFuel" />
             <UButton class="self-start" :label="fresh(o).length === 1 ? 'Say yes to this car' : `Say yes to all ${fresh(o).length}`" :loading="busy === `new-${o.id}`" @click="answer(`new-${o.id}`, fresh(o), { yes: true }, 'They hear from us by email')" />
           </section>
 
@@ -120,31 +100,7 @@ async function answerPaper(id: string, body: ({ ok: true, expiresOn: string } | 
             </div>
           </section>
 
-          <section v-if="papers(o).length" class="flex flex-col gap-3">
-            <h3 class="font-medium text-highlighted">
-              Papers to check ({{ papers(o).length }})
-            </h3>
-            <div v-for="{ car, paper } in papers(o)" :key="paper.id" class="flex flex-col gap-3 rounded-lg border border-default p-4 text-sm">
-              <p><b class="text-highlighted">{{ car.plate }}</b>, {{ fleetCarName(car) }}: {{ CAR_PAPERS[paper.kind].label }}</p>
-              <UButton :to="`/api/admin/vehicles/papers/${paper.id}/file`" external target="_blank" icon="i-lucide-file-text" label="Open it" color="neutral" variant="outline" class="self-start" :aria-label="`Open the ${CAR_PAPERS[paper.kind].label} of ${car.plate}`" />
-              <form v-if="back === paper.id" class="flex flex-col gap-3" @submit.prevent="answerPaper(paper.id, { ok: false, note: words[paper.id] ?? '', plate: car.plate })">
-                <UFormField label="What is wrong with it?" help="Its owner reads this.">
-                  <UInput v-model="words[paper.id]" :maxlength="300" class="w-full max-w-xl" />
-                </UFormField>
-                <div class="flex gap-2">
-                  <UButton type="submit" label="Send it back" :disabled="!(words[paper.id] ?? '').trim()" :loading="busy === paper.id" />
-                  <UButton label="Not yet" color="neutral" variant="ghost" @click="back = ''" />
-                </div>
-              </form>
-              <form v-else class="flex flex-wrap items-end gap-3" @submit.prevent="answerPaper(paper.id, { ok: true, expiresOn: days[paper.id] ?? paper.expiresOn, plate: car.plate })">
-                <UFormField label="Its last day, as you read it">
-                  <UInput :model-value="days[paper.id] ?? paper.expiresOn" type="date" @update:model-value="v => { days[paper.id] = String(v) }" />
-                </UFormField>
-                <UButton type="submit" label="It's good" :loading="busy === paper.id" />
-                <UButton label="Send it back" color="neutral" variant="outline" @click="back = paper.id" />
-              </form>
-            </div>
-          </section>
+          <FleetPapersToCheck :cars="o.cars" @answered="refresh()" />
         </div>
       </UCard>
       <UCard v-for="t in trips?.waiting ?? []" :key="t.orgId">

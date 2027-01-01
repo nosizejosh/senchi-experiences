@@ -52,7 +52,7 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true })
 const LOG = process.env.SERVER_LOG ?? '/tmp/ride-car-check.log'
 const logFrom = (() => { try { return readFileSync(LOG, 'utf8').length } catch { return 0 } })()
 const [GUEST, PARTNER] = ['+233240000091', '+233205550191']
-const [KWAME, YAW] = ['+233240000093', '+233240000094']
+const KWAME = '+233240000093'
 const s = randomUUID().slice(0, 6)
 const NAME = `Ridecar Guest ${s}`
 const adminEmail = adminEmails.split(',')[0].trim()
@@ -96,7 +96,7 @@ const made = { users: [], orgs: [], products: [], codes: [], eventKeys: [] }
 let ip = 0
 const guestIp = () => `10.91.${Math.floor(++ip / 200)}.${ip % 200}`
 const setting = (key, value) => q('INSERT INTO platform_setting (key, value, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = now()', [key, JSON.stringify(value)])
-/** The server keeps a rule it read for 15 seconds, and nothing outside it can see that copy go */
+/** The server keeps a rule it read for 15 seconds, and nothing outside it can see that copy go: the one fixed wait here */
 const settle = () => sleep(16_000)
 async function look() {
   const r = await admin('POST', '/api/admin/playbooks/look')

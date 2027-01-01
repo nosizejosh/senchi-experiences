@@ -32,7 +32,7 @@ export async function signupServer({ main, port }) {
     /** Better-Auth trusts the app's own address: requests name it as their origin */
     person: () => {
       const p = call(H)
-      return (m, path, body, ip) => p(m, path, body, ip, { origin: main })
+      return Object.assign((m, path, body, ip) => p(m, path, body, ip, { origin: main }), { cookies: p.cookies })
     },
     stop: async () => {
       server.kill('SIGTERM')

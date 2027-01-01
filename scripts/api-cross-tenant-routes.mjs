@@ -154,6 +154,7 @@ export const COVERED = [
   'org/files/[id].delete.ts',
   'org/vehicles/index.get.ts',
   'org/vehicles/index.post.ts',
+  'org/vehicles/sheet.post.ts',
   'org/vehicles/[id].get.ts',
   'org/vehicles/[id].patch.ts',
   'org/vehicles/[id].delete.ts',
