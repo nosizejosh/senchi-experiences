@@ -16,6 +16,8 @@ import { weekday } from '../../../catalogue/shared/utils/quote'
 import { CANCELLABLE } from '../../../booking/shared/utils/cancel'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
 import { logLedger } from '../../../messaging/server/utils/notices'
+import { bookingSuffix } from '../../../messaging/shared/utils/guestMessages'
+import { template } from '../../../messaging/shared/utils/templates'
 import { decideAt, startsAt, ticketNews, ticketVerdict, type IfShort, type TicketNews } from '../../shared/utils/huntTicket'
 import { HUNT_TICKET_RULES, type HuntTicketRules } from '../../shared/utils/huntTicketRules'
 
@@ -186,15 +188,16 @@ type Told = Pick<typeof booking.$inferSelect, 'id' | 'code' | 'onDate' | 'contac
 /** Every message to a ticket holder goes here: to the booking's own contact and nobody else, once a channel for each `subject`. One that reached nobody, by a refusal or for want of a setting, throws to be tried again */
 async function writeTo(b: Told, subject: string, idempotencyKey: string, news: Omit<TicketNews, 'code' | 'brand' | 'link'>): Promise<void> {
   const r = receiptSettings()
-  const n = ticketNews({ ...news, code: b.code, brand: r.brand, link: `${r.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate, await linkKeep()))}` })
+  const link = `${r.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate, await linkKeep()))}`
+  const n = ticketNews({ ...news, code: b.code, brand: r.brand, link })
   const target = { bookingId: b.id, code: b.code, audience: 'guest' as const, kind: 'hunt_ticket' as const, subject }
   const smsMissing = r.missing.filter(x => x !== 'NUXT_APP_NOTIFY_EMAIL')
   const { outcomes, summary } = await notifyGuest({
     kind: target.kind, subject,
     booking: { id: b.id, code: b.code, contactEmail: b.contactEmail, contactPhone: b.contactPhone }, payer: { isOrganiser: true, email: null, phone: null }, ledger: logLedger(target),
     content: {
-      // No WhatsApp template says this yet: a text goes
-      whatsapp: () => null,
+      // Until Meta has approved it, or with WhatsApp off, the text goes
+      whatsapp: () => r.missing.includes('NUXT_APP_URL') ? null : template('hunt_news', [b.code, n.line], { link: bookingSuffix(link) }),
       sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(n.sms), label: `hunt_ticket for ${b.code}` },
       email: () => r.missing.length ? { missing: r.missing } : { subject: n.subject, text: n.text, from: `${r.brand.name} <${r.from}>`, idempotencyKey }
     }

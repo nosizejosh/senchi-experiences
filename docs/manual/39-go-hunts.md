@@ -71,6 +71,10 @@ Every ticket has a place on a team from then. Friends from one booking are toget
 
 Its name is never on a receipt, a booking or a message. A hunt whose product has the sponsor's name in it is refused: rename the product first.
 
+**Its invoice:** tap **Who to bill** on the sponsor and give its registered name, then **Raise its invoice** on the hunt. It is for the amount agreed, with any taxes inside it, and has the next SPN number. It isn't sent: open its number to download it, and send it yourself. A wrong one can be voided and raised again, paid or not. Tap **The money arrived** when you see the transfer, and the invoice says paid. A hunt that was called off can't be billed: void its invoice if it has one.
+
+**Sponsors' money by month** adds up what was agreed, invoiced and arrived. **Copy for a sheet** takes it to Finance: Reports doesn't have it, since those are each host's.
+
 A few minutes after the hunt ends its **report** is there to copy: how many played, how many finished, and how many clips were shared, which goes up as people share them afterwards (a hunt from before this was counted says "not counted"). With fewer than 5 players, by default, it gives no numbers, and if only one or two finished, or didn't, it leaves that number out. Never send a sponsor a list of who came.
 
 ## What it won't let you do

@@ -1177,6 +1177,13 @@
       "when": 1798820056423,
       "tag": "0178_hunt_ticket_holders",
       "breakpoints": true
+    },
+    {
+      "idx": 179,
+      "version": "7",
+      "when": 1798820114237,
+      "tag": "0179_sponsor_invoices",
+      "breakpoints": true
     }
   ]
 }
