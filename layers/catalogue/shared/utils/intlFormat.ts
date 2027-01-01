@@ -38,3 +38,12 @@ export function formatNumber(n: number, options: Intl.NumberFormatOptions = {}, 
   const grouped = whole!.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
   return `${n < 0 && Number(n.toFixed(digits)) !== 0 ? '-' : ''}${grouped}${frac ? `.${frac}` : ''}`
 }
+
+/** "2 hours", "90 minutes", "5 hours 30 minutes" */
+export function durationWords(minutes: number | null | undefined): string | null {
+  if (!minutes || minutes <= 0) return null
+  if (minutes < 120 && minutes % 60) return `${minutes} minutes`
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  return `${h} hour${h === 1 ? '' : 's'}${m ? ` ${m} minutes` : ''}`
+}

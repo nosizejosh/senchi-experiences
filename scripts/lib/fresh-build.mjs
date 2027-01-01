@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url'
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..')
 // What goes into the build. Docs and tests don't, so changing them is not stale.
 const SOURCE_DIRS = ['layers', 'server', 'shared', 'app', 'seeds']
-const SOURCE_FILES = ['nuxt.config.ts', 'package.json']
+const SOURCE_FILES = ['nuxt.config.ts', 'guest-chunk.ts', 'pwa-options.ts', 'package.json']
 const SKIP_DIRS = new Set(['node_modules', '.nuxt', '.output', 'tests', '__tests__'])
 
 export const isLocal = (baseUrl) => {

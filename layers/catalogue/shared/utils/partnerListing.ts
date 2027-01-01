@@ -6,7 +6,7 @@
  * published only through the usual checks.
  */
 import type { ListingDetails } from '../../../../server/database/schema/catalogue'
-import { durationWords } from './deck'
+import { durationWords } from './intlFormat'
 import { formatCedis } from './money'
 import { PHOTO_ALT_MIN } from './listingPhoto'
 import { whenItRuns } from './scheduleRules'

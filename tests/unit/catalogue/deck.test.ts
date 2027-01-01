@@ -3,7 +3,8 @@
  * how decisions are kept, and the planner address they become.
  */
 import { describe, expect, it } from 'vitest'
-import { buildDeck, cleanDeckState, confirmWords, decide, durationWords, planLink, undecide, undecided, type DeckBundleStop, type DeckOption } from '../../../layers/catalogue/shared/utils/deck'
+import { buildDeck, cleanDeckState, confirmWords, decide, planLink, undecide, undecided, type DeckBundleStop, type DeckOption } from '../../../layers/catalogue/shared/utils/deck'
+import { durationWords } from '../../../layers/catalogue/shared/utils/intlFormat'
 
 const bundle: DeckBundleStop[] = [
   { product: 'transfer-accra-return', label: 'Return transfer from Accra', booking: 'instant', kind: 'transfer', partnerName: null, guestPricePesewas: null, priceBasis: null, durationMinutes: null, photo: null },

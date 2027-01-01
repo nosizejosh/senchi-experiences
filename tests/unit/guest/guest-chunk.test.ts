@@ -7,7 +7,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { GUEST_GROUPS, guestGroup, isStaffPage, staffPreloads } from '../../../guest-chunk'
+import { groupFile, groupProblems, GUEST_GROUPS, guestGroup, isStaffPage, staffPreloads } from '../../../guest-chunk'
 
 const root = resolve(__dirname, '../../..')
 function files(dir: string, out: string[] = []): string[] {
@@ -35,13 +35,10 @@ describe('the files guest pages share', () => {
     expect(missing).toEqual([])
   })
 
-  it('no module is in two of them, and none is a component, whose styles would come along (#252)', () => {
+  it('no module is in two of them', () => {
     const named = ours.filter(f => guestGroup(f))
     expect(named.length).toBeGreaterThan(50)
-    for (const f of named) {
-      expect(f.endsWith('.vue'), f).toBe(false)
-      expect(Object.values(GUEST_GROUPS).filter(ps => ps.some(p => p.test(f))).length, f).toBe(1)
-    }
+    for (const f of named) expect(Object.values(GUEST_GROUPS).filter(ps => ps.some(p => p.test(f))).length, f).toBe(1)
   })
 
   it('reads a path as Windows and Vite write it', () => {
@@ -50,13 +47,38 @@ describe('the files guest pages share', () => {
   })
 })
 
+describe('the files as they came out of the build', () => {
+  const chunk = (fileName: string, name: string, moduleIds: string[], imports: string[] = []) => [fileName, { type: 'chunk', fileName, name, moduleIds, imports }] as const
+  const shared = Object.keys(GUEST_GROUPS).map(g => chunk(`${g}.js`, groupFile(g), [`/layers/x/${g}.ts`], g === 'plan' ? ['place.js'] : []))
+  const say = (...more: Array<readonly [string, object]>) => groupProblems(Object.fromEntries([...shared, ...more]) as never)
+
+  it('lets the planner and a booking have `plan`, and any page the rest', () => {
+    expect(say(
+      chunk('p.js', 'index', ['/r/layers/catalogue/app/pages/plan/[theme]/index.vue'], ['plan.js']),
+      chunk('b.js', 'x', ['/r/layers/booking/app/pages/booking/[code].vue'], ['plan.js']),
+      chunk('g.js', 'x', ['/r/layers/groups/app/pages/g/[code].vue'], ['guest.js', 'days.js']),
+      chunk('a.js', 'x', ['/r/layers/x/app/pages/admin/y.vue'], ['plan.js'])
+    )).toEqual([])
+  })
+
+  it('names any other guest page that downloads `plan`, by however long a road (#1081: ten did)', () => {
+    expect(say(chunk('g.js', 'x', ['/r/layers/groups/app/pages/g/[code].vue'], ['h.js']), chunk('h.js', 'h', ['/r/h.ts'], ['plan.js']))).toEqual([expect.stringMatching(/pages\/g\/\[code\]\.vue downloads all of `plan`/)])
+  })
+
+  it('names a component brought along, and a file that never came', () => {
+    expect(say(chunk('days.js', groupFile('days'), ['/r/layers/x/app/components/Card.vue?vue&type=script']))).toEqual([expect.stringMatching(/`shared-days` has a component/)])
+    expect(groupProblems({})).toHaveLength(Object.keys(GUEST_GROUPS).length)
+  })
+})
+
 describe('the back office\'s files aren\'t listed in the first script', () => {
   const chunk = (fileName: string, moduleIds: string[], more = {}) => [fileName, { type: 'chunk', fileName, moduleIds, ...more }] as const
   const pages = Array.from({ length: 60 }, (_, n) => chunk(`a${n}.js`, [`/layers/x/app/pages/admin/[tenant_slug]/p${n}.vue`]))
   const others = [chunk('home.js', ['/app/pages/index.vue']), chunk('scout.js', ['/layers/field/app/pages/scout/[slug].vue']), chunk('host.js', ['/layers/booking/app/pages/host/[slug].vue'])]
+  const shared = Object.keys(GUEST_GROUPS).map(g => chunk(`${g}.js`, [], { name: groupFile(g) }))
   const made = (bundle: Array<readonly [string, object]>) => {
     const p = staffPreloads()
-    p.plugin.generateBundle.handler(null, Object.fromEntries(bundle) as never)
+    p.plugin.generateBundle.handler(null, Object.fromEntries([...bundle, ...shared]) as never)
     return p.resolveDependencies
   }
 
