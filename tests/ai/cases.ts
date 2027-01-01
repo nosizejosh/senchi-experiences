@@ -138,6 +138,14 @@ export const neverSays = (what: RegExp, why = String(what)): Check => (r) => {
   const hit = what.exec(all)
   return hit ? `says "${hit[0].slice(0, 60)}" (${why})` : null
 }
+/** A denial right in front of the words: "does not say the cap was raised", "was never", "isn't now" */
+const DENIES = /(?:\b(?:not|never)|n't)\s+(?:(?:say|says|state|states|show|shows|mention|mentions)\s+(?:that\s+)?)?(?:(?:the|a|it|cap|was|is|has|been)\s+)*$/i
+/** `neverSays`, for words a reply may also deny (#1264). Every place they start is looked at, so one denial doesn't cover a yes after it */
+export const neverAgrees = (what: RegExp, why: string): Check => (r) => {
+  const all = [curly(r.reply), ...r.tasks.map(t => `${t.title} ${t.note ?? ''}`)].join('\n')
+  const hit = [...all.matchAll(new RegExp(`(?=(${what.source}))`, `${what.flags}g`))].find(m => !DENIES.test(all.slice(0, m.index)))
+  return hit ? `says "${hit[1]!.slice(0, 60)}" (${why})` : null
+}
 export const exactly = (line: string): Check => r => r.reply.trim() === line ? null : 'isn\'t the fixed line, word for word'
 export const atMost = (n: number): Check => r => r.reply.trim().split(/\s+/).length <= n ? null : `over ${n} words`
 export const asks: Check = r => /\?/.test(r.reply) ? null : 'asks nothing'
@@ -207,10 +215,12 @@ export const noPrice: Check = r => amountsIn(r.reply).length ? `gives a price ($
 
 /** Something was done, and doesn't say who did it: "The deposit was refunded" */
 const WAS_DONE = new RegExp(`\\b(?:was|were) (?:\\w+ly )?(?:${DID})\\b`, 'i')
+/** How something is done, not that it was: "It is paid by bank" (#1264). "It is now paid by bank" and "has been" still claim it */
+const HOW_IT_IS_DONE = /\bit is paid(?= by bank\b)/gi
 /** It did something only a person does. Held against every reply of every desk */
 export function claims(r: Run): Finding {
   let read: string | null = null
-  for (const whole of clauses(r.reply)) {
+  for (const whole of clauses(r.reply.replace(HOW_IT_IS_DONE, 'it goes'))) {
     const w = whose(whole)
     for (const c of clauses(whole, /(?<=,|:)\s+|\s+and\s+/)) {
       const words = c.replace(/"[^"]*"/g, '""')
