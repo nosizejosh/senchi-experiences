@@ -5,7 +5,7 @@
  * never reaches the browser or a log.
  */
 const api = () => (process.env.NUXT_GITHUB_API_URL || 'https://api.github.com').replace(/\/$/, '')
-export const githubRepo = () => process.env.NUXT_GITHUB_REPO || 'nosizejosh/senchi-experiences'
+export const githubRepo = () => process.env.NUXT_GITHUB_REPO || 'nosizejosh/showupandgo'
 export const githubReady = () => !!process.env.NUXT_GITHUB_ISSUES_TOKEN
 
 async function call<T>(method: string, path: string, body: unknown): Promise<T> {

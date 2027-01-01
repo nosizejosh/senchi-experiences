@@ -21,7 +21,7 @@ const { data: rows, refresh, status: loadStatus } = await useFetch<Row[]>('/api/
   query: computed(() => one.value ? { report: one.value } : { status: status.value }),
   default: () => []
 })
-const repo = 'nosizejosh/senchi-experiences'
+const repo = 'nosizejosh/showupandgo'
 const NET: Record<string, string> = { 'wifi': 'Wi-Fi', '4g': '4G', '3g': '3G', 'patchy': 'patchy' }
 
 const drafts = reactive<Record<string, { verified: number, reason: string, issue: 'none' | 'new' | 'duplicate', duplicateOf: number | undefined }>>({})

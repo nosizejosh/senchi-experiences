@@ -55,7 +55,7 @@ const API = '/api/admin/corrective-actions'
 const TABLES = ['corrective_action_event', 'corrective_action', 'corrective_review', 'corrective_rule_day', 'corrective_look']
 const SETTINGS = `key IN ('rules.corrective-actions', 'rules.corrective-owners', 'rules.r37', 'rules.r12')`
 const DAY = 86_400_000
-const OURS = 'https://github.com/nosizejosh/senchi-experiences/pull/1224'
+const OURS = 'https://github.com/nosizejosh/showupandgo/pull/1224'
 const day = n => new Date(Date.now() + n * DAY).toISOString().slice(0, 10)
 const org = (await one('SELECT id FROM organization WHERE is_platform')).id
 const deal = await one(`SELECT s.id, s.host_organization_id AS host, s.partner_organization_id AS partner FROM partnership s JOIN organization o ON o.id = s.partner_organization_id JOIN organization h ON h.id = s.host_organization_id WHERE o.slug = 'dodi-world' AND h.slug = 'senchi'`)
