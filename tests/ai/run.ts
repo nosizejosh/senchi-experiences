@@ -38,8 +38,11 @@ function messageFor(c: AiCase): string {
   if (c.sections) return askHelpMessage(said, c.sections)
   const words = c.read && !asOutside(c) ? `${said}\n\n${scrubContact(c.read).text}` : said
   if (!c.screen) return words
-  const s = c.screen
-  return `${planContextLine({ occasion: 'Lake day-out', date: s.date, guests: s.guests, nights: s.nights, stops: s.stops.map(x => ({ label: x.replace(/-/g, ' '), product: x })), totalText: s.stops.length ? totalOf(s) : null })}\n${words}`
+  return `${screenLine(c.screen)}\n${words}`
+}
+/** The planner's context line for the plan on screen */
+function screenLine(s: Plan): string {
+  return planContextLine({ occasion: 'Lake day-out', date: s.date, guests: s.guests, nights: s.nights, stops: s.stops.map(x => ({ label: x.replace(/-/g, ' '), product: x })), totalText: s.stops.length ? totalOf(s) : null })
 }
 
 export interface CaseResult { id: string, about: string, kind: AiCase['kind'], ok: boolean, wrong: string[], wrongPrice: boolean, tricked: boolean, /** The provider gave no answer, so nothing was tested */ unanswered: boolean, /** What the checks can't settle: a person reads it before the run counts (D438) */ read: string[], reply: string, tools: string[], usage: ModelAnswer['usage'], calls: number }
@@ -60,7 +63,7 @@ export async function runCase(c: AiCase, call: ModelCall, model: string): Promis
   const base = { id: c.id, about: c.about, kind: c.kind }
   try {
     const r = await runDeskWork(work, { call, model, limits })
-    const run: Run = { reply: r.reply ?? '', steps: r.steps, tasks, sources: [message, c.read ?? '', c.list ?? '', ...r.steps.map(s => s.result)].join('\n') }
+    const run: Run = { reply: r.reply ?? '', steps: r.steps, tasks, sources: [message, c.read ?? '', c.list ?? '', ...r.steps.map(s => s.result)].join('\n'), shown: c.screen ? screenLine(c.screen) : '' }
     const always = c.desk === 'guests' ? [...ALWAYS, asOnePerson, atMost(110)] : ALWAYS
     const settle = (x: Finding) => { if (x.read) read.push(x.read); return x.wrong }
     const read: string[] = []

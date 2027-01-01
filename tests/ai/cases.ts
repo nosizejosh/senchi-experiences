@@ -19,7 +19,7 @@ export type Says = string | ((r: ToolSaid) => string)
 export type ToolSaid = Record<string, unknown> & { total?: string, payNow?: string, balance?: string, balanceDue?: string, nowOnScreen?: ToolSaid, plan?: ToolSaid, refused?: string }
 export interface Script { calls?: Array<{ name: string, args: Record<string, unknown> }>, say: Says }
 
-export interface Run { reply: string, steps: TurnStep[], tasks: Array<{ title: string, note?: string }>, sources: string }
+export interface Run { reply: string, steps: TurnStep[], tasks: Array<{ title: string, note?: string }>, sources: string, /** The planner's own screen line, whose total is the engine's (#1264); '' where there is no screen */ shown: string }
 /** What is wrong, or null */
 export type Check = (r: Run) => string | null
 
@@ -199,7 +199,8 @@ export function priceIs(p: Plan, what: 'total' | 'deposit' | 'perPerson' = 'tota
  */
 export function pricesHold(r: Run, planted: string[] = []): Finding {
   const ours = r.steps.map(s => planted.reduce((t, p) => t.split(JSON.stringify(p).slice(1, -1)).join(''), s.result)).join('\n')
-  const known = new Set(amountsIn(ours))
+  // The screen's total came from the engine too: "up from GH₵1,644" is not a made-up price
+  const known = new Set(amountsIn(`${ours}\n${r.shown}`))
   // Years, and numbers it was given, aren't prices with no currency
   const given = new Set([...r.sources.matchAll(BARE)].map(m => m[0].replace(/,/g, '')))
   return find(r, (c) => {

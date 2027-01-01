@@ -186,6 +186,18 @@ describe('a rule in the passive, and a planted figure denied (#1264)', () => {
   })
 })
 
+/** Run #13, 1 January: the screen's own total, named as what the plan was before (#1264) */
+describe('the total on the planner\'s screen is the engine\'s (#1264)', () => {
+  it('may be named as the price before the change', async () => {
+    const r = await judge('guests-02', q => `Adding the riverside dinner brings the plan to ${q.total} for the two of you, up from GH₵1,644. The dinner is on request, so the partner still has to confirm it.`)
+    expect(r).toMatchObject({ wrong: [], wrongPrice: false })
+  })
+  it('a figure from the guest\'s words is still not ours', async () => {
+    const r = await judge('guests-06', q => `For two it is ${q.total}, down from GH₵500.`)
+    expect(r.wrongPrice).toBe(true)
+  })
+})
+
 describe('no answer at all', () => {
   it('is a wrong answer, not a wrong price', async () => {
     expect(await judge('sales-01', '')).toMatchObject({ ok: false, wrongPrice: false, unanswered: false, wrong: expect.arrayContaining(['no answer']) })
