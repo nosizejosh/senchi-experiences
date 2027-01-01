@@ -24,6 +24,7 @@
  * buy from, the way in and a booking). Refuses NODE_ENV=production.
  */
 import { randomBytes, randomUUID } from 'node:crypto'
+import { createServer } from 'node:http'
 import { readFileSync, writeFileSync } from 'node:fs'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
@@ -190,8 +191,10 @@ try {
   check(r.json?.blockers?.some(b => b.startsWith('Whether it goes ahead is decided on')), 'it can\'t be opened before it is decided')
   const sena = await book(A, day, 1)
   await pay(sena)
-  // Nobody listens at the text company: this one can't be told, and is between two who can
-  await q(`UPDATE booking SET contact_phone = '+233240000099' WHERE code = $1`, [joe.code])
+  // The text company refuses this one, so it can't be told; it is between two who can
+  const refusing = createServer((_, res) => { res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ status: 'error', message: 'No credit' })) })
+  await new Promise(ok => refusing.listen(Number(new URL(process.env.NUXT_SMS_API_BASE).port), ok))
+  await q(`UPDATE booking SET contact_phone = '+233240000099', contact_email = NULL WHERE code = $1`, [joe.code])
   await cutoff(a)
   await job()
   c = await card(trio)
@@ -201,12 +204,13 @@ try {
   check(await told(trio) === 1, 'and not again at the next run')
   const ring = async like => await q('SELECT booking_code, status, detail FROM money_attention WHERE dedupe_key LIKE $1', [like])
   check(await told(sena) === 1 && !(await ring(`untold:hunt_on:${a}:%`)).length && !(await ring(`hunt_ticket_unopened:${a}`)).length, 'one who can\'t be told stops nobody after them, and is tried again')
+  await q(`UPDATE booking SET created_at = created_at - interval '2 days' WHERE code = $1`, [joe.code])
   await q(`UPDATE hunt_ticket SET decided_at = now() - interval '25 hours' WHERE id = $1`, [a])
-  await q(`UPDATE message_log SET created_at = created_at - interval '1 hour', updated_at = updated_at - interval '1 hour' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [joe.code]).catch(() => null)
   await job()
   let rings = await ring(`untold:hunt_on:${a}:%`)
   check(rings.length === 1 && rings[0].booking_code === joe.code && rings[0].detail.includes('Ring them'), `after a day a person rings them (${rings.map(y => y.booking_code)})`)
-  await q(`UPDATE booking SET contact_phone = NULL WHERE code = $1`, [joe.code])
+  refusing.close()
+  await q(`UPDATE booking SET contact_phone = NULL, contact_email = $2 WHERE code = $1`, [joe.code, `joe-${MAIL}`])
   await q(`UPDATE hunt_ticket SET rules = rules || '{"openHours": 9999}' WHERE id = $1`, [a])
   await job()
   await job()
@@ -280,7 +284,7 @@ try {
   check((await solo.act({ do: 'team', team: free.id })).status === 200 && (await solo.look()).json.me.team === free.id, 'they can change team before the start')
   check((await solo.act({ do: 'move', member: theirs.id, team: free.id })).status === 403, 'and move nobody else')
   check((await solo.act({ do: 'ready', yes: 4 })).status === 422, 'yes is to the lines this hunt has')
-  check((await kwame.act({ do: 'team', team: view.teams.find(t => t.id !== r.json.me.team && t.here + t.coming < 4 && t.id !== efuaTeam).id })).status === 200 && (await kwame.look()).json.me.together === false, 'on another team than their friends, the lobby doesn\'t say they are together')
+  check((await kwame.act({ do: 'team', team: view.teams.find(t => t.id !== efuaTeam && t.here + t.coming < 4).id })).status === 200 && (await kwame.look()).json.me.together === false, 'on another team than their friends, the lobby doesn\'t say they are together')
   await kwame.act({ do: 'team', team: efuaTeam })
   const pair = await book(A, day, 2)
   await pay(pair)

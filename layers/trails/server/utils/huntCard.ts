@@ -135,7 +135,9 @@ export async function askMoneyBack(bookingId: string): Promise<void> {
     if (x.row.askedBackAt) return null
     if (x.t.status !== 'on_sale' || x.t.decideAt <= new Date()) throw late()
     const at = new Date()
-    await tx.update(huntTicketBooking).set({ askedBackAt: at }).where(and(eq(huntTicketBooking.id, x.row.id), isNull(huntTicketBooking.askedBackAt)))
+    // Read before the lock was ours: two taps at once are one, by what this changes
+    const asked = await tx.update(huntTicketBooking).set({ askedBackAt: at }).where(and(eq(huntTicketBooking.id, x.row.id), isNull(huntTicketBooking.askedBackAt))).returning({ id: huntTicketBooking.id })
+    if (!asked.length) return null
     const [item] = await tx.insert(moneyAttention).values({ kind: 'refund_not_started', dedupeKey: `hunt_ticket_back:${x.row.id}:${at.getTime()}`, bookingCode: x.code, detail: `Their hunt moved to ${x.t.onDate}, that day doesn't suit them, and they asked for their money back before ${momentWords(x.t.decideAt)}. All of it was promised: cancel the booking on its own page, and it refunds in full by itself. If they change their mind, give the ticket back in System → Hunts → By the ticket.` })
       .onConflictDoNothing({ target: moneyAttention.dedupeKey }).returning({ id: moneyAttention.id })
     return { id: item?.id ?? null, code: x.code }
