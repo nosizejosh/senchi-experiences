@@ -55,6 +55,7 @@ import { FIELD_REPORT_RULES } from '../../../layers/field/shared/utils/fieldRepo
 import { ORGANISER_REWARD_RULES } from '../../../layers/organisers/shared/utils/organiserReward'
 import { SCOUT_PAY_RULES } from '../../../layers/field/shared/utils/scoutPayRules'
 import { AGREEMENT_RULES } from '../../../layers/field/shared/utils/agreementRules'
+import { GUIDE_RULES } from '../../../layers/field/shared/utils/guideRules'
 import { TIP_RULES } from '../../../layers/field/shared/utils/tipRules'
 import { COME_BACK_RULES } from '../../../layers/messaging/shared/utils/comeBackRules'
 import { ATLAS_DISCOVERY_RULES } from '../../../layers/field/shared/utils/atlasDiscoveryRules'
@@ -166,6 +167,7 @@ const GROUPS = [
   FIELD_REPORT_RULES,
   GATE_RULES,
   GROUP_RULES,
+  GUIDE_RULES,
   HOST_BOOKING_RULES,
   HOST_CHARGE_RULES,
   HOST_PAY_RULES,

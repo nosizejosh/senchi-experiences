@@ -13,6 +13,7 @@ import { pipelineMeasures } from '../../../pipeline/server/utils/leads'
 import { MESSAGE_RULES } from '../../../messaging/shared/utils/messageRules'
 import { comeBackCounts } from '../../../messaging/server/utils/comeBackDue'
 import { atlasMeasure } from '../../../field/server/utils/atlas'
+import { guideInterestParts } from '../../../field/server/utils/guide'
 import { tipShareParts, tipVerdictParts } from '../../../field/server/utils/tipMeasure'
 import { triedAndSpent } from '../../../field/server/utils/scoutPayMeasure'
 import { driversWaiting } from '../../../tripdays/server/utils/tripDrivers'
@@ -580,6 +581,8 @@ export const MEASURES: Record<string, { work: (a: Ask) => Promise<Worked[]>, now
   bookings_per_partner: { work: bookingsPerPartner, once: true },
   cost_per_tested_experience: { work: costPerTestedExperience },
   atlas_coverage: { work: atlasCoverage },
+  // People who asked the guide to tell them (#1128, D516): watched, with no limit of its own, so no rule names it
+  guide_interest: { work: guideInterestParts, now: true },
   tip_verdict_days: { work: tipVerdictDays },
   tip_bad_share: { work: tipBadShare },
   stops_confirmed_by: { work: stopsConfirmedBy, now: true },

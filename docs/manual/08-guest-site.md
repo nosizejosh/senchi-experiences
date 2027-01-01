@@ -136,6 +136,14 @@ A guest who starts from Kotoka, or has a pick-up in their plan, sees **Flying ho
 
 On a group's page, members tap **Flights** to add their own flight in and flight home, until the trip is booked. Only they and the organisers see it; the others see how many have added one, and someone who only has the link sees nothing. When an organiser adds the pick-up or the drop-off in the planner, everyone's flights are already in it, with people on the same flight in the same cars. If the trip's dates move, the flight stays on its own date and the button says **Check your flight**. After booking, a member with a changed flight tells an organiser, who tells the host.
 
+## The guide
+
+When it is switched on ([95 The guide](95-guide.md)), **/guide** asks "What do you feel like?". Guests tap a kind, type it or say it, and see the places we know near there. Each says whether they can **Book it today** or it is **Coming**, and how far we've got with it: found, checked, tried. **Show them on the map** puts a pin on each one they can book, and a glow over the nearest town for the rest.
+
+A place has a page of its own: what it is, what happens, when it is on and how long it takes. One they can book has its price and goes on to its booking page, or into a plan. One they can't says only the nearest town, and **Tell me when** takes a number or an email for one message, the day it can be booked.
+
+**Send a tip** opens WhatsApp to tell us of a place we don't know ([92 Tips](92-tips.md)).
+
 ## Guest help
 
 `/help` answers guests' questions about cancelling, paying, getting there and what to bring, one page per question with the answer first (#334, D183). They are written here in the manual, as the pages for guests (Cancelling and changes, Paying, Getting there, What to bring): each `##` heading is a question and the first paragraph under it is the answer. Change a page in a pull request and the site follows. Search engines and assistants read the same words.

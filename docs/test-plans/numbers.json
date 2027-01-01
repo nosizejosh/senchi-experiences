@@ -74,6 +74,11 @@
     "numbers": ["0", "A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4", "C1", "C2", "A5", "A6"],
     "retired": []
   },
+  "guide": {
+    "name": "Senchi test plan: the guide",
+    "numbers": ["0", "A1", "A2", "A3", "A4", "A5", "B1", "B2", "B3", "C1", "C2", "C3", "D1", "D2", "D3", "D4"],
+    "retired": []
+  },
   "guides-creators": {
     "name": "Senchi test plan: guides and creators",
     "numbers": ["0", "A1", "A2", "A3", "B1", "B2", "B3", "B4", "B5", "B6", "C1", "C2", "C3", "C4", "C5", "D1", "D2", "D3", "E1", "C6", "D4", "D5", "D6", "D7", "D8", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8"],

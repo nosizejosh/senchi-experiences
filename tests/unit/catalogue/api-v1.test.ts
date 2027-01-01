@@ -165,7 +165,8 @@ describe('OpenAPI description', () => {
     const root = resolve(__dirname, '../../../layers/catalogue/server/api/v1')
     // The agent path (#119) lives with the bookings
     // and the trips with the organisers (#1066)
-    const roots = [root, resolve(__dirname, '../../../layers/booking/server/api/v1'), resolve(__dirname, '../../../layers/organisers/server/api/v1')]
+    // and the guide's places with the field tools (#1128)
+    const roots = [resolve(__dirname, '../../../layers/field/server/api/v1'), root, resolve(__dirname, '../../../layers/booking/server/api/v1'), resolve(__dirname, '../../../layers/organisers/server/api/v1')]
     for (const p of V1_PATHS) {
       const file = p.replace('{slug}', '[slug]').replace('{code}', '[code]')
       for (const method of Object.keys((spec.paths as Record<string, object>)[p]!)) {

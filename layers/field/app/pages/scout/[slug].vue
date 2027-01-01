@@ -86,9 +86,14 @@ const fieldOn = computed(() => !!home.value?.field?.on)
 
 /* ---- the list ---- */
 const ORDER: ProspectStatus[] = ['agreed', 'talking', 'found', 'declined']
-const sections = computed(() => ORDER.map(s => ({ key: s, title: PROSPECT_STATUSES[s], list: prospects.value.filter(r => r.status === s) })).filter(s => s.list.length))
+/** What guests keep asking the guide for comes first (#1128, D516), the most asked for at the top, and isn't listed again below */
+const asked = (r: ShownProspect) => r.status === 'declined' ? 0 : home.value?.wanted?.[r.id] ?? 0
+const sections = computed(() => [
+  { key: 'wanted', title: 'Guests are asking for these', list: prospects.value.filter(r => asked(r)).sort((a, b) => asked(b) - asked(a)) },
+  ...ORDER.map(s => ({ key: s, title: PROSPECT_STATUSES[s], list: prospects.value.filter(r => r.status === s && !asked(r)) }))
+].filter(s => s.list.length))
 const openAreas = computed(() => home.value?.areas.filter(a => a.open) ?? [])
-const under = (r: ShownProspect) => [categoryName(r.category, home.value?.categories ?? FIRST_CATEGORIES), r.waiting ? 'waiting to send' : r.pack?.status === 'submitted' ? r.check?.stage === 'passed' ? 'passed' : 'pack sent' : r.check?.stage === 'returned' ? 'pack sent back to you' : r.visits[0] ? `visited ${agoWords(r.visits[0].visitedAt, today.value)}` : `found ${agoWords(r.foundAt, today.value)}`].join(' · ')
+const under = (r: ShownProspect) => [categoryName(r.category, home.value?.categories ?? FIRST_CATEGORIES), ...(asked(r) ? [`${asked(r)} people asked`] : []), r.waiting ? 'waiting to send' : r.pack?.status === 'submitted' ? r.check?.stage === 'passed' ? 'passed' : 'pack sent' : r.check?.stage === 'returned' ? 'pack sent back to you' : r.visits[0] ? `visited ${agoWords(r.visits[0].visitedAt, today.value)}` : `found ${agoWords(r.foundAt, today.value)}`].join(' · ')
 const clock = (iso: string) => iso.slice(11, 16)
 
 /* ---- what they do ---- */

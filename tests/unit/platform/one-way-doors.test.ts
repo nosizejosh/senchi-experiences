@@ -781,6 +781,32 @@ describe('trip days write only to who is already on the trip (#1112)', () => {
   })
 })
 
+describe('the guide (#1128, D514, D516)', () => {
+  const read = (f: string) => readFileSync(join(root, 'layers/field', f), 'utf8')
+  it('ships off, and each public door asks before it opens', () => {
+    expect(read('shared/utils/guideRules.ts')).toMatch(/defaults: \{ guide: 'off'/)
+    const t = read('server/utils/guide.ts')
+    for (const fn of ['guideArea', 'guideStory', 'guidePhoto']) expect(t.split(`export async function ${fn}(`)[1]!.split('\n')[1], fn).toBe('  if (!await guideOn()) return null')
+    expect(t.split('export async function guideLinks(')[1]!.split('\n')[1]).toMatch(/^ {2}if \(!await guideOn\(\)\) return \{ areas: \[\], places: \[\] \}$/)
+    const waits = read('server/utils/guideWaits.ts')
+    expect(waits.split('export async function askToBeTold(')[1]!.split('\n')[1]).toContain('await guideOn()')
+    expect(waits.split('export async function tellGuideOpenings(')[1]!.split('\n').slice(0, 4).join()).toContain('await guideOn() && !!useRuntimeConfig().public.bookingOpen')
+  })
+  it('publishing, and changing words guests can read, take two-step sign-in and a confirm; taking off takes neither', () => {
+    expect(read('server/api/admin/guide/[id]/publish.post.ts')).toMatch(/confirm: z\.literal\(true\)[\s\S]*await requireMoneyAdmin\(event\)/)
+    expect(read('server/api/admin/guide/[id]/words.put.ts')).toMatch(/if \(live\) \{\n {4}await requireMoneyAdmin\(event\)\n {4}if \(!input\.data\.confirm\) throw/)
+    expect(read('server/api/admin/guide/[id]/off.post.ts')).toContain('await requireSysAdmin(event)')
+  })
+  it('only a person\'s own route puts a place up, and one file writes to people who wait, once each through the ledger', () => {
+    const files = serverFiles()
+    expect(files.filter(f => /\bpublishGuide\(/.test(f.text)).map(f => f.file).sort()).toEqual(['layers/field/server/api/admin/guide/[id]/publish.post.ts', 'layers/field/server/utils/guide.ts'])
+    expect(files.filter(f => /\bguideWait\b/.test(f.text) && /notifyGuest|sendWhatsApp|sendToPhone|sendEmail/.test(f.text)).map(f => f.file)).toEqual(['layers/field/server/utils/guideWaits.ts'])
+    const t = read('server/utils/guideWaits.ts')
+    expect(t).toContain('ledger: logLedger(target)')
+    expect(t).toContain("await toTell('guide_open', due, now)")
+  })
+})
+
 describe('spotters\' tips (#1110, D507, D508)', () => {
   const read = (f: string) => readFileSync(join(root, 'layers/field', f), 'utf8')
   const files = serverFiles().filter(f => /^layers\/field\/.*(\/tip[^/]*\.ts|\/tips\/)/.test(f.file))

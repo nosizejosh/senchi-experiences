@@ -27,6 +27,7 @@ import { AGREEMENT_RULES } from '../../layers/field/shared/utils/agreementRules'
 import { ATLAS_DISCOVERY_RULES } from '../../layers/field/shared/utils/atlasDiscoveryRules'
 import { ATLAS_RULES } from '../../layers/field/shared/utils/atlasRules'
 import { FIELD_REPORT_RULES } from '../../layers/field/shared/utils/fieldReportRules'
+import { GUIDE_RULES } from '../../layers/field/shared/utils/guideRules'
 import { PACK_RULES } from '../../layers/field/shared/utils/packRules'
 import { SCOUT_PAY_RULES } from '../../layers/field/shared/utils/scoutPayRules'
 import { SCOUT_RULES } from '../../layers/field/shared/utils/scoutRules'
@@ -82,6 +83,7 @@ const GROUPS = [
   FIELD_REPORT_RULES,
   GATE_RULES,
   GROUP_RULES,
+  GUIDE_RULES,
   HOST_BOOKING_RULES,
   HOST_CHARGE_RULES,
   HOST_PAY_RULES,
