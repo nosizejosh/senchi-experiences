@@ -114,7 +114,7 @@ Calls at the same moment can each pass the cap check before either is counted, a
 - **Sales** (#1096): `sales.read`, `sales.write` and `sales.quote`, on a lead's page, none with a tool. [81](81-sales-desk.md). Its Try it still uses `sales.desk`.
 - **Growth** (#1101): `growth.photo` and `growth.kit`, on System → Content queue, with its reading tools. [94](94-content-queue.md). Its Try it still uses `growth.desk`.
 
-- **Supply:** `supply.listing` drafts a listing from a partner's words (#1104, D457), and `supply.paper` reads what a paper is and its last day off its photo (D489), both with no tool. [78](78-verify-and-test.md).
+- **Supply:** `supply.listing` drafts a listing from a partner's words (#1104, D457), and `supply.paper` reads what a paper is and its last day off its photo (D489), both with no tool. [78](78-verify-and-test.md). `supply.reports` sorts the week's field reports, with no tool and never a guest's or a safety report (#1328, D540). [88](88-field-reports.md#the-week-in-groups-1328).
 
 ## Desks that run themselves
 

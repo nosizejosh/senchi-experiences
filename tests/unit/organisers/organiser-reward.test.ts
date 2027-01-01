@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { MONEY_OFF, moneyOff } from '../../../layers/catalogue/shared/utils/quote'
 import { normaliseCode } from '../../../layers/catalogue/shared/utils/promo'
-import { ORGANISER_PLACE, ORGANISER_REWARD_RULES, owedPesewas, paidOwnShare, payingOwnShare, rewardPesewas, rewardTermsOf, rewardWords, type RewardLine, type RewardTrip } from '../../../layers/organisers/shared/utils/organiserReward'
+import { ORGANISER_PLACE, ORGANISER_REWARD_RULES, leftForUs, owedPesewas, paidOwnShare, payingOwnShare, rewardAfterChange, rewardChangeKey, rewardPesewas, rewardTermsOf, rewardWords, type RewardLine, type RewardTrip } from '../../../layers/organisers/shared/utils/organiserReward'
 import { checkRules } from '../../../layers/shared/shared/utils/ruleSettings'
 
 const root = join(__dirname, '../../..')
@@ -68,6 +68,46 @@ describe('what comes off for the organiser\'s place', () => {
   })
 })
 
+describe('a new day, or a stop changed for the weather, on a trip with the reward (#1334)', () => {
+  const terms = { people: 2, percent: 100, feeBp: 195 }
+  /** The same trip with the place off: nine at GH₵`price`, less GH₵100 */
+  const given = (price: number, net = 75) => trip(net, { lines: [{ amountPesewas: price * 900, partner: true, units: 9, unitNetPesewas: net * 100, netPesewas: null }], totalPesewas: price * 900 - 10_000 })
+  const change = (before: RewardTrip, after: RewardTrip) => rewardAfterChange({ given: true, terms, before, after })
+
+  it('is silent while what is owed is covered, and says by how much it isn\'t', () => {
+    // GH₵90 each: 71,000 left of it, less 1,385 to Paystack, against 67,500
+    expect(leftForUs(given(90), 195)).toBe(2_115)
+    expect(change(given(100), given(90))).toBeNull()
+    // GH₵87: 68,300 less 1,332 is 532 under
+    expect(change(given(100), given(87))).toEqual({ kind: 'short', shortPesewas: 532 })
+    expect(rewardChangeKey({ kind: 'short', shortPesewas: 532 })).toBe('short:532')
+  })
+  it('doesn\'t stop a change that isn\'t to blame: a trip already short that gets no worse', () => {
+    expect(change(given(80), given(87))).toBeNull()
+    expect(change(given(80), given(80))).toBeNull()
+    expect(change(given(87), given(80))).toMatchObject({ kind: 'short' })
+  })
+  it('says so when a rate it needs isn\'t known any more', () => {
+    const unknown = { ...given(100), lines: [{ ...given(100).lines[0]!, unitNetPesewas: null }] }
+    expect(change(given(100), unknown)).toEqual({ kind: 'short', shortPesewas: null })
+    expect(change(unknown, unknown)).toBeNull()
+  })
+  it('a place only promised is lost when it fitted before and doesn\'t after', () => {
+    const was = trip(80)
+    const less = { ...trip(80), totalPesewas: 75_000 }
+    expect(rewardAfterChange({ given: false, terms: free, before: was, after: less })).toEqual({ kind: 'lost' })
+    expect(rewardAfterChange({ given: false, terms: free, before: less, after: less })).toBeNull()
+    expect(rewardAfterChange({ given: false, terms: free, before: less, after: was })).toBeNull()
+    // By the organiser's own share, as it is then
+    expect(rewardAfterChange({ given: false, terms: free, before: was, after: { ...was, totalPesewas: 80_900 }, share: { before: 10_000, after: 9_000 } })).toEqual({ kind: 'lost' })
+  })
+  it('a stop swapped for the weather counts as what its partner keeps, not its whole rate', () => {
+    expect(owedPesewas([{ amountPesewas: 90_000, partner: true, units: 9, unitNetPesewas: 8_000, netPesewas: null, keptPesewas: 36_000 }, own])).toBe(86_000)
+    expect(owedPesewas([{ ...own, keptPesewas: 0 }])).toBe(0)
+    expect(owedPesewas([{ ...own, keptPesewas: null }])).toBeNull()
+  })
+})
+
 describe('the test plan\'s gorge walk (Groups T)', () => {
   const walk: RewardTrip = { lines: [{ amountPesewas: 70_500, partner: true, units: 3, unitNetPesewas: 20_000, netPesewas: null }], totalPesewas: 70_500, guests: 3, taxesPesewas: 0 }
   it('gives a quarter of a place to three people, and has no room for a whole one', () => {
@@ -106,6 +146,7 @@ describe('the settings', () => {
     expect(rewardTermsOf({ planner_day: {} })).toBeNull()
     expect(rewardTermsOf({ organiser_reward: { people: 0, percent: 100, feeBp: 195 } })).toBeNull()
     expect(rewardTermsOf({ organiser_reward: { people: 8, percent: 100, feeBp: 195 } })).toEqual({ people: 8, percent: 100, feeBp: 195 })
+    expect(rewardTermsOf({ organiser_reward: { people: 8, percent: 100, feeBp: 195, dayChanged: 1 } })?.dayChanged).toBe(true)
   })
   it('its reason on a booking is no code anyone can type', () => {
     expect(normaliseCode(ORGANISER_PLACE)).not.toBe(ORGANISER_PLACE)
@@ -128,6 +169,7 @@ describe('what the plan says', () => {
   it('says so when it can no longer happen', () => {
     expect(rewardWords({ ...v, state: 'whole' }).line).toMatch(/won't happen/)
     expect(rewardWords({ ...v, state: 'gone' }).title).toBe('There is no longer a free place on this trip')
+    expect(rewardWords({ ...v, state: 'moved' })).toEqual({ title: 'There is no longer a free place on this trip', line: 'Its day changed since, and the new day\'s price has no room for it.' })
   })
   it('promises nothing while it can\'t be known', () => {
     for (const state of ['small', 'priced'] as const) expect(Object.values(rewardWords({ ...v, state })).join(' ')).not.toMatch(/is free/)
