@@ -44,6 +44,8 @@ const LONG_NUMBER = /\d(?:[ .-]?\d){8,}/
 
 /** The states, outcomes and reasons our own code writes. A word someone typed isn't in it, so it is left out */
 const WORDS = new Set([
+  // Kinds of partner (layers/catalogue/shared/utils/partnerTypes.ts)
+  'cruise', 'restaurant', 'resort', 'lodge', 'driver', 'cook', 'photographer', 'banner', 'food_trays', 'laundry', 'other',
   // Booking, stop, payment, refund, payout and listing states
   'requested', 'quoted', 'awaiting_payment', 'awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed', 'cancelled', 'refunded', 'expired',
   'held', 'to_price', 'accepted', 'declined', 'pending', 'processed', 'failed', 'success', 'initialized', 'abandoned', 'mismatch',

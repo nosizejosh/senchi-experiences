@@ -484,3 +484,21 @@ Needs a scout with a business whose pack is whole (B), two phones, and two-step 
 5. On the partner's page change **How we pay** to commission and save. Put it back.
 
 **Expected:** 1: "Not ready to publish": "What we pay isn't what the partner signed, which is" and the signed price. The list in Catalogue says the same. 2: it goes on sale. 3: refused, with the same words. 4: saved. 5: "They signed the price we pay for what is on sale", with the product's name, and nothing is saved.
+
+### G9. A copy of a paper agreement · 7 min · sysadmin
+**Steps:**
+1. In **System → Agreements**, under **Paper agreements that need a copy**, set **Lodge** to **Needs a copy** and save with a reason.
+2. In **Catalogue** open a partner of type **Lodge** with nothing under **Signed on**. Put today and save.
+3. On a phone, tap **Add a photo or scan**, take a picture of any page and save. Tap **Open it**.
+4. Choose **No copy** and save. In **Files** try to archive the picture.
+5. Under **A copy of the paper agreement** choose **No copy needed**, say why and save. Choose **No copy** again and save the page.
+6. Set it back to **As its kind**. Open **System → Agreements** again.
+7. Put **Lodge** back to **No copy needed**.
+
+**Expected:** 2: the page says "This partner needs one before the day can be saved.", and saving answers "Signed on: this partner's paper agreement needs a photo or scan. Add it with the day". 3: "Saved", and the picture opens. 4: the same refusal, and Files says it is the copy of a partner's paper agreement. 5: both save. 6: the partner is under **Paper agreements with no copy**, with the day. 7: that list goes.
+
+### G10. Who can't say which need one · 3 min · backoffice
+**Steps:**
+1. As a host's owner who isn't a sys-admin, open a partner in **Catalogue**.
+
+**Expected:** beside **Signed on** there is **Add a photo or scan**, and no card **A copy of the paper agreement**.

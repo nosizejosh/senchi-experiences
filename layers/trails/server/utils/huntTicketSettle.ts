@@ -49,7 +49,7 @@ export async function slotsFollow(productId: string) {
 /**
  * Players with a ticket paid for, in part or whole, and places somebody is
  * paying for now. Counted from the bookings, not the places: a group priced by
- * hand takes none (`takeQuotedNights()`). Someone a person still has to move
+ * hand before #1355 took none (`takeQuotedNights()`). Someone a person still has to move
  * from the first day has paid too, so the second count has them; somebody who
  * asked for their money back after a move has no ticket any more.
  */
