@@ -1,7 +1,7 @@
 ---
 title: "Your cars: what you hire out, prices and papers"
 order: 97
-audience: [partner, host]
+audience: [partner, host, applicant]
 ---
 
 # 97 Your cars

@@ -195,7 +195,7 @@ Test data: sign-up is open on the test site, and a sys-admin has set **People wi
 ### F5. Nothing says host · 5 min · guest
 **Steps:** As the car owner, now approved, open Home, **Your cars**, **Trips**, **Your money** and **Settings → Organizations**.
 
-**Expected:** Home says "You're a partner. Start here" with your cars' papers first. No page calls you a host, offers **Become a host**, or has **Your experiences** or **Treasure trails**.
+**Expected:** Home says "You're a partner. Start here" with your cars' papers first, and what you have done is ticked. It stays until every car's papers are in, and two-step sign-in and where we pay you are done. No page calls you a host, offers **Become a host**, or has **Your experiences** or **Treasure trails**.
 
 ### F6. Switched off · 3 min · sysadmin
 **Steps:** Set **People with cars may apply to hire them out** to No, with a reason. As somebody new, open **Your application**. As somebody half-way through, open theirs.

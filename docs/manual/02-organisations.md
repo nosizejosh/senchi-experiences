@@ -61,15 +61,15 @@ With self sign-up on (`NUXT_TENANT_SIGNUP_ENABLED=true`), any business can make 
 System → Organisations → **Applications** lists the ones waiting for you, the longest wait first. The addresses in `NUXT_ATTENTION_EMAILS` get an email when one is sent. You need two-step sign-in to decide.
 
 1. Read what they sell, open the licence, and ring the contact.
-2. **Approve** makes them a host. Tick all three checks first: you know who runs it, it has the licences it needs, and it has signed our agreement. System → Activity keeps which checks you ticked and when.
+2. **Approve** and the other answers come before the papers, which can wait. **Approve** makes them a host. Tick all three checks first: you know who runs it, it has the licences it needs, and it has signed our agreement. System → Activity keeps which checks you ticked and when.
    **A guide, cook or maker** becomes a partner instead: choose the host they'll work with, and see their ID on the call. Don't ask for a copy of it. They write experiences and the host takes each one on ([09 From partners](09-catalogue.md#from-partners)).
 3. **Send back** asks for a change. **Decline** closes the application. Both need a note, which they read in the app and by email.
 
 **Before you approve:** a host can publish what it sells straight away, and guests pay 82Brands. 82Brands pays them for their own stays and experiences: by hand, until you switch them on in System → Hosts' payouts ([18 Paying a host](18-payouts.md#paying-a-host)). Agree how and when you'll pay.
 
-**Somebody with cars for hire** (#1120) is read on the same screen: who they are, each car and its price, and the papers they have sent. Ring them, ask who drives, and see their ID. **Approve** makes them 82Brands' own partner and says yes to the cars you read; if they change one meanwhile, you're asked to reload. Each car still waits for its papers, here or in System → Cars for hire.
+**Somebody with cars for hire** (#1120) is read on the same screen: who they are, each car and its price, and the papers they have sent. Ring them, ask who drives, and see their ID. **Approve** and the other answers come before the papers, which can wait. **Approve** makes them 82Brands' own partner and says yes to the cars you read; if they change one meanwhile, you're asked to reload. Each car still waits for its papers, here or in System → Cars for hire.
 
-This is off until the lawyer and the insurer have answered: **People with cars may apply to hire them out** in System → Cars for hire.
+This is off until the lawyer and the insurer have answered, and while it is off you can only decline: **People with cars may apply to hire them out** in System → Cars for hire.
 
 **Show … not waiting for you** lists drafts, ones you sent back and ones you declined. **Open it again** on a declined one lets the business change it and send it again. **Make host** in the **⋯** menu is refused while a business has an application you haven't approved.
 

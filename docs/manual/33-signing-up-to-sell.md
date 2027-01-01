@@ -32,18 +32,18 @@ You can have one application at a time. If you already work in someone else's or
 
 **Save for later** keeps what you've written. **Send to 82Brands** checks that nothing is missing, then sends it. You can't change it, or your business's name and address, while we read it. Your organisation's owners and admins can fill it in and send it; members can only read it.
 
-Until we approve you, you can't invite other people, and you can keep 10 files.
+Until we approve you, you can't invite other people, and you can keep 10 files, and 3 more for each car if you hire cars out.
 
 ## If you have cars for hire
 
-While 82Brands is taking on car owners, **What will you sell?** has **Cars for hire** (#1120). It's made for a phone and saves as you go, so you can stop and finish on any phone or computer by signing in.
+While 82Brands is taking on car owners, **What will you sell?** has **Cars for hire** (#1120). It's made for a phone and saves as you go, so you can stop and finish on any phone or computer by signing in. With no signal it says so, and keeps trying.
 
 1. **About you.** Your name, a number we can ring, where you keep your cars, your area, how far you go, and whether the business is registered.
-2. **Your cars.** Tap **Add a car** for each, or **Upload a list** from Excel or Google Sheets ([97 Your cars](97-your-cars.md)). Each needs its price. You can list up to 30 until we've said yes.
+2. **Your cars.** Tap **Add a car** for each, or **Upload a list** from Excel or Google Sheets ([97 Your cars](97-your-cars.md)). Each needs its price. You can list up to 30 (by default) until we've said yes.
 3. **What's left** shows what stops you sending it. Each car's insurance and roadworthy certificate can come later, but a car can't go until we've checked them.
 4. Tap **Send to 82Brands**. We ring you. You can't change your answers or cars while we read them, but you can add papers.
 
-When we say yes you're a partner of 82Brands, and so is every car you listed. Home says what to do next: papers, two-step sign-in, and where we pay you.
+When we say yes you're a partner of 82Brands, and our yes covers every car you listed. Home says what to do next until it's done: papers, two-step sign-in, and where we pay you. Guests can't book a car by itself on the site yet; that comes next.
 
 ## What happens next
 
