@@ -3,6 +3,8 @@
  * Used by Railway health checks and uptime monitors.
  * Always returns 200; db/worker fields are informational.
  * version and commit name the running build (#278): testers record them.
+ * built is when the running build was made, which the check scripts compare
+ * with .output (#1362, D521); null in production and on a dev server.
  * env and payments say which environment this is and what kind of Paystack
  * key it holds (D132): `test`, `live`, `refused` (a live key outside
  * production, never used) or `none`. Never the key.
@@ -11,6 +13,7 @@
  * seller says whether NUXT_PUBLIC_SELLER_NAME is set (`set` or `missing`, D141):
  * unset, the guest pages and footer name no seller. Never the name's value.
  */
+import { buildStamp } from '../plugins/build-stamp'
 import { isPgBossRunning } from '../plugins/pgboss'
 import { buildInfo } from '../utils/buildInfo'
 import { brandSource } from '../../layers/themes/shared/utils/siteBrand'
@@ -41,6 +44,7 @@ export default defineEventHandler(async () => {
     payments: paystackKeyMode(config.paystackSecretKey as string | undefined),
     seller: config.public.sellerName ? 'set' : 'missing',
     brand: brandSource(),
-    ...buildInfo()
+    ...buildInfo(),
+    built: siteEnv() === 'production' ? null : buildStamp()
   }
 })

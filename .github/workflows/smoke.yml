@@ -321,6 +321,8 @@ jobs:
 
           echo "== health"
           check $H/api/health; [ "$code" = 200 ]; grep -q '"db":true' /tmp/body; grep -q '"worker":true' /tmp/body; grep -q '"version":"[0-9]' /tmp/body; grep -q '"commit":"' /tmp/body
+          # When the running build was made, which the check scripts compare with .output (#1362, D521)
+          grep -q '"built":"20' /tmp/body
           # Which environment and key kind, never the key (D132): CI is off Railway, with a test key
           grep -q '"env":"local"' /tmp/body; grep -q '"payments":"test"' /tmp/body; nogrep -q 'sk_test_' /tmp/body
           grep -q '"seller":"set"' /tmp/body; grep -q '"brand":"set"' /tmp/body; nogrep -q '82Brands (CI)' /tmp/body
