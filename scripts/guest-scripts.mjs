@@ -6,9 +6,11 @@
  * RuleGroup, System pages only), the tax settings' names (`tax.ts`) or
  * a check's (`shared/utils/*Check.ts`, the forms and the server only); and
  * when it holds the icon library, which guest pages draw nothing with (#1175). One shared file that a page uses for one
- * line comes whole, so such text is how a page quietly nears its limit; the
- * limit itself is Lighthouse's (`lighthouserc.cjs`). Used by the smoke test;
- * runs locally against any base URL.
+ * line comes whole, so such text is how a page quietly nears its limit. The
+ * limit is Lighthouse's (`lighthouserc.cjs`), read from there: a page over it
+ * fails here too, in seconds, and one with under 10 KB left says so, since two
+ * changes that each fit can then be over it together (#1081). Used by the
+ * smoke test; runs locally against any base URL.
  *
  *   node scripts/guest-scripts.mjs [base-url] [path …]   (default http://localhost:3000 and the pages below)
  *   V=1 node scripts/guest-scripts.mjs                   (every file of each page, largest first)
@@ -16,6 +18,7 @@
  * Uses the system Chrome, like scripts/axe-check.mjs (CHROME_PATH elsewhere).
  */
 import { globSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { chromium } from 'playwright-core'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { waitFor } from './lib/money-test.mjs'
@@ -28,6 +31,12 @@ const pages = process.argv.length > 3 ? process.argv.slice(3) : PAGES
 /** A staff page, which does load the icon library: it proves the words looked for are still the library's */
 const STAFF = '/signin'
 if (!pages.includes(STAFF)) pages.push(STAFF)
+/** The bar itself (D53), in bytes; and how little room is worth a word */
+const LIMIT = createRequire(import.meta.url)('../lighthouserc.cjs').ci.assert.assertMatrix.map(a => a.assertions['resource-summary:script:size']?.[1].maxNumericValue).find(Boolean)
+if (!(LIMIT > 0)) throw new Error('no limit on scripts in lighthouserc.cjs')
+const TIGHT = 10_000
+const num = n => n.toLocaleString('en-GB')
+
 /** From the list of icons @nuxt/icon bundles with the library */
 const ICON_LIBRARY = '"prefix":"lucide"'
 
@@ -93,8 +102,9 @@ for (const path of pages) {
   if (pending.size) held.push(`${pending.size} scripts still loading after 20 seconds`)
   // A stop that isn't in the seeds would leave the planner's page as it is without one, and pass: the guest must see it
   if (path.includes('with=test-kotoka-pickup') && !/kotoka/i.test(await page.locator('body').innerText())) held.push('the pick-up from Kotoka isn\'t on the page: is it in the seeds?')
+  if (path !== STAFF && total > LIMIT) held.push(`${num(total - LIMIT)} bytes over the ${num(LIMIT)} a guest page may download`)
   const bad = res?.status() !== 200 ? [`answered ${res?.status()}`] : got.length < 5 ? [`only ${got.length} scripts seen`] : held
-  console.log(`${bad.length ? 'FAIL' : 'ok  '} ${path}: ${got.length} files, ${total.toLocaleString('en-GB')} bytes`)
+  console.log(`${bad.length ? 'FAIL' : 'ok  '} ${path}: ${got.length} files, ${num(total)} bytes${path === STAFF ? '' : `, ${num(Math.max(0, LIMIT - total))} left${total <= LIMIT && LIMIT - total < TIGHT ? ': TIGHT, two changes that each fit can be over it together' : ''}`}`)
   for (const b of bad) console.log(`       ${b}`)
   if (process.env.V) for (const f of got) console.log(`       ${String(f.bytes).padStart(7)} ${f.name}`)
   if (bad.length) fails.push(path)
@@ -102,6 +112,6 @@ for (const path of pages) {
 }
 await browser.close()
 if (fails.length) {
-  console.error(`\n${fails.length} failed: ${fails.join(', ')}. Put what guests use in a file without the settings or checks (docs/code/30-quality-gates.md)`)
+  console.error(`\n${fails.length} failed: ${fails.join(', ')}. Put what guests use in a file without the settings or checks, and what they share in guest-chunk.ts (docs/code/30-quality-gates.md)`)
   process.exit(1)
 }
