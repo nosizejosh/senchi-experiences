@@ -10,7 +10,10 @@ import type { GuideOffice } from '../../server/utils/guide'
 
 const props = defineProps<{ id: string, /** Bumped when the entry is saved: a yes or a photo right may have changed */ at: string }>()
 const toast = useToast()
-const { data, error, refresh } = await useFetch<GuideOffice>(() => `/api/admin/guide/${props.id}`, { watch: [() => props.at] })
+const { data: read, error, refresh } = await useFetch<GuideOffice>(() => `/api/admin/guide/${props.id}`, { watch: [() => props.at] })
+/** The last reading that came: one that fails empties `read`, and would take the words being typed with it */
+const data = shallowRef(read.value)
+watch(read, (d) => { if (d) data.value = d })
 const blank = (d: GuideOffice | undefined) => ({ title: d?.page?.title ?? '', lead: d?.page?.lead ?? '', story: d?.page?.story ?? '', howLong: d?.page?.howLong ?? '', photoId: d?.page?.photoId ?? '', photoAlt: d?.page?.photoAlt ?? '' })
 const form = reactive(blank(data.value))
 /** What was there when these boxes were filled: a save is refused if somebody else's came between */
@@ -60,10 +63,11 @@ const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
       </div>
       <p class="text-sm text-muted">What guests read about it. Your notes above are never shown.</p>
     </template>
-    <UAlert v-if="error" color="error" variant="subtle" title="This didn't load" :description="asApiError(error)?.data?.statusMessage ?? 'Try again in a moment.'" />
+    <UAlert v-if="error && !data" color="error" variant="subtle" title="This didn't load" :description="asApiError(error)?.data?.statusMessage ?? 'Try again in a moment.'" />
     <div v-else-if="data" class="space-y-4">
       <UAlert v-if="data.block" color="warning" variant="subtle" :title="live ? 'Guests can\'t see it' : 'It can\'t go on the guide yet'" :description="data.block" />
-      <p v-else-if="!data.on" class="text-sm text-muted">The guide is switched off, so no guest sees any page yet. Its switch is on the Atlas page.</p>
+      <UAlert v-if="data.givesAway" color="warning" variant="subtle" title="Its words give them away" description="They name who to ask for, or give their number. Take that out." />
+      <p v-if="!data.block && !data.on" class="text-sm text-muted">The guide is switched off, so no guest sees any page yet. Its switch is on the Atlas page.</p>
       <p v-if="data.page" class="text-sm text-muted" data-guide-asked>
         {{ data.asked ? `${people(data.asked)} asked to be told in the last ${data.days} days.` : `Nobody asked to be told in the last ${data.days} days.` }}{{ data.waiting ? ` ${people(data.waiting)} waiting for the message.` : '' }}
       </p>

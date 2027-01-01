@@ -271,6 +271,16 @@ useHead({ titleTemplate: null, link: [{ rel: 'manifest', href: `/scout/${slug}/m
           <section v-if="!openAreas.length" class="card"><h2>You aren't on an open area yet</h2><p class="sub">Whoever invited you puts you on one. Then you can start adding.</p></section>
           <section v-else-if="!prospects.length && !stuck.length" class="card"><h2>Who have you spotted?</h2><p class="sub">A weaver, a cook, a boat, a farm: stand at the gate and tap Add a prospect. It takes under a minute, and you don't need signal.</p></section>
 
+          <!-- Wanted, and no scout's yet (#1128, D516): what guests read of it, and nothing of ours -->
+          <section v-if="home.askedFor?.length" aria-labelledby="h-asked-for">
+            <h2 id="h-asked-for" class="cap">Guests are asking, and nobody has it yet <span>{{ home.askedFor.length }}</span></h2>
+            <ul class="list">
+              <li v-for="a in home.askedFor" :key="a.path">
+                <a :href="a.path" target="_blank" rel="noopener" class="row"><span class="tile"><ScoutIcon name="map" /></span><span class="grow"><b>{{ a.title }}</b><span class="sub">{{ a.asked }} people asked</span></span><ScoutIcon name="next" class="go" /></a>
+              </li>
+            </ul>
+          </section>
+
           <section v-for="s in sections" :key="s.key" :aria-labelledby="`h-${s.key}`">
             <h2 :id="`h-${s.key}`" class="cap">{{ s.title }} <span>{{ s.list.length }}</span></h2>
             <ul class="list">

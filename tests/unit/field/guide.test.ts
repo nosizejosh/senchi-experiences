@@ -15,6 +15,7 @@ describe('which places have a page (D514, D515)', () => {
     expect(guideBlock({ ...ok, off: true, stage: 'bookable' })).toMatch(/isn't for sale/)
     expect(guideBlock({ ...ok, consented: false, stage: 'bookable' })).toMatch(/no yes on file/)
     expect(guideBlock({ ...ok, turnedDown: true })).toMatch(/isn't for us/)
+    expect(guideBlock({ ...ok, turnedDown: true, stage: 'bookable' })).toMatch(/isn't for us/)
     expect(guideBlock({ ...ok, stage: 'heard' })).toMatch(/only heard of/)
     expect(guideBlock({ ...ok, areaId: null })).toMatch(/no open area/)
   })
@@ -46,10 +47,11 @@ describe('words for guests', () => {
   it.each([
     ['a price', { lead: 'Only GH₵ 200 for a night on the Volta.' }], ['a price in words', { story: `${w().story} It is 200 cedis.` }], ['a price in dollars', { story: `${w().story} About $20.` }],
     ['a phone', { lead: 'Ring 024 555 0199 for a night on the Volta.' }], ['an email', { story: `${w().story} Write to boats@example.com.` }], ['a link', { story: `${w().story} See www.boats.com` }], ['a handle', { story: `${w().story} Find @lampboats there.` }],
-    ['a pin', { story: `${w().story} They wait at 6.22371, 0.08893.` }], ['a plus code', { story: `${w().story} At 6CQX+3F.` }], ['a price in how long', { howLong: 'GHS 50 an hour' }]
+    ['a pin', { story: `${w().story} They wait at 6.22371, 0.08893.` }], ['a plus code', { story: `${w().story} At 6CQX+3F.` }], ['a price in how long', { howLong: 'GHS 50 an hour' }],
+    ...['It is 200 a head.', 'Only 12 bucks.', 'Pay 150 per person.', 'Price: 200', 'Call zero two four five five five oh one nine nine.', 'Twenty dollars.', 'USD 20', 'Two hundred a person.', 'At 6.2134 N, 0.0912 E.', 'At 6°12\'48"N.', 'GhanaPost EY-0123-4567', 'See bit.ly/abc', 'Write to kofi at gmail dot com.', 'Find them on Instagram.', 'Turn left after the bridge.', 'It is behind the Total station.', 'Take the second junction.'].map(x => [x, { story: `${w().story} ${x}` }] as [string, Partial<GuideWords>])
   ])('refuse %s', (_, more) => expect(checkGuideWords(w(more))).toHaveProperty('problem'))
   it('take times, distances and how many', () => {
-    for (const story of ['The boat leaves at 5.30 and is back by 9. It takes 12 people and 3 nets, every night.', 'You walk 2.5 km up, 1,200 steps in all, and the wall at the top is 114 metres high.']) expect(checkGuideWords(w({ story })), story).toHaveProperty('words')
+    for (const story of ['The boat leaves at 5.30 and is back by 9. It takes 12 people and 3 nets, every night.', 'It takes 12 people per boat, and you walk 200 steps. Bring 2 litres of water each; the dam was built in 1965.', 'They cook for 6 a side, one, two, three pots at once. Turn the net over, and after the rain the river is brown.', 'They cook 20 pounds of tilapia, and tell you about money before the cedi.', 'Pay attention: 3 knots. After the church service the band plays behind the school.', 'Turn off your lamp, count one, two, three, four, five and pull.', 'You walk 2.5 km up, 1,200 steps in all, and the wall at the top is 114 metres high.']) expect(checkGuideWords(w({ story })), story).toHaveProperty('words')
   })
   it('a photo needs saying for who can\'t see it', () => {
     expect(checkGuideWords(w({ photoId: 'x' }))).toHaveProperty('problem')
@@ -61,6 +63,8 @@ describe('words for guests', () => {
     expect(namesSomebody('Madam sells fish there', ['Madam Esi'])).toBe(false)
     expect(namesSomebody('The yawning hippo', ['Yaw'])).toBe(false)
     expect(namesSomebody('Yaw takes you out', ['Yaw'])).toBe(true)
+    expect(namesSomebody('Ask for Esi there', ['Esi Mensah'])).toBe(true)
+    expect(namesSomebody('The man at the boat', ['Ama Man'])).toBe(false)
     expect(namesSomebody('Anything', [null, undefined, ''])).toBe(false)
   })
   it('an address is made once from its title, and never one taken', () => {
@@ -101,6 +105,8 @@ describe('what somebody is after (D514)', () => {
     expect(hearGuide('somewhere with live music')).toMatchObject({ what: 'live music' })
     expect(hearGuide('a boat on the river')).toEqual({ what: null, kind: 'water' })
     expect(hearGuide('asdf')).toBeNull()
+    for (const t of ['I can\'t swim, no boats please', 'not a bar', 'can we make it Saturday for two', 'a party of six']) expect(hearGuide(t), t).toBeNull()
+    expect(hearGuide('no boats. Somewhere quiet')).toEqual({ what: null, kind: 'nature' })
   })
   const card = (slug: string, kind: string, bookable = false, topics: string[] = []) => ({ slug, kind, bookable, topics } as GuideCard)
   const area = { places: [card('a', 'water', true, ['fishing']), card('b', 'water'), card('c', 'craft')], kinds: [{ key: 'water', name: 'On the water', places: 2 }, { key: 'craft', name: 'Making something', places: 1 }], asks: GUIDE_ASKS } as unknown as GuideArea

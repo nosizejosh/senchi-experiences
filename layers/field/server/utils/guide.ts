@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
-import { atlasCategory, fieldArea, fieldPhoto, guidePage, guideWait } from '~~/server/database/schema'
+import { atlasCategory, fieldArea, fieldPhoto, guidePage, guideWait, messageLog } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
@@ -109,6 +109,7 @@ export async function guideStory(slug: string): Promise<GuideStory | null> {
   return {
     ...card(s, kinds, sale, privacy), plan, readAt: new Date().toISOString(), story: s.page.story, when: guideWhen(s.facts.months, s.facts.days), stepsWords: guideSteps(steps(s), s.facts.triedOn),
     foundBy: await foundBy(orgId, s.facts.ids), area: { slug: s.area.slug, name: s.area.name },
+    spot: !!product && !!e && (!!e.meetingPoint || e.lat != null),
     price: product ? { guestPricePesewas: e?.guestPricePesewas ?? null, priceFrom: !!e?.priceFrom, priceBasis: e?.priceBasis ?? 'per_person' } : null,
     // The same town first, then the order of the list
     near: [...near.filter(x => x.facts.town?.name === s.facts.town?.name), ...near.filter(x => x.facts.town?.name !== s.facts.town?.name)].slice(0, 3).map(x => card(x, kinds, sale, privacy))
@@ -144,24 +145,35 @@ export async function guideLinks() {
 /** How many people asked to be told of each page in the days to `day`, those since forgotten counted too; `wantedBy` is how many make one wanted */
 async function askedOf(orgId: string, until = new Date()) {
   const { wantedBy, wantedDays } = await rulesNow(GUIDE_RULES)
-  const rows = await getAdminDB().select({ pageId: guideWait.pageId, entryId: guidePage.entryId, asked: sql<number>`(count(*) filter (where ${guideWait.consentAt} > ${until.toISOString()}::timestamptz - make_interval(days => ${wantedDays})))::int`, waiting: sql<number>`(count(*) filter (where ${guideWait.forgottenAt} is null))::int` })
+  const rows = await getAdminDB().select({ pageId: guideWait.pageId, entryId: guidePage.entryId, asked: sql<number>`(count(*) filter (where ${guideWait.consentAt} > ${until.toISOString()}::timestamptz - make_interval(days => ${wantedDays})))::int`, /** Who hasn't had their message yet */ waiting: sql<number>`(count(*) filter (where ${guideWait.forgottenAt} is null and not exists (select 1 from ${messageLog} m where m.kind = 'guide_open' and m.subject = ${guideWait.id} || ':' || (${guideWait.consentAt} at time zone 'UTC')::date)))::int` })
     .from(guideWait).innerJoin(guidePage, eq(guidePage.id, guideWait.pageId)).where(eq(guideWait.organizationId, orgId)).groupBy(guideWait.pageId, guidePage.entryId)
   return { rows, wantedBy, wantedDays }
 }
 export interface GuideAsked { /** People who asked in the days that count */ asked: number, /** Enough, and it can't be booked yet: first on the list */ wanted: boolean }
+async function askedOnEither(pageIds: string[], days: number) {
+  const [r] = await getAdminDB().select({ n: sql<number>`count(distinct coalesce(${guideWait.phone}, ${guideWait.email}, ${guideWait.id}::text))::int` }).from(guideWait)
+    .where(and(inArray(guideWait.pageId, pageIds), sql`${guideWait.consentAt} > now() - make_interval(days => ${days})`))
+  return r?.n ?? 0
+}
 /** By entry and by scout's prospect, for the two lists staff read. Once it can be booked nobody waits, so it is on neither */
-export async function guideAsked(): Promise<{ entries: Record<string, GuideAsked>, prospects: Record<string, GuideAsked>, days: number }> {
-  const { orgId, entries } = await guideEntries()
+export async function guideAsked(): Promise<{ entries: Record<string, GuideAsked>, prospects: Record<string, GuideAsked>, /** Wanted, and no scout's yet: by the words guests read, and never the entry's own */ nobodys: Array<{ areaId: string, title: string, path: string, asked: number }>, days: number }> {
+  const { orgId, entries, shown } = await guideShown()
   const { rows, wantedBy, wantedDays } = await askedOf(orgId)
-  const out = { entries: {} as Record<string, GuideAsked>, prospects: {} as Record<string, GuideAsked>, days: wantedDays }
+  const out = { entries: {} as Record<string, GuideAsked>, prospects: {} as Record<string, GuideAsked>, nobodys: [] as Array<{ areaId: string, title: string, path: string, asked: number }>, days: wantedDays }
   if (!rows.length) return out
   for (const e of entries.filter(e => e.stage !== 'bookable')) {
-    const asked = rows.filter(r => e.ids.includes(r.entryId)).reduce((n, r) => n + r.asked, 0)
+    const theirs = rows.filter(r => e.ids.includes(r.entryId))
+    // Two pages of one place, since their reports were put together: somebody on both is one person
+    const asked = theirs.length > 1 ? await askedOnEither(theirs.map(r => r.pageId), wantedDays) : theirs[0]?.asked ?? 0
     if (!asked) continue
     const a = { asked, wanted: asked >= wantedBy && !e.off }
     out.entries[e.id] = a
     for (const p of e.prospectIds) out.prospects[p] = a
+    const page = shown.find(s => s.facts === e)
+    if (a.wanted && !e.prospectIds.length && page) out.nobodys.push({ areaId: page.area.id, title: page.page.title, path: guidePath(page.page.slug), asked })
   }
+  // A scout opens its page: not while there is none
+  out.nobodys = await guideOn() ? out.nobodys.sort((a, b) => b.asked - a.asked) : []
   return out
 }
 /** The measure `guide_interest`: people who asked in the days that count, in all and for each page. Nobody's number is in it */
@@ -187,6 +199,8 @@ export async function guideOffice(entryId: string) {
   const asked = page && rows.find(r => r.pageId === page.id)
   return {
     on, block: guideBlock(facts), photosAllowed: facts.photosAllowed, photos: photos.map(p => p.id), bookable: facts.stage === 'bookable', town: facts.town?.name ?? null,
+    /** Its words name who to ask for, or their number: a contact added since they were written */
+    givesAway: !!page && await guideGivesAway(entryId, [page.title, page.lead, page.story, page.howLong, page.photoAlt].filter(Boolean).join('\n')),
     when: guideWhen(facts.months, facts.days), asked: asked?.asked ?? 0, waiting: asked?.waiting ?? 0, days: wantedDays,
     page: page && { title: page.title, lead: page.lead, story: page.story, howLong: page.howLong, photoId: page.photoId, photoAlt: page.photoAlt, path: page.slug ? guidePath(page.slug) : null, publishedOn: page.publishedAt?.toISOString().slice(0, 10) ?? null, seal: seal(page) }
   }

@@ -27,7 +27,7 @@ const cedis = computed(() => p.value.price && formatCedis(p.value.price.guestPri
 const srcset = computed(() => p.value.photo?.own ? `${p.value.photo.src}?w=480 480w, ${p.value.photo.src}?w=960 960w` : undefined)
 const step = (i: number) => i < p.value.steps ? 'done' : i === p.value.steps ? 'next' : 'not yet'
 const facts = computed(() => [
-  { k: 'Where', v: p.value.bookable ? `${where.value}. The exact spot is on its booking page.` : `${where.value}. I'll show you the exact spot once you can book it.` },
+  { k: 'Where', v: p.value.bookable ? `${where.value}.${p.value.spot ? ' The exact spot is on its booking page.' : ''}` : `${where.value}. I'll show you the exact spot once you can book it.` },
   ...(p.value.when ? [{ k: 'When', v: p.value.when }] : []),
   ...(p.value.howLong ? [{ k: 'How long', v: p.value.howLong }] : [])
 ])

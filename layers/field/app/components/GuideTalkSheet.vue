@@ -58,7 +58,7 @@ function show() {
         </template>
         <p v-else-if="nothing" id="guide-talk-none" class="font-semibold">I didn't catch anything I know. Say a thing to do, like fishing, beads or live music, or a day.</p>
       </div>
-      <p class="text-ds-ink-muted">I listen for things on my list. Your words stay on this phone.</p>
+      <p class="text-ds-ink-muted">I look for things on my list, and I don't keep your words.</p>
     </div>
     <template #foot><button type="button" class="go" @click="show">Show me</button></template>
   </SlideSheet>

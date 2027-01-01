@@ -97,6 +97,8 @@ export interface GuideStory extends GuideCard {
   area: { slug: string, name: string }
   /** Its price as its own page says it, once it can be booked */
   price: { guestPricePesewas: number | null, priceFrom: boolean, priceBasis: string } | null
+  /** Its booking page says where it is */
+  spot: boolean
   near: GuideCard[], plan: string | null, readAt: string
 }
 export const guidePath = (slug: string) => `/guide/${slug}`

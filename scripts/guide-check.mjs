@@ -59,7 +59,7 @@ const started = new Date().toISOString()
 const adminEmail = adminEmails.split(',')[0].trim()
 const [TOKEN, SECRET, PHONE_ID] = ['ci-guide-token', 'ci-guide-secret', '100200300400503']
 const n = i => `+2332400007${String(i).padStart(2, '0')}`
-const [EFUA, KWAME, STOPPER, GONE, LATE] = [10, 11, 12, 13, 14].map(n)
+const [EFUA, KWAME, STOPPER, GONE, LATE, WRONG, RIGHT, OFFLINE] = [10, 11, 12, 13, 14, 15, 16, 17].map(n)
 const MAIL = `guide-${s}@example.test`
 const local = p => p.replace('+233', '0')
 const MONEY = 98_765
@@ -92,7 +92,7 @@ boss.on('error', () => {})
 const log = openSync(LOG, 'a')
 const server = spawn(process.execPath, [`${process.env.BUILD_OUTPUT ?? '.output'}/server/index.mjs`], {
   env: {
-    ...process.env, NODE_ENV: 'production', PORT: '3000', NUXT_APP_URL: H, NUXT_PUBLIC_BOOKING_OPEN: 'true', NUXT_MESSAGES_LIVE: 'false', NUXT_MESSAGES_ALLOWLIST: [EFUA, KWAME, STOPPER, GONE, LATE].join(','), NUXT_CONCIERGE_WHATSAPP_ENABLED: 'false',
+    ...process.env, NODE_ENV: 'production', PORT: '3000', NUXT_APP_URL: H, NUXT_PUBLIC_BOOKING_OPEN: 'true', NUXT_MESSAGES_LIVE: 'false', NUXT_MESSAGES_ALLOWLIST: [EFUA, KWAME, STOPPER, GONE, LATE, OFFLINE].join(','), NUXT_CONCIERGE_WHATSAPP_ENABLED: 'false',
     NUXT_SMS_PROVIDER: 'arkesel', NUXT_SMS_API_KEY: 'ci-sms-dummy', NUXT_SMS_SENDER_ID: 'SenchiCI', NUXT_SMS_API_BASE: 'http://localhost:4011',
     NUXT_WHATSAPP_ENABLED: 'true', NUXT_WHATSAPP_ACCESS_TOKEN: TOKEN, NUXT_WHATSAPP_PHONE_NUMBER_ID: PHONE_ID, NUXT_WHATSAPP_APP_SECRET: SECRET, NUXT_WHATSAPP_VERIFY_TOKEN: 'ci-guide-verify-token-012', NUXT_WHATSAPP_API_BASE: 'http://localhost:4014'
   },
@@ -190,7 +190,7 @@ try {
     for (const [m, p, b] of [['GET', `${G}/${second}`], ['GET', `${G}/asked`], ['PUT', `${G}/${second}/words`, words('Mine')], ['POST', `${G}/${second}/publish`, { confirm: true, seal: 'x' }], ['POST', `${G}/${second}/off`]]) got.push((await who(m, p, b)).status)
     check(got.every(x => x === want), `${name}: ${want} on all five routes (${[...new Set(got)]})`)
   }
-  const bad = [['a price', { story: 'It costs GH₵ 200 and the boats go out once it is fully dark every night.' }], ['a phone', { lead: 'Ring 024 555 0199 and go out on the Volta after dark.' }], ['a link', { lead: 'See www.lampfishing.com and go out on the Volta after dark.' }], ['a pin', { story: 'The boats wait at 6.22371, 0.08893 once it is fully dark, every single night.' }], ['who to ask for', { story: `Ask for Akosua at the water and she takes you out on the boats once it is dark.` }], ['their number in parts', { story: 'The boats go out once it is fully dark, 555 then 990 then 119, and the fish come up.' }]]
+  const bad = [['a price', { story: 'It costs GH₵ 200 and the boats go out once it is fully dark every night.' }], ['a phone', { lead: 'Ring 024 555 0199 and go out on the Volta after dark.' }], ['a link', { lead: 'See www.lampfishing.com and go out on the Volta after dark.' }], ['the way there', { story: 'Turn left at the second junction. The boats go out once it is fully dark.' }], ['a pin', { story: 'The boats wait at 6.22371, 0.08893 once it is fully dark, every single night.' }], ['who to ask for', { story: `Ask for Akosua at the water and she takes you out on the boats once it is dark.` }], ['their number in parts', { story: 'The boats go out once it is fully dark, 555 then 990 then 119, and the fish come up.' }]]
   for (const [what, w] of bad) { r = await write(second, words('Second jetty at dusk', w)); check(r.status === 422, `words with ${what} → 422 (got ${r.status} ${r.json?.statusMessage ?? ''})`) }
   r = await write(second, words('Second jetty at dusk'))
   const sealed = r.json?.seal
@@ -247,21 +247,32 @@ try {
   for (const [what, b, want] of [['no tick', { phone: local(EFUA), consent: false }, 400], ['nothing to reach them by', {}, 400], ['both', { phone: local(EFUA), email: MAIL }, 400], ['a short number', { phone: '024 123' }, 400], ['other words', { phone: local(EFUA), wording: 'Send me offers' }, 409]]) { r = await tell(slug, { title: TITLE, ...b }); check(r.status === want, `${what} → ${want} (got ${r.status})`) }
   check(!(await waits(slug)).length, 'and none of those is kept')
   for (const p of [EFUA, KWAME, STOPPER, GONE]) { r = await tell(slug, { title: TITLE, phone: local(p), wordingToken: data.token }); if (r.status !== 200) throw new Error(`asking returned ${r.status} ${r.text}`) }
-  const firstAnswer = r.text
+  const firstAnswer = String(Object.keys(r.json))
   r = await tell(slug, { title: TITLE, phone: EFUA })
-  check(r.status === 200 && r.text === firstAnswer && (await waits(slug)).length === 4, `asked again, the same person is one, and the answer is the same (${(await waits(slug)).length})`)
+  check(r.status === 200 && String(Object.keys(r.json)) === firstAnswer && (await waits(slug)).length === 4, `asked again, the same person is one, and the answer doesn't tell (${(await waits(slug)).length})`)
   r = await tell(slug, { title: TITLE, email: MAIL.toUpperCase() })
   const w = await waits(slug)
   check(r.status === 200 && w.length === 5 && w.every(x => x.consent_at && /Message me once/.test(x.consent_wording) && /^privacy-/.test(x.consent_version)) && w.at(-1).email === MAIL, 'a number or an email, each with the words, the time and the privacy notice they agreed to')
   let o = await office(lamps)
+  const typo = (await tell(slug, { title: TITLE, phone: WRONG })).json.ask
+  const theirs = (await tell(slug, { title: TITLE, phone: EFUA })).json.ask
+  check(typo && theirs && typo !== theirs && !w.some(x => x.id === theirs), 'the answer gives something to change the number by, and for somebody we had already it is nobody\'s')
+  await tell(slug, { title: TITLE, phone: RIGHT, instead: theirs })
+  await tell(slug, { title: TITLE, phone: RIGHT, instead: typo })
+  const now = (await waits(slug)).map(x => x.phone)
+  check(now.includes(RIGHT) && !now.includes(WRONG) && now.includes(EFUA) && now.length === 6, `a number typed wrong goes when it is changed, and nobody else's can be taken off (${now.length})`)
+  await q('DELETE FROM guide_wait WHERE phone = $1', [RIGHT])
   const list = (await admin('GET', `${G}/asked`)).json
   check(o.asked === 5 && o.waiting === 5 && list.entries[lamps]?.asked === 5 && list.entries[lamps].wanted, `staff see how many, never who (${o.asked} asked)`)
   check(![EFUA, KWAME, MAIL].some(x => JSON.stringify([o, list]).includes(x)), 'no number or email is in what they see')
+  let phone = (await scout.who('GET', '/api/scout/82brands/home'))
+  check(phone.json.askedFor?.some(a => a.title === TITLE && a.asked === 5 && a.path === path) && !phone.text.includes(NAMED) && !SECRETS.some(x => phone.text.includes(x)), `nobody has it, so every scout on its area reads its title first, and nothing of ours (${JSON.stringify(phone.json.askedFor)})`)
   const p2 = randomUUID()
   made.prospects.push(p2)
   await scout.who('POST', '/api/scout/82brands/prospects', { id: p2, name: `${NAMED} ${s}`, category: 'water', ...PIN, contactName: null, contactPhone: local(PHONE) })
   const home = (await scout.who('GET', '/api/scout/82brands/home')).json
-  check(Object.values(home.wanted ?? {}).includes(5), `enough people put it first on the scouts' list (${JSON.stringify(home.wanted)})`)
+  check(Object.values(home.wanted ?? {}).includes(5), `once it is a scout's own, it is first on their list (${JSON.stringify(home.wanted)})`)
+  check(!home.askedFor.length, 'and no longer one nobody has')
 
   console.log('== a person\'s own')
   const about = await admin('POST', '/api/admin/guests/find', { q: GONE })
@@ -299,7 +310,28 @@ try {
   check(mails.length === 1, `and by email who gave one (${mails.map(m => m.status)})`)
   await opened(); await opened()
   check(told(EFUA, at).length === 1 && told(KWAME, at).length === 1, 'never twice')
-  r = await tell(slug, { title: TITLE, phone: local(LATE) })
+  check((await office(lamps)).waiting === 1, `who was told isn't waiting any more (${(await office(lamps)).waiting}: the one who said STOP)`)
+  r = await tell(slug, { title: TITLE, phone: OFFLINE, agreedAt: new Date(Date.now() - 3 * 3_600_000).toISOString() })
+  await opened()
+  check(r.status === 200 && told(OFFLINE, at).length === 1, `one agreed before it opened, and sent from a phone with no signal after, is kept and told (${r.status}, ${told(OFFLINE, at).length})`)
+  // Two reports of one place, each with a page, put together after the first was told
+  const twinId = await entry('Lamps again', {}, '0555990116')
+  const twin = (await up(twinId, `Lamps again ${s}`)).split('/').at(-1)
+  await tell(twin, { title: `Lamps again ${s}`, phone: EFUA })
+  await tell(twin, { title: `Lamps again ${s}`, phone: LATE })
+  await q(`UPDATE guide_wait SET consent_at = now() - interval '5 hours' WHERE page_id = (SELECT id FROM guide_page WHERE slug = $1)`, [twin])
+  r = await admin('POST', `${A}/${twinId}/merge`, { into: lamps })
+  await opened()
+  await q(`UPDATE guide_page SET opened_at = now() - make_interval(mins => $2) - interval '5 seconds' WHERE slug = $1`, [twin, wait])
+  // The first page opened longer ago than the job looks back, so only the log knows she was told
+  await q(`UPDATE guide_page SET opened_at = now() - interval '8 days' WHERE slug = $1`, [slug])
+  await opened()
+  check(r.status === 200 && told(LATE, at).length === 1 && told(EFUA, at).length === 1, `two pages that turned out to be one place tell nobody twice, and do tell who asked on the other (${told(EFUA, at).length}, ${told(LATE, at).length})`)
+  await change(lamps, { triedResult: 'no', triedOn: started.slice(0, 10) })
+  const turned = (await guest('GET', path)).status
+  await change(lamps, { triedResult: 'good', triedOn: started.slice(0, 10) })
+  check(turned === 404 && (await guest('GET', path)).status === 200, `turned down the last time, it has no page even while its product is on sale (${turned})`)
+  r = await tell(slug, { title: TITLE, phone: local(WRONG) })
   check(r.status === 409 && r.json?.data?.bookable, `who asks now is told it can be booked (${r.status})`)
   const sold = await guest('GET', path)
   const v1 = (await guest('GET', '/api/v1/guide')).json.places.find(p => p.url.endsWith(path))
@@ -396,7 +428,7 @@ try {
 
   const out = readFileSync(LOG, 'utf8').slice(logFrom)
   const all = await q('SELECT a::text AS x FROM activity_event a WHERE at >= $1', [started])
-  const secret = [EFUA, KWAME, STOPPER, GONE, LATE, PHONE].flatMap(p => [p, p.slice(4)]).concat(MAIL, WHO, TOKEN)
+  const secret = [EFUA, KWAME, STOPPER, GONE, LATE, WRONG, RIGHT, OFFLINE, PHONE].flatMap(p => [p, p.slice(4)]).concat(MAIL, WHO, TOKEN)
   check(out.length > 100 && !secret.some(x => out.includes(x)), `no number, email or name in the server's log (${secret.filter(x => out.includes(x)).length} found)`)
   check(!all.some(e => secret.some(x => e.x.includes(x))), 'nor in an event')
 }
@@ -420,7 +452,7 @@ finally {
   await undo('areas', 'DELETE FROM field_area WHERE id = ANY($1)', [made.areas])
   await undo('products', 'DELETE FROM product WHERE id = ANY($1)', [made.products])
   await undo('people', 'DELETE FROM "user" WHERE id = ANY($1)', [made.users])
-  await undo('chats', 'DELETE FROM whatsapp_chat WHERE contact = ANY($1)', [[EFUA, KWAME, STOPPER, GONE, LATE]])
+  await undo('chats', 'DELETE FROM whatsapp_chat WHERE contact = ANY($1)', [[EFUA, KWAME, STOPPER, GONE, LATE, OFFLINE]])
   await undo('notices', 'DELETE FROM whatsapp_event WHERE event_key = $1', [`wamid.guide-${s}`])
   await undo('stops', 'DELETE FROM whatsapp_stop WHERE stopped_at >= $1', [started])
   await undo('messages', `DELETE FROM message_log WHERE kind = 'guide_open' AND created_at >= $1`, [started])

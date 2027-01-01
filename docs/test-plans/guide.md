@@ -6,7 +6,7 @@ Tests for the atlas's public pages: the way in, a place's page, the map, Tell me
 
 ### 0. Three places and the switch · 15 min · sysadmin
 **Steps:**
-1. In **System → Atlas** have three entries in the area **Senchi to Akosombo**, each with a pin, a contact, and **Who may say yes** set to yes with today's date. One is **On the water**, checked with them. One is **Food**. One is **On the water** and booked as something already published.
+1. In **System → Atlas** have three entries in the area **Senchi to Akosombo**, each with a pin, a contact, and **Who may say yes** set to yes with today's date. One is **On the water**, checked with them, and no scout's. One is **Food**. One is **On the water**, has the word fishing in its title, and is booked as something already published.
 2. On each, under **On the guide**, write the words, save, and press **Put it on the guide**.
 3. At the foot of the Atlas page switch **The guide is** to **On**, with a reason.
 4. Open `/guide`.
@@ -97,11 +97,17 @@ Tests for the atlas's public pages: the way in, a place's page, the map, Tell me
 
 **Expected:** nothing in the first hour. Then one WhatsApp message with the place's name that opens its booking page, and never a second.
 
+### C4. The wrong number · 3 min · guest
+**Steps:**
+1. Ask to be told with a number that isn't yours, then tap **Change the number** and send your own.
+
+**Expected:** "Done." with the new number. As a sys-admin, the entry's card counts one person, not two: the first number is gone.
+
 ## D. System → Atlas
 
 ### D1. Words that give it away · 5 min · sysadmin
 **Steps:**
-1. On an entry's **On the guide** put in What happens, one at a time: a price, a phone number, a web address, the pin, and the name of whoever you ask for. Save each.
+1. On an entry's **On the guide** put in What happens, one at a time: a price, a phone number, a web address, the pin, `Turn left after the bridge`, and the name of whoever you ask for. Save each.
 
 **Expected:** each is refused and says what to take out.
 
@@ -117,11 +123,11 @@ Tests for the atlas's public pages: the way in, a place's page, the map, Tell me
 1. On an entry that is on the guide set **Their answer** to no, and save. Open its page.
 2. Set it back.
 
-**Expected:** 1: Page not found at once, and the card says **Hidden** and why. 2: it is back at the same address.
+**Expected:** 1: Page not found at once, and the card says **Hidden** and why, also when it is something guests can book elsewhere on the site. 2: it is back at the same address.
 
 ### D4. Wanted · 4 min · sysadmin
 **Steps:**
 1. Under **The guide** set how many to 2. From two numbers ask to be told of one place.
 2. Open System → Atlas, and the same place on a scout's phone.
 
-**Expected:** it is first on both, with "2 asked". No number is shown anywhere.
+**Expected:** it is first on the Atlas page, "2 asked to be told in 60 days". On the phone of a scout on that area it is under **Guests are asking, and nobody has it yet**, "2 people asked"; one that is that scout's own is under **Guests are asking for these**. No number is shown anywhere.

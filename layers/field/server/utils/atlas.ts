@@ -343,7 +343,9 @@ export async function guideEntries(db: Db = getAdminDB()): Promise<{ orgId: stri
     entries: known.map(({ group, id, facts: f, stage, off }) => {
       const town = f.pin && townNear(f.pin, TOWNS)
       return {
-        id, ids: group.map(r => r.id), prospectIds: group.flatMap(r => r.prospect ? [r.prospect.id] : []), kind: f.category, stage, off,
+        id, ids: group.map(r => r.id), prospectIds: group.flatMap(r => r.prospect ? [r.prospect.id] : []), kind: f.category, stage,
+        // The atlas counts what is on sale whatever else is written; the guide doesn't (D514)
+        off: off || f.notForSale,
         areaId: f.areaId && open.has(f.areaId) ? f.areaId : null, town: town ? { name: town.name, lat: town.lat, lng: town.lng } : null,
         consented: f.consent === 'yes' && !!f.consentOn, turnedDown: f.triedResult === 'no', months: f.months, days: f.days, triedOn: f.triedResult === 'good' ? f.triedOn : null,
         photosAllowed: f.photoRights === 'ours' || f.photoRights === 'allowed', product: f.product ? { slug: f.product.slug, live: f.product.live } : null

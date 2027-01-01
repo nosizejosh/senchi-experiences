@@ -1,3 +1,4 @@
+import { v7 as uuidv7 } from 'uuid'
 import { z } from '../../../../shared/app/utils/zod'
 import { allowRequest, clientIp } from '~~/server/utils/rateLimit'
 import { consentTime } from '../../../../themes/server/utils/consentTime'
@@ -19,6 +20,8 @@ const body = z.object({
   wording: z.string().trim().min(1).max(300),
   wordingToken: z.string().max(100).optional(),
   agreedAt: z.string().datetime().optional(),
+  /** What the first answer gave, when they change the number they just typed */
+  instead: z.uuid().optional(),
   /** Honeypot: people never fill it in */
   website: z.string().max(200).optional().default('')
 }).strict()
@@ -32,15 +35,14 @@ export default defineEventHandler(async (event) => {
   const phone = b.phone ? normalisePhone(b.phone) : null
   if (b.phone && !phone) throw createError({ statusCode: 400, statusMessage: 'That number doesn\'t look right. Write it like 024 123 4567.' })
   if (b.email && !isEmail(b.email)) throw createError({ statusCode: 400, statusMessage: 'That email doesn\'t look right.' })
-  if (b.website) return { ok: true }
+  if (b.website) return { ok: true, ask: uuidv7() }
   const at = consentTime(b.agreedAt)
   try {
-    await askToBeTold({ page: b.page, phone, email: b.email || null, wording: b.wording, token: b.wordingToken, at })
+    return { ok: true, ask: await askToBeTold({ page: b.page, phone, email: b.email || null, wording: b.wording, token: b.wordingToken, at, instead: b.instead }) }
   }
   catch (e) {
     // One a phone kept is lost when it is refused (D174): the place and the answer are said, never who
     if (at.getTime() < Date.now() - 5 * 60_000) console.warn(`[guide] a sign-up kept on a phone was refused: ${(e as { statusCode?: number }).statusCode} ${b.page}`)
     throw e
   }
-  return { ok: true }
 })

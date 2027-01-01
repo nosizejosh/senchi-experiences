@@ -39,7 +39,7 @@ Row-level security is on with no policy: only the server reads them. Merged entr
 
 ## The pages
 
-`/guide` (the area with most to book), `/guide/in/<area>`, `/guide/<place>`. `GuideWay` is the way in and `[slug].vue` a place. They follow [22](22-public-pages.md) and [30](30-quality-gates.md); these keep them light:
+`/guide` (the area with most to book), `/guide/in/<area>`, `/guide/<place>`. `GuideWay` is the way in and `[slug].vue` a place. They follow [22](22-guest-pages.md) and [30](30-quality-gates.md); these keep them light:
 
 - What was asked is in the address (`?kind=&what=&on=&for=`), so it works before the script comes. `readGuideAsk()` takes only what is on our lists, or a link could make the page say anything.
 - `GuideDrawing` is drawn on the server and never hydrated.

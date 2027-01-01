@@ -14,6 +14,8 @@ const emit = defineEmits<{ close: [] }>()
 const sentence = guideConsentSentence(props.place.title)
 const byEmail = ref(false)
 const form = reactive({ phone: '', email: '', consent: false, website: '' })
+/** The ask they just made, so a number typed wrong is taken off when they change it */
+const ask = ref<string>()
 const state = ref<'asking' | 'sending' | 'done' | 'queued' | 'open'>('asking')
 const wrong = ref<{ at: 'contact' | 'consent' | 'all', text: string } | null>(null)
 watch(form, () => { wrong.value = null })
@@ -36,7 +38,8 @@ async function send() {
   if (wrong.value) return void (wrong.value.at === 'consent' ? tick : box).value?.focus()
   state.value = 'sending'
   try {
-    await $fetch('/api/guide/tell', { method: 'POST', body: { page: props.place.slug, ...(byEmail.value ? { email: form.email.trim() } : { phone: form.phone }), consent: true, wording: sentence, wordingToken: props.place.token ?? undefined, agreedAt: new Date().toISOString(), website: form.website } })
+    const r = await $fetch<{ ask: string }>('/api/guide/tell', { method: 'POST', body: { page: props.place.slug, ...(byEmail.value ? { email: form.email.trim() } : { phone: form.phone }), consent: true, wording: sentence, wordingToken: props.place.token ?? undefined, agreedAt: new Date().toISOString(), website: form.website, instead: ask.value } })
+    ask.value = r.ask
     state.value = 'done'
   }
   catch (caught) {
@@ -109,7 +112,7 @@ watch(state, async (s) => {
         </template>
       </div>
       <div v-if="state !== 'queued' && ready.length">
-        <h3 class="font-heading mb-3 text-xl font-bold tracking-[-0.3px]">{{ place.town ? `Near ${place.town}` : 'Near it' }}, and ready now</h3>
+        <h3 class="font-heading mb-3 text-xl font-bold tracking-[-0.3px]">{{ place.town && ready.every(p => p.town === place.town) ? `Near ${place.town}, and ready now` : 'Ready now' }}</h3>
         <ul class="border-b border-ds-line"><li v-for="p in ready" :key="p.slug"><GuideRow :place="p" /></li></ul>
       </div>
     </div>

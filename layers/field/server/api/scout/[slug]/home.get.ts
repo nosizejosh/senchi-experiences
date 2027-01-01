@@ -17,5 +17,8 @@ export default defineEventHandler(async (event) => {
   const [asked, areas, prospects, rules, pack, categories, places, manual, field] = await Promise.all([guideAsked(), areasOf(me), prospectsOf(me), rulesNow(SCOUT_RULES), rulesNow(PACK_RULES), atlasCategories(), placesToCheck(me), loadManual().catch(() => null), fieldHome(me)])
   // How many guests asked to be told of their own, the wanted ones alone (#1128, D516)
   const wanted = Object.fromEntries(prospects.flatMap(p => asked.prospects[p.id]?.wanted ? [[p.id, asked.prospects[p.id]!.asked]] : []))
-  return { wanted, user: user.id, at: new Date().toISOString(), areas, prospects, edgeMetres: rules.edgeMetres, duplicateMetres: rules.duplicateMetres, pack, categories, ...places, field, help: manual ? partsFor(manual.pages, 'scout') : '' }
+  // And places in their areas that are no scout's yet, by the words guests read on the guide
+  const mine = new Set(areas.filter(a => a.open).map(a => a.id))
+  const askedFor = asked.nobodys.filter(n => mine.has(n.areaId)).map(({ title, path, asked }) => ({ title, path, asked }))
+  return { wanted, askedFor, user: user.id, at: new Date().toISOString(), areas, prospects, edgeMetres: rules.edgeMetres, duplicateMetres: rules.duplicateMetres, pack, categories, ...places, field, help: manual ? partsFor(manual.pages, 'scout') : '' }
 })

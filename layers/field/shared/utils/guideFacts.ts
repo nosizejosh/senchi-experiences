@@ -31,7 +31,7 @@ export interface GuideFacts {
 export function guideBlock(f: Pick<GuideFacts, 'off' | 'consented' | 'turnedDown' | 'stage' | 'areaId' | 'kind' | 'prospectIds'>): string | null {
   if (f.off) return 'It isn\'t for sale, or whoever may say yes said no.'
   if (!f.consented) return 'There is no yes on file from whoever may give it. Put their answer under Who may say yes.'
-  if (f.turnedDown && f.stage !== 'bookable') return 'We tried it and it isn\'t for us.'
+  if (f.turnedDown) return 'We tried it and it isn\'t for us.'
   if (f.stage === 'heard') return 'It is only heard of. It needs a pin and a contact.'
   // Never from open data or a name alone (D486); one guests can book already is ours to show
   if (f.kind === 'stay' && !f.prospectIds.length && f.stage !== 'bookable') return 'It is somewhere to stay, and no scout has been there yet.'
@@ -89,9 +89,18 @@ export interface GuideWords { title: string, lead: string, story: string, howLon
 const one = (v: string | null | undefined) => (v ?? '').replace(/\s+/g, ' ').trim()
 const lines = (v: string | null | undefined) => (v ?? '').replace(/\r/g, '').split(/\n+/).map(l => l.replace(/[^\S\n]+/g, ' ').trim()).filter(Boolean).join('\n')
 /** Money however it is typed, and a pin or a link: what a page must never give away (D515). What a person means can't be read here, so whoever publishes reads it too */
-const MONEY = /(?:gh[₵¢s]|₵|\bghc\b|\bcedis?\b|\bpesewas?\b|[$£€]\s*\d|\b\d+\s*(?:dollars?|pounds?|euros?)\b)/i
-const PIN = /-?\d{1,2}\.\d{3,}\s*[,\s]\s*-?\d{1,3}\.\d{3,}|\b[2-9CFGHJMPQRVWX]{4,8}\+[2-9CFGHJMPQRVWX]{2,3}\b/
-const LINK = /https?:\/\/|\bwww\.|\b[a-z0-9-]+\.(?:com|net|org|gh|io|me|app|link)\b|(?:^|\s)@\w{3,}/i
+const TENS = '(?:ten|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)'
+const MONEY = new RegExp([
+  'gh[₵¢s]', '₵', '\\b(?:ghc|ghs|usd|gbp|eur|cedis|pesewas|dollars|euros|bucks|quid)\\b', '[$£€]\\s*\\d',
+  `\\b(?:\\d+|${TENS})\\s*(?:dollar|cedi|pounds?(?! of))\\b`, '\\b(?:price|costs?|fee)\\b[^\\d.]{0,15}\\d', '\\b(?:pay|charge)s?\\s+(?:(?:about|only|just|them|him|her)\\s+)?\\d',
+  `\\b(?:\\d+|${TENS})\\s*(?:a|an|per|each)\\s+(?:head|person|adult|child|guest)\\b`
+].join('|'), 'i')
+const PIN = /-?\d{1,2}\.\d{3,}\s*(?:°\s*)?[nsew]?\s*[,\s]\s*-?\d{1,3}\.\d{3,}|\d\s*°\s*\d|\b[2-9CFGHJMPQRVWX]{4,8}\+[2-9CFGHJMPQRVWX]{2,3}\b|\b[A-Z]{2}-?\d{3,4}-\d{4}\b/i
+const LINK = /https?:\/\/|\bwww\.|\b[a-z0-9-]+\.(?:com|net|org|gh|io|me|app|link|ly|co|info|biz|site|shop|africa|page|gl)\b|(?:^|\s)@\w{3,}|\b(?:instagram|facebook|tiktok|whatsapp|snapchat|telegram|google|gmail|yahoo|hotmail|outlook)\b/i
+/** Turns and landmarks: the way there, which a page never gives (D515) */
+const WAY = /\b(?:turn|bear|branch) (?:left|right)\b|\b(?:first|second|third) (?:left|right)\b|\b(?:first|second|third|next|last) (?:junction|turning|roundabout)\b|\b(?:opposite|behind|beside|next to|past|after) the (?:[\w']+ ){0,2}(?:station|junction|roundabout|barrier|toll booth)\b/i
+/** A number said in words, one figure at a time */
+const SPELT = /\b(?:(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double)[\s,-]+){7,}/i
 
 /** The words as they are kept, or the first thing to put right */
 export function checkGuideWords(w: GuideWords): { words: GuideWords } | { problem: string } {
@@ -104,9 +113,10 @@ export function checkGuideWords(w: GuideWords): { words: GuideWords } | { proble
     const v = words[key]
     if (!v) continue
     if (v.length > GUIDE_TEXT[key]) return { problem: `Keep ${what} under ${GUIDE_TEXT[key]} characters.` }
-    if (scrubContact(v).text !== v) return { problem: `Take the number or email out of ${what}. Nobody may reach them without us.` }
+    if (scrubContact(v).text !== v || SPELT.test(`${v} `)) return { problem: `Take the number or email out of ${what}. Nobody may reach them without us.` }
     if (MONEY.test(v)) return { problem: `Take the price out of ${what}. Its booking page says it once it is on sale.` }
     if (PIN.test(v) || LINK.test(v)) return { problem: `Take the link or the pin out of ${what}.` }
+    if (WAY.test(v)) return { problem: `Take the way there out of ${what}. Its page says the nearest town, and the rest once it can be booked.` }
   }
   if (words.photoId && !words.photoAlt) return { problem: 'Say what the photo shows, for who can\'t see it.' }
   return { words: { ...words, photoAlt: words.photoId ? words.photoAlt : null } }
@@ -115,11 +125,12 @@ export function checkGuideWords(w: GuideWords): { words: GuideWords } | { proble
 /** Said before a name, and not one */
 const TITLES = new Set(['madam', 'mister', 'auntie', 'aunty', 'uncle', 'nana', 'chief', 'mama', 'papa', 'sister', 'brother', 'miss', 'captain', 'master', 'togbe', 'owner', 'boss'])
 const wordsOf = (v: string) => v.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/['’]s\b/g, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean)
-/** Whether some words name one of these people: all of a name, or a part of four letters or more */
+/** Whether some words name one of these people: all of a name, a part of four letters or more, or a short one written as a name (Yaw, Esi) */
 export function namesSomebody(text: string, people: Array<string | null | undefined>): boolean {
   const said = ` ${wordsOf(text).join(' ')} `
   return people.some((p) => {
     const name = wordsOf(p ?? '')
-    return [name.join(' '), ...name.filter(w => w.length > 3)].some(w => w.length > 2 && !TITLES.has(w) && said.includes(` ${w} `))
+    const asName = (w: string) => new RegExp(`(?<!\\p{L})${w[0]!.toUpperCase()}${w.slice(1)}(?!\\p{L})`, 'u').test(text)
+    return [name.join(' '), ...name.filter(w => w.length > 3)].some(w => w.length > 2 && !TITLES.has(w) && said.includes(` ${w} `)) || name.some(w => w.length === 3 && !TITLES.has(w) && asName(w))
   })
 }
