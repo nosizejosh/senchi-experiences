@@ -45,3 +45,29 @@ export function scanSheetTitle() {
   const under = [...words.getClientRects()].filter(r => r.right > button.left + 1 && r.left < button.right - 1 && r.bottom > button.top + 1 && r.top < button.bottom - 1)
   return under.length ? `the title runs under the close button (title to ${Math.round(Math.max(...under.map(r => r.right)))}px, button from ${Math.round(button.left)}px)` : null
 }
+
+/**
+ * How far down the lowest thing in the page reaches that no scrolling can bring up,
+ * with the window's height and the tab's title. Runs in the page.
+ */
+export function scanBottom() {
+  const main = document.querySelector('main') || document.body
+  let maxBottom = 0
+  const scrollableLeft = (el) => {
+    for (let a = el.parentElement; a; a = a.parentElement) {
+      const o = getComputedStyle(a).overflowY
+      if ((o === 'auto' || o === 'scroll') && a.scrollHeight > a.clientHeight + 1 && a.scrollTop + a.clientHeight < a.scrollHeight - 1) return true
+    }
+    return false
+  }
+  for (const el of main.querySelectorAll('*')) {
+    // A closed section's content has a box in Chrome, but nothing is on screen to scroll to
+    if (el.closest('details:not([open]) > :not(summary)')) continue
+    const b = el.getBoundingClientRect()
+    if (b.width > 0 && b.height > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('[role=dialog]')) {
+      if (b.bottom > innerHeight + 2 && scrollableLeft(el)) continue // still reachable by scrolling that container
+      maxBottom = Math.max(maxBottom, b.bottom)
+    }
+  }
+  return { maxBottom: Math.round(maxBottom), vh: innerHeight, title: document.title }
+}

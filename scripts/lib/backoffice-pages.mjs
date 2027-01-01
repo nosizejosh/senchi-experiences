@@ -1,6 +1,6 @@
 /**
- * The back-office pages the axe gate checks signed in (#471): every page a host
- * or sys-admin uses. tests/unit/platform/backoffice-pages.test.ts fails a page
+ * The back-office pages the axe gate checks signed in (#471) and the UI sweep
+ * opens (scripts/ui-sweep.mjs, #1378): every page a host or sys-admin uses. tests/unit/platform/backoffice-pages.test.ts fails a page
  * file under pages/admin that isn't here, in RECORD_PAGES or in SKIPPED.
  */
 export const BACKOFFICE_PAGES = [
