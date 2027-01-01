@@ -77,7 +77,7 @@ export const contentKind: Kind = {
     if ('why' in s) return nothing(s.why)
     const w = wordsOf(d, words)
     if (!w) return nothing('The words were changed since.')
-    const title = d.kind === 'kit' ? `A launch kit for ${s.kit!.partner}` : `A guest's photo${s.about === s.theme ? '' : ` at ${s.ask.outside[0]!.text?.split('\n')[0]}`}`
+    const title = d.kind === 'kit' ? `A launch kit for ${s.kit!.partner}` : `A guest's photo${s.about === s.theme ? '' : ` at ${s.ask.outside[0]!.text.split('\n')[0]}`}`
     const stands = createHash('sha256').update(JSON.stringify([d.made, d.people, d.peopleWhere, d.memoryItemId ?? d.photoId, s.photo?.publicOkAt?.toISOString() ?? null, s.links])).digest('hex')
     const now = { item, version, stands }
     const cant = rules.switch !== 'on' ? OFF : contentProblem(d.kind, w, { rules: longest(rules), known: s.ask.known, names: s.names })

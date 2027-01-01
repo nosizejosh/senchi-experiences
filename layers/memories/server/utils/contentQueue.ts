@@ -308,7 +308,7 @@ export async function contentQueuePage(by: string) {
     return {
       id: d.id, kind: d.kind, at: d.updatedAt.toISOString(), stopped, partner,
       title: d.kind === 'kit' ? `Launch kit: ${partner}` : 'Guest\'s photo',
-      place: 'why' in s ? null : s.kit?.name ?? s.ask.outside[0]?.text?.split('\n')[0] ?? null,
+      place: 'why' in s ? null : s.kit?.name ?? s.ask.outside[0]?.text.split('\n')[0] ?? null,
       picture: stopped ? null : d.kind === 'kit' ? (s as Source).kit!.photo.src : on ? `/api/admin/content-queue/photos/${d.memoryItemId}?small=1` : null,
       made: d.made, people: contentPeopleWords(d), where: d.peopleWhere, shows: stopped ? null : d.shows, note: stopped ? null : d.note,
       state: d.status === 'writing' && d.updatedAt.getTime() < Date.now() - CUT_OFF_MS ? 'cut_off' as const : d.status !== 'written' ? d.status : waits || a?.status === 'doing' ? 'waiting' as const : a?.status === 'declined' ? 'declined' as const : a?.status === 'withdrawn' ? 'withdrawn' as const : 'ran_out' as const,
