@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { CEILING, shipped, slips, unread } from '../../../scripts/type-slips.mjs'
+import { CEILING, gaveUp, shipped, slips, unread } from '../../../scripts/type-slips.mjs'
 
 describe('type errors that mean the code can\'t work (#771, #772)', () => {
   it('finds a name that doesn\'t exist, a sum on a true/false and a wrong argument count', () => {
@@ -47,6 +47,15 @@ describe('type errors that mean the code can\'t work (#771, #772)', () => {
     ].join('\n')
     expect(shipped(out).map(e => e.file)).toEqual(['layers/x/app/pages/a.vue', 'layers/x/server/a.ts', 'server/utils/drivers.ts'])
     expect(Number.isInteger(CEILING) && CEILING > 0).toBe(true)
+  })
+
+  it('says why when vue-tsc gives up, past the noise it starts with (#1390)', () => {
+    const noise = `[Vue] Resolve plugin path failed: vue-router/volar/sfc-route-blocks\n${'    at resolve (node:internal/modules/esm/resolve:318:10)\n'.repeat(40)}`
+    const oom = `${noise}FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory\n${'----- Native stack trace -----\n'.repeat(100)}`
+    expect(gaveUp({ out: oom, status: 134 })).toBe('vue-tsc didn\'t run as expected (exit 134): it ran out of memory. Raise --max-old-space-size in scripts/type-slips.mjs')
+    expect(gaveUp({ out: `${noise}the last thing it said`, status: 2 })).toMatch(/^vue-tsc didn't run as expected \(exit 2\): [\s\S]*the last thing it said$/)
+    expect(gaveUp({ out: '', status: null, signal: 'SIGKILL' })).toBe('vue-tsc didn\'t run as expected (SIGKILL): it said nothing')
+    expect(gaveUp({ out: '', status: null, error: new Error('spawnSync npx ENOENT') })).toBe('vue-tsc didn\'t run as expected: spawnSync npx ENOENT')
   })
 
   it('runs the vue-tsc the lockfile holds, never a release nobody has looked at (#910)', () => {
