@@ -23,15 +23,15 @@ async function save() {
   if (problem.value) return
   busy.value = true
   try {
-    const { rows } = await saveFleetRows(props.slug, mine.value.map(({ id, seenAt, ...car }) => ({ key: id, id, seenAt, car: { ...car, price } })), reason.value)
+    const { rows, failed } = await saveFleetRows(props.slug, mine.value.map(({ id, seenAt, ...car }) => ({ key: id, id, seenAt, car: { ...car, price } })), reason.value, props.data.limits.sheetRows)
     const no = rows.filter(r => !r.ok)
     problem.value = no.length ? no.length === rows.length || no.length === 1 ? no[0]!.message : `${no.length} cars weren't changed: ${no[0]!.message}` : ''
-    if (no.length < rows.length) toast.add({ ...fleetSavedWords(rows), color: 'success' })
-    picked.value = mine.value.filter(c => no.some(r => r.key === c.id)).map(c => c.id)
-    if (!no.length) reason.value = ''
+    if (rows.length > no.length) toast.add({ ...fleetSavedWords(rows), color: 'success' })
+    picked.value = mine.value.filter(c => !rows.some(r => r.ok && r.key === c.id)).map(c => c.id)
+    if (failed) problem.value = failed
+    else if (!no.length) reason.value = ''
     emit('saved')
   }
-  catch (e) { problem.value = asApiError(e)?.data?.statusMessage ?? 'Not saved. Try again.' }
   finally { busy.value = false }
 }
 </script>

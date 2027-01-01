@@ -100,7 +100,7 @@ try {
   sent.length = 0
   const acts = []
   const did = async (what, work) => { acts.push(what); await work() }
-  const t0 = Date.now()
+  let t0 = Date.now()
   await did('press Upload a spreadsheet and choose the file', () => choose(p, /^Upload a spreadsheet$/, FILE))
   await p.getByRole('heading', { name: 'Do these match?' }).waitFor()
   check(await zipCode() === 1, 'it is on this one')
@@ -121,6 +121,10 @@ try {
   await did('press Save the 15 ready', () => p.getByRole('button', { name: 'Save the 15 ready' }).click())
   await p.getByText('15 cars saved').first().waitFor({ timeout: 20_000 })
   check(await count() === 15, `fifteen are saved and five wait (got ${await count()})`)
+  const back = Date.now()
+  await p.getByRole('button', { name: 'Back', exact: true }).click(); await p.getByRole('button', { name: 'Check the 5 cars' }).click()
+  check(await p.getByRole('group', { name: /^Row \d+:/ }).count() === 5 && !/A row you have saved/.test(await p.locator('#fleet-upload').innerText()), 'back to the columns and here again: the five, and nothing about those saved')
+  t0 += Date.now() - back
   await did('press Use 14', () => row(8).getByRole('button', { name: 'Use 14' }).click())
   const fix = async (n, label, v, i = 0) => did(`type ${v}`, async () => { const box = row(n).nth(i).getByLabel(label); await box.fill(v); await box.press('Tab') })
   await fix(11, 'Year', '2019')
@@ -186,9 +190,17 @@ try {
   writeFileSync(csv, 'Vehicle;Seats;Make & Model;Year;Colour;Reg No;Rate in Accra;Outstation\nVan;14;Toyota Hiace;2019;Grey;gt5512 20;2200;2800\nVan;14;Toyota Hiace;2019;White;GT 5513-20;2400;2800\nVan;14;Toyota Hiace;2021;White;GT 7390-23;2200;2800\nVan;14;Ford Transit;2022;White;GT 9000-23;2500;3000\nSaloon;4;Toyota Camry;2017;Black;GR 3350-AD;800;1050\n')
   await choose(p, /^Upload a file$/, csv)
   await p.getByRole('button', { name: 'Check the 5 cars' }).click()
+  check(/Say whether they come with a driver/.test(await p.locator('#fleet-upload').innerText()), 'a file with day prices that never says who drives is asked about, not guessed')
+  await p.getByLabel('Do they come with a driver?').click(); await p.getByRole('option', { name: 'Always' }).click(); await p.getByRole('listbox').waitFor({ state: 'hidden' })
+  await p.getByRole('button', { name: 'Check the 5 cars' }).click()
   await p.getByText('3 of 4 cars are ready.').waitFor({ timeout: 5000 }).catch(() => {})
   const plan = (await p.locator('#fleet-upload').innerText()).replace(/\s+/g, ' ')
   check(/1 needs you/.test(plan) && /2 change/.test(plan) && /1 is new/.test(plan) && /1 is the same/.test(plan) && /19 aren't in your file/.test(plan) && /It looks like your GS 7012-18, which isn't in this file/.test(plan), `it says first what it will add, change and leave (${plan.slice(0, 160)})`)
+  const fresh = (await p.getByRole('region', { name: '1 new' }).innerText()).replace(/\s+/g, ' ')
+  check(/GT 9000-23 White Ford Transit, 2022 \S.*14 seats.*2,500 a day in Accra.*3,000 outside it, with a driver/.test(fresh), `what is new is said in full before it is added (${fresh})`)
+  await p.getByRole('button', { name: 'Leave this one out: GT 9000-23' }).click()
+  check(/You left out 1 car/.test(await p.locator('#fleet-upload').innerText()) && await p.getByRole('region', { name: '1 new' }).count() === 0, 'one can be left out')
+  await p.getByRole('button', { name: 'Put it back' }).click()
   await axe(p, 'a second upload'); await shot(p, 'second-laptop')
   await p.getByRole('button', { name: 'Same car, new plate' }).click()
   await p.getByRole('button', { name: 'Save the 4 ready' }).click()
@@ -197,11 +209,28 @@ try {
 
   console.log('== rows pasted with their headings go through the same match')
   await p.reload({ waitUntil: 'networkidle' })
+  await cell('Colour', 1).fill('Maroon'); await cell('Colour', 1).press('Tab')
+  await cell('Make', 24).fill('Kia'); await cell('Make', 24).press('Tab')
   await cell('Type', 24).evaluate((el, text) => { const d = new DataTransfer(); d.setData('text/plain', text); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })) }, 'Reg No\tModel\tBrand\tSeats\tVehicle\tYear\tColour\nGX 5-21\tRio\tKia\t4\tSaloon\t2020\tRed')
   await p.getByRole('heading', { name: 'Do these match?' }).waitFor({ timeout: 5000 })
   check(await goes('Reg No') === 'Number plate' && await goes('Brand') === 'Make', 'in another order than ours, each goes to its own')
   p.once('dialog', d => d.accept())
   await p.getByRole('button', { name: 'Back to your cars' }).click()
+  const still = async () => await cell('Colour', 1).inputValue() === 'Maroon' && await cell('Make', 24).inputValue() === 'Kia'
+  check(await still(), 'what was typed in the sheet is still there after')
+  await p.route('**/api/org/vehicles/sheet**', route => route.abort())
+  await p.getByRole('button', { name: 'Save 1 car' }).click()
+  await p.getByText('Not saved').first().waitFor({ timeout: 5000 })
+  check(await still(), 'and after a save that never arrived')
+  await p.unroute('**/api/org/vehicles/sheet**')
+  await p.route('**/api/org/vehicles?**', route => route.fulfill({ status: 500, body: '{}' }))
+  await p.getByRole('button', { name: 'Save 1 car' }).click()
+  await p.getByText('Could not load your cars').waitFor({ timeout: 8000 })
+  check(await cell('Make', 24).inputValue() === 'Kia', 'and when the list can\'t be read again')
+  await p.unroute('**/api/org/vehicles?**')
+  await p.getByRole('button', { name: 'Try again' }).click()
+  await p.getByText('Could not load your cars').waitFor({ state: 'hidden', timeout: 8000 })
+  check(await cell('Colour', 1).inputValue() === 'Maroon', 'once it can, the car that was saved shows so')
 
   console.log('== files that aren\'t one')
   const bad = [['photo.png', Buffer.from([0x89, 0x50, 0x4E, 0x47, 0, 1, 2]), /Choose an \.xlsx or \.csv file/], ['old.xls', Buffer.from([0xD0, 0xCF, 0x11, 0xE0, 0xA1]), /Choose an \.xlsx or \.csv file/], ['big.csv', Buffer.alloc(3 * 1024 * 1024, 'a,b\n'), /over 2 MB/], ['broken.xlsx', readFileSync(FILE).subarray(0, 4000), /couldn't read that file/]]
@@ -212,6 +241,11 @@ try {
     await alert.waitFor({ timeout: 5000 }).catch(() => {})
     check(await alert.count() === 1, `${name}: refused in words`)
   }
+  // One more with a file open: said there too
+  await choose(p, /^Upload a file$/, csv)
+  await p.getByRole('heading', { name: 'Do these match?' }).waitFor()
+  await choose(p, /^Choose another file$/, join(tmp, 'photo.png'))
+  check(await p.getByRole('alert').filter({ hasText: /Choose an \.xlsx or \.csv file/ }).waitFor({ timeout: 5000 }).then(() => true, () => false), 'a bad file chosen over another says so')
   check(!errors.length, `laptop: no page errors (${errors[0] ?? ''})`)
   await ctx.close()
 

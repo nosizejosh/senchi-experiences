@@ -8,8 +8,8 @@
  */
 import { GRID_FIELDS, pasteAt, readDelimited, savesOf, sheetFieldLabel, type CheckedRow, type SheetCells, type SheetField, type SheetRow } from '../../shared/utils/fleetSheet'
 
-const props = defineProps<{ data: FleetData, slug: string }>()
-const emit = defineEmits<{ saved: [], pasted: [cells: string[][]] }>()
+const props = defineProps<{ data: FleetData, slug: string, refresh: () => Promise<unknown> }>()
+const emit = defineEmits<{ pasted: [cells: string[][]] }>()
 const toast = useToast()
 /** What was typed over each car, and the new rows */
 const edits = ref<Record<string, SheetCells>>({})
@@ -97,7 +97,9 @@ async function save() {
   }
   busy.value = true
   try {
-    const { rows: answers } = await saveFleetRows(props.slug, ready.value, reason.value)
+    const { rows: answers, failed } = await saveFleetRows(props.slug, ready.value, reason.value, props.data.limits.sheetRows)
+    // The list as it is now, before a row that was saved goes: also when an answer was lost, or a car changed meanwhile
+    await props.refresh()
     const ok = new Set(answers.filter(a => a.ok).map(a => a.key))
     edits.value = Object.fromEntries(Object.entries(edits.value).filter(([k]) => !ok.has(k)))
     news.value = news.value.filter(r => !ok.has(r.key))
@@ -105,11 +107,10 @@ async function save() {
     spare()
     if (ok.size) {
       toast.add({ ...fleetSavedWords(answers), color: 'success' })
-      reason.value = ''
-      emit('saved')
+      if (!failed) reason.value = ''
     }
+    if (failed) toast.add({ title: ok.size ? 'The rest weren\'t saved' : 'Not saved', description: failed, color: 'error' })
   }
-  catch (e) { toast.add({ title: 'Not saved', description: asApiError(e)?.data?.statusMessage ?? 'Try again.', color: 'error' }) }
   finally { busy.value = false }
 }
 const undo = () => { edits.value = {}; news.value = []; refused.value = {}; tried.value = false; spare() }
@@ -135,7 +136,8 @@ const now = (c: FleetCarData) => fleetCarNow(c, props.data)
     <UFormField v-if="sold" label="Why does it change?" help="Guests are sold these cars as they are now, so a new type or number of seats asks for two-step sign-in and a reason." class="max-w-xl">
       <UInput v-model="reason" :maxlength="300" autocomplete="off" class="w-full" />
     </UFormField>
-    <div class="overflow-x-auto rounded-lg border border-accented" tabindex="0" role="region" aria-label="Your cars, as a sheet">
+    <!-- Nothing typed while it saves, so nothing typed is lost to the answer -->
+    <div class="overflow-x-auto rounded-lg border border-accented" :class="{ 'opacity-60': busy }" :inert="busy" tabindex="0" role="region" aria-label="Your cars, as a sheet">
       <table ref="grid" class="w-full border-separate border-spacing-0 bg-default text-sm">
         <thead>
           <tr class="bg-elevated text-left align-bottom [&>*]:border-r [&>*]:border-b [&>*]:border-default [&>*]:p-2 [&>*]:font-semibold">
@@ -159,6 +161,10 @@ const now = (c: FleetCarData) => fleetCarNow(c, props.data)
               <template v-if="data.canEdit">
                 <select v-if="f === 'type' || f === 'airCon'" :value="l.cells[f] ?? (f === 'airCon' && l.row ? 'Yes' : '')" :data-cell="`${r}.${c}`" :aria-label="`${sheetFieldLabel(f)}, row ${l.n}`" :aria-invalid="!!wrong(l, f)" :class="f === 'type' ? 'min-w-24' : 'min-w-16'" class="w-full cursor-pointer appearance-none bg-transparent px-2 py-2.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary" @change="put(l, f, ($event.target as HTMLSelectElement).value)" @keydown="keys($event, r, c)" @paste="paste($event, r, c)">
                   <option v-if="!l.cells[f]" value="" />
+                  <!-- A pasted word that isn't one of ours stays in sight until it is put right -->
+                  <option v-else-if="wrong(l, f)" :value="l.cells[f]">
+                    {{ l.cells[f] }}
+                  </option>
                   <template v-if="f === 'type'">
                     <option v-for="t in data.types" :key="t.key" :value="t.key">
                       {{ t.name }}

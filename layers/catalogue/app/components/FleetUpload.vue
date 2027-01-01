@@ -5,15 +5,17 @@
  * will be added, changed and left, with what is wrong beside each cell. It
  * is read on their device; only cars that are ready are sent, once they say.
  */
-import { areaIn, carsIn, changesSold, checkRows, headingRow, matchColumns, savesOf, SHEET_FIELDS, sheetFieldLabel, typeWordsIn, type CheckedRow, type ColumnMatch, type SheetField, type SheetRow } from '../../shared/utils/fleetSheet'
+import { areaIn, carsIn, changesSold, checkRows, headingRow, manyOf, matchColumns, savesOf, severalOf, SHEET_FIELDS, sheetFieldLabel, typeWordsIn, type CheckedRow, type ColumnMatch, type SheetCells, type SheetField, type SheetRow } from '../../shared/utils/fleetSheet'
+import type { DriverChoice } from '../../shared/utils/fleet'
 
-const props = defineProps<{ data: FleetData, slug: string, source: { cells: string[][], more: boolean, name: string } }>()
-const emit = defineEmits<{ saved: [], done: [], another: [] }>()
+const props = defineProps<{ data: FleetData, slug: string, source: { cells: string[][], more: boolean, name: string }, refresh: () => Promise<unknown> }>()
+const emit = defineEmits<{ done: [], another: [] }>()
 const toast = useToast()
 const step = ref<'match' | 'check'>('match')
 
 // ---- Do these match?
-const at = Math.max(headingRow(props.source.cells), 0)
+/** -1: no row names the columns, so the first is a car like the rest */
+const at = headingRow(props.source.cells)
 const headings = props.source.cells[at] ?? []
 const match = ref<ColumnMatch[]>(Array.from({ length: Math.max(...props.source.cells.map(r => r.length)) }, (_, i) => matchColumns(headings)[i] ?? 'leave'))
 const PHONE = /phone|tel\b|telephone|mobile|whatsapp|contact|email/i
@@ -37,18 +39,39 @@ const areaItems = computed(() => [...props.data.areas.cities, ...props.data.area
 const area = ref(areaIn(headings, props.data.areas) ?? props.data.area ?? '')
 const asksArea = computed(() => (match.value.includes('inside') || match.value.includes('outside')) && !match.value.includes('area'))
 const missing = computed(() => (['airCon', 'bigBags', 'childSeats'] as SheetField[]).filter(f => !match.value.includes(f)).map(f => sheetFieldLabel(f).toLowerCase()))
+/** A file that gives day prices and never says who drives: asked once, not taken for granted */
+const asksDriver = computed(() => (match.value.includes('inside') || match.value.includes('outside')) && !match.value.includes('driver'))
+const driver = ref<DriverChoice>()
+const driverAdds = ref('')
+const asked = ref(false)
+const areaMissing = computed(() => asksArea.value && !area.value)
+const driverMissing = computed(() => asksDriver.value && !driver.value)
+const addsMissing = computed(() => asksDriver.value && driver.value === 'optional' && !((typedPesewas(driverAdds.value) ?? 0) > 0))
 const noPrice = computed(() => !match.value.some(f => ['inside', 'outside', 'km', 'start'].includes(f)))
 
 // ---- Check before you save
-const rows = ref<SheetRow[]>([])
+/** What they put right, and the cars done with: kept when they go back and match a column again */
+const fixes = ref<Record<string, SheetCells>>({})
+const sames = ref<Record<string, string | null>>({})
+const savedKeys = ref<string[]>([])
+const leftOut = ref<string[]>([])
+const rows = computed<SheetRow[]>(() => found.value.flatMap((r) => {
+  const many = fixes.value[r.key]?.many
+  const n = many ? manyOf(many) : null
+  return n ? severalOf(r, n) : many ? [{ ...r, cells: { ...r.cells, many } }] : [r]
+}).filter(r => !savedKeys.value.includes(r.key) && !leftOut.value.includes(r.key)).map((r) => {
+  const { many: _many, ...fixed } = fixes.value[r.key] ?? {}
+  return { ...r, cells: { ...r.cells, ...fixed }, ...(r.key in sames.value ? { sameAs: sames.value[r.key] } : {}) }
+}))
 function toCheck() {
-  rows.value = found.value.map(r => ({ ...r, cells: { ...r.cells } }))
+  asked.value = true
+  if (areaMissing.value || driverMissing.value || addsMissing.value) return
   step.value = 'check'
   nextTick(() => document.querySelector('#fleet-upload')?.scrollIntoView({ block: 'start' }))
 }
 /** Plates of this file's rows that are on the list now */
 const saved = ref<string[]>([])
-const plan = computed(() => checkRows(rows.value, fleetContext(props.data, { typeWords: Object.fromEntries(words.value.map(w => [w.word, w.type])), area: area.value, saved: saved.value })))
+const plan = computed(() => checkRows(rows.value, fleetContext(props.data, { typeWords: Object.fromEntries(words.value.map(w => [w.word, w.type])), area: area.value, areaSaid: asksArea.value, saved: saved.value, ...(asksDriver.value && driver.value ? { driver: driver.value, driverAdds: driverAdds.value } : {}) })))
 const of = (what: CheckedRow['what']) => plan.value.rows.filter(r => r.what === what)
 const [needs, changes, adds, same] = [computed(() => of('needs')), computed(() => of('change')), computed(() => of('add')), computed(() => of('same'))]
 const ready = computed(() => savesOf(plan.value.rows))
@@ -58,39 +81,41 @@ const refused = ref<Record<string, string>>({})
 function put(key: string, f: SheetField, v: string) {
   const { [key]: _, ...rest } = refused.value
   refused.value = rest
-  rows.value = rows.value.map(r => r.key === key ? { ...r, cells: { ...r.cells, [f]: v.trim() } } : r)
+  fixes.value = { ...fixes.value, [key]: { ...fixes.value[key], [f]: v.trim() } }
 }
-const is = (key: string, id: string | null) => { rows.value = rows.value.map(r => r.key === key ? { ...r, sameAs: id } : r) }
-const out = (key: string) => { rows.value = rows.value.filter(r => r.key !== key) }
+const is = (key: string, id: string | null) => { sames.value = { ...sames.value, [key]: id } }
+const out = (key: string) => { leftOut.value = [...leftOut.value, key] }
 
 const busy = ref(false)
 async function save() {
   busy.value = true
   try {
-    const { rows: answers } = await saveFleetRows(props.slug, ready.value, reason.value)
+    const sent = ready.value
+    const same0 = same.value
+    const { rows: answers, failed } = await saveFleetRows(props.slug, sent, reason.value, props.data.limits.sheetRows)
     const ok = new Set(answers.filter(a => a.ok).map(a => a.key))
+    await props.refresh()
     refused.value = Object.fromEntries(answers.flatMap(a => a.ok ? [] : [[a.key, a.message]]))
     if (ok.size) toast.add({ ...fleetSavedWords(answers), color: 'success' })
     // What was the same needs nothing more either
-    const same0 = same.value
-    saved.value = [...saved.value, ...ready.value.filter(s => ok.has(s.key)).map(s => s.car.plate), ...same0.map(s => s.car.plate)]
-    rows.value = rows.value.filter(r => !ok.has(r.key) && !same0.some(s => s.row.key === r.key))
-    reason.value = ''
-    emit('saved')
-    if (!rows.value.length) emit('done')
+    saved.value = [...saved.value, ...sent.filter(s => ok.has(s.key)).map(s => s.car.plate), ...same0.map(s => s.car.plate)]
+    savedKeys.value = [...savedKeys.value, ...ok, ...same0.map(s => s.row.key)]
+    if (failed) toast.add({ title: ok.size ? 'The rest weren\'t saved' : 'Not saved', description: failed, color: 'error' })
+    else reason.value = ''
+    if (!rows.value.length && !failed) emit('done')
   }
-  catch (e) { toast.add({ title: 'Not saved', description: asApiError(e)?.data?.statusMessage ?? 'Try again.', color: 'error' }) }
   finally { busy.value = false }
 }
-defineExpose({ dirty: computed(() => step.value === 'check' && rows.value.length > 0) })
+defineExpose({ dirty: computed(() => rows.value.length > 0 && (step.value === 'check' || Object.keys(fixes.value).length + savedKeys.value.length > 0)) })
 
 const PRICES = ['mode', 'area', 'inside', 'outside', 'driver', 'driverAdds', 'km', 'least', 'start'] as SheetField[]
 const SHOWN = ['type', 'seats', 'make', 'model', 'year', 'colour', 'plate'] as const satisfies readonly SheetField[]
-const rest = (r: CheckedRow) => [...PRICES, 'airCon', 'bigBags', 'childSeats'].filter(f => r.problems[f as SheetField]) as SheetField[]
+const rest = (r: CheckedRow) => ['many', ...PRICES, 'airCon', 'bigBags', 'childSeats'].filter(f => r.problems[f as SheetField]) as SheetField[]
 const shown = (r: CheckedRow, f: typeof SHOWN[number]) => f === 'type' ? typeOf(props.data.types, r.car.type).name : String(r.car[f] || '')
 const was = (r: CheckedRow, f: SheetField) => r.changed.find(c => c.field === f)?.before
 const more = (r: CheckedRow) => r.changed.filter(c => !(SHOWN as readonly string[]).includes(c.field) && c.field !== 'mode')
 const title = (r: CheckedRow) => [r.car.colour, r.car.make, r.car.model].filter(Boolean).join(' ') || 'A car'
+const driving = (r: CheckedRow) => r.car.price?.mode === 'day' && r.car.price.driver === 'always' ? ', with a driver' : ''
 const cars = (n: number) => `${n} ${n === 1 ? 'car' : 'cars'}`
 </script>
 
@@ -102,8 +127,9 @@ const cars = (n: number) => `${n} ${n === 1 ? 'car' : 'cars'}`
           Do these match?
         </h2>
         <p class="mt-1 text-muted">
-          {{ found.length ? `There ${found.length === 1 ? 'is 1 car' : `are ${found.length} cars`} in your ${inRows === 1 ? 'row' : `${inRows} rows`}.` : 'We can\'t see any cars yet.' }} Look down the right side, change what's wrong, then check the cars. Nothing is saved yet.
+          {{ savedKeys.length ? `${cars(rows.length)} still to save.` : found.length ? `There ${found.length === 1 ? 'is 1 car' : `are ${found.length} cars`} in your ${inRows === 1 ? 'row' : `${inRows} rows`}.` : 'We can\'t see any cars yet.' }} Look down the right side, change what's wrong, then check the cars. Nothing is saved yet.
         </p>
+        <UAlert v-if="at < 0" color="neutral" variant="subtle" class="mt-3" title="Your file has no names over its columns" description="Say what each one is. Every row is read as a car, the first too." />
         <UAlert v-if="source.more" color="warning" variant="subtle" class="mt-3" :title="`We read the first ${data.limits.sheetRows} rows`" description="Upload the rest in a second file." />
       </div>
       <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -130,10 +156,20 @@ const cars = (n: number) => `${n} ${n === 1 ? 'car' : 'cars'}`
               <USelect :model-value="w.type ?? undefined" :items="data.types.map(t => ({ value: t.key, label: t.name }))" placeholder="Choose" :aria-label="`${w.word} is a`" class="w-32" @update:model-value="v => { typeWords = { ...typeWords, [w.word]: String(v) } }" />
             </div>
           </div>
-          <UFormField v-if="asksArea" label="Your prices for a day are in" help="A day outside it has the other price.">
+          <UFormField v-if="asksArea" label="Your prices for a day are in" help="A day outside it has the other price." :error="asked && areaMissing ? 'Choose the area your day price is for' : undefined">
             <USelect v-model="area" :items="areaItems" placeholder="Choose an area" class="w-full" />
           </UFormField>
-          <UButton :label="`Check the ${cars(found.length)}`" size="lg" block :disabled="!found.length || (asksArea && !area)" @click="toCheck" />
+          <UFormField v-if="asksDriver" label="Do they come with a driver?" help="Your file doesn't say. You can change one car's later, in Prices." :error="asked && driverMissing ? 'Say whether they come with a driver' : undefined">
+            <USelect v-model="driver" :items="[{ value: 'always', label: 'Always' }, { value: 'optional', label: 'If the guest wants one' }, { value: 'never', label: 'Never' }]" placeholder="Choose" class="w-full" />
+          </UFormField>
+          <UFormField v-if="asksDriver && driver === 'optional'" label="A driver adds, a day" :error="asked && addsMissing ? 'An amount in cedis' : undefined">
+            <UInput v-model="driverAdds" inputmode="decimal" autocomplete="off" class="w-full">
+              <template #leading>
+                GH₵
+              </template>
+            </UInput>
+          </UFormField>
+          <UButton :label="`Check the ${cars(rows.length)}`" size="lg" block :disabled="!rows.length" @click="toCheck" />
           <UButton label="Choose another file" color="neutral" variant="outline" size="lg" block @click="emit('another')" />
           <p v-if="read.passed.length" class="text-sm text-muted">
             {{ read.passed.length === 1 ? `Row ${read.passed[0]} isn't a car, so we left it out.` : `Rows ${read.passed.slice(0, 5).join(', ')}${read.passed.length > 5 ? ' and more' : ''} aren't cars, so we left them out.` }}
@@ -177,8 +213,13 @@ const cars = (n: number) => `${n} ${n === 1 ? 'car' : 'cars'}`
         <UInput v-model="reason" :maxlength="300" autocomplete="off" class="w-full" />
       </UFormField>
 
+      <p v-if="leftOut.length" class="text-sm">
+        You left out {{ cars(leftOut.length) }}. <button type="button" class="font-medium text-primary underline" @click="leftOut = []">
+          Put {{ leftOut.length === 1 ? 'it' : 'them' }} back
+        </button>
+      </p>
       <template v-for="group in [{ key: 'needs', list: needs, h: `${needs.length} ${needs.length === 1 ? 'needs' : 'need'} you` }, { key: 'change', list: changes, h: `${changes.length} ${changes.length === 1 ? 'changes' : 'change'}` }]" :key="group.key">
-        <section v-if="group.list.length" class="flex flex-col gap-2" :aria-label="group.h">
+        <section v-if="group.list.length" class="flex flex-col gap-2" :class="{ 'opacity-60': busy }" :inert="busy" :aria-label="group.h">
           <div>
             <h3 class="font-semibold text-highlighted">
               {{ group.h }}
@@ -217,11 +258,19 @@ const cars = (n: number) => `${n} ${n === 1 ? 'car' : 'cars'}`
                   <del v-if="was(r, f)" class="mr-1.5 text-muted"><span class="sr-only">was </span>{{ was(r, f) }}</del><span class="break-words" :class="{ 'font-semibold': was(r, f) || f === 'plate' }">{{ shown(r, f) }}</span>
                   <template v-if="f === 'plate' && r.maybe">
                     <p class="my-1.5">
-                      It looks like your <b class="whitespace-nowrap">{{ r.maybe.plate }}</b>, which isn't in this file.
+                      It looks like {{ r.maybe.length === 1 ? 'your' : 'one of yours with a new plate:' }} <b v-if="r.maybe.length === 1" class="whitespace-nowrap">{{ r.maybe[0]!.plate }}</b><template v-if="r.maybe.length === 1">, which isn't in this file.</template>
                     </p>
                     <span class="flex flex-wrap gap-1.5">
-                      <UButton label="Same car, new plate" size="xs" color="neutral" variant="outline" @click="is(r.row.key, r.maybe!.id)" />
-                      <UButton label="Another car" size="xs" color="neutral" variant="outline" @click="is(r.row.key, null)" />
+                      <UButton v-if="r.maybe.length === 1" label="Same car, new plate" size="xs" color="neutral" variant="outline" @click="is(r.row.key, r.maybe[0]!.id)" />
+                      <select v-else class="w-full rounded border border-accented bg-default p-1.5" :aria-label="`Which of your cars is row ${r.row.n}?`" @change="is(r.row.key, ($event.target as HTMLSelectElement).value)">
+                        <option value="">
+                          Which one?
+                        </option>
+                        <option v-for="m in r.maybe" :key="m.id" :value="m.id">
+                          {{ m.plate }}, {{ m.colour }}
+                        </option>
+                      </select>
+                      <UButton :label="r.maybe.length === 1 ? 'Another car' : 'A car you don\'t have yet'" size="xs" color="neutral" variant="outline" @click="is(r.row.key, null)" />
                     </span>
                   </template>
                 </template>
@@ -267,8 +316,31 @@ const cars = (n: number) => `${n} ${n === 1 ? 'car' : 'cars'}`
         </section>
       </template>
 
-      <div class="grid items-start gap-3 md:grid-cols-3">
-        <details v-for="g in [{ key: 'add', h: `${adds.length} ${adds.length === 1 ? 'is' : 'are'} new`, p: adds.length === 1 ? 'It\'s added' : 'They\'re added', list: adds.map(r => ({ key: r.row.key, words: `${r.car.plate}, ${title(r)}`, no: refused[r.row.key] })) }, { key: 'same', h: `${same.length} ${same.length === 1 ? 'is' : 'are'} the same`, p: 'Nothing to do', list: same.map(r => ({ key: r.row.key, words: `${r.car.plate}, ${title(r)}`, no: '' })) }, { key: 'left', h: `${plan.left.length} ${plan.left.length === 1 ? 'isn\'t' : 'aren\'t'} in your file`, p: plan.left.length === 1 ? 'It stays as it is' : 'They stay as they are', list: plan.left.map(c => ({ key: c.id, words: `${c.plate}, ${c.colour} ${c.make} ${c.model}`, no: '' })) }].filter(x => x.list.length)" :key="g.key" class="rounded-xl border border-default bg-default p-4 text-sm" :open="g.list.some(x => x.no)">
+      <section v-if="adds.length" class="flex flex-col gap-2" :class="{ 'opacity-60': busy }" :inert="busy" :aria-label="`${adds.length} new`">
+        <div>
+          <h3 class="font-semibold text-highlighted">
+            {{ adds.length }} {{ adds.length === 1 ? 'is' : 'are' }} new
+          </h3>
+          <p class="text-sm text-muted">
+            This is what we read. {{ adds.length === 1 ? 'It\'s' : 'They\'re' }} added when you save.
+          </p>
+        </div>
+        <ul class="overflow-hidden rounded-lg border border-accented bg-default text-sm">
+          <li v-for="r in adds" :key="r.row.key" class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 border-t border-default px-3 py-2 first:border-t-0 lg:grid-cols-[9rem_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,2fr)_auto]">
+            <b class="text-highlighted">{{ r.car.plate }}</b>
+            <span class="col-start-1 lg:col-start-auto">{{ title(r) }}, {{ r.car.year }}</span>
+            <span class="col-start-1 lg:col-start-auto">{{ typeOf(data.types, r.car.type).name }}, {{ r.car.seats }} {{ r.car.seats === 1 ? 'seat' : 'seats' }}{{ r.car.airCon ? ', air con' : '' }}</span>
+            <span class="col-start-1 lg:col-start-auto">{{ carPriceWords(r.car.price) }}{{ driving(r) }}</span>
+            <UButton label="Leave this one out" :aria-label="`Leave this one out: ${r.car.plate}`" size="xs" color="neutral" variant="ghost" class="col-start-2 row-span-4 row-start-1 lg:col-start-auto lg:row-span-1 lg:row-start-auto" @click="out(r.row.key)" />
+            <p v-if="refused[r.row.key]" class="col-span-full font-semibold text-error" role="alert">
+              {{ refused[r.row.key] }}
+            </p>
+          </li>
+        </ul>
+      </section>
+
+      <div class="grid items-start gap-3 md:grid-cols-2">
+        <details v-for="g in [{ key: 'same', h: `${same.length} ${same.length === 1 ? 'is' : 'are'} the same`, p: 'Nothing to do', list: same.map(r => ({ key: r.row.key, words: `${r.car.plate}, ${title(r)}`, no: '' })) }, { key: 'left', h: `${plan.left.length} ${plan.left.length === 1 ? 'isn\'t' : 'aren\'t'} in your file`, p: plan.left.length === 1 ? 'It stays as it is' : 'They stay as they are', list: plan.left.map(c => ({ key: c.id, words: `${c.plate}, ${c.colour} ${c.make} ${c.model}`, no: '' })) }].filter(x => x.list.length)" :key="g.key" class="rounded-xl border border-default bg-default p-4 text-sm" :open="g.list.some(x => x.no)">
           <summary class="cursor-pointer">
             <b class="text-highlighted">{{ g.h }}</b><span class="block text-muted">{{ g.p }}</span>
           </summary>

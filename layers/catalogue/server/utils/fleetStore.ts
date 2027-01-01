@@ -236,8 +236,10 @@ export async function saveSheet(org: Org, rows: { key: string, id?: string, seen
     }
   }
   finally {
-    if (out.some(r => r.ok)) await syncFleetProducts({ ownerId: org.id, userId, reason: 'cars changed' })
-    if (tell) await tellUs(org)
+    // The rows are saved by now, and their owner hears so: what follows from them is logged when it fails, and the next save or the daily look does it again
+    const after = async (what: string, work: () => Promise<unknown>) => { try { await work() } catch (e) { console.error(`[fleet] after a sheet, ${what} failed:`, e instanceof Error ? e.name : 'error') } }
+    if (out.some(r => r.ok)) await after('counting the cars', () => syncFleetProducts({ ownerId: org.id, userId, reason: 'cars changed' }))
+    if (tell) await after('telling 82Brands', () => tellUs(org))
   }
   return out
 }

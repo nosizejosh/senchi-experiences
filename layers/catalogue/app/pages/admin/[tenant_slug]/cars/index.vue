@@ -9,7 +9,10 @@ import type { FleetGrid, FleetUpload } from '#components'
 
 const slug = computed(() => String(useRoute().params.tenant_slug))
 const toast = useToast()
-const { data, error, refresh } = await useFetch<FleetData>('/api/org/vehicles', { query: computed(() => ({ slug: slug.value })) })
+const { data: latest, error, refresh } = await useFetch<FleetData>('/api/org/vehicles', { query: computed(() => ({ slug: slug.value })) })
+/** What we last had: a refresh that fails says so, and takes nothing typed with it */
+const data = shallowRef(latest.value)
+watch(latest, (d) => { if (d) data.value = d })
 const now = (c: FleetCarData) => fleetCarNow(c, data.value!)
 const to = (c: FleetCarData) => `/admin/${slug.value}/cars/${c.id}`
 
@@ -84,10 +87,14 @@ function close() {
       </UDashboardNavbar>
     </template>
     <template #body>
-      <UAlert v-if="error" :color="error.statusCode === 404 ? 'neutral' : 'error'" variant="subtle" :title="error.statusCode === 404 ? 'No cars here' : 'Could not load your cars'" :description="error.statusCode === 404 ? 'Only a host or a partner keeps a list of cars.' : 'Reload the page to try again.'" />
-      <LazyFleetUpload v-else-if="data && source" ref="sheet" :key="source.n" :data="data" :slug="slug" :source="source" @saved="refresh()" @done="source = null" @another="upload" />
-      <div v-else-if="data && !data.cars.length" class="flex flex-col gap-8">
-        <div class="flex max-w-xl flex-col items-start gap-4">
+      <UAlert v-if="error" :color="error.statusCode === 404 ? 'neutral' : 'error'" variant="subtle" :title="error.statusCode === 404 ? 'No cars here' : 'Could not load your cars'" :description="error.statusCode === 404 ? 'Only a host or a partner keeps a list of cars.' : data ? 'This is how it was last. Anything you typed is still here.' : undefined" :actions="error.statusCode === 404 ? [] : [{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: () => refresh() }]" />
+      <p v-if="fileFailed" class="text-sm font-semibold text-error" role="alert">
+        {{ fileFailed }}
+      </p>
+      <LazyFleetUpload v-if="data && source" ref="sheet" :key="source.n" :data="data" :slug="slug" :source="source" :refresh="refresh" @done="source = null" @another="upload" />
+      <!-- Kept while a file is open over it, so what was typed in the sheet is there after -->
+      <div v-if="data" v-show="!source" class="flex flex-col gap-8">
+        <div v-if="!data.cars.length" class="flex max-w-xl flex-col items-start gap-4">
         <h1 class="text-xl font-semibold text-highlighted">
           Add your first car
         </h1>
@@ -101,17 +108,11 @@ function close() {
         <p v-if="data.canEdit" class="text-sm text-muted">
           Any .xlsx or .csv will do, with your own column names. Or <button type="button" class="font-medium text-primary underline" @click="ourSheet">get our sheet</button> to fill in.
         </p>
-        <p v-if="fileFailed" class="text-sm text-error" role="alert">
-          {{ fileFailed }}
-        </p>
         <p v-if="!data.canEdit" class="text-sm">
           Your owners and admins can add cars.
         </p>
         </div>
-        <FleetGrid v-if="data.canEdit" ref="grid" class="hidden lg:flex" :data="data" :slug="slug" @saved="refresh()" @pasted="pasted" />
-      </div>
-      <div v-else-if="data" class="flex flex-col gap-8">
-        <section class="flex flex-col gap-3" aria-labelledby="yard">
+        <section v-else class="flex flex-col gap-3" aria-labelledby="yard">
           <div>
             <h2 id="yard" class="font-semibold text-highlighted">
               What guests can choose
@@ -123,16 +124,13 @@ function close() {
           <FleetYard :choices="data.choices" :types="data.types" />
         </section>
 
-        <p v-if="fileFailed" class="text-sm text-error" role="alert">
-          {{ fileFailed }}
-        </p>
         <!-- On a phone a car is a card that opens its own form; a sheet needs a laptop's width -->
-        <section class="hidden flex-col gap-4 lg:flex" aria-label="Every car">
-          <UTabs v-model="tab" :items="TABS" :content="false" class="w-56" />
-          <FleetGrid v-show="tab === 'cars'" ref="grid" :data="data" :slug="slug" @saved="refresh()" @pasted="pasted" />
-          <LazyFleetPrices v-if="tab === 'prices'" :data="data" :slug="slug" @saved="refresh()" />
+        <section v-if="data.canEdit || data.cars.length" class="hidden flex-col gap-4 lg:flex" aria-label="Every car">
+          <UTabs v-if="data.cars.length" v-model="tab" :items="TABS" :content="false" class="w-56" />
+          <FleetGrid v-show="tab === 'cars' || !data.cars.length" ref="grid" :data="data" :slug="slug" :refresh="refresh" @pasted="pasted" />
+          <LazyFleetPrices v-if="tab === 'prices' && data.cars.length" :data="data" :slug="slug" @saved="refresh()" />
         </section>
-        <section class="flex flex-col gap-3 lg:hidden" aria-labelledby="every-car">
+        <section v-if="data.cars.length" class="flex flex-col gap-3 lg:hidden" aria-labelledby="every-car">
           <div>
             <h2 id="every-car" class="font-semibold text-highlighted">
               Every car
