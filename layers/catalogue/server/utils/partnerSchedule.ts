@@ -96,6 +96,8 @@ export async function partnerScheduleView(partnerId: string, productId: string) 
 
 /** Slots remade before the answer, so a date closed is closed; the job does it within the minute if that fails */
 async function liveNow(productId: string) {
+  // A new time, or a day opened again, has the places its list of cars says (#1118)
+  await syncFleetProducts({ productId, reason: 'no car can go' })
   try {
     await syncSlots([productId])
   }

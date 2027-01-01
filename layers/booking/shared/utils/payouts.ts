@@ -151,7 +151,7 @@ export interface Statement {
   payouts?: { code: string, duePesewas: number, whtRateBp: number, withheldPesewas: number, /** From checkout (#67) */ splitPesewas?: number, /** A host's subscription (#731), and the months it was for */ chargePesewas?: number, charges?: { month: string, amountPesewas: number }[], sentPesewas: number, status: string }[]
 }
 
-const KIND = { delivered: 'Delivered', late_cancel: 'Late cancellation', affiliate: 'Affiliate share', base: 'Base', transport: 'Transport and data', partner: 'Verified partner', first_booking: 'First booking', claw_back: 'Taken back' } as Record<string, string>
+const KIND = { delivered: 'Delivered', late_cancel: 'Late cancellation', affiliate: 'Affiliate share', tip: 'Tip reward', base: 'Base', transport: 'Transport and data', partner: 'Verified partner', first_booking: 'First booking', claw_back: 'Taken back' } as Record<string, string>
 const HOW = { manual: 'mobile money', paystack: 'Paystack transfer', split: 'Paystack at checkout' } as Record<string, string>
 
 /** The statement as CSV: one row per stop, amounts in cedis, then the totals */
@@ -183,8 +183,12 @@ export const PDF_LINE = 98
 export function statementLines(st: Statement): string[] {
   if (st.payee === 'scout') return scoutStatementLines(st)
   const head = `${'Date'.padEnd(11)}${'Booking'.padEnd(13)}${'Stop'.padEnd(30)}${'Units'.padStart(6)}${'Rate'.padStart(11)}${'Keeps'.padStart(7)}${'Amount GHS'.padStart(13)}`
+  // A tip's reward (#1374) has no booking: its words take that column too, and go on under themselves, as a place's name can be long
+  const tipWide = 42
+  const first = (r: Statement['rows'][number]) => r.kind === 'tip' ? cut(r.label, tipWide) : `${cut(r.bookingCode, 12)} ${cut(`${r.kind === 'late_cancel' ? '(cancelled) ' : ''}${r.label}`, 29)}`
   const rows = st.rows.flatMap(r => [
-    `${r.onDate.padEnd(11)}${cut(r.bookingCode, 12)} ${cut(`${r.kind === 'late_cancel' ? '(cancelled) ' : ''}${r.label}`, 29)} ${String(r.units).padStart(6)}${grouped(r.unitNetPesewas).padStart(11)}${`${r.keepsPercent}%`.padStart(7)}${grouped(r.amountPesewas).padStart(13)}`,
+    `${r.onDate.padEnd(11)}${first(r)} ${String(r.units).padStart(6)}${grouped(r.unitNetPesewas).padStart(11)}${`${r.keepsPercent}%`.padStart(7)}${grouped(r.amountPesewas).padStart(13)}`,
+    ...(r.kind === 'tip' && r.label.length > tipWide ? [`${' '.repeat(11)}${r.label.slice(tipWide - 1)}`.slice(0, PDF_LINE)] : []),
     ...(r.taxesPesewas ? [`${' '.repeat(11)}your price ${grouped(r.grossPesewas ?? 0)} less taxes ${grouped(r.taxesPesewas)}, which 82Brands pays`] : []),
     ...(r.chargePesewas ? [`${' '.repeat(11)}less 82Brands' ${r.chargePercent}% commission ${grouped(r.chargePesewas)}`] : []),
     `${' '.repeat(11)}${r.payout}: ${r.paidOn ? `paid ${r.paidOn} by ${HOW[r.method ?? ''] ?? 'hand'}` : 'not paid yet'}`,
@@ -227,7 +231,8 @@ export function statementLines(st: Statement): string[] {
     ...(st.payee === 'affiliate' || st.payee === 'organiser'
       ? [`Each earning is your share of one booking ${st.payee === 'organiser' ? 'from your trips or page' : 'that came by your link'}, dated by its trip day, once the`,
           'trip was completed. Earnings join a payout after their month ends, once they reach the smallest',
-          'monthly payout; less carries to the next month.']
+          'monthly payout; less carries to the next month.',
+          ...(st.rows.some(r => r.kind === 'tip') ? ['A reward for a place you told us of is dated the day it was given, and joins the next payout.'] : [])]
       : st.payee === 'host'
       ? ['Your own stays and experiences, dated by their day. Each counts once the guest has paid in full and',
           'the day is over (a stay, once its guests leave), and the list is built every Monday, so the month\'s',
