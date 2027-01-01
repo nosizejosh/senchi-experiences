@@ -16,6 +16,7 @@ import { PICKUP_RULES, ROAD_RULES } from '../../shared/utils/plannerRules'
 import { BOOKING_RULES } from '../../../booking/shared/utils/bookingRules'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 import { listedPlaces } from './staysNear'
+import { productGates } from '../../../gates/server/utils/gates'
 
 /**
  * Everything the sitemap, robots.txt and llms.txt may show (#27, #117):
@@ -97,6 +98,8 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
   const listed = productRows.filter(p => !seen.has(p.slug) && !!seen.add(p.slug))
   // When each runs and its own terms, as its page shows them (D96), for llms-full.txt's questions (#391)
   const schedules = await productSchedules(listed.map(p => p.id))
+  // Where guests meet (#1359, D484): everything here is on sale, and a gate pinned or taken off clears these records
+  const gates = await productGates(listed.map(p => p.id))
   // System → Planner's when the product doesn't say (#661, D275); kept with these records, so a change shows when they are next made
   const pickupRules = await rulesNow(PICKUP_RULES)
   // What guests who went gave each (#774, D464): the same average and number its page shows
@@ -115,7 +118,8 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
     const rideOf = ride ? `${hostId} ${!!pickup} ${!!dropoff} ${rideKey(ride)}` : null
     if (rideOf && !rides.has(rideOf)) rides.set(rideOf, `ride-${rides.size + 1}`)
     const rating = ratingBrief(totals.get(id), ratingRules)
-    experiences.push({ ...p, ride: rideOf ? rides.get(rideOf)! : null, ...stayRules(p.kind, stayFit), priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }), rates, pickup, dropoff, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt, ownTerms: ownTerms(partnerCancellation), schedule: schedules.get(id) ?? { rules: [], closedDates: [] }, rating })
+    const gate = gates.get(id)
+    experiences.push({ ...p, gate: gate?.open ? { path: gate.path, view: { pin: gate.view.pin, photo: gate.view.photo, look: gate.view.look } } : null, ride: rideOf ? rides.get(rideOf)! : null, ...stayRules(p.kind, stayFit), priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }), rates, pickup, dropoff, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt, ownTerms: ownTerms(partnerCancellation), schedule: schedules.get(id) ?? { rules: [], closedDates: [] }, rating })
     ratedBy.set(p.partnerSlug, [...ratedBy.get(p.partnerSlug) ?? [], rating])
     const had = partners.get(p.partnerSlug)
     const noPage = p.ownProduct && !supplierIsPartner

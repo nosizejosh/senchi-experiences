@@ -11,6 +11,7 @@ import { rateRows, type StayRates } from './stayRates'
 import { productFaqs, type FaqFacts } from './productFaqs'
 import { START_PLACES } from './nearYou'
 import type { RefundTier } from './cancellation'
+import type { GateIn } from './apiV1'
 import type { SiteBrand } from '../../../themes/shared/utils/siteBrand'
 
 export interface GeoTheme {
@@ -56,6 +57,8 @@ export interface GeoExperience {
   /** Where it happens (#131, #135), when the host set it (optional for older fixtures) */
   lat?: number | null
   lng?: number | null
+  /** Its gate and its link, for the public API (#1359, D484); null until one is pinned (optional for older fixtures) */
+  gate?: GateIn | null
   bookingMode: string
   updatedAt: string
   /** Its own cancellation terms as guest terms (D75); null when the booking's apply (optional for older fixtures) */
