@@ -40,16 +40,20 @@ export const paperTooFar = (day: string, today: string) => day > `${Number(today
 export const isPaperDay = (v: string) => /^20\d{2}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v)
 
 /** What is asked before a confirmed paper can become the partner's check (#1346) */
-export interface PaperFacts { /** The day of the test in person */ testedOn: string | null, /** Its checklist says that somebody saw the papers themselves */ sawPapers: boolean, /** The partner's checks that the host keeps now, the newest first */ onFile: Array<{ kind: string, expiresOn: string, checkedOn: string }>, today: string }
+export interface PaperFacts { /** The day of the test in person */ testedOn: string | null, /** Its checklist says that somebody saw the licence and the insurance themselves */ sawPapers: boolean, /** The partner's checks that the host keeps now, the newest first */ onFile: Array<{ kind: string, expiresOn: string, checkedOn: string }>, today: string }
 export type PaperCheck = { state: 'offered' } | { state: 'recorded', /** The day it says it was seen */ on: string } | { state: 'not', why: string }
+/** What the checklist's answer is about, and nothing else: a vehicle's certificate isn't the licence */
+const SEEN_IN_TEST: readonly PackPaper[] = ['gta_licence', 'boat_registration', 'insurance']
 /** Whether it can, or is one already, by whoever: the same kind with the same last day. Null for another paper, which is no kind of check (D166) */
-export function paperCheck(p: { paper: PackPaper, expiresOn: string | null }, f: PaperFacts): PaperCheck | null {
+export function paperCheck(p: { paper: PackPaper, expiresOn: string | null, hostMayKeep: boolean }, f: PaperFacts): PaperCheck | null {
   if (p.paper === 'other') return null
   const had = f.onFile.find(c => c.kind === p.paper && c.expiresOn === p.expiresOn)
   if (had) return { state: 'recorded', on: had.checkedOn }
   if (!p.expiresOn) return { state: 'not', why: 'A partner check needs a last day, and it shows none. Ask them for one.' }
   if (p.expiresOn < f.today) return { state: 'not', why: 'It ran out. Ask them for the new one.' }
   if (!f.testedOn || !f.sawPapers) return { state: 'not', why: 'The test doesn\'t say that somebody saw it themselves. Once somebody has, record it on the partner\'s page.' }
+  if (!SEEN_IN_TEST.includes(p.paper)) return { state: 'not', why: 'The test asks about their licence and their insurance alone. Once somebody has seen this one, record it on the partner\'s page.' }
+  if (!p.hostMayKeep) return { state: 'not', why: 'The scout\'s phone took it before our privacy notice said that the host keeps a copy. Ask the partner for one, and record it on their page.' }
   return { state: 'offered' }
 }
 

@@ -39,6 +39,8 @@ It isn't offered, and the page says why, when:
 
 - it shows no last day, or it ran out;
 - the test doesn't say that somebody saw the papers themselves. See them first, then record the check on the partner's page;
+- it is a vehicle's roadworthy or a food hygiene certificate. The test asks about the licence and the insurance alone, so see it first, then record it there;
+- the scout's phone took it before our privacy notice said that the host keeps a copy. Ask the partner for one and record it there;
 - it is there already, whoever recorded it.
 
 **Another paper** isn't one of the partner checks, so it stays here. Recorded with a mistake? Change it here and record it again, then archive the wrong one on the partner's page.

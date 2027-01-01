@@ -23,7 +23,7 @@ import { atlasCategories, notToSell, photoRights, sameBusiness, tieProduct } fro
 import { packView, prospectRest, type FieldTx } from './prospects'
 import { heardBy, toldThem } from './tips'
 import { platformOrg } from './scoutAccess'
-import { checkFacts, checkPlace, papersOf } from './verifyRead'
+import { checkFacts, checksHome, papersOf } from './verifyRead'
 
 /**
  * From a sent pack to a product (#1106, D456): the call, the test in person,
@@ -107,7 +107,7 @@ export async function verifyPage(id: string, me: string) {
   const desk = listing && pack.words ? await deskState('supply') : null
   const draft = r.draft as ListingDraft | null
   const [made] = r.productId ? await db.select({ id: product.id, name: product.name, status: product.status, photos: product.photos, host: organization.slug, here: sql<boolean>`exists (select 1 from ${partnerListing} l where l.product_id = ${product.id} and l.kind = 'new')` }).from(product).innerJoin(organization, eq(organization.id, product.organizationId)).where(eq(product.id, r.productId)).limit(1) : []
-  const place = rules.papersKept === 'on' && line.stage === 'passed' ? await checkPlace(db, r.productId) : null
+  const place = rules.papersKept === 'on' && line.stage === 'passed' ? await checksHome(db, r.productId) : null
   const papers = rules.papersKept === 'on' ? await papersOf(line.prospectId, checkWarnDays, today(), db, place && checkFacts(r, place.onFile, today())) : []
   const sees = papers.length ? await deskSees('supply') : null
   // Offered while there is a draft to make, and after, while the draft made here has none

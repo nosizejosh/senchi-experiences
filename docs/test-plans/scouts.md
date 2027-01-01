@@ -258,13 +258,14 @@ Do B4 first, so Test Canoes has a sent pack. You must not be the scout who sent 
 
 ### C13. A paper becomes the partner's check · 6 min · sysadmin
 **Steps:**
-1. Take a pack whose two papers are confirmed (C9), one with a day ahead and one with a day last year. Look at them before its draft product is made, and after (C5).
+1. Take a pack whose two papers were photographed after this release and are confirmed (C9), one with a day ahead and one with a day last year. Look at them before its draft product is made, and after (C5).
 2. Tap **Record it as their check** on the first. Tap the partner's name.
 3. In the partner's host, open **Files**.
 4. Back on the pack tap **Change it** on the second, set a day next year, confirm it and record it. Reload.
 5. Change one to **Another paper** and confirm it.
+6. Change it to **Vehicle roadworthy certificate** and confirm it. Do the same with **Ghana Tourism Authority licence** on a pack sent before this release.
 
-**Expected:** 1: before, nothing about checks. After, the first has **Record it as their check**, and the second says "Not a partner check yet. It ran out. Ask them for the new one." 2: "It is the partner's check now", then "On … page as a check, seen on" and the day of the test. The partner's page has it under **Licences and checks**, **In date**, with its document. 3: the photo is there, named after the kind and the partner. 4: the same, and after the reload neither can be recorded again. 5: nothing about checks on it.
+**Expected:** 1: before, nothing about checks. After, the first has **Record it as their check**, and the second says "Not a partner check yet. It ran out. Ask them for the new one." 2: "It is the partner's check now", then "On … page as a check, seen on" and the day of the test. The partner's page has it under **Licences and checks**, **In date**, with its document. 3: the photo is there, named after the kind and the partner. 4: the same, and after the reload neither can be recorded again. 5: nothing about checks on it. 6: "Not a partner check yet. The test asks about their licence and their insurance alone…", and on the older pack "…took it before our privacy notice said that the host keeps a copy…"; neither has a button.
 
 ## D. Field reports and check-ins, on the scout's phone
 

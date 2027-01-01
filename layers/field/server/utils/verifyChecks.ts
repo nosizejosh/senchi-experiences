@@ -13,7 +13,7 @@ import { paperCheck, type PackPaper } from '../../shared/utils/packReadingPapers
 import { VERIFY_RULES } from '../../shared/utils/verifyRules'
 import type { FieldTx } from './prospects'
 import { act } from './verify'
-import { checkFacts, checkPlace } from './verifyRead'
+import { checkFacts, checksHome } from './verifyRead'
 
 /**
  * A paper confirmed on a pack becomes the partner's check (#1346, D166), so
@@ -31,11 +31,11 @@ export async function recordPaper(by: string, id: string, photoId: string, /** W
   const look = async (tx: FieldTx, r: Round) => {
     const [p] = await tx.select().from(fieldPhoto).where(and(eq(fieldPhoto.id, photoId), eq(fieldPhoto.prospectId, r.prospectId), ne(fieldPhoto.kind, 'photo'))).limit(1)
     if (!p) throw createError({ statusCode: 404, statusMessage: 'That photo isn\'t in the pack any more. Reload the page.' })
-    const at = await checkPlace(tx, r.productId)
+    const at = await checksHome(tx, r.productId)
     if (!at) throw createError({ statusCode: 409, statusMessage: 'Its product has no partner\'s agreement to keep a check under.' })
     if ((p.confirmedAt?.toISOString() ?? null) !== seen) throw createError({ statusCode: 409, statusMessage: 'Somebody wrote this one down meanwhile. This is what it says now.', data: { reason: 'moved' } })
     const paper = p.paper as PackPaper
-    const now = paperCheck({ paper, expiresOn: p.expiresOn }, checkFacts(r, at.onFile, ghanaToday()))
+    const now = paperCheck({ paper, expiresOn: p.expiresOn, hostMayKeep: p.hostMayKeep }, checkFacts(r, at.onFile, ghanaToday()))
     if (now?.state === 'recorded') throw createError({ statusCode: 409, statusMessage: 'It is on the partner\'s page already.', data: { reason: 'moved' } })
     if (now?.state !== 'offered' || paper === 'other') throw createError({ statusCode: 422, statusMessage: now?.state === 'not' ? now.why : 'Another paper isn\'t one of the partner checks.' })
     return { photo: p, deal: at.deal, check: { kind: paper, expiresOn: p.expiresOn!, checkedOn: r.testedOn! } }

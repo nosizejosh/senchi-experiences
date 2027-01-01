@@ -20,7 +20,8 @@
  * - a confirmed paper becomes the partner's check by one tap (#1346): once, by
  *   its kind and last day, its photo in the host's own Files, seen on the day of
  *   the test; never one with no day, one that ran out, another paper, or one
- *   the test doesn't say anybody saw.
+ *   the test doesn't say anybody saw or ask about, nor one taken before the
+ *   privacy notice said that the host keeps a copy.
  *
  * Usage: SITE_URL=http://localhost:3000 node scripts/pack-papers-check.mjs
  * Needs NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS and
@@ -30,7 +31,8 @@
  */
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { AxeBuilder } from '@axe-core/playwright'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
@@ -99,8 +101,8 @@ async function someone(name, slug, role, platformRole = 'user') {
 const LICENCE = readFileSync('tests/ai/photos/supply/paper-tourism-licence.webp')
 const COVER = readFileSync('tests/ai/photos/supply/paper-public-liability.webp')
 const scene = (color, width = 1400) => sharp({ create: { width, height: Math.round(width * 0.7), channels: 3, background: color } }).withExif({ IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '6/1 12/1 13/1' } }).jpeg().toBuffer()
-/** `told`: as the phone's app sends it since the privacy notice says an AI may read a paper; an older app doesn't */
-async function upload(scout, prospect, kind, bytes, takenBy, told = '1') {
+/** `told`: what the privacy notice of the phone's app says of papers: an AI may read one (1), and the host keeps a copy too (2); an older app says nothing */
+async function upload(scout, prospect, kind, bytes, takenBy, told = '2') {
   const id = randomUUID()
   const form = new FormData()
   for (const [k, v] of Object.entries({ id, kind, takenBy, told })) if (v != null) form.set(k, v)
@@ -119,7 +121,7 @@ async function sent(scout, name) {
   if (r.status !== 200) throw new Error(`adding ${name} returned ${r.status} ${r.text}`)
   r = await scout.who('PATCH', `${S}/${id}/pack`, { change: PACK, was: { outing: 'water', rates: [], included: [], days: [] } })
   if (r.status !== 200) throw new Error(`filling ${name} returned ${r.status} ${r.text}`)
-  const photos = { bank: await upload(scout, id, 'photo', await scene('#4a7a9e')), narrow: await upload(scout, id, 'photo', await scene('#9e4a4a', 700)), theirs: await upload(scout, id, 'photo', await scene('#7a9e4a'), TAKER), licence: await upload(scout, id, 'licence', LICENCE), cover: await upload(scout, id, 'insurance', COVER, null, name === 'Papers boat' ? null : '1') }
+  const photos = { bank: await upload(scout, id, 'photo', await scene('#4a7a9e')), narrow: await upload(scout, id, 'photo', await scene('#9e4a4a', 700)), theirs: await upload(scout, id, 'photo', await scene('#7a9e4a'), TAKER), licence: await upload(scout, id, 'licence', LICENCE), cover: await upload(scout, id, 'insurance', COVER, null, name === 'Papers boat' ? null : '2') }
   r = await scout.who('POST', `${S}/${id}/pack/send`)
   if (r.status !== 200) throw new Error(`sending ${name} returned ${r.status} ${r.text}`)
   return { id, photos, round: (await one('SELECT id FROM field_verify WHERE prospect_id = $1 ORDER BY sent_at DESC LIMIT 1', [id])).id }
@@ -334,11 +336,23 @@ try {
   r = await record(boat.round, licence); check(r.status === 422 && /somebody saw it/.test(r.json.statusMessage), `one the test doesn't say anybody saw → 422 (${r.json?.statusMessage})`)
   await q(`UPDATE field_verify SET answers = answers || '{"papers":"yes"}' WHERE id = $1`, [boat.round])
   check((await checksOf(deal.id)).length === 0, 'none of those left a check behind')
+  await q(`UPDATE field_photo SET host_may_keep = false WHERE id = $1`, [licence])
+  r = await record(boat.round, licence); check(r.status === 422 && /before our privacy notice/.test(r.json.statusMessage), `one taken before the notice said the host keeps a copy → 422 (${r.json?.statusMessage})`)
+  await q(`UPDATE field_photo SET host_may_keep = true WHERE id = $1`, [licence])
+  await confirm(boat.round, licence, { paper: 'vehicle_roadworthy', expiresOn: inYears(2) })
+  r = await record(boat.round, licence); check(r.status === 422 && /licence and their insurance alone/.test(r.json.statusMessage), `a vehicle's certificate, which the test doesn't ask about → 422 (${r.json?.statusMessage})`)
+  await confirm(boat.round, licence, { paper: 'boat_registration', expiresOn: inYears(2) })
+  check((await checksOf(deal.id)).length === 0, 'nor did those')
   const filesBefore = (await one('SELECT count(*)::int AS n FROM file')).n
+  const hostId = (await one('SELECT host_organization_id AS id FROM partnership WHERE id = $1', [deal.id])).id
+  /** What is in the host's own store, whether a row says so or not */
+  const hostStore = () => { const at = join(process.env.NUXT_LOCAL_UPLOAD_DIR ?? './uploads', 'org', hostId); return existsSync(at) ? readdirSync(at, { recursive: true, withFileTypes: true }).filter(f => f.isFile()).length : 0 }
+  const storedBefore = hostStore()
   r = await Promise.all([record(boat.round, licence), record(boat.round, licence)])
   const kept = await checksOf(deal.id)
   const theHost = (await one('SELECT host_organization_id AS id, (SELECT slug FROM organization WHERE id = host_organization_id) AS slug FROM partnership WHERE id = $1', [deal.id]))
   check(r.map(x => x.status).sort().join() === '200,409' && kept.length === 1 && (await one('SELECT count(*)::int AS n FROM file')).n === filesBefore + 1, `two taps at once: one check and one document (${r.map(x => x.status)})`)
+  check(hostStore() === storedBefore + 1, `and the copy the other one made is gone from the store (${hostStore() - storedBefore} more)`)
   check(kept[0].kind === 'boat_registration' && kept[0].until === inYears(2) && kept[0].seen_on === seenOn && kept[0].checked_by === adminId && kept[0].file_org === theHost.id, `as it was confirmed, seen on the day of the test, its document the host's own (${kept[0].kind}, ${kept[0].until}, ${kept[0].seen_on})`)
   const doc = await fetch(`${H}/api/org/files/${kept[0].file_id}?slug=${theHost.slug}`, { headers: { cookie: admin.cookies() } })
   const copied = Buffer.from(await doc.arrayBuffer())
@@ -415,7 +429,7 @@ try {
   console.log('== what is written down')
   const log = await q(`SELECT action, facts::text || coalesce(change::text, '') AS said FROM activity_event WHERE at >= $1 AND (action LIKE 'prospect.p%' OR action LIKE 'ai.%')`, [started])
   const count = a => log.filter(x => x.action === a).length
-  check(count('prospect.paper_read') === 6 && count('prospect.paper_confirmed') === 7 && count('prospect.paper_recorded') === 3 && count('prospect.photos_listed') === 3, `each reading, each confirming, each recording and each set of photos is an event (${count('prospect.paper_read')}, ${count('prospect.paper_confirmed')}, ${count('prospect.paper_recorded')}, ${count('prospect.photos_listed')})`)
+  check(count('prospect.paper_read') === 6 && count('prospect.paper_confirmed') === 9 && count('prospect.paper_recorded') === 3 && count('prospect.photos_listed') === 3, `each reading, each confirming, each recording and each set of photos is an event (${count('prospect.paper_read')}, ${count('prospect.paper_confirmed')}, ${count('prospect.paper_recorded')}, ${count('prospect.photos_listed')})`)
   check(!log.some(x => /gta_licence|boat_registration|-03-14|14 March|canoe|Kofi/i.test(x.said)), 'and none says what a paper is, its day or what a photo shows')
   const data = picture.source.data.slice(200, 260)
   if (SERVER_LOG) { const lines = readFileSync(SERVER_LOG, 'utf8'); check(!lines.includes(data) && !lines.includes('020 555 7001') && !lines.includes(PHONE) && !lines.includes(TAKER), 'no picture, number or name in the server\'s log') }

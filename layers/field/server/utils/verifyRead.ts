@@ -26,7 +26,7 @@ export async function checksHeld(prospectId: string, db: Pick<FieldTx, 'select'>
 }
 
 /** The agreement its product is sold under, and the checks that host keeps for the partner now; null without one */
-export async function checkPlace(db: Pick<FieldTx, 'select'>, productId: string | null) {
+export async function checksHome(db: Pick<FieldTx, 'select'>, productId: string | null) {
   if (!productId) return null
   const [host, partner] = [alias(organization, 'check_host'), alias(organization, 'check_partner')]
   const [deal] = await db.select({ id: partnership.id, hostId: partnership.hostOrganizationId, host: host.slug, partnerId: partnership.partnerOrganizationId, partner: partner.name }).from(product)
@@ -49,7 +49,7 @@ export async function papersOf(prospectId: string, warnDays: number, today: stri
       id: p.id, kind: p.kind as Exclude<FieldPhotoKind, 'photo'>, deskMayRead: p.deskMayRead,
       reading: reading && { ...reading, mind: paperLooks(reading, p.kind as FieldPhotoKind, today) },
       confirmed: p.confirmedAt && { paper: p.paper as PackPaper, expiresOn: p.expiresOn, status: checkStatus(p.expiresOn, today, warnDays), at: p.confirmedAt.toISOString(), by },
-      check: facts && p.confirmedAt ? paperCheck({ paper: p.paper as PackPaper, expiresOn: p.expiresOn }, facts) : null
+      check: facts && p.confirmedAt ? paperCheck({ paper: p.paper as PackPaper, expiresOn: p.expiresOn, hostMayKeep: p.hostMayKeep }, facts) : null
     }
   })
 }

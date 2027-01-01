@@ -74,7 +74,7 @@ Seven columns on `field_photo`. `reading` is the desk's; `paper`, `expires_on`, 
 
 `readPaper()` (`server/utils/packReadingPapers.ts`), as `draftListing()` does, asks with nothing locked:
 
-1. `desk_may_read`: false unless the phone's app says it had the notice that lets an AI read a paper when it kept the photo (`told`, from `DO.photo()`, sent on by the page and by `sw.js`). An older app says nothing.
+1. `desk_may_read`: false unless the phone's app says it had the notice that lets an AI read a paper when it kept the photo (`told`, from `DO.photo()`, sent on by the page and by `sw.js`). An older app says nothing. `host_may_keep` (#1346) is the same for the copy a host keeps: `told` is 2 from an app whose notice says both, and 1 from one whose notice stopped at the AI.
 2. `askDesk()` with `supply.paper` and the photo in `outside`, and no tools ([72](72-ai-gateway.md)).
 3. `readPaperLines()` (`shared/utils/packReadingPapers.ts`) reads four labelled lines, and refuses anything else whole. The kind and the marks are from fixed lists; a mark counts with other words round it, and other words alone are refused. The day counts only when `paperDay()` reads the same one from the words the desk copied. A paper marked `two_dates`, `start_only` or `not_a_paper` has no day. Nothing else it wrote is kept.
 4. `paperLooks()` says what to mind, each time the page is read.
@@ -85,7 +85,7 @@ Seven columns on `field_photo`. `reading` is the desk's; `paper`, `expires_on`, 
 
 D489 left this to be typed a second time on the partner's page. `recordPaper()` (`server/utils/verifyChecks.ts`) writes the `partner_check` ([D166](../decisions.md)) itself, for one paper at a time and only when somebody asks. The kind and the last day are the confirmed ones, `checked_on` is `tested_on`, and the document is a copy of the photo in the host's own store (`keepOrgFile()`, which Files' upload uses too). It looks under the pack's lock, copies with nothing locked, then looks again and writes the file's row, the check and the events together. When it can't, the copy is taken away again.
 
-`paperCheck()` (pure) says whether one can be: a last day that hasn't gone, and a yes to the checklist's `papers`. One of the same kind with the same last day is that check already, whoever recorded it, so nothing of ours has to remember which paper became which. Which host and partner is the product's agreement (`checkPlace()`), and a product without one has none. Clearing the business takes the scout's photo; the copy in the host's Files is the host's record of its partner, as every check's is.
+`paperCheck()` (pure) says whether one can be: a last day that hasn't gone, a yes to the checklist's `papers`, a kind that question is about (the licence and the insurance; a roadworthy or a hygiene certificate is recorded on the partner's page by whoever saw it), and `host_may_keep`, since the host's owners and admins can open what is in its Files. One of the same kind with the same last day is that check already, whoever recorded it, so nothing of ours has to remember which paper became which. Which host and partner is the product's agreement (`checksHome()`), and a product without one has none. Clearing the business takes the scout's photo; the copy in the host's Files is the host's record of its partner, as every check's is.
 
 ## The pack's photos on its draft (#1266, D490)
 

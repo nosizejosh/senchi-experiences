@@ -52,7 +52,7 @@ describe('its four lines', () => {
 
 describe('a confirmed paper as the partner\'s check (#1346)', () => {
   const facts = { testedOn: '2027-01-10', sawPapers: true, onFile: [], today: '2027-01-15' }
-  const paper = { paper: 'insurance' as const, expiresOn: '2027-06-30' }
+  const paper = { paper: 'insurance' as const, expiresOn: '2027-06-30', hostMayKeep: true }
   it('is offered once somebody saw it in the test, while it is in date', () => {
     expect(paperCheck(paper, facts)).toEqual({ state: 'offered' })
     expect(paperCheck({ ...paper, expiresOn: facts.today }, facts)).toEqual({ state: 'offered' })
@@ -67,8 +67,15 @@ describe('a confirmed paper as the partner\'s check (#1346)', () => {
     expect(paperCheck(paper, had('insurance', '2026-06-30'))).toEqual({ state: 'offered' })
     expect(paperCheck(paper, had('gta_licence', '2027-06-30'))).toEqual({ state: 'offered' })
   })
+  it('the test\'s answer is about the licence and the insurance, so no other paper counts as seen by it', () => {
+    for (const k of ['gta_licence', 'boat_registration', 'insurance'] as const) expect(paperCheck({ ...paper, paper: k }, facts), k).toEqual({ state: 'offered' })
+    for (const k of ['vehicle_roadworthy', 'food_hygiene'] as const) expect(paperCheck({ ...paper, paper: k }, facts), k).toEqual({ state: 'not', why: expect.stringMatching(/licence and their insurance alone/) })
+  })
+  it('the host gets no copy of one taken before the privacy notice said so', () => {
+    expect(paperCheck({ ...paper, hostMayKeep: false }, facts)).toEqual({ state: 'not', why: expect.stringMatching(/before our privacy notice said/) })
+  })
   it('another paper is no kind of check', () => {
-    expect(paperCheck({ paper: 'other', expiresOn: '2027-06-30' }, facts)).toBeNull()
+    expect(paperCheck({ ...paper, paper: 'other' }, facts)).toBeNull()
   })
 })
 
