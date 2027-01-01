@@ -168,3 +168,13 @@ Tests for a hunt between one group's teams (#934, D383, D386). Expected results 
 3. After that hunt has ended (D1), look again a few minutes later.
 
 **Expected:** 1: "With thanks to Hill Road Mall" is on every card, and not on the list of where they go. The hunt's page, its lobby and its result don't name it. 2: "GH₵500.00 agreed, arrived" and the day; **Take it off** is gone. 3: with 2 players, "Too few people played to give numbers without saying who they were." With 5 or more: how many played, how many finished ("not given" when only one or two did, or didn't), and "Clips shared: not counted yet".
+
+## I. A group's quote for a public hunt
+
+### I1. It takes its places · 6 min · sysadmin
+**Steps:**
+1. Put a hunt on sale as in F1 with the most at 20, and its product on sale. As a guest ask to book it for 12, and as another guest for 11. Price both in **Bookings**.
+2. Pay the quote for 12. Look at the hunt under **By the ticket**, then try to book 9 tickets on its page.
+3. Pay the quote for 11.
+
+**Expected:** 2: "12 paid, 0 paying now", and 9 more can't be booked; 8 can. 3: the payment goes through, then the booking ends and all of it is refunded, since 23 would pass the 20. The hunt still says 12 paid.
