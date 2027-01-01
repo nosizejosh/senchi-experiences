@@ -205,7 +205,7 @@ async function bookingChecks() {
   await sheet.waitFor()
   await sheet.getByLabel('Your name').fill('Offline Check')
   await sheet.getByLabel('Or email').fill('offline-check@example.com')
-  await sheet.locator('.agree input').check()
+  await sheet.getByRole('checkbox', { name: /I agree to the booking terms/ }).check()
 
   // No signal: nothing is booked, and the button offers Try again
   let posts = 0
