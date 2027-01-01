@@ -8,7 +8,7 @@ The public API's `near` and the /near pages always use our own estimate (D469).
 
 | File | What it does |
 | --- | --- |
-| `layers/catalogue/server/utils/placeService.ts` | **The one door.** `placeService()` gives `suggest(typed, near?, session?)`, `locate(id, session?)`, `reverse(lat, lng)` and `roads(from, to[])`, each answering `{ by, answer }`; `placesNow()` for pages |
+| `layers/catalogue/server/utils/placeService.ts` | **The one door.** An id that holds its own place goes out signed, and only ours is read back (D531). `placeService()` gives `suggest(typed, near?, session?)`, `locate(id, session?)`, `reverse(lat, lng)` and `roads(from, to[])`, each answering `{ by, answer }`; `placesNow()` for pages |
 | `layers/catalogue/server/places/` | An adapter each: `builtin.ts`, `osm.ts`, `mapbox.ts`, `google.ts`, all `PlaceAdapter` (`types.ts`); `ask.ts` asks a company and turns any failure into a code |
 | `layers/catalogue/server/utils/placeEnv.ts` | Which adapter, from the setting and the keys (`runtimeConfig.places`) |
 | `layers/catalogue/server/utils/placeCache.ts` | What is kept, the month's count, the nightly clear-out (04:23), and the most rows a table may have |

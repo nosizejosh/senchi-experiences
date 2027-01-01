@@ -25,7 +25,7 @@ function files(dir: string): string[] {
 // What guest pages are built from: the themes and catalogue layers (not their admin pages), the album (#133), guest help (#334) and app/ (home, privacy, error)
 const layerFiles = [...files('layers/themes/app'), ...files('layers/catalogue/app'), ...files('layers/memories/app'), ...files('layers/manual/app/pages/help'), 'layers/manual/app/composables/useAskPerson.ts', 'app/pages/index.vue', 'app/pages/privacy.vue', 'app/error.vue']
 // Back-office components that live in these layers, known by their name
-const backOffice = (f: string) => /components\/(Catalogue|Fleet|Admin|Host|Partner|Product|Schedule|Theme(Editor|Form|Preview))/.test(f) && !/ProductPhoto|ThemeScope/.test(f)
+const backOffice = (f: string) => /components\/(Catalogue|Fleet|RidePrice|Admin|Host|Partner|Product|Schedule|Theme(Editor|Form|Preview))/.test(f) && !/ProductPhoto|ThemeScope/.test(f)
 const guestFiles = layerFiles.filter(f => !backOffice(f))
 const componentName = (f: string) => f.split('/').pop()!.replace(/\.vue$/, '')
 

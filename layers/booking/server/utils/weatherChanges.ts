@@ -17,7 +17,7 @@
  * short of one at the deadline, nothing changes and every part goes back. A
  * cheaper change shrinks every share and gives each payer back their own.
  */
-import { and, asc, desc, eq, inArray, sql, ne, isNull, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, sql, ne, isNotNull, isNull, type SQL } from 'drizzle-orm'
 import { booking, bookingLine, bookingPayer, groupPlan, hold, member, moneyAttention, organization, partnerProfile, payment, paymentRefund, product, user as userTable, weatherChange } from '~~/server/database/schema'
 import type { WeatherChangeBack, WeatherChangeEvent, WeatherChangePart, WeatherChangeSupplier } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -95,9 +95,12 @@ const agreedFor = (b: Pick<BookingRow, 'organizationId' | 'corporateAccountId' |
  * what is priced is what is looked for, held and written on the stop (#828,
  * D359).
  */
+/** The booking's rides priced by the trip (#1121), which keep their trip and price */
+const tripsOf = async (bookingId: string) => tripsOfLines(await getAdminDB().select({ productSlug: bookingLine.productSlug, trip: bookingLine.trip, unitPricePesewas: bookingLine.unitPricePesewas, unitNetPesewas: bookingLine.unitNetPesewas }).from(bookingLine).where(and(eq(bookingLine.bookingId, bookingId), isNotNull(bookingLine.trip))))
+
 async function priceStop(b: Pick<BookingRow, 'id' | 'themeSlug' | 'guests' | 'organizationId' | 'corporateAccountId' | 'onDate' | 'discountPesewas'>, slug: string, date: string, share: number | null, nights?: number) {
   try {
-    const plan = await planDay({ theme: b.themeSlug, date, guests: share ?? b.guests, nights, stops: [{ product: slug, day: 0 }] }, { bookingId: b.id }, { agreed: agreedFor(b) })
+    const plan = await planDay({ theme: b.themeSlug, date, guests: share ?? b.guests, nights, stops: [{ product: slug, day: 0 }] }, { bookingId: b.id }, { agreed: agreedFor(b), trips: await tripsOf(b.id) })
     const line = plan.quote.lines.find(l => l.product === slug)
     const p = plan.products.get(slug)
     if (!line || !p || line.amountPesewas == null || ['closed', nights ? 'full' : 'too_short'].includes(line.availability)) return null

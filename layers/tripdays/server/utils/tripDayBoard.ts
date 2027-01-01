@@ -17,7 +17,8 @@ import { runbookNow } from './runbookStore'
 import { stillNeeded } from './dutyCalls'
 import { onDuty } from './dutyRoster'
 import { driversOf } from './driverRead'
-import { withTheGuest } from './tripDrivers'
+import { clockOf } from '../../shared/utils/rideCar'
+import { tellTimes, withTheGuest } from './tripDrivers'
 
 /**
  * Today's and tomorrow's trips for whoever is on duty (#1112, D474), across
@@ -54,8 +55,9 @@ export async function tripDayBoard(userId: string, now = new Date()): Promise<Bo
     db.select({ b: booking, host: organization.name, hostSlug: sql<string>`${organization.slug}`, occasion: theme.name }).from(booking).innerJoin(organization, eq(organization.id, booking.organizationId)).leftJoin(theme, eq(theme.id, booking.themeId)).where(inArray(booking.id, ids)),
     db.select({ id: bookingLine.id, weather: bookingLine.weather }).from(bookingLine).where(inArray(bookingLine.id, lineIds)),
     driversOf(lineIds),
-    db.execute(sql`select line_id, max(created_at) as at from message_log where kind in ('partner_chase', 'driver_ask') and line_id in (${sql.join(lineIds.map(i => sql`${i}::uuid`), sql`, `)}) group by line_id`)
+    db.execute(sql`select line_id, max(created_at) as at from message_log where kind in ('partner_chase', 'driver_ask') and subject not like '%:host:%' and line_id in (${sql.join(lineIds.map(i => sql`${i}::uuid`), sql`, `)}) group by line_id`)
   ])
+  const tells = await tellTimes(lines.filter(l => l.transfer))
   const left = await leftForMany(db, rows.map(r => r.b))
   const askedAt = new Map((asked.rows as Array<{ line_id: string, at: string | Date }>).map(r => [r.line_id, new Date(r.at).toISOString()]))
   for (const { b, host, hostSlug, occasion } of rows) {
@@ -72,7 +74,7 @@ export async function tripDayBoard(userId: string, now = new Date()): Promise<Bo
         return {
           lineId: l.lineId, label: l.label, date: day, staying: here(l) ? l.until : null, time: here(l) ? '' : at?.time || l.startTime, place: at?.place ?? null, runBy: l.runBy, own: l.own, phone: l.phone,
           answer: l.status === 'requested' ? 'waiting' : l.status === 'to_price' ? 'to_price' : 'yes', dueAt: l.status === 'requested' ? l.dueAt : null,
-          transfer: l.transfer, driver: d ? { name: d.name, phone: d.phone, car: d.car, version: d.version, withGuest: withTheGuest(d, l.onDate), byHand: d.toldByHand } : null,
+          transfer: l.transfer, driver: d ? { name: d.name, phone: d.phone, car: d.car, version: d.version, withGuest: withTheGuest(d, l.onDate), goesAt: now.getTime() < tells.get(l.lineId)! ? clockOf(tells.get(l.lineId)!) : null, byHand: d.toldByHand } : null,
           weather: w ? { rainMm: w.rainMm, windKmh: w.windKmh, tempC: w.tempC, over: w.over, checkedAt: w.checkedAt } : null,
           tapped: said && tap ? `${said} ${clock(tap.at)}` : null,
           at: l.productId ? places.get(l.productId) ?? null : null, call: call ? (({ subject: _, ...c }) => c)(call) : null, askedAt: askedAt.get(l.lineId) ?? null

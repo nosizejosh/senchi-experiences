@@ -398,12 +398,12 @@ export async function todayOrders(organizationId: string, now = new Date()) {
 /* ----------------------------------------------- flats, cards and the menu */
 
 /** Whether a published thing can go on the menu, and why not: it must sell without asking, at a price */
-const menuProblem = (p: { status: string, bookingMode: string, guestPricePesewas: number | null, airportPickup: boolean }) => p.status !== 'published' ? 'Not published' : p.guestPricePesewas == null ? 'No price yet' : p.airportPickup ? 'An airport pick-up needs its flight' : p.bookingMode !== 'instant' ? 'It asks the partner first' : null
+const menuProblem = (p: { status: string, bookingMode: string, guestPricePesewas: number | null, airportPickup: boolean, tripPriced: boolean }) => p.status !== 'published' ? 'Not published' : p.guestPricePesewas == null ? 'No price yet' : p.airportPickup ? 'An airport pick-up needs its flight' : p.tripPriced ? 'Its price is for where it goes' : p.bookingMode !== 'instant' ? 'It asks the partner first' : null
 
 export async function inStaySetup(organizationId: string) {
   const db = getAdminDB()
   const [products, units] = await Promise.all([
-    db.select({ id: product.id, name: product.name, slug: product.slug, kind: product.kind, status: product.status, bookingMode: product.bookingMode, guestPricePesewas: product.guestPricePesewas, priceBasis: product.priceBasis, noticeHours: product.noticeHours, inStay: product.inStay, airportPickup: product.airportPickup, supplierId: product.supplierOrganizationId, supplier: organization.name, paused: instantPaused })
+    db.select({ id: product.id, name: product.name, slug: product.slug, kind: product.kind, status: product.status, bookingMode: product.bookingMode, guestPricePesewas: product.guestPricePesewas, priceBasis: product.priceBasis, noticeHours: product.noticeHours, inStay: product.inStay, airportPickup: product.airportPickup, tripPriced: product.tripPriced, supplierId: product.supplierOrganizationId, supplier: organization.name, paused: instantPaused })
       .from(product).innerJoin(organization, eq(organization.id, product.supplierOrganizationId)).where(eq(product.organizationId, organizationId)).orderBy(asc(product.name)),
     db.select().from(stayUnit).where(eq(stayUnit.organizationId, organizationId))
   ])

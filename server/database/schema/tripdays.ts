@@ -12,6 +12,7 @@ import { v7 as uuidv7 } from 'uuid'
 import { user } from './auth'
 import { organization } from './organization'
 import { booking, bookingLine } from './booking'
+import { vehicle } from './fleet'
 
 /** Someone who can be on duty: one of 82Brands' team, called in this order on these days of the week. Taken off, the row ends and stays, so an old call still says who it was */
 export const dutyPerson = pgTable('duty_person', {
@@ -120,6 +121,64 @@ export const tripDriver = pgTable('trip_driver', {
     foreignColumns: [bookingLine.id, bookingLine.organizationId]
   }).onDelete('cascade'),
   check('trip_driver_words_check', sql`char_length(${t.name}) between 2 and 80 and ${t.phone} ~ '^\\+[1-9][0-9]{7,14}$' and char_length(${t.car}) between 2 and 80`)
+])
+
+/**
+ * Which car goes for a booked ride, and who drives it (#1123, D533): one
+ * standing choice for each car the ride needs. A choice is for the day it was
+ * made for: a ride that moves needs choosing again. A smaller car than was
+ * booked waits for the guest's yes (D534). Ended rows stay: what the guest
+ * agreed to is read from them. No plate here: it is the car's own.
+ */
+export const rideCar = pgTable('ride_car', {
+  id: uuid('id').primaryKey().$default(() => uuidv7()),
+  /** The booking's host */
+  organizationId: uuid('organization_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  bookingLineId: uuid('booking_line_id').notNull(),
+  /** 1, 2…: a ride sold as two cars has two */
+  no: smallint('no').notNull().default(1),
+  /** Whose car it is, and the car */
+  ownerId: uuid('owner_id').notNull(),
+  vehicleId: uuid('vehicle_id').notNull(),
+  /** Gone some days after the trip, as `trip_driver` is */
+  driverName: text('driver_name'),
+  driverPhone: text('driver_phone'),
+  /** The day it was chosen for */
+  forDate: date('for_date').notNull(),
+  fit: text('fit').$type<'same' | 'bigger' | 'smaller'>().notNull(),
+  /** chosen: it goes. asked: waiting for the guest. declined: they said no */
+  status: text('status').$type<'chosen' | 'asked' | 'declined'>().notNull(),
+  /** A smaller car's: what its owner is paid for it, what the guest gets back, and when the question closes */
+  netPesewas: integer('net_pesewas'),
+  backPesewas: integer('back_pesewas'),
+  /** How much less than the booking's own price the ride costs its guest in this car, before any offer code, earlier yeses counted in: a second smaller car gives back only what is new */
+  offPesewas: integer('off_pesewas'),
+  askUntil: timestamp('ask_until', { withTimezone: true }),
+  answeredAt: timestamp('answered_at', { withTimezone: true }),
+  /** The requests in System → Approvals the money back waits in */
+  approvals: text('approvals'),
+  chosenBy: uuid('chosen_by').references(() => user.id, { onDelete: 'set null' }),
+  /** Another was chosen, or the guest said no */
+  endedAt: timestamp('ended_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  foreignKey({
+    name: 'ride_car_line_same_org_fk',
+    columns: [t.bookingLineId, t.organizationId],
+    foreignColumns: [bookingLine.id, bookingLine.organizationId]
+  }).onDelete('cascade'),
+  foreignKey({
+    name: 'ride_car_vehicle_same_owner_fk',
+    columns: [t.vehicleId, t.ownerId],
+    foreignColumns: [vehicle.id, vehicle.organizationId]
+  }).onDelete('restrict'),
+  uniqueIndex('ride_car_standing_idx').on(t.bookingLineId, t.no).where(sql`${t.endedAt} is null`),
+  index('ride_car_owner_day_idx').on(t.ownerId, t.forDate),
+  check('ride_car_fit_check', sql`${t.fit} in ('same', 'bigger', 'smaller') and ${t.status} in ('chosen', 'asked', 'declined') and ${t.no} between 1 and 50`),
+  check('ride_car_driver_check', sql`(${t.driverName} is null) = (${t.driverPhone} is null) and (${t.driverName} is null or (char_length(${t.driverName}) between 2 and 80 and ${t.driverPhone} ~ '^\\+[1-9][0-9]{7,14}$'))`),
+  // A smaller car always has its price and its question; a question is only ever about one, and a smaller car goes only once answered
+  check('ride_car_smaller_check', sql`(${t.fit} = 'smaller') = (${t.askUntil} is not null) and (${t.fit} = 'smaller') = (${t.backPesewas} is not null) and (${t.fit} = 'smaller') = (${t.offPesewas} is not null) and coalesce(${t.offPesewas}, 0) >= 0 and coalesce(${t.backPesewas}, 0) >= 0 and coalesce(${t.netPesewas}, 0) >= 0 and (${t.status} = 'chosen' or ${t.fit} = 'smaller') and (${t.fit} <> 'smaller' or (${t.status} = 'asked') = (${t.answeredAt} is null))`)
 ])
 
 /** What a runbook is about: a kind of trouble, or the numbers for an emergency */

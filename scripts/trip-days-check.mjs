@@ -130,13 +130,15 @@ const API = '/api/trip-days'
 const setting = (key, value) => q('INSERT INTO platform_setting (key, value, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = now()', [key, JSON.stringify(value)])
 const NEVER = 1500
 /** As they ship, but that partners are asked at any hour: this check may run at night */
-const DAYS = { callMinutes: 10, callRounds: 3, chaseMinutes: 60, chaseTimes: 3, nights: 'any', nightFrom: 1260, nightTo: 360, handMinutes: 10, standIns: 3, driverDays: 30 }
+const DAYS = { callMinutes: 10, callRounds: 3, chaseMinutes: 60, chaseTimes: 3, nights: 'any', nightFrom: 1260, nightTo: 360, handMinutes: 10, standIns: 3, driverDays: 30, rideGapMinutes: 30, rideUnknownMinutes: 120 }
+/** An hour from now, or 23:59: inside the two hours before a pick-up, when its guest is told who is driving (#1123, D533) */
+const soonAt = () => { const d = new Date(); const m = Math.min(d.getUTCHours() * 60 + d.getUTCMinutes() + 60, 1439); return [Math.floor(m / 60), m % 60].map(n => String(n).padStart(2, '0')).join(':') }
 /** Its partner was first asked two hours ago */
 const askedBefore = async (line) => {
   await waitFor(async () => (await one('SELECT partner_notified_at AS at FROM booking_line WHERE id = $1', [line])).at, x => x, { ceilingMs: 90_000 })
   await q(`UPDATE booking_line SET partner_notified_at = now() - interval '2 hours' WHERE id = $1`, [line])
 }
-const switches = on => setting('rules.playbooks', { 'refunds-pause': 'off', 'answers-pause': 'off', 'overdue-credit': 'off', 'fixed-costs-freeze': 'off', 'reserve-freeze': 'off', 'stop-rule': 'off', 'stops-chase': 'off', 'stops-call': 'off', 'drivers-chase': 'off', 'drivers-call': 'off', ...Object.fromEntries(on.map(k => [k, 'on'])) })
+const switches = on => setting('rules.playbooks', { 'refunds-pause': 'off', 'answers-pause': 'off', 'overdue-credit': 'off', 'fixed-costs-freeze': 'off', 'reserve-freeze': 'off', 'stop-rule': 'off', 'stops-chase': 'off', 'stops-call': 'off', 'drivers-chase': 'off', 'drivers-call': 'off', 'cars-chase': 'off', 'cars-host': 'off', ...Object.fromEntries(on.map(k => [k, 'on'])) })
 /** The server keeps a rule it read for 15 seconds, and nothing outside it can see that copy go: the one fixed wait here */
 const settle = () => sleep(16_000)
 async function look() {
@@ -376,9 +378,10 @@ async function work() {
 
   console.log('== who is driving')
   const b5 = await book([SLUG.car], inDays(1))
-  // Its day has come
+  // Its day has come, and its time nearly
+  const at5 = soonAt()
   await q('UPDATE booking SET on_date = current_date WHERE code = $1', [b5.code])
-  await q('UPDATE booking_line SET on_date = current_date WHERE id = $1', [b5.line])
+  await q('UPDATE booking_line SET on_date = current_date, start_time = $2 WHERE id = $1', [b5.line, at5])
   check(['confirmed', 'paid'].includes(await statusOf(b5.code)), `a pick-up today, going ahead (${await statusOf(b5.code)})`)
   await switches(['drivers-chase'])
   await setting('rules.r27', { by: 1, checkAt: 0, eveAt: NEVER, eveCallAt: NEVER + 1, level: 2 })
@@ -395,7 +398,7 @@ async function work() {
   r = await owner('PUT', `${D}/${b5.line}`, car)
   await idle()
   const told = driverTexts().at(-1) ?? ''
-  check(r.status === 200 && driverTexts().length === 1 && ['Kofi Check', DRIVER, 'White Hiace, GR 1234-24', '23:59', b5.code].every(x => told.includes(x)), `the guest is sent the name, number and car: ${told}`)
+  check(r.status === 200 && driverTexts().length === 1 && ['Kofi Check', DRIVER, 'White Hiace, GR 1234-24', at5, b5.code].every(x => told.includes(x)), `the guest is sent the name, number and car: ${told}`)
   await owner('PUT', `${D}/${b5.line}`, car); await idle()
   check(driverTexts().length === 1, 'the same again sends nothing')
   await due('chase'); await look()
@@ -410,16 +413,23 @@ async function work() {
   const b8 = await book([SLUG.car], inDays(3))
   r = await owner('PUT', `${D}/${b8.line}`, { ...car, name: 'Ato Check' }); await idle()
   const job = await one(`SELECT start_after FROM pgboss.job WHERE name = 'tripdays.next' AND data->>'line' = $1`, [b8.line])
-  check(r.status === 200 && !driverTexts().some(t => t.includes('Ato Check')) && Math.abs(job.start_after - (Date.parse(`${inDays(2)}T00:00:00Z`) + 1080 * 60_000)) < 5000, `entered three days ahead: the guest hears the evening before (${job?.start_after?.toISOString()})`)
+  check(r.status === 200 && !driverTexts().some(t => t.includes('Ato Check')) && Math.abs(job.start_after - Date.parse(`${inDays(3)}T21:59:00Z`)) < 5000, `entered three days ahead: the guest hears two hours before it starts, not before (${job?.start_after?.toISOString()})`)
   const moved8 = async (day) => {
     await q(`UPDATE booking SET on_date = ${day} WHERE code = $1`, [b8.code])
     await q(`UPDATE booking_line SET on_date = ${day} WHERE id = $1`, [b8.line])
   }
   await moved8('current_date + 1')
-  await due('tell-driver')
-  check(driverTexts().filter(t => t.includes('Ato Check')).length === 1, 'and does, with every playbook off or on')
+  await due('tell-driver'); await idle()
+  check(!driverTexts().some(t => t.includes('Ato Check')), 'the day before, a job that runs early tells nobody')
+  await moved8('current_date')
+  await q('UPDATE booking_line SET start_time = $2 WHERE id = $1', [b8.line, soonAt()])
+  await due('tell-driver'); await idle()
+  check(driverTexts().filter(t => t.includes('Ato Check')).length === 1, 'and does then, with every playbook off or on')
 
   // Moved by the booking layer, which knows nothing of drivers
+  // As if that was yesterday: each day's details go once
+  await q('UPDATE trip_driver SET told_for = current_date - 1 WHERE booking_line_id = $1', [b8.line])
+  await q(`UPDATE message_log SET subject = replace(subject, $2, $3) WHERE kind = 'driver_details' AND subject LIKE $1 || ':%'`, [b8.line, inDays(0), inDays(-1)])
   await moved8('current_date + 2')
   let mine8 = (await owner('GET', D)).json.pickups.find(p => p.lineId === b8.line)
   await moved8('current_date')
@@ -429,9 +439,11 @@ async function work() {
   await due('tell-driver'); await idle()
   const again = driverTexts().filter(t => t.includes('Ato Check'))
   mine8 = { before: mine8?.driver.withGuest, after: (await owner('GET', D)).json.pickups.find(p => p.lineId === b8.line)?.driver.withGuest }
-  check(mine8.before === false && again.length === 2 && again[0] !== again[1] && mine8.after, `moved to another day: the guest hasn't it, and is told the new day (${JSON.stringify(mine8)}, ${again.length})`)
+  check(mine8.before === false && again.length === 2 && mine8.after, `moved to another day: the guest hasn't it, and is told again on the new day (${JSON.stringify(mine8)}, ${again.length})`)
 
   const b9 = await book([SLUG.own], inDays(1))
+  await q('UPDATE booking SET on_date = current_date WHERE code = $1', [b9.code])
+  await q('UPDATE booking_line SET on_date = current_date, start_time = $2 WHERE id = $1', [b9.line, soonAt()])
   await makeUser(hostAdmin, host, 'admin', 'Host Admin')
   const HD = '/api/partner/senchi/drivers'
   const hosts = await hostAdmin('GET', HD)
@@ -486,9 +498,7 @@ async function work() {
   console.log('== the guest\'s own driver on the day (#1289)')
   // An hour from now, so the morning message is due at any hour. Within ten minutes of midnight that hour is tomorrow: wait for the new day
   await waitFor(() => new Date(), d => d.getUTCHours() * 60 + d.getUTCMinutes() < 1430, { ceilingMs: 11 * 60_000 })
-  const clockNow = new Date()
-  const inAnHour = Math.min(clockNow.getUTCHours() * 60 + clockNow.getUTCMinutes() + 60, 1439) // 23:00 on: 23:59
-  const soon = [Math.floor(inAnHour / 60), inAnHour % 60].map(n => String(n).padStart(2, '0')).join(':')
+  const soon = soonAt()
   const todayTrip = async (stops) => {
     const b = await book(stops, inDays(1))
     await q('UPDATE booking SET on_date = current_date WHERE code = $1', [b.code])

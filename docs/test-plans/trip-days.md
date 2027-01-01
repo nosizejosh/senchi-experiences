@@ -58,13 +58,13 @@ Tests for the trip-day board, the duty roster and its calls, and drivers (#1112,
 1. Sign in as the owner of a partner that runs pick-ups, with a pick-up booked for tomorrow. Open **Drivers**.
 2. Tap **Add the driver**. Give `Kofi Test`, `024 000 0099` and `White Hiace, GR 1234-24`. Save.
 
-**Expected:** The pick-up was **No driver yet**. It turns to **Driver known**, and to **Guest told** once the message has gone (open the page again). The page never shows the guest's name or number. The guest is sent the driver's name, number and car, and the time of the pick-up.
+**Expected:** The pick-up was **No driver yet**. It turns to **Driver known**, and to **Guest told** once the message has gone (open the page again). The page never shows the guest's name or number. Inside two hours of the pick-up the guest is sent the driver's name, number and car, and its time; before that they are sent at two hours before, and the page says so.
 
 ### B2. Another driver · 2 min · backoffice
 **Steps:**
 1. Tap **Change the driver** and change only the name to `Yaw Test`. Save. Then save the same again.
 
-**Expected:** The guest is sent the new driver once. Saving the same details again sends nothing.
+**Expected:** The guest is sent the new driver once, at once inside two hours of the pick-up and otherwise at two hours before. Saving the same details again sends nothing.
 
 ### B3. What isn't taken · 2 min · backoffice
 **Steps:**
@@ -76,7 +76,7 @@ Tests for the trip-day board, the duty roster and its calls, and drivers (#1112,
 **Steps:**
 1. On a pick-up three days or more away, add a driver.
 
-**Expected:** It says **Driver known**. The guest is sent it at 18:00 the evening before, not now.
+**Expected:** It says **Driver known**. The guest is sent it two hours before the pick-up, not now and not the evening before.
 
 ### B5. A member · 2 min · backoffice
 **Steps:**
@@ -88,7 +88,7 @@ Tests for the trip-day board, the duty roster and its calls, and drivers (#1112,
 **Steps:**
 1. Sign in as a host's owner or admin, with a pick-up the host runs itself booked for tomorrow. Open **Drivers** and add one.
 
-**Expected:** Its own pick-ups are there, and those of partners with no login. A partner's that has a login isn't. The guest is sent the driver.
+**Expected:** Its own pick-ups are there, and those of partners with no login. A partner's that has a login isn't. The guest is sent the driver two hours before the pick-up.
 
 ## C. The duty roster
 

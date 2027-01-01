@@ -1,6 +1,6 @@
 # Senchi test plan: rides
 
-Cars for hire: an owner's list, prices and papers, 82Brands' yes, and a ride sold from the list (#1118). On staging or the production build.
+Cars for hire: an owner's list, prices and papers, 82Brands' yes, a ride sold from the list (#1118), what a trip costs (#1121), and which car is coming (#1123). On staging or the production build.
 
 ## 0. Test data
 
@@ -22,11 +22,11 @@ Cars for hire: an owner's list, prices and papers, 82Brands' yes, and a ride sol
 
 ### A2. Each way of pricing has its own form · 3 min · backoffice
 **Steps:**
-1. On that car, choose **By distance**. Type `12` and `250`.
+1. On that car, choose **By distance**. Type `12` and `250`, and `50` for **An hour of waiting**.
 2. Choose **On a meter**. Type `20`, then `10`.
 3. Choose **By the day** again, and don't save.
 
-**Expected:** 1: only **A kilometre** and **Least for a trip**; a 60 km trip pays GH₵720 and a 10 km trip GH₵250; "Fuel is in the price." 2: only **The meter starts at** and **Then, a kilometre**; a 60 km trip pays GH₵620. 3: the area and its two prices are back.
+**Expected:** 1: only **A kilometre**, **Least for a trip** and **An hour of waiting**; a 60 km trip pays GH₵720, a 10 km trip GH₵250, and 60 km with 3 hours' wait and back GH₵1,590; "Fuel is in the price." 2: only **The meter starts at** and **Then, a kilometre**; a 60 km trip pays GH₵620. 3: the area and its two prices are back.
 
 ### A3. The same plate twice · 2 min · backoffice
 **Steps:** Add another car with the plate `gt-5512-20`.
@@ -206,3 +206,118 @@ Test data: sign-up is open on the test site, and a sys-admin has set **People wi
 **Steps:** Decline an application with a car and a paper. Then remove their details, typing their web address.
 
 **Expected:** They read your note and can't change their cars. After removing, the business, its cars, papers and account are gone.
+
+## G. What a trip costs
+
+The owner needs one car, 4 seats, priced by distance at `9` a kilometre, `150` at least and `40` an hour of waiting.
+
+### G1. The first time · 4 min · backoffice
+**Steps:**
+1. As the owner open **Your cars** → **What a trip costs**. Choose **Tema**, then **Next: how far you go**.
+2. Leave 200 km, **Nothing** on the way to them and **Half** on the way home. Under **Try a trip** leave Kotoka airport to Akosombo.
+3. Tap **Save, and ask 82Brands**.
+
+**Expected:** 2: the drive goes Tema, Kotoka airport, Akosombo, Tema: 24 km empty at GH₵0, 105 km with the guest at GH₵942, 91 km home at GH₵410. "You'd be paid" GH₵1,352. 3: "Waiting for 82Brands", and trips have no price until then.
+
+### G2. Change what is above the drive · 2 min · backoffice
+**Steps:** Choose **All of it** on the way to them. Put it back to **Nothing**. Turn on **It waits, and brings them back** with 3 hours. Then choose **Kumasi** in **To**.
+
+**Expected:** The first leg becomes GH₵212 and the sum GH₵1,563. Waiting adds "3 hours waiting" at GH₵120 and the sum is GH₵2,110. Kumasi: "Guests won't be offered this", with how far it is and your 200 km.
+
+### G3. Say yes · 2 min · sysadmin
+**Steps:** System → **Cars for hire**. Read "what its trips cost" and tap **Say yes**.
+
+**Expected:** Each answer is on a line of its own. It leaves the page, and the owner gets an email.
+
+### G4. A fixed price · 5 min · sysadmin
+**Steps:**
+1. As the owner tap **Add a route**: Kotoka airport, Akosombo, the same price both ways, `1300`. **Keep this route**, then **Save, and ask 82Brands**.
+2. As 82Brands try **Say yes** with no reason, then type `Agreed by phone` and say yes.
+3. As the owner look at **Try a trip** again, one way, then waiting 3 hours.
+
+**Expected:** 1: the drive's sum is GH₵1,300 at once on this page. 2: **Say yes** can't be tapped until there is a reason. 3: one way, "Your fixed price for this route. By the kilometre it's GH₵1,352."; waiting, GH₵2,110 and "a fixed price is for one way".
+
+### G5. Turned down · 2 min · sysadmin
+**Steps:** As the owner change how far they go to 150 and save. As 82Brands type `Keep 200 for now` and tap **Don't take it**.
+
+**Expected:** The owner's page says "82Brands couldn't take your last change" with the note, and 200 km stands.
+
+## H. A ride priced by the trip
+
+### H1. It stays off sale · 4 min · sysadmin
+**Steps:** As the host, on a transfer priced by the car from that owner, Max guests 4 and **As many as … has on its list of cars** ticked, tick **Priced by the trip** and tap **Save and publish**.
+
+**Expected:** Not published: "Selling rides by the trip is off in System → Cars for hire". Its own rate is GH₵150, the least for a trip.
+
+### H2. Nor can one already on sale turn to it · 3 min · sysadmin
+**Steps:** As the host, take **Priced by the trip** off the same transfer, give it a rate of GH₵500 and publish it. Then tick **Priced by the trip** again and save, with a reason if it asks.
+
+**Expected:** Not saved: "Selling rides by the trip is off in System → Cars for hire". Guests still pay the price it had.
+
+## I. Which car is coming
+
+Set up as the host: the same ride, `Airport to Senchi`, sold twice from the owner's list, with `Airport to Senchi` under **Ride guests choose it for**, **As many as … has on its list of cars** ticked and a start time of 12:00: once as a **Minibus** with Max guests 14, and once as a **Car** with Max guests 4 at a lower rate. The owner has two 14-seat minibuses and a 4-seat car that can go, and one more minibus that is off the road. As a guest, book the minibus for 3 people, three days ahead, and pay.
+
+### I1. What can go · 4 min · backoffice
+**Steps:** As the owner, on a phone, open **Drivers** and tap **Choose the car**.
+
+**Expected:** The ride says "No car yet" and "Minibus booked. 3 people". The page says when the car is out from and until about when. The two minibuses are under **What they booked**, the car under **Smaller, if the guest says yes**, and the one off the road under **Not for this ride**, with why. There is nothing about the guest.
+
+### I2. Send it · 3 min · backoffice
+**Steps:** Tap a minibus. Under **Who is driving?** give `Kwame Test` and `024 000 0093`. Tap **Send this car**.
+
+**Expected:** Back on **Drivers**, its plate is on the ride with "Kwame Test driving" and "The guest sees the car and the driver's first name". The guest is sent nothing yet.
+
+### I3. What the guest sees · 3 min · guest
+**Steps:** Open the booking from its link.
+
+**Expected:** **Your ride on** and its day, a drawing in the car's colour, its make and model and seats, and "Kwame is driving". No plate, no number and no surname, and it says from when they show: 10:00 that day, two hours before.
+
+### I4. One car, one ride · 5 min · backoffice
+**Steps:** As a guest book the same ride for the same day again. As the owner choose its car.
+
+**Expected:** The minibus from I2 is under **Not for this ride**, "out until" its time, and **Kwame Test** can't be tapped. The other minibus can go with somebody else driving.
+
+### I5. Another day · 4 min · sysadmin
+**Steps:** As the host move the first booking to the next day. As the owner open **Drivers**.
+
+**Expected:** It says "No car yet" again, and the guest's page names no car until one is chosen.
+
+### I6. Two hours before · 10 min · sysadmin
+**Steps:** On a booked ride whose pick-up is less than two hours away, choose a car and a driver as its owner. Open the guest's booking.
+
+**Expected:** The guest is sent one message with the plate, the driver's name and the number. The page shows the plate and **Call** with the driver's first name, and "If the plate doesn't match, don't get in." Two hours after the pick-up both are gone.
+
+### I7. The evening before · 10 min · sysadmin
+**Steps:** In System → Rules → Playbooks switch on **Tomorrow's ride has no car chosen: remind its owner** and **Still no car: tell the ride's host**. Leave a ride for tomorrow with no car, and look after 18:00 and after 20:00.
+
+**Expected:** From 18:00 its owner is asked who is driving, or there is a task to do it. From 20:00 its host is emailed, and the host's **Drivers** lists it under **Your partners' rides with no car yet**. Choosing a car stops both.
+
+## J. A smaller car
+
+Use a minibus ride as in section I, at least two days ahead, with no car chosen.
+
+### J1. Ask · 3 min · backoffice
+**Steps:** As the owner tap **Choose the car**, then the 4-seat car. Read **We ask the guest first**, choose who is driving and tap **Ask the guest**.
+
+**Expected:** It says what you'd be paid for this car and not for the minibus, and what the guest gets back: the minibus's price less the car's, as guests see them. Then "Asked the guest at" the time, and the ride still has no car.
+
+### J2. The guest says no · 3 min · guest
+**Steps:** Open the booking from the message. Tap **No, keep the minibus**.
+
+**Expected:** The page asked "Is a smaller car all right", with the car, the seats, the bags it takes and what comes back. After the answer the question is gone. The owner is emailed, and **Drivers** says "The guest said no to the smaller car, so send one like they booked".
+
+### J3. The guest says yes · 6 min · sysadmin
+**Steps:** Ask again as in J1 and say yes as the guest. As somebody else in 82Brands open **System → Approvals**.
+
+**Expected:** The guest's page shows the smaller car. One refund for the amount shown waits in Approvals. Nothing has been sent back until it is approved, and whoever sent the car can't approve it.
+
+### J4. Not a seat for everyone · 3 min · backoffice
+**Steps:** Book the minibus for 6 people and choose its car as the owner.
+
+**Expected:** The 4-seat car is under **Not for this ride**: "4 seats, and they need 6".
+
+### J5. No answer · 5 min · backoffice
+**Steps:** Ask about a smaller car for a ride tomorrow, before 18:00. Answer nothing, and look after 18:00.
+
+**Expected:** The guest's page no longer asks and can't be answered. **Drivers** says "The guest didn't answer about the smaller car, so send one like they booked".

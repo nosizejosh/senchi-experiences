@@ -3,6 +3,7 @@ import { booking, payment, paymentRefund, ruleRun, type approval } from '~~/serv
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { z } from '../../../shared/app/utils/zod'
+import { carMoneyRefused } from '../../../tripdays/server/utils/rideCarRead'
 import { prepareRefund, sendRefund, type PreparedRefund } from '../../../booking/server/utils/refundPayment'
 import { BookingError } from '../../../booking/server/utils/submitBooking'
 import { NEVER_OWNED, paymentNet } from '../../../booking/shared/utils/payments'
@@ -165,7 +166,9 @@ const refund: Kind = {
     }
     return await outcomeOf(refundId) ?? { status: 'unsure', result: UNSURE }
   },
-  outcome: a => a.refundId ? outcomeOf(a.refundId) : Promise.resolve(null)
+  outcome: a => a.refundId ? outcomeOf(a.refundId) : Promise.resolve(null),
+  // Promised to a guest who said yes to a smaller car (#1123): a no there is the team's to put right
+  declined: a => carMoneyRefused(a.id, Number(a.input.amountPesewas))
 }
 const UNSURE = 'There was no clear answer, so it may have gone. Don\'t ask for it again: the payment checks look for it, and this says what they find. Until then, see System → Payments, card 8.'
 /** What came of the refund an approval reserved, from its own row; null while nobody knows */

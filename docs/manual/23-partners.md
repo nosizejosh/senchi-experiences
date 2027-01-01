@@ -71,11 +71,21 @@ Questions about a trip go to 82Brands.
 
 ## Drivers
 
-If you run pick-ups, **Drivers** in the menu lists yours from today on. **Add the driver** with a name, phone number and car, colour and plate included, by 08:00 on the day at the latest. For a pick-up before 08:00, do it the evening before.
+If you run pick-ups, **Drivers** in the menu lists yours from today on.
 
-We send the guest the details at 18:00 the day before, or at once if you add them after that. **Guest told** shows when they have them. Where 82Brands has switched it on, the guest's booking page on the day and the morning message show your driver's number instead of your business number. **Change the driver** sends the new ones. Owners and admins can add them; members can read them.
+**With your cars on a list** ([Your cars](97-your-cars.md)), by 18:00 the evening before:
 
-Hosts have the same page for their own pick-ups, and for partners who have no login here.
+1. Tap **Choose the car**. You see only what is free and ready then, and below it what isn't, and why.
+2. Tap a car. One like they booked or a bigger one goes for the same price.
+3. Say who is driving, and tap **Send this car**.
+
+The guest sees the car and the driver's first name straight away. We send them the number plate and the phone number two hours before the pick-up. **Change** sends another car. If the ride moves to another day, choose again.
+
+**Only a smaller one free?** Tap it: you see what you'd be paid for it and what the guest gets back. **Ask the guest** asks them, and we email you their answer. If they say no, or nothing by 18:00 the evening before, send one like they booked.
+
+**With no list,** tap **Add the driver** and give a name, phone number and car, colour and plate included, by 08:00 on the day at the latest. For a pick-up before 08:00, do it the evening before. We send the guest the details two hours before the pick-up, or at once if you add them after that. Where 82Brands has switched it on, the guest's booking page on the day and the morning message show your driver's number instead of your business number. **Change the driver** sends the new ones. Owners and admins can add them; members can read them.
+
+Hosts have the same page for their own pick-ups, and for partners who have no login here. It also lists their partners' rides for tomorrow with no car yet, with a number to ring.
 
 When a guest pinned their own gate, their pick-up says so. On the day, an owner or admin taps **Get the guest's gate** and sends the link to the driver. It is the guest's home: send it to nobody else. It works until the trip is over, for the ride home too. If the ride moves to another day, get a new link then.
 

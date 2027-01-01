@@ -264,6 +264,7 @@ export interface CoverTimes {
  * less and less often. An ask, a move or a change already answered or out of
  * time, or a call to whoever is on duty that somebody took, gets none, nor does an
  * occasion that closed again, a driver who changed since or one asked for and given,
+ * nor a question about a smaller car that has closed,
  * nor a hunt said to be on, or moved, that has been called off or has started since.
  * A call's text goes half way to the next person's turn, so it is still theirs to take.
  * Words kept for cover go after two days.
@@ -285,7 +286,8 @@ export async function sweepCovers (t: CoverTimes): Promise<string[]> {
       and (m.kind <> 'partner_change' or exists (select 1 from weather_change c, jsonb_array_elements(c.suppliers) s where c.id::text = split_part(m.subject, ':', 1) and c.status = 'asked' and s->>'organizationId' = split_part(m.subject, ':', 2) and s->>'answer' is null))
       and (m.kind <> 'duty_page' or exists (select 1 from duty_call c where c.id::text = split_part(m.subject, ':', 1) and c.status in ('calling', 'nobody')))
       and (m.kind <> 'driver_details' or exists (select 1 from trip_driver d join booking_line l on l.id = d.booking_line_id where m.subject = l.id::text || ':' || d.version::text || ':' || l.on_date::text))
-      and (m.kind <> 'driver_ask' or exists (select 1 from booking_line l where l.id = m.line_id and l.status in ('held', 'quoted', 'accepted') and not exists (select 1 from trip_driver d where d.booking_line_id = l.id)))
+      and (m.kind <> 'driver_ask' or exists (select 1 from booking_line l where l.id = m.line_id and l.status in ('held', 'quoted', 'accepted') and not exists (select 1 from trip_driver d where d.booking_line_id = l.id and not exists (select 1 from ride_car r where r.booking_line_id = l.id and r.ended_at is null and r.for_date <> l.on_date))))
+      and (m.kind <> 'trip_news' or m.subject not like 'ride-car:%' or exists (select 1 from ride_car r where 'ride-car:' || r.id::text = m.subject and r.status = 'asked' and r.ended_at is null and r.ask_until > now()))
       and (m.kind <> 'gate_ask' or ${t.daytime} and exists (select 1 from gate_ask a where a.id::text = m.subject and a.stopped_at is null and a.used_at is null and a.ends_at > now()))
       and (m.kind <> 'hunt_ticket' or case when m.subject like 'on:%'
         then exists (select 1 from hunt_ticket h where h.id::text = split_part(m.subject, ':', 2) and h.status = 'going' and (h.on_date + h.starts::time) at time zone 'UTC' > now())

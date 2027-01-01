@@ -47,6 +47,16 @@ On the morning of your trip I send you the way in a message. Open its link befor
 
 Times are in Ghana time (GMT); each partner confirms theirs.
 
+## Which car is coming for me?
+
+Your booking page shows the car, its colour and your driver's first name as soon as its owner has chosen it. The number plate and the driver's phone number show there from two hours before the pick-up, and I send them to you then.
+
+If the plate doesn't match, don't get in. Call the driver or ask me.
+
+## Can they send a smaller car?
+
+Only if you say yes. I ask you on your booking page, and you see the car and what you get back. Say no, or nothing, and the one you booked stays.
+
 ## Can I see where my driver is on the day?
 
 In words, not on a map: on the day your booking page says what your driver has told me, such as "on the way, about 40 minutes" or "outside", with the time they said it.

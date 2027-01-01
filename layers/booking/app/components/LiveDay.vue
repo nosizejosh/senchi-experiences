@@ -12,9 +12,10 @@ import { currentStop, dayOver, farWords, latest, nowWords, statusLabel, thenList
 import { AFTER } from '../../shared/utils/guestBooking'
 import type { ArrivalWatch } from '../utils/arrivalWatch'
 import type { GateView } from '../../../gates/shared/utils/gate'
+import type { GuestCar } from '../../../tripdays/shared/utils/rideCar'
 import { LIVE_DAY_RULES } from '../../shared/utils/liveDayRules'
 
-interface Stop extends LiveStop { /** The gate, and where Directions goes (#1307) */ at?: MapPin | null, gate?: { view: GateView, path: string | null } | null, lat: number | null, lng: number | null, phone: string | null, driver?: { name: string, phone: string, car: string } | null }
+interface Stop extends LiveStop { /** The gate, and where Directions goes (#1307) */ at?: MapPin | null, gate?: { view: GateView, path: string | null } | null, lat: number | null, lng: number | null, phone: string | null, driver?: { name: string, phone: string, car: string } | null, /** Chosen from the owner's list (#1123): the plate and the number come only in the two hours before */ cars?: GuestCar[] }
 interface Share { on: boolean, path: string | null, endsAt: string | null, opened: number }
 type Live = { live: false } | { live: true, now: string, stops: Stop[], events: TripEvent[], share: Share, canShare: boolean, timings?: LiveTimings }
 
@@ -193,11 +194,23 @@ const nowBefore = computed(() => skyRows.value.findIndex(s => s.time > nowClock.
         <li v-for="(label, i) in STEPS" :key="label" :class="{ 'is-done': i <= words.step }"><span class="dot" aria-hidden="true" /><span class="step-l">{{ label }}</span></li>
       </ol>
 
+      <!-- Look for this car (#1123, canvas 10): the plate in the two hours before, the car itself from when it is chosen -->
+      <div v-for="(c, i) in over ? [] : cur.cars ?? []" :key="i" class="look mt-4">
+        <RideDrawing :kind="c.kind" :colour="c.colour" />
+        <div class="p-4 text-center">
+          <template v-if="c.plate"><p class="text-[0.8125rem]">Look for</p><p class="mt-1.5"><span class="plate">{{ c.plate }}</span></p></template>
+          <p class="mt-2 font-extrabold">{{ c.words }}</p>
+          <p v-if="c.driver" class="text-sm">{{ c.driver }} is driving</p>
+          <a v-if="c.phone" :href="`tel:${c.phone}`" class="btn-main mt-3 w-full">Call {{ c.driver ?? cur.who }}</a>
+        </div>
+      </div>
+      <p v-if="!over && cur.cars?.some(c => c.plate)" class="mt-3 text-sm">If the plate doesn't match, don't get in. Call the driver or ask me.</p>
+
       <!-- Their own driver once entered, else the partner's number (#1289) -->
-      <p v-if="cur.transfer && cur.driver && !over" class="mt-3 text-base">Driving you: <b>{{ cur.driver.name }}</b>, {{ cur.driver.phone }}, in {{ cur.driver.car }}.</p>
+      <p v-if="cur.transfer && cur.driver && !cur.cars?.length && !over" class="mt-3 text-base">Driving you: <b>{{ cur.driver.name }}</b>, {{ cur.driver.phone }}, in {{ cur.driver.car }}.</p>
 
       <div class="mt-4 flex flex-wrap gap-2">
-        <a v-if="cur.transfer && (cur.driver || cur.phone)" :href="`tel:${cur.driver?.phone ?? cur.phone}`" class="btn-on">Call {{ cur.driver?.name ?? cur.who }}</a>
+        <a v-if="cur.transfer && !cur.cars?.some(c => c.phone) && (cur.driver || cur.phone)" :href="`tel:${cur.driver?.phone ?? cur.phone}`" class="btn-on">Call {{ cur.driver?.name ?? cur.who }}</a>
         <a v-if="words.late && ask" :href="ask" target="_blank" rel="noopener" class="btn-on">Ask a person on WhatsApp<span class="sr-only"> (opens WhatsApp)</span></a>
       </div>
 
@@ -307,6 +320,9 @@ const nowBefore = computed(() => skyRows.value.findIndex(s => s.time > nowClock.
 .btn-main { display: flex; align-items: center; justify-content: center; min-height: 3.25rem; padding: 0 1.25rem; border-radius: 999px; background: var(--ds-surface-raised); color: var(--ds-ink); font-size: 1rem; font-weight: 800; }
 .card .btn-main, .sheet .btn-main { background: var(--theme-accent); color: var(--theme-accent-ink); }
 .btn-quiet { display: flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: 0 1rem; border: 1px solid var(--ds-line-strong); border-radius: 999px; background: var(--ds-surface-raised); color: var(--ds-ink); font-size: 0.9375rem; font-weight: 700; }
+.look { overflow: hidden; border-radius: var(--ds-radius-l); background: var(--ds-surface-raised); color: var(--ds-ink); }
+.look .btn-main { background: var(--theme-accent); color: var(--theme-accent-ink); }
+.plate { display: inline-block; padding: 0.25rem 0.875rem; border: 2px solid var(--ds-ink); border-radius: 0.5rem; background: #fff; color: #16191b; font-size: 1.75rem; font-weight: 800; letter-spacing: 0.02em; white-space: nowrap; }
 .far, .sheet { padding: 1rem; border-radius: var(--ds-radius-l); background: var(--ds-surface-raised); color: var(--ds-ink); }
 .sheet li { padding-left: 1.25rem; position: relative; }
 .sheet li::before { content: ''; position: absolute; left: 0.25rem; top: 0.5rem; width: 0.5rem; height: 0.5rem; border-radius: 999px; background: var(--ds-success); }

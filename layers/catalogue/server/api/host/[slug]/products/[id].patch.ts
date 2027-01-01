@@ -13,6 +13,7 @@ import { bookableThemesWith } from '../../../../../../themes/server/utils/themeA
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { VEHICLE_KINDS } from '../../../../../shared/utils/vehicles'
 import { agreementBlocks, newRateBlocks } from '../../../../../../field/server/utils/agreementGate'
+import { RIDE_RULES } from '../../../../../shared/utils/ridePriceRules'
 import { feeRate, PAYSTACK_RULES } from '../../../../../../booking/shared/utils/termsFeesRules'
 
 /**
@@ -88,6 +89,8 @@ const body = z.object({
   ride: z.string().trim().max(60).transform(r => r.replace(/\s+/g, ' ') || null).nullable().optional(),
   /** A car transfer whose places follow its supplier's own list of cars (#1118, D527) */
   fromFleet: z.boolean().optional(),
+  /** Priced trip by trip from those cars' own prices (#1121, D531) */
+  tripPriced: z.boolean().optional(),
   noticeHours: z.number().int().min(0).max(24 * 60).optional(),
   dailyInstantAllotment: z.number().int().min(0).max(1000).optional(),
   needsLicence: z.boolean().optional(),
@@ -188,7 +191,9 @@ export default defineEventHandler(async (event) => {
   if ((next.lat == null) !== (next.lng == null)) throw createError({ statusCode: 400, statusMessage: 'Give both latitude and longitude, or neither' })
   if (next.airportPickup && (next.kind !== 'transfer' || next.priceBasis !== 'car')) throw createError({ statusCode: 400, statusMessage: 'Only a transfer priced by the car can pick up from the airport' })
   if (next.airportDropoff && (next.kind !== 'transfer' || next.priceBasis !== 'car')) throw createError({ statusCode: 400, statusMessage: 'Only a transfer priced by the car can drop off at the airport' })
-  if (next.kind !== 'transfer' || next.priceBasis !== 'car') Object.assign(next, { vehicle: null, ride: null, fromFleet: false })
+  if (next.kind !== 'transfer' || next.priceBasis !== 'car') Object.assign(next, { vehicle: null, ride: null, fromFleet: false, tripPriced: false })
+  if (!next.fromFleet) next.tripPriced = false
+  if (next.tripPriced && (next.airportPickup || next.airportDropoff)) throw createError({ statusCode: 400, statusMessage: 'An airport pick-up or drop-off has a price of its own. Untick it, or Priced by the trip' })
   if (next.ride && next.ride.length < 2) throw createError({ statusCode: 400, statusMessage: 'Name the ride, such as "Ride back to Accra"' })
   if (next.ride && !next.maxGuests) throw createError({ statusCode: 400, statusMessage: 'Say how many people the vehicle takes (Max guests), so guests can choose it' })
   if (next.fromFleet && !next.maxGuests) throw createError({ statusCode: 400, statusMessage: 'Say how many people the vehicle takes (Max guests), so it can be matched with the owner\'s cars' })
@@ -200,8 +205,12 @@ export default defineEventHandler(async (event) => {
 
   // Paystack's fee from System → Payments (#659)
   const fee = feeRate(await rulesNow(PAYSTACK_RULES))
-  const priceAt = (rate: number | null) => guestPricePesewas({ rateBasis: deal?.rateBasis ?? 'net_rate', netRatePesewas: rate, publicPricePesewas: rate, markupPercent: next.markupPercent }, fee)
-  next.guestPricePesewas = priceAt((deal?.rateBasis ?? 'net_rate') === 'commission' ? next.publicPricePesewas : next.netRatePesewas)
+  // Priced by the trip (#1121, D531), its own price is only the least one can cost, for "from": each booking is priced by planDay().
+  // Kept as it was until the tick, or a new price, asks for it: a car's own price changing is no reason to ask why a product's did
+  if (next.tripPriced) Object.assign(next, { netRatePesewas: p.tripPriced && p.netRatePesewas != null && !reprice ? p.netRatePesewas : await leastForTrip(next), publicPricePesewas: null })
+  const basis = next.tripPriced ? 'net_rate' : deal?.rateBasis ?? 'net_rate'
+  const priceAt = (rate: number | null) => guestPricePesewas({ rateBasis: basis, netRatePesewas: rate, publicPricePesewas: rate, markupPercent: next.markupPercent }, fee)
+  next.guestPricePesewas = priceAt(basis === 'commission' ? next.publicPricePesewas : next.netRatePesewas)
   // The weekend and peak nights' guest prices, worked out the same way (#209); a product not priced by the night has none
   if (next.priceBasis !== 'night') {
     if (input.weekendRatePesewas != null || input.peakRatePesewas != null || input.peakMinNights != null) throw createError({ statusCode: 400, statusMessage: 'Only a product priced by the night has weekend and peak rates' })
@@ -225,11 +234,14 @@ export default defineEventHandler(async (event) => {
   const checkProblems = p.partnershipId ? checkBlockers(next, kept, ghanaToday()) : ownProductProblems(next)
   next.licenceOnFile = next.needsLicence && !checkProblems.length
 
+  // A trip somebody booked was sold one way, and a move prices it that way again (#1121, D531)
+  if (next.tripPriced !== p.tripPriced && await bookedAhead(p.id)) throw createError({ statusCode: 409, statusMessage: 'Somebody has booked this for a day to come, so how it is priced can\'t change. Make a new product for the other way.' })
+
   if (next.status === 'published') {
     // One already on sale keeps a blocker it had, never gains one (#618, D281); a partner's checks are always looked at again
     const facts = { licenceOnFile: true, partnershipStatus: deal?.status ?? null }
     const noCars = next.fromFleet && !(await fleetCarsFor(db, next))
-    const blockers = [...saveBlockers({ ...p, ...facts }, { ...next, ...facts }), ...checkProblems, ...(noCars ? [NO_CARS] : []), ...(goingOnSale ? (await agreementBlocks([next])).values() : await newRateBlocks(p, next))]
+    const blockers = [...saveBlockers({ ...p, ...facts }, { ...next, ...facts }), ...checkProblems, ...(noCars ? [NO_CARS] : []), ...(next.tripPriced && !(p.status === 'published' && p.tripPriced) && (await rulesNow(RIDE_RULES)).sellTrips !== 'yes' ? [TRIPS_OFF] : []), ...(goingOnSale ? (await agreementBlocks([next])).values() : await newRateBlocks(p, next))]
     if (blockers.length) throw createError({ statusCode: 422, statusMessage: 'Not ready to publish', data: { blockers } })
   }
 
@@ -265,7 +277,7 @@ export default defineEventHandler(async (event) => {
       weekendNights: next.weekendNights, peakDates: next.peakDates, peakMinNights: next.peakMinNights,
       guestPricePesewas: next.guestPricePesewas, rateIsEstimate: next.rateIsEstimate, included: next.included, excluded: next.excluded, photos: next.photos, scenes: next.scenes,
       meetingPoint: next.meetingPoint, durationMinutes: next.durationMinutes, lat: next.lat, lng: next.lng, outdoors: next.outdoors, deliversPhotos: next.deliversPhotos, weatherRainMm: next.weatherRainMm, weatherWindKmh: next.weatherWindKmh, minGuests: next.minGuests, maxGuests: next.maxGuests, minNights: next.minNights,
-      airportPickup: next.airportPickup, bagsPerCar: next.bagsPerCar, childSeats: next.childSeats, pickupWaitMinutes: next.pickupWaitMinutes, airportDropoff: next.airportDropoff, dropoffLeadMinutes: next.dropoffLeadMinutes, vehicle: next.vehicle, ride: next.ride, fromFleet: next.fromFleet,
+      airportPickup: next.airportPickup, bagsPerCar: next.bagsPerCar, childSeats: next.childSeats, pickupWaitMinutes: next.pickupWaitMinutes, airportDropoff: next.airportDropoff, dropoffLeadMinutes: next.dropoffLeadMinutes, vehicle: next.vehicle, ride: next.ride, fromFleet: next.fromFleet, tripPriced: next.tripPriced,
       noticeHours: next.noticeHours, dailyInstantAllotment: next.dailyInstantAllotment, needsLicence: next.needsLicence,
       rateInWriting: next.rateInWriting, termsOnFile: next.termsOnFile, licenceOnFile: next.licenceOnFile, requiredChecks: next.requiredChecks,
       testedOn: next.testedOn, testedBy: next.testedBy, status: next.status, partnerCancellation: next.partnerCancellation, stayFit: next.stayFit

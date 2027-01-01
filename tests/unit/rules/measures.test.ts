@@ -16,7 +16,7 @@ describe('every rule\'s measure has one function (#1087)', () => {
   it('each measure the rulebook names, and none besides but what is only watched', () => {
     expect(has.map(h => h.measure).sort()).toEqual([...wanted, ...WATCHED].sort())
     expect(wanted.filter(m => WATCHED.includes(m!))).toEqual([])
-    expect(new Set(has.map(h => h.fn)).size).toBe(42)
+    expect(new Set(has.map(h => h.fn)).size).toBe(43)
   })
   it('a rule says Pending only while its function has nothing to give', () => {
     const body = (fn: string) => { const i = work.indexOf(`export async function ${fn}(`); return work.slice(i, work.indexOf('\n}\n', i)) }

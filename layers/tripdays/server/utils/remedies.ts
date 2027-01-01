@@ -150,7 +150,7 @@ export async function remediesFor(s: DayStop, kind: IncidentKind, now = new Date
 }
 
 /** Which payments an amount would come back from, as the booking layer shares any refund: over the payers, then the newest first. Called under the booking's lock. `rest`: what isn't asked for yet of an ask that was refused part way */
-export async function refundParts(tx: Tx, b: typeof booking.$inferSelect, amountPesewas: number, now = new Date(), rest?: Part[]): Promise<Part[]> {
+export async function refundParts(tx: Db | Tx, b: typeof booking.$inferSelect, amountPesewas: number, now = new Date(), rest?: Part[]): Promise<Part[]> {
   if (b.onCreditAt) throw createError({ statusCode: 409, statusMessage: 'It is on a company\'s account: take it off their invoice instead.' })
   const { payments, total } = await roomToRefund(tx, b, now)
   if (amountPesewas > total) throw createError({ statusCode: 422, statusMessage: total > 0 ? `At most ${formatCedis(total)}: all they have paid that isn't going back already.` : 'There is nothing left to give back: it has gone, or waits in System → Approvals.' })

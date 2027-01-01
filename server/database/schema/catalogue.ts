@@ -333,6 +333,11 @@ export const product = pgTable('product', {
    * that many. The server writes them into the product's days; with none to send it comes off sale
    */
   fromFleet: boolean('from_fleet').notNull().default(false),
+  /**
+   * Priced trip by trip, from its supplier's own cars (#1121, D531): a quote needs where from and where to. Its guest
+   * price is then the lowest a trip can cost, for "from" and never for a booking
+   */
+  tripPriced: boolean('trip_priced').notNull().default(false),
   /** Show guests how many places each departure has (off by default; some partners prefer not to) (#179) */
   showPlaces: boolean('show_places').notNull().default(false),
   /**
@@ -411,6 +416,7 @@ export const product = pgTable('product', {
   index('product_part_of_idx').on(t.partOfProductId).where(sql`${t.partOfProductId} is not null`),
   check('product_part_of_check', sql`${t.partOfProductId} is null or (${t.partOfProductId} <> ${t.id} and ${t.kind} = 'stay_night' and ${t.priceBasis} = 'night')`),
   check('product_from_fleet_check', sql`not ${t.fromFleet} or (${t.kind} = 'transfer' and ${t.priceBasis} = 'car' and ${t.maxGuests} is not null)`),
+  check('product_trip_priced_check', sql`not ${t.tripPriced} or (${t.fromFleet} and not ${t.airportPickup} and not ${t.airportDropoff})`),
   check('product_kind_check', sql`${t.kind} in ('experience', 'meal', 'day_pass', 'stay_night', 'transfer', 'add_on')`),
   check('product_place_check', sql`(${t.lat} is null) = (${t.lng} is null) and (${t.lat} is null or (${t.lat} between -90 and 90 and ${t.lng} between -180 and 180))`),
   check('product_place_words_check', sql`char_length(${t.placeTown}) between 1 and 80 and char_length(${t.placeRegion}) between 1 and 80 and char_length(${t.placeLabel}) between 1 and 120 and ${t.placeCountry} ~ '^[A-Z]{2}$'`),

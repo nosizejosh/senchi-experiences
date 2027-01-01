@@ -16,6 +16,8 @@
  */
 import type { GuestChange, GuestOffers } from '../../../shared/utils/weatherChange'
 import type { TripStop } from '../../../shared/utils/tripCard'
+import type { GuestCar } from '../../../../tripdays/shared/utils/rideCar'
+import type { VehicleKind } from '../../../../catalogue/shared/utils/vehicles'
 import type { KeepRules } from '../../../../themes/shared/utils/keepOnPhone'
 
 definePageMeta({ layout: 'guest', auth: false })
@@ -61,6 +63,8 @@ interface View {
   }>
   /** The taxes in the total, as guests may see them (#549, D215) */
   taxes?: { lines: Array<{ label: string, rateBp: number, amountPesewas: number }>, more: boolean } | null
+  /** Which car is coming (#1123); a view this phone kept from before has none */
+  rides?: Array<{ product: string, day: number, date: string, time: string, label: string, by: string, booked: VehicleKind, cars: GuestCar[], opensAt: string, km: number | null, amountPesewas: number | null, units: number | null, ask: { id: string, words: string, colour: string, kind: VehicleKind, seats: number, bigBags: number, people: number, backPesewas: number, until: string } | null }>
   paidPesewas: number
   refundedPesewas: number
   onItsWayPesewas: number
@@ -232,6 +236,8 @@ function toMenu() {
   try { sessionStorage.setItem('senchi:stay-from', JSON.stringify({ code, token })) }
   catch { /* private mode: the menu asks for the booking code */ }
 }
+/** A ride still to come with a car chosen or a question to answer */
+const rides = computed(() => (v.value.rides ?? []).filter(r => r.date >= todayIso() && !(liveOn.value && r.date === todayIso() && !r.ask)))
 const dayDates = computed(() => [...new Set(stops.value.map(s => s.date))])
 /** Each airport pick-up's flight (#540, D262), the driver tracks it; and each flight home with when its car leaves (#644) */
 const flightsOf = (out: boolean) => v.value.lines.filter(l => l.arrival && !!l.arrival.out === out).sort((a, b) => (out ? `${a.date}${a.startTime}` : `${a.date}${a.arrival!.at}`).localeCompare(out ? `${b.date}${b.startTime}` : `${b.date}${b.arrival!.at}`)).map(l => ({ date: l.date, car: out ? l.startTime?.slice(0, 5) ?? null : null, words: arrivalWords(l.arrival!) }))
@@ -303,6 +309,11 @@ async function check() {
   poll = setTimeout(check, Date.now() - started < 120_000 ? 4_000 : 20_000)
 }
 /** Back online: fetch the latest at once, then keep watching if it still needs it */
+/** Read again after a tap. A read that fails leaves the page as it is: `refresh()` would empty it */
+async function reread() {
+  try { view.value = await $fetch<View>(`/api/bookings/${code}`, { query: { token } }) }
+  catch { /* the next look has it */ }
+}
 async function catchUp() {
   try {
     view.value = await $fetch<View>(`/api/bookings/${code}`, { query: { token, check: '1' } })
@@ -444,6 +455,9 @@ useHead({ titleTemplate: null, meta: [{ name: 'referrer', content: 'no-referrer'
 
       <!-- On the day (#132): Now, then the rest, the whole day, check-in, share -->
       <LazyLiveDay v-if="liveOn" :code="v.code" :token="token" :occasion="title" :ask="ask" :quiet="quiet" />
+
+      <!-- Which car is coming (#1123), and a smaller one's question: today's is on the Now card -->
+      <LazyGuestRideCar v-for="r in rides" :key="`${r.product}-${r.day}-${r.date}`" :ride="r" :code="v.code" :token="token" class="mt-3" @changed="reread()" />
 
       <!-- Next up: the one thing to do now (the Now card takes its place on the day, unless money is still owed) -->
       <section v-if="!liveOn || next.action === 'pay'" class="next mt-3" aria-labelledby="next-h">

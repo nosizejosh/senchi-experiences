@@ -26,6 +26,8 @@ export async function stopLines(b: typeof booking.$inferSelect, add: Array<{ pro
   }, {}, { exists: true })
   return plan.quote.lines.map((l) => {
     const p = plan.products.get(l.product)
+    // Its price is for where it goes, which nobody can say here yet (#1121, D531): without it the owner would be owed the least
+    if (p?.tripPriced) throw new BookingError(400, `${l.label} is priced by where it goes, so it can't be added here. The guest adds it with its places.`)
     if (!p || p.organizationId !== b.organizationId) throw new BookingError(400, `${l.label} isn't in your published catalogue, so it can't be added.`)
     // A stay needs its nights inside the trip (a day out has none); a closed or full day is the host's to arrange, so it's allowed
     if (l.availability === 'too_short') throw new BookingError(400, `${l.label} needs at least ${l.minNights ?? 1} ${l.minNights === 1 ? 'night' : 'nights'} inside this trip.`)

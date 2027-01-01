@@ -56,7 +56,7 @@ const f = reactive({
   // The stay this one is part of (#274); 'none' because a select item can't be empty (Reka UI)
   partOf: 'none',
   minGuests: 1, maxGuests: null as number | null, minNights: 1, noticeHours: 24, dailyInstantAllotment: 0,
-  vehicle: 'car' as VehicleKind, ride: '', fromFleet: false, airportPickup: false, bagsPerCar: null as number | null, childSeats: null as number | null, pickupWaitMinutes: null as number | null, airportDropoff: false, dropoffLeadMinutes: null as number | null,
+  vehicle: 'car' as VehicleKind, ride: '', fromFleet: false, tripPriced: false, airportPickup: false, bagsPerCar: null as number | null, childSeats: null as number | null, pickupWaitMinutes: null as number | null, airportDropoff: false, dropoffLeadMinutes: null as number | null,
   needsLicence: false, rateInWriting: false, termsOnFile: false,
   requiredChecks: [] as string[]
 })
@@ -74,7 +74,7 @@ function load() {
     included: (p.included ?? []).join('\n'), excluded: (p.excluded ?? []).join('\n'),
     meetingPoint: p.meetingPoint ?? '', durationMinutes: p.durationMinutes, place: p.lat != null && p.lng != null ? `${p.lat}, ${p.lng}` : '', outdoors: !!p.outdoors, deliversPhotos: !!p.deliversPhotos, weatherRainMm: p.weatherRainMm ?? null, weatherWindKmh: p.weatherWindKmh ?? null, minGuests: p.minGuests, maxGuests: p.maxGuests, minNights: p.minNights ?? 1,
     noticeHours: p.noticeHours, dailyInstantAllotment: p.dailyInstantAllotment,
-    vehicle: VEHICLE_KINDS.find(k => k === p.vehicle) ?? 'car', ride: p.ride ?? '', fromFleet: !!p.fromFleet, airportPickup: !!p.airportPickup, bagsPerCar: p.bagsPerCar ?? null, childSeats: p.childSeats ?? null, pickupWaitMinutes: p.pickupWaitMinutes ?? null, airportDropoff: !!p.airportDropoff, dropoffLeadMinutes: p.dropoffLeadMinutes ?? null,
+    vehicle: VEHICLE_KINDS.find(k => k === p.vehicle) ?? 'car', ride: p.ride ?? '', fromFleet: !!p.fromFleet, tripPriced: !!p.tripPriced, airportPickup: !!p.airportPickup, bagsPerCar: p.bagsPerCar ?? null, childSeats: p.childSeats ?? null, pickupWaitMinutes: p.pickupWaitMinutes ?? null, airportDropoff: !!p.airportDropoff, dropoffLeadMinutes: p.dropoffLeadMinutes ?? null,
     needsLicence: p.needsLicence, rateInWriting: p.rateInWriting, termsOnFile: p.termsOnFile,
     requiredChecks: [...(p.requiredChecks ?? [])]
   })
@@ -194,7 +194,7 @@ const priceNext = computed((): PriceSnapshot => {
   const night = byNight.value
   return {
     netRatePesewas: toPesewas(f.netRate), publicPricePesewas: toPesewas(f.publicPrice), markupPercent: f.markupPercent ?? 0, priceBasis: f.priceBasis,
-    weekendRatePesewas: night ? toPesewas(f.weekendRate) : null, peakRatePesewas: night ? toPesewas(f.peakRate) : null, weekendNights: f.weekendNights, peakDates: f.peakDates,
+    weekendRatePesewas: night ? toPesewas(f.weekendRate) : null, peakRatePesewas: night ? toPesewas(f.peakRate) : null, weekendNights: f.weekendNights, peakDates: f.peakDates, tripPriced: f.fromFleet && f.tripPriced,
     guestPricePesewas: previewPrice.value, weekendGuestPricePesewas: night ? weekendPrice.value : null, peakGuestPricePesewas: night ? peakPrice.value : null
   }
 })
@@ -325,7 +325,7 @@ async function save(extra: Record<string, unknown> = {}) {
         rateIsEstimate: f.rateIsEstimate, included: lines(f.included), excluded: lines(f.excluded), ...(photosChanged.value ? { photos: photos.value } : {}), ...(scenesChanged.value ? { scenes: scenes.value } : {}),
         ...(hasGate.value ? {} : { meetingPoint: f.meetingPoint || null, ...placeBody() }), durationMinutes: f.durationMinutes || null,
         minGuests: f.minGuests, maxGuests: f.maxGuests || null, ...(f.kind === 'stay_night' ? { minNights: f.minNights || 1 } : {}), noticeHours: f.noticeHours, dailyInstantAllotment: f.dailyInstantAllotment,
-        ...(f.kind === 'transfer' && f.priceBasis === 'car' ? { airportPickup: f.airportPickup, airportDropoff: f.airportDropoff, bagsPerCar: f.airportPickup || f.airportDropoff ? f.bagsPerCar || null : null, childSeats: f.airportPickup || f.airportDropoff ? f.childSeats : null, pickupWaitMinutes: f.airportPickup ? f.pickupWaitMinutes : null, dropoffLeadMinutes: f.airportDropoff ? f.dropoffLeadMinutes : null, vehicle: f.vehicle, ride: f.ride.trim() || null, fromFleet: f.fromFleet } : { airportPickup: false, airportDropoff: false }),
+        ...(f.kind === 'transfer' && f.priceBasis === 'car' ? { airportPickup: f.airportPickup, airportDropoff: f.airportDropoff, bagsPerCar: f.airportPickup || f.airportDropoff ? f.bagsPerCar || null : null, childSeats: f.airportPickup || f.airportDropoff ? f.childSeats : null, pickupWaitMinutes: f.airportPickup ? f.pickupWaitMinutes : null, dropoffLeadMinutes: f.airportDropoff ? f.dropoffLeadMinutes : null, vehicle: f.vehicle, ride: f.ride.trim() || null, fromFleet: f.fromFleet, tripPriced: f.fromFleet && f.tripPriced } : { airportPickup: false, airportDropoff: false }),
         needsLicence: f.needsLicence, rateInWriting: f.rateInWriting, termsOnFile: f.termsOnFile, ...(data.value?.partnership ? { requiredChecks: f.requiredChecks } : {}),
         partnerCancellation: own.on ? own.steps : null,
         ...ratesBody(),
@@ -683,6 +683,7 @@ const MODE_ITEMS = [{ label: 'Instant', value: 'instant' }, { label: 'On request
                 <UFormField label="Ride guests choose it for" hint="Optional" help="Give each vehicle for the same ride the same words here. In the planner and on the in-stay menu guests see one line and pick the vehicle."><UInput v-model="f.ride" :maxlength="60" placeholder="Ride back to Accra" class="w-full" /></UFormField>
                 <!-- As many places as the supplier has such cars that can go (#1118, D527) -->
                 <UCheckbox v-model="f.fromFleet" class="sm:col-span-2" :label="`As many as ${data.supplier.name} has on its list of cars`" :description="fleetWords" />
+                <UCheckbox v-if="f.fromFleet" v-model="f.tripPriced" :disabled="f.airportPickup || f.airportDropoff" class="sm:col-span-2" label="Priced by the trip" description="Each booking costs what the owner's car and the kilometres come to, with our markup and Paystack's fee on top. The rate above is then only the least a trip can cost, worked out as you save." />
               </div>
               <!-- Airport pick-ups (#540, D262): a car transfer that asks each arrival for its flight -->
               <div v-if="f.kind === 'transfer' && f.priceBasis === 'car'" class="space-y-3 rounded-lg border border-default p-3">

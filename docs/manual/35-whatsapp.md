@@ -39,7 +39,7 @@ When a guest asks to move or change a stop because of the weather, the partner g
 | Someone joining a shared plan | Their 6-digit code; a second one always comes by text |
 | Partner | An ask with Yes and No, a new booking, a reminder 24 hours before, a cancellation |
 | Partner | An ask again when a stop tomorrow has no answer; who is driving a pick-up. Only once 82Brands switches these on |
-| Guest | Their driver's name, number and car: at 18:00 the day before, or as soon as it is entered after that |
+| Guest | Their driver's name, number and car: two hours before the pick-up, or as soon as it is entered after that |
 | Partner | A guest asks to move or change their stop for the weather, with Yes and No |
 | Guest | News when something goes wrong on their trip, in the words of whoever is on duty |
 | Guest who agreed to offers | An anniversary or birthday, a company's day or a first trip comes round again. Only once 82Brands switches these on |

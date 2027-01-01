@@ -84,7 +84,7 @@ describe('names the test plans say to tap (#1061)', () => {
     expect(named.length).toBeGreaterThan(700)
     const missing = named.filter(n => !(n.name in KNOWN) && !inApp(n.name))
     expect(missing, 'a name after "tap", "open" or "choose" that no page has: use the button\'s own words').toEqual([])
-  })
+  }, 60_000) // it reads every page for every name: on a busy machine the usual five seconds run out
   it('what is known is still needed: take a line out once the app has the words', () => {
     expect(Object.keys(KNOWN).filter(k => !named.some(n => n.name === k) || inApp(k))).toEqual([])
   })

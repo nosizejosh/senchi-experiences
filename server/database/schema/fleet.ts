@@ -11,6 +11,7 @@ import { user } from './auth'
 import { file } from './file'
 import { organization } from './organization'
 import type { Sold, VehiclePrice } from '../../../layers/catalogue/shared/utils/fleet'
+import type { RideTerms } from '../../../layers/catalogue/shared/utils/ridePrice'
 
 export const vehicle = pgTable('vehicle', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
@@ -58,6 +59,8 @@ export const vehicle = pgTable('vehicle', {
   check('vehicle_plate_check', sql`char_length(${t.plate}) between 4 and 20 and ${t.plateKey} ~ '^[A-Z0-9]{4,12}$'`),
   // One way, and nothing of another's (D528): the database refuses a mixed one whatever wrote it
   check('vehicle_price_check', sql`${t.price} is null or coalesce((${t.price} ->> 'mode' = 'day' and not ${t.price} ?| array['kmPesewas', 'leastPesewas', 'startPesewas']) or (${t.price} ->> 'mode' = 'km' and not ${t.price} ?| array['area', 'insidePesewas', 'outsidePesewas', 'driver', 'driverPesewas', 'startPesewas']) or (${t.price} ->> 'mode' = 'meter' and not ${t.price} ?| array['area', 'insidePesewas', 'outsidePesewas', 'driver', 'driverPesewas', 'leastPesewas']), false)`),
+  // An hour of waiting is a trip's, by distance or on a meter (#1121, D531): a day's hire has its day
+  check('vehicle_wait_check', sql`${t.price} is null or ${t.price} ->> 'mode' <> 'day' or not ${t.price} ? 'waitPesewas'`),
   check('vehicle_asked_check', sql`(${t.asked} is null) = (${t.askedAt} is null) and (${t.asked} is null or ${t.clearedAt} is not null) and (${t.askedNote} is null or char_length(${t.askedNote}) between 1 and 300)`)
 ])
 
@@ -88,4 +91,28 @@ export const vehiclePaper = pgTable('vehicle_paper', {
   foreignKey({ name: 'vehicle_paper_file_same_org_fk', columns: [t.fileId, t.organizationId], foreignColumns: [file.id, file.organizationId] }),
   check('vehicle_paper_kind_check', sql`${t.kind} ~ '^[a-z][a-z_]{2,30}$'`),
   check('vehicle_paper_answer_check', sql`not (${t.checkedAt} is not null and ${t.refusedAt} is not null) and (${t.refusedAt} is null) = (${t.refusedNote} is null) and (${t.refusedNote} is null or char_length(${t.refusedNote}) between 1 and 300)`)
+])
+
+/**
+ * What an owner's trips cost, once for all its cars (#1121, D531): where they
+ * start, how far they go, the share of the empty kilometres the guest pays,
+ * and fixed prices for routes. One row an owner; the places are from our own
+ * list of towns. A partner's change waits in `asked` while guests are priced
+ * by `terms`, as a car's own price does. docs/code/98-ride-prices.md
+ */
+export const rideTerms = pgTable('ride_terms', {
+  organizationId: uuid('organization_id').primaryKey().references(() => organization.id, { onDelete: 'cascade' }),
+  /** What guests are priced by; null until 82Brands has said yes to a partner's first */
+  terms: jsonb('terms').$type<RideTerms>(),
+  asked: jsonb('asked').$type<RideTerms>(),
+  askedAt: timestamp('asked_at', { withTimezone: true }),
+  /** What 82Brands said to the last one it turned down; gone with the next ask */
+  askedNote: text('asked_note'),
+  clearedAt: timestamp('cleared_at', { withTimezone: true }),
+  clearedBy: uuid('cleared_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
+}, t => [
+  index('ride_terms_waiting_idx').on(t.askedAt).where(sql`${t.askedAt} is not null`),
+  check('ride_terms_asked_check', sql`(${t.asked} is null) = (${t.askedAt} is null) and (${t.terms} is null) = (${t.clearedAt} is null) and (${t.askedNote} is null or char_length(${t.askedNote}) between 1 and 300)`)
 ])

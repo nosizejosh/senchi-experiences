@@ -96,15 +96,15 @@ export type DriverChoice = 'always' | 'optional' | 'never'
 /** One of three, and only one: a price by the day has no kilometre in it. Pesewas */
 export type VehiclePrice =
   | { mode: 'day', area: string, insidePesewas: number | null, outsidePesewas: number | null, driver: DriverChoice, driverPesewas: number | null }
-  | { mode: 'km', kmPesewas: number, leastPesewas: number }
-  | { mode: 'meter', startPesewas: number, kmPesewas: number }
+  | { mode: 'km', kmPesewas: number, leastPesewas: number, /** An hour of waiting, for a guest it brings back (#1121, D531); none: it doesn't wait */ waitPesewas?: number | null }
+  | { mode: 'meter', startPesewas: number, kmPesewas: number, waitPesewas?: number | null }
 export type PriceMode = VehiclePrice['mode']
 export const PRICE_MODES: { value: PriceMode, label: string }[] = [{ value: 'day', label: 'By the day' }, { value: 'km', label: 'By distance' }, { value: 'meter', label: 'On a meter' }]
 export const DRIVER_CHOICES: { value: DriverChoice, label: string }[] = [{ value: 'always', label: 'Always' }, { value: 'optional', label: 'Optional' }, { value: 'never', label: 'Never' }]
 const KEYS: Record<PriceMode, string[]> = {
   day: ['mode', 'area', 'insidePesewas', 'outsidePesewas', 'driver', 'driverPesewas'],
-  km: ['mode', 'kmPesewas', 'leastPesewas'],
-  meter: ['mode', 'startPesewas', 'kmPesewas']
+  km: ['mode', 'kmPesewas', 'leastPesewas', 'waitPesewas'],
+  meter: ['mode', 'startPesewas', 'kmPesewas', 'waitPesewas']
 }
 /** A product's own ceiling (products/[id].patch.ts) */
 const MOST = 100_000_000
@@ -115,6 +115,7 @@ export function carPriceProblem(p: VehiclePrice, areas: CountryAreas | undefined
   const keys = KEYS[p?.mode]
   if (!keys) return 'Choose how you price this car.'
   if (Object.entries(p).some(([k, v]) => !keys.includes(k) && v != null)) return 'A car is priced one way: by the day, by distance or on a meter.'
+  if (p.mode !== 'day' && p.waitPesewas != null && !amount(p.waitPesewas)) return 'Give the price of an hour of waiting, or leave it empty if it doesn\'t wait.'
   if (p.mode === 'km') return !amount(p.kmPesewas) ? 'Give the price of a kilometre.' : !amount(p.leastPesewas) ? 'Give the least you\'d take for a trip.' : null
   if (p.mode === 'meter') return !amount(p.startPesewas) ? 'Say what the meter starts at.' : !amount(p.kmPesewas) ? 'Give the meter\'s price of a kilometre.' : null
   if (!areaNames(areas).includes(p.area)) return 'Choose an area from the list.'
@@ -125,17 +126,24 @@ export function carPriceProblem(p: VehiclePrice, areas: CountryAreas | undefined
   return null
 }
 
-/** A price with its keys in one order and none that are empty, so two that say the same are the same */
-const priceKey = (p: VehiclePrice | null) => p ? JSON.stringify(KEYS[p.mode].map(k => (p as unknown as Record<string, unknown>)[k] ?? null)) : ''
+/** The same for two prices that are the same, however they were stored: its keys in one order, and none that are empty */
+export const priceKey = (p: VehiclePrice | null) => p ? JSON.stringify(KEYS[p.mode].map(k => (p as unknown as Record<string, unknown>)[k] ?? null)) : ''
 export const samePrice = (a: VehiclePrice | null, b: VehiclePrice | null) => priceKey(a) === priceKey(b)
 
-/** Only its own way's numbers, in order: what is stored */
-export const tidyPrice = (p: VehiclePrice): VehiclePrice => Object.fromEntries(KEYS[p.mode].map(k => [k, (p as unknown as Record<string, unknown>)[k] ?? null])) as unknown as VehiclePrice
+/** Only its own way's numbers, in order: what is stored. No waiting is left out, as in a price from before there was any (#1121) */
+export const tidyPrice = (p: VehiclePrice): VehiclePrice => Object.fromEntries(KEYS[p.mode].map(k => [k, (p as unknown as Record<string, unknown>)[k] ?? null] as const).filter(([k, v]) => k !== 'waitPesewas' || v !== null)) as unknown as VehiclePrice
 
 /** What the owner would be paid for a few trips, to check what was typed. Never a price anyone is charged: that is #1121's, on the server */
 export function paidFor(p: VehiclePrice): { words: string, pesewas: number }[] {
-  if (p.mode === 'km') return [60, 10].map(n => ({ words: `A ${n} km trip`, pesewas: Math.max(n * p.kmPesewas, p.leastPesewas) }))
-  if (p.mode === 'meter') return [60, 10].map(n => ({ words: `A ${n} km trip`, pesewas: p.startPesewas + n * p.kmPesewas }))
+  if (p.mode !== 'day') {
+    const trip = (km: number) => p.mode === 'km' ? km * p.kmPesewas : p.startPesewas + km * p.kmPesewas
+    const least = p.mode === 'km' ? p.leastPesewas : 0
+    return [
+      ...[60, 10].map(n => ({ words: `A ${n} km trip`, pesewas: Math.max(trip(n), least) })),
+      // There and back: as one drive, so a meter starts once (D531)
+      ...(p.waitPesewas ? [{ words: '60 km, 3 hours\' wait, and back', pesewas: Math.max(trip(120) + 3 * p.waitPesewas, least) }] : [])
+    ]
+  }
   const alone = p.driver === 'optional' ? ', no driver' : ''
   const out: { words: string, pesewas: number }[] = []
   const both = (words: string, pesewas: number | null) => {
@@ -150,8 +158,9 @@ export function paidFor(p: VehiclePrice): { words: string, pesewas: number }[] {
 
 export function carPriceWords(p: VehiclePrice | null): string {
   if (!p) return 'No price yet'
-  if (p.mode === 'km') return `${formatCedis(p.kmPesewas)} a kilometre, ${formatCedis(p.leastPesewas)} at least`
-  if (p.mode === 'meter') return `On a meter: starts at ${formatCedis(p.startPesewas)}, then ${formatCedis(p.kmPesewas)} a kilometre`
+  const waits = p.mode !== 'day' && p.waitPesewas ? `. ${formatCedis(p.waitPesewas)} an hour of waiting` : ''
+  if (p.mode === 'km') return `${formatCedis(p.kmPesewas)} a kilometre, ${formatCedis(p.leastPesewas)} at least${waits}`
+  if (p.mode === 'meter') return `On a meter: starts at ${formatCedis(p.startPesewas)}, then ${formatCedis(p.kmPesewas)} a kilometre${waits}`
   const inside = p.insidePesewas != null ? `${formatCedis(p.insidePesewas)} a day in ${p.area}` : null
   const outside = p.outsidePesewas != null ? inside ? `${formatCedis(p.outsidePesewas)} outside it` : `${formatCedis(p.outsidePesewas)} a day outside ${p.area}` : null
   return [inside, outside].filter(Boolean).join(', ') + (p.driver === 'optional' ? `. A driver adds ${formatCedis(p.driverPesewas)}` : p.driver === 'never' ? '. No driver' : '')
@@ -276,7 +285,7 @@ export function vehicleProblems(v: VehicleInput, o: { types: VehicleType[], area
 
 // ---- The price form: what is typed, in cedis, before it is a price
 
-export interface PriceDraft { mode: PriceMode, area: string, inside: string, outside: string, driver: DriverChoice, driverAdds: string, km: string, least: string, start: string, meterKm: string }
+export interface PriceDraft { mode: PriceMode, area: string, inside: string, outside: string, driver: DriverChoice, driverAdds: string, km: string, least: string, start: string, meterKm: string, /** An hour of waiting, by distance or on a meter (#1121) */ wait: string }
 /** "2,200", "GHC 9.50" and "700/day" in pesewas; null when nothing was typed, NaN when it isn't an amount. A comma is for thousands: "700,00" is asked about, not read as seventy thousand */
 export function typedPesewas(typed: string): number | null {
   const t = typed.replace(/gh₵|gh¢|ghc|ghs|₵|¢|\bcedis?\b/gi, '').replace(/(?:\/|\bper\b|\ba\b)\s*(?:day|daily|km|kilomet(?:re|er)|trip)\b/gi, '').replace(/\/-\s*$/, '').replace(/\s/g, '')
@@ -284,14 +293,16 @@ export function typedPesewas(typed: string): number | null {
 }
 const typed = (pesewas: number | null | undefined) => pesewas == null ? '' : String(pesewas / 100)
 export function draftOf(p: VehiclePrice | null, area: string): PriceDraft {
-  const d: PriceDraft = { mode: p?.mode ?? 'day', area, inside: '', outside: '', driver: 'always', driverAdds: '', km: '', least: '', start: '', meterKm: '' }
+  const d: PriceDraft = { mode: p?.mode ?? 'day', area, inside: '', outside: '', driver: 'always', driverAdds: '', km: '', least: '', start: '', meterKm: '', wait: '' }
   if (p?.mode === 'day') return { ...d, area: p.area, inside: typed(p.insidePesewas), outside: typed(p.outsidePesewas), driver: p.driver, driverAdds: typed(p.driverPesewas) }
-  if (p?.mode === 'km') return { ...d, km: typed(p.kmPesewas), least: typed(p.leastPesewas) }
-  return p ? { ...d, start: typed(p.startPesewas), meterKm: typed(p.kmPesewas) } : d
+  if (p?.mode === 'km') return { ...d, km: typed(p.kmPesewas), least: typed(p.leastPesewas), wait: typed(p.waitPesewas) }
+  return p ? { ...d, start: typed(p.startPesewas), meterKm: typed(p.kmPesewas), wait: typed(p.waitPesewas) } : d
 }
+/** Left out, not null, when it is empty: a price said before there was one reads the same */
+const waits = (d: PriceDraft) => d.wait.trim() ? { waitPesewas: typedPesewas(d.wait) } : {}
 /** The price a draft says: only the chosen way's boxes count, whatever was typed in another's before */
 export function priceOf(d: PriceDraft): VehiclePrice {
-  if (d.mode === 'km') return { mode: 'km', kmPesewas: typedPesewas(d.km) ?? 0, leastPesewas: typedPesewas(d.least) ?? 0 }
-  if (d.mode === 'meter') return { mode: 'meter', startPesewas: typedPesewas(d.start) ?? 0, kmPesewas: typedPesewas(d.meterKm) ?? 0 }
+  if (d.mode === 'km') return { mode: 'km', kmPesewas: typedPesewas(d.km) ?? 0, leastPesewas: typedPesewas(d.least) ?? 0, ...waits(d) }
+  if (d.mode === 'meter') return { mode: 'meter', startPesewas: typedPesewas(d.start) ?? 0, kmPesewas: typedPesewas(d.meterKm) ?? 0, ...waits(d) }
   return { mode: 'day', area: d.area, insidePesewas: typedPesewas(d.inside), outsidePesewas: typedPesewas(d.outside), driver: d.driver, driverPesewas: d.driver === 'optional' ? typedPesewas(d.driverAdds) : null }
 }

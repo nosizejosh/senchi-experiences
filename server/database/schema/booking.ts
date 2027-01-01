@@ -39,6 +39,7 @@ import { v7 as uuidv7 } from 'uuid'
 import { user } from './auth'
 import { organization } from './organization'
 import { groupMember, groupPlan } from './group'
+import type { BookedTrip } from '../../../layers/catalogue/shared/utils/ridePrice'
 import type { CancellationTier } from './organization'
 import { product, slot, theme } from './catalogue'
 import { corporateAccount } from './corporate'
@@ -286,6 +287,8 @@ export const bookingLine = pgTable('booking_line', {
   amountPesewas: integer('amount_pesewas'),
   /** A stay's nights by rate, as priced (#209, D313): guest prices only; null when every night was the weekday rate */
   nightRates: jsonb('night_rates').$type<{ rate: 'weekday' | 'weekend' | 'peak', nights: number, unitPricePesewas: number }[]>(),
+  /** A ride priced by the trip (#1121, D531): where from and to, the road it was priced by, and how long the car waits, kept as they were priced */
+  trip: jsonb('trip').$type<BookedTrip>(),
   /** held (space kept) | requested (the partner confirms) | to_price (quote path) | quoted (priced by a quote, #39) | accepted | declined | cancelled */
   status: text('status').notNull(),
   /** The partner is asked to confirm this line: on request, or past the day's instant allotment (D8, #38) */

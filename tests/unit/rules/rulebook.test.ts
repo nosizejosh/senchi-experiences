@@ -67,7 +67,7 @@ describe('the registry (#1086, D430)', () => {
     expect(RULEBOOK.map(r => r.id).sort()).toEqual(Array.from({ length: 39 }, (_, i) => `R${i + 1}`).sort())
     expect(MEASURES.map((_, i) => rule(`R${i + 1}`).measure)).toEqual(MEASURES)
     expect(RULEBOOK.filter(r => r.also).map(r => `${r.id} ${r.also}`)).toEqual(['R29 review_asked'])
-    expect(RULEBOOK.filter(r => r.forPlaybooks).map(r => `${r.id} ${r.forPlaybooks}`)).toEqual(['R11 come_backs_due'])
+    expect(RULEBOOK.filter(r => r.forPlaybooks).map(r => `${r.id} ${r.forPlaybooks}`)).toEqual(['R11 come_backs_due', 'R27 ride_cars_by'])
   })
   it.each(Object.keys(SEED))('%s is as the plan seeded it', (id) => {
     const r = rule(id)

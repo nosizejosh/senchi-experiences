@@ -15,7 +15,19 @@ import { splitDueNow } from './splitPayment'
 import { leftFor } from './owed'
 import { changesGaveBack, changesUnsent, owedBackPesewas } from './changesOwedBack'
 import { transfersPesewas } from './transfers'
+import { guestRides } from '../../../tripdays/server/utils/rideCarRead'
+import { liveStops } from './liveTrip'
 import { organiserOfTrip } from '../../../organisers/server/utils/openTrips'
+
+/** The rides of a booking that is going ahead, by the times its own plan has */
+async function bookingRides(b: typeof booking.$inferSelect) {
+  if (!['confirmed', 'balance_due', 'paid'].includes(b.status)) return []
+  const now = new Date()
+  const found = await guestRides(b, () => undefined, now)
+  if (!found.length) return []
+  const times = new Map((await liveStops({ id: b.id, onDate: String(b.onDate), nights: b.nights, organizationId: b.organizationId })).map(s => [s.lineId, { date: s.date, time: s.time }]))
+  return guestRides(b, id => times.get(id), now)
+}
 
 /**
  * What the guest's booking page and the submit response show (#35). Amounts,
@@ -183,6 +195,8 @@ export async function bookingView(id: string) {
     invoice: b.corporateAccountId ? await issuedInvoiceNumber(b.id) : null,
     /** Cancelled on credit (#632, D287): the charge the company owes, what's left of it and by when; null for everyone else */
     cancelCharge: b.status === 'cancelled' && b.cancelChargePesewas ? { chargePesewas: b.cancelChargePesewas, leftPesewas: left ?? 0, dueOn: b.creditDueOn } : null,
+    /** Which car is coming (#1123, D533): each ride with a car chosen, and a smaller car's question. Plates and numbers only in D205's window */
+    rides: await bookingRides(b),
     createdAt: b.createdAt
   }
 }

@@ -24,7 +24,7 @@ Each trip shows what it needs, then its stops in order:
 ## What you can do
 
 - **Ask again** sends the partner another message. Not within 10 minutes of the last one, by default.
-- **Add the driver**, or **Change the driver:** the name, phone and car go to the guest. **Ask who is driving** asks the partner. With **System → Reminders → Guests see their driver's own number** switched on, the guest's booking page on the day and their morning message show them too.
+- **Add the driver**, or **Change the driver:** the name, phone and car go to the guest two hours before the pick-up, or at once if it is later than that. What you type takes the place of a car chosen from the owner's list. **Ask who is driving** asks the partner. With **System → Reminders → Guests see their driver's own number** switched on, the guest's booking page on the day and their morning message show them too.
 - **I told the guest:** you rang them with the driver's details.
 - **Who could stand in** lists partners we have tried in person who have room for this group that day. Nothing is held, so ring first.
 
@@ -110,13 +110,15 @@ Somebody on the roster can open this page, and no System page. Take them off and
 
 ## Switch the chasing on
 
-The board works by itself. The chasing and the calls are five playbooks, off until you switch them on in **System → Rules → Playbooks**:
+The board works by itself. The chasing and the calls are seven playbooks, off until you switch them on in **System → Rules → Playbooks**:
 
 | When | What happens |
 | --- | --- |
 | 18:00 the day before | A partner with no answer is asked again, then every hour, three times at most (R26) |
 | 20:00 the day before | Whoever is on duty is called about it (R26) |
-| 07:30 on the day | The guest is sent their driver, or the partner is asked who is driving (R27) |
+| 18:00 the day before | A business with a list of cars that hasn't chosen one for tomorrow's ride is asked to, then every hour, three times at most (R27) |
+| 20:00 the day before | Still no car: the ride's host is emailed (R27) |
+| 07:30 on the day | The partner is asked who is driving, if nobody has said (R27) |
 | 08:00 on the day | Whoever is on duty is called about it (R27) |
 | 15 minutes after something went wrong | Whoever is on duty is called again if nobody has it (R28). The first call needs no switch |
 
@@ -128,4 +130,4 @@ At **level 1** each of these is a task you press **Do it** on. They go by themse
 
 The times are in **System → Rules**, R26 and R27. How often partners are asked and people are called is at the bottom of this page, under **Trip days**.
 
-A driver you or the partner enter goes to the guest without any switch: at once for today and tomorrow, else at 18:00 the day before. If the trip moves to another day, they are told again for that day.
+A driver you or the partner enter goes to the guest without any switch, two hours before the pick-up, or at once if it is later than that. If the trip moves to another day, they are told again for that day, and a car chosen from a list has to be chosen again.

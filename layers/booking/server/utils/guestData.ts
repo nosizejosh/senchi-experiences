@@ -1,7 +1,7 @@
 import { forgetGates, gatesOfBookings } from '../../../gates/server/utils/guestGate'
 import { WISHES_START } from '../../shared/utils/notes'
 import { and, eq, inArray, isNotNull, isNull, like, or, sql, type SQL } from 'drizzle-orm'
-import { booking, bookingLine, bookingNote, bookingPayer, groupAsk, groupComment, groupMember, groupPlan, groupTraveller, interestSignup, memoryMember, organization, payment, paymentRefund, pushSubscription, receipt, stayOrder, stayOrderItem, stayTap, theme, tripRating, type MemberFlights } from '~~/server/database/schema'
+import { booking, bookingLine, bookingNote, bookingPayer, groupAsk, groupComment, groupMember, groupPlan, groupTraveller, interestSignup, memoryMember, organization, payment, paymentRefund, product, pushSubscription, receipt, stayOrder, stayOrderItem, stayTap, theme, tripRating, type MemberFlights } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { forgetCardWords, forgetWords, trace } from '../../../activity/server/utils/trace'
 import { normalisePhone } from '../../../themes/shared/utils/contact'
@@ -26,6 +26,8 @@ import { prospectsHeld } from '../../../field/server/utils/scoutOffice'
 import { forgetSpotters, tipsHeld } from '../../../field/server/utils/tips'
 import { forgetIncidentWords, incidentsAreTheirs, incidentsOfBookings, lockIncidentsOf } from '../../../tripdays/server/utils/incidentGuestData'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
+
+import type { BookedPlace } from '../../../catalogue/shared/utils/ridePrice'
 
 /**
  * A guest's own data (#47, #348, D125): find everything we hold for one
@@ -54,11 +56,18 @@ export function guestKey(q: string): { phone: string } | { email: string } | nul
   return phone ? { phone } : null
 }
 
+/** Where a ride priced by the trip went (#1121, D531): the places go, from its label too; how far it was and what it cost stay */
+const NO_PLACE: BookedPlace = { name: 'Forgotten', lat: null, lng: null, region: null, town: null }
+const forgetTrips = (tx: Pick<ReturnType<typeof getAdminDB>, 'update'>, own: string[]) => tx.update(bookingLine).set({
+  trip: sql`${bookingLine.trip} || ${JSON.stringify({ from: NO_PLACE, to: NO_PLACE })}::jsonb`,
+  label: sql`coalesce((select ${product.name} from ${product} where ${product.id} = ${bookingLine.productId}), 'A ride')`
+}).where(and(inArray(bookingLine.bookingId, own), isNotNull(bookingLine.trip)))
+
 /** A booking or sign-up from before wording versions were kept (#439, D133) */
 const NOT_RECORDED = 'not recorded (made before wording versions were kept, #439)'
 
 /** The fields the monthly retention job lists in its audit entry (D134), as before #515: shared trip plans forget themselves System's days after the trip (D160, #664) */
-export const RETENTION_FIELDS = ['booking.contact_name (to "Forgotten guest")', 'booking.contact_phone', 'booking.contact_email', 'booking.quote_note', 'booking.request_hash (made from the contact)', 'booking.offers_agreed (what they said about offers as they booked), its day and its words (#1331)', 'booking_line.arrival\'s flight number (an airport pick-up\'s, #540)', 'gate (where their car fetches them, with its words and photo, #1307)', 'stay_order.note (what they wrote on orders in their flat, #66)', 'booking_note.body (what they asked their host for in the planner, #865)', 'trip_rating.words (what they said about each stop, off its page too; the stars stay, #742)', 'review_reply.message (what we wrote back to them, and in its approval, #1098)', 'around_person.first_name and what they were up for, with their tables, asks and chats (#935, #982)', 'booking_payer.name, phone and email (theirs only)', 'interest_signup.name', 'interest_signup.phone', 'interest_signup.email', 'guide_wait.phone and email (a place on the guide they asked to be told of, #1128)', 'push_subscription.endpoint and keys (ended)', 'gift_card.send_to, recipient_name, from_name and note (the card keeps working)']
+export const RETENTION_FIELDS = ['booking.contact_name (to "Forgotten guest")', 'booking.contact_phone', 'booking.contact_email', 'booking.quote_note', 'booking.request_hash (made from the contact)', 'booking.offers_agreed (what they said about offers as they booked), its day and its words (#1331)', 'booking_line.arrival\'s flight number (an airport pick-up\'s, #540)', 'booking_line.trip\'s two places, and their names in its label (a ride priced by the trip, #1121; the kilometres and the price stay)', 'gate (where their car fetches them, with its words and photo, #1307)', 'stay_order.note (what they wrote on orders in their flat, #66)', 'booking_note.body (what they asked their host for in the planner, #865)', 'trip_rating.words (what they said about each stop, off its page too; the stars stay, #742)', 'review_reply.message (what we wrote back to them, and in its approval, #1098)', 'around_person.first_name and what they were up for, with their tables, asks and chats (#935, #982)', 'booking_payer.name, phone and email (theirs only)', 'interest_signup.name', 'interest_signup.phone', 'interest_signup.email', 'guide_wait.phone and email (a place on the guide they asked to be told of, #1128)', 'push_subscription.endpoint and keys (ended)', 'gift_card.send_to, recipient_name, from_name and note (the card keeps working)']
 /** The fields forgetting on request clears, for the audit entry and the page */
 export const FORGOTTEN_FIELDS = [...RETENTION_FIELDS, 'group_member.first_name (to "Guest"), phone, link key and flights (shared trip plans, #515, #644)', 'group_comment.body (their comments, emptied)', 'group_traveller.first_name (to "Guest") and note (their own place on the list; the stops they skip stay, so the plan\'s prices don\'t change)', 'group_ask (their requests to join shared plans, deleted; a no before the trip keeps only the number\'s keyed hash, #1130)', 'group_plan.wishes (the ones they wrote for the host on a shared plan, #868)', 'the photos and clips they added to their trips\' albums (destroyed with both stored copies, #589), with their album member, hearts, album keys and anniversary push address', 'tip_spotter.contact, credit_name and payee (places they told us of; the tips stay, and a reward not given yet lapses, #1110)', 'group_plan.surprise (the first name, teaser, what to wear and clues the organisers wrote for them), surprise_code and surprise_phone_key, when the plan was a surprise for them (#604): their link stops, as when organisers turn the surprise off']
 
@@ -244,7 +253,7 @@ export async function exportGuest(q: string, by: string) {
   const ids = m.bookings.map(b => b.id)
   const [lines, payers, payments, refunds, receipts, flatOrders, inOut, wishes] = ids.length
     ? await Promise.all([
-        db.select({ bookingId: bookingLine.bookingId, label: bookingLine.label, date: bookingLine.onDate, units: bookingLine.units, unitLabel: bookingLine.unitLabel, amountPesewas: bookingLine.amountPesewas, status: bookingLine.status, arrival: bookingLine.arrival }).from(bookingLine).where(inArray(bookingLine.bookingId, ids)).orderBy(bookingLine.sortOrder),
+        db.select({ bookingId: bookingLine.bookingId, label: bookingLine.label, date: bookingLine.onDate, units: bookingLine.units, unitLabel: bookingLine.unitLabel, amountPesewas: bookingLine.amountPesewas, status: bookingLine.status, arrival: bookingLine.arrival, trip: bookingLine.trip }).from(bookingLine).where(inArray(bookingLine.bookingId, ids)).orderBy(bookingLine.sortOrder),
         db.select({ id: bookingPayer.id, bookingId: bookingPayer.bookingId, number: bookingPayer.number, organiser: bookingPayer.isOrganiser, name: bookingPayer.name, phone: bookingPayer.phone, email: bookingPayer.email }).from(bookingPayer).where(inArray(bookingPayer.bookingId, ids)),
         db.select({ id: payment.id, bookingId: payment.bookingId, payerId: payment.payerId, reference: payment.reference, purpose: payment.purpose, amountPesewas: payment.amountPesewas, status: payment.status, channel: payment.channel, paidAt: payment.paidAt }).from(payment).where(inArray(payment.bookingId, ids)),
         db.select({ bookingId: paymentRefund.bookingId, paymentId: paymentRefund.paymentId, amountPesewas: sql<number>`(${paymentRefund.amountPesewas} + ${paymentRefund.roundedUpPesewas})::int`, reason: paymentRefund.reason, status: paymentRefund.status, at: paymentRefund.processedAt }).from(paymentRefund).where(inArray(paymentRefund.bookingId, ids)),
@@ -291,7 +300,7 @@ export async function exportGuest(q: string, by: string) {
           // What they said to the box for offers as they booked (#1331); null when they weren't asked
           offers: b.offersAgreed == null ? null : { agreed: b.offersAgreed, at: b.offersAt, words: b.offersWording ?? NOT_RECORDED, version: b.offersVersion ?? NOT_RECORDED } } : {}),
         // An airport pick-up's flight, landing time and who was on it (#540): on their own bookings only
-        stops: lines.filter(l => l.bookingId === b.id).map(({ bookingId: _b, arrival, ...l }) => b.organiser && arrival ? { ...l, arrival } : l),
+        stops: lines.filter(l => l.bookingId === b.id).map(({ bookingId: _b, arrival, trip, ...l }) => ({ ...l, ...(b.organiser && arrival ? { arrival } : {}), ...(b.organiser && trip ? { trip: { from: trip.from, to: trip.to, km: trip.roads.trip, waitHours: trip.waitHours } } : {}) })),
         // What they asked their host for in the planner (#865), on their own bookings only
         askedTheHost: b.organiser ? wishes.filter(w => w.bookingId === b.id).map(({ bookingId: _b, ...w }) => w) : [],
         // What they ordered in their flat (#66), on their own bookings only
@@ -432,6 +441,7 @@ async function anonymise(m: Awaited<ReturnType<typeof matches>>, by: { userId: s
       await tx.update(bookingNote).set({ body: 'Cleared when the guest asked to be forgotten.' }).where(inArray(bookingNote.bookingId, own))
       // An airport pick-up's flight number (#540): the landing time and counts stay with the line
       await tx.update(bookingLine).set({ arrival: sql`${bookingLine.arrival} - 'flight'` }).where(and(inArray(bookingLine.bookingId, own), isNotNull(bookingLine.arrival)))
+      await forgetTrips(tx, own)
       // What they wrote on orders in their flat (#66): the orders and their money stay
       await tx.update(stayOrder).set({ note: null }).where(inArray(stayOrder.bookingId, own))
       // Where the car fetches them (#1307): their own gate, its photo and its link
@@ -621,6 +631,7 @@ export async function retentionSweep(opts: { today?: string, dryRun?: boolean } 
       if (own.length) {
         await tx.update(booking).set({ contactName: 'Forgotten guest', contactPhone: null, contactEmail: null, quoteNote: null, requestHash: 'forgotten', ...FORGET_OFFERS, forgottenAt: at }).where(inArray(booking.id, own))
         await tx.update(bookingLine).set({ arrival: sql`${bookingLine.arrival} - 'flight'` }).where(and(inArray(bookingLine.bookingId, own), isNotNull(bookingLine.arrival)))
+        await forgetTrips(tx, own)
         await tx.update(stayOrder).set({ note: null }).where(inArray(stayOrder.bookingId, own))
         await forgetGates(tx, own)
         // What they asked their host for in the planner (#865, D354): the guest's own words, so they go too. Staff's notes stay until asked (D147)

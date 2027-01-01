@@ -1219,6 +1219,20 @@
       "when": 1798827874980,
       "tag": "0184_car_owner_application",
       "breakpoints": true
+    },
+    {
+      "idx": 185,
+      "version": "7",
+      "when": 1798833803116,
+      "tag": "0185_ride_prices",
+      "breakpoints": true
+    },
+    {
+      "idx": 186,
+      "version": "7",
+      "when": 1798839500394,
+      "tag": "0186_which_car",
+      "breakpoints": true
     }
   ]
 }

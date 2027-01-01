@@ -575,7 +575,7 @@ describe('what the app may do by itself (#1089, D449)', () => {
     '~~/server/utils/db-admin': ['getAdminDB'],
     '../../../catalogue/server/utils/instantPause': ['instantIsPaused', 'instantProducts', 'pauseInstant', 'resumeInstant'],
     '../../../booking/server/utils/credit': ['creditOf', 'setCreditTerms'],
-    '../../../tripdays/server/utils/chasers': ['callAbout', 'callReady', 'chaseNow', 'chaseReady', 'stopCalling', 'stopName'],
+    '../../../tripdays/server/utils/chasers': ['callAbout', 'callReady', 'chaseNow', 'chaseReady', 'stopCalling', 'stopName', 'tellHost', 'tellHostReady'],
     // A call goes to 82Brands' own people on the roster, about an incident by its booking's code (#1113)
     '../../../tripdays/server/utils/incidentCalls': ['callAboutIncident', 'incidentCallReady', 'incidentName', 'stopCallingAboutIncident'],
     // At Meta, only the ad set named for that campaign in our own ad account, and only on or off (#1097, D502). Its undo
@@ -648,10 +648,12 @@ describe('what the app may do by itself (#1089, D449)', () => {
     const kinds = at('approvals/kinds.ts').replace(/\/\*[\s\S]*?\*\//g, '')
     const reach = [...kinds.matchAll(/^import (?:type )?\{([^}]*)\} from '([^']*)'/gm)].filter(m => !/^(drizzle-orm|\.\/seal|~~\/server\/database\/schema)$|shared\//.test(m[2]!)).flatMap(m => m[1]!.split(',').map(n => n.trim()))
     expect(kinds.match(/^import /gm)!.length).toBe([...kinds.matchAll(/^import (?:type )?\{[^}]*\} from '[^']*'/gm)].length)
-    expect(reach.sort()).toEqual(['ACTIONS', 'ACTION_KEYS', 'BookingError', 'contentKind', 'getAdminDB', 'nameOf', 'playbook', 'prepareRefund', 'RefundUnclear', 'reviewReplyKind', 'rulesNow', 'salesDraftKind', 'sendRefund', 'approveRunFor', 'type ActionKey', 'type Door', 'type PreparedRefund'].sort())
+    expect(reach.sort()).toEqual(['ACTIONS', 'ACTION_KEYS', 'BookingError', 'carMoneyRefused', 'contentKind', 'getAdminDB', 'nameOf', 'playbook', 'prepareRefund', 'RefundUnclear', 'reviewReplyKind', 'rulesNow', 'salesDraftKind', 'sendRefund', 'approveRunFor', 'type ActionKey', 'type Door', 'type PreparedRefund'].sort())
     expect(kinds.match(/sendRefund\(/g)).toHaveLength(1)
     expect(kinds).toMatch(/const refund: Kind = \{\n {2}label: '[^']*',\n {2}door: 'money',[\s\S]*sendRefund\(held!\.prepared/)
     expect(kinds).toMatch(/door: ACTIONS\[key\]\.door,/)
+    // A no to a smaller car's refund only tells the team (#1123)
+    expect(readFileSync(join(root, 'layers/tripdays/server/utils/rideCarRead.ts'), 'utf8')).toMatch(/export async function carMoneyRefused\([^\n]*\n[^\n]*\.select\([^\n]*\n {2}if \(r\) await raiseAttention\([^\n]*\n\}/)
     // What was reserved is what was sealed, or the yes is given back
     expect(kinds).toMatch(/async hold\(tx, a, by\) \{\n[^\n]*reserve\(tx, a\.input,[^\n]*\n[^\n]*inOrder\(r\.now\) !== inOrder\(a\.now\)\) throw new ChangedSince\(\)/)
     // A sales draft (#1096, D472) is a message to someone, so only ever level 3; a yes marks it ready, and everything it reaches is on this list
@@ -726,11 +728,14 @@ describe('trip days write only to who is already on the trip (#1112)', () => {
 
   it('every send is one of these, and each says who by the server\'s own record', () => {
     const lines = files.flatMap(f => f.text.split('\n').filter(l => SENDS.test(l) && !/^\s*(\*|\/\/|import )/.test(l)).map(l => `${f.file.split('/').pop()}: ${SENDS.exec(l)![1]}`))
-    expect(lines.sort()).toEqual(['chasers.ts: oneEmail', 'chasers.ts: oneEmail', 'chasers.ts: sendToPhone', 'dutyCalls.ts: oneEmail', 'dutyCalls.ts: sendToPhone', 'dutyCalls.ts: tellTeam', 'incidents.ts: notifyGuest', 'tripDrivers.ts: notifyGuest'])
+    expect(lines.sort()).toEqual(['chasers.ts: oneEmail', 'chasers.ts: oneEmail', 'chasers.ts: oneEmail', 'chasers.ts: sendToPhone', 'dutyCalls.ts: oneEmail', 'dutyCalls.ts: sendToPhone', 'dutyCalls.ts: tellTeam', 'incidents.ts: notifyGuest', 'rideCars.ts: emailAboutOrg', 'rideCars.ts: notifyGuest', 'tripDrivers.ts: emailAboutOrg', 'tripDrivers.ts: notifyGuest'])
+    // Which car is coming (#1123): the booking's own guest is asked, and the owners of whoever sends the car hear the answer
+    expect(read('utils/rideCars.ts')).toMatch(/contactEmail: b\.contactEmail, contactPhone: b\.contactPhone \}, payer: \{ isOrganiser: true, email: null, phone: null \}/)
+    for (const f of ['utils/rideCars.ts', 'utils/tripDrivers.ts']) expect(read(f), f).toMatch(/emailAboutOrg\(await ownersAndAdmins\(s\.hasLogin \|\| s\.own \? s\.runById : s\.hostId\)/)
     // A partner: the number on its own page, its own owners, or the host's people who ring it
     const chasers = read('utils/chasers.ts')
     expect(chasers).toMatch(/sendToPhone\(target, s\.phone, /)
-    expect([...chasers.matchAll(/oneEmail\(r, await ownerEmails\((s\.\w+)\)/g)].map(m => m[1]).sort()).toEqual(['s.hostId', 's.runById'])
+    expect([...chasers.matchAll(/oneEmail\(r, await ownerEmails\((s\.\w+)\)/g)].map(m => m[1]).sort()).toEqual(['s.hostId', 's.hostId', 's.runById'])
     expect(read('utils/dayStops.ts')).toMatch(/pp\.whatsapp_contact as phone/)
     // Whoever is on duty: the roster's row
     expect(read('utils/dutyCalls.ts')).toMatch(/const phone = await sendToPhone\(target, p\.phone, /)
@@ -744,7 +749,7 @@ describe('trip days write only to who is already on the trip (#1112)', () => {
   it('no route takes a number, an address or words for a message, but a driver\'s own details, the roster\'s, and what whoever is on duty writes about an incident', () => {
     const takes = files.filter(f => f.file.includes('/server/api/')).filter(f => /\b(phone|email|to|text|message|words)\s*:\s*z\./.test(f.text)).map(f => f.file.replace('layers/tripdays/server/api/', ''))
     // A message takes words and never who they go to; a runbook's numbers are shown, and nothing is sent to them
-    expect(takes.sort()).toEqual(['trip-days/incidents/[id]/message.post.ts', 'trip-days/roster/index.put.ts', 'trip-days/runbooks/[kind].put.ts'])
+    expect(takes.sort()).toEqual(['partner/[slug]/drivers/[id]/cars/index.put.ts', 'trip-days/incidents/[id]/message.post.ts', 'trip-days/roster/index.put.ts', 'trip-days/runbooks/[kind].put.ts'])
     expect(read('api/trip-days/incidents/[id]/message.post.ts')).toMatch(/z\.object\(\{ words: z\.string\(\)\.max\(1000\), key: z\.uuid\(\) \}\)/)
     expect(read('api/trip-days/runbooks/[kind].put.ts')).toMatch(/const me = await requireMoneyAdmin\(event\)/)
     expect(read('api/trip-days/roster/index.put.ts')).toMatch(/const me = await requireMoneyAdmin\(event\)/)
@@ -756,7 +761,11 @@ describe('trip days write only to who is already on the trip (#1112)', () => {
   it('every route asks who it is first: duty\'s own, a partner\'s own stop, or a sys-admin', () => {
     const routes = files.filter(f => f.file.includes('/server/api/'))
     expect(routes.length).toBeGreaterThan(10)
-    for (const f of routes) expect(f.text.split('defineEventHandler(async (event) => {\n')[1]?.split('\n')[0], f.file).toMatch(/await (requireDuty|requireMoneyAdmin|requirePickupAccess)\(event/)
+    // A guest's one answer (#1123) comes with their own booking's signed link, and nothing else of it is read first
+    const guests = routes.filter(f => f.file.includes('/api/bookings/'))
+    expect(guests.map(f => f.file.split('/').pop())).toEqual(['ride-car.post.ts'])
+    expect(guests[0]!.text).toMatch(/return answerCar\(await bookingByLink\(event, b\.data\.token\), b\.data\.id, b\.data\.yes\)/)
+    for (const f of routes.filter(f => !guests.includes(f))) expect(f.text.split('defineEventHandler(async (event) => {\n')[1]?.split('\n')[0], f.file).toMatch(/await (requireDuty|requireMoneyAdmin|requirePickupAccess)\(event/)
   })
 
   it('a chaser stops when the answer is there, when its run is undone, and after as many as the settings say', () => {
@@ -776,6 +785,18 @@ describe('trip days write only to who is already on the trip (#1112)', () => {
     expect(d).toContain('s.runById === orgId || (s.hostId === orgId && !s.hasLogin)')
     expect(d).toContain('(by.orgId && !entersDriver(s, by.orgId))')
     expect(read('api/partner/[slug]/drivers/[id].put.ts')).toMatch(/requirePickupAccess\(event, \{ write: true \}\)[\s\S]*orgId: access\.org\.id/)
+  })
+
+  it('a smaller car moves no money: its guest says yes, and the difference waits in the approvals inbox (#1123, D534)', () => {
+    const code = read('utils/rideCars.ts')
+    expect(code).not.toMatch(/\b(cancelBooking|moveBooking|prepareRefund|sendRefund|createRefund|paymentRefund|refundIfOwed)\b|(insert|update|delete)\((payment|booking)\)/)
+    expect(code.match(/askAsPerson\(/g)).toHaveLength(1)
+    // Asked for with what was worked out as the car was chosen, and only after the yes
+    expect(code).toMatch(/if \(!found \|\| found\.r\.status !== 'chosen' \|\| !found\.r\.backPesewas \|\| !found\.r\.approvals\) return/)
+    expect(code).toMatch(/if \(yes && r!\.backPesewas\) \{[\s\S]{0,200}await refundParts\(tx, b!, r!\.backPesewas, now\)/)
+    // What the page says goes back is compared and never written
+    expect(code.match(/input\.back/g)).toHaveLength(1)
+    expect(code).toMatch(/if \(ask && input\.back !== c\.back\) throw/)
   })
 
   it('a number goes when somebody leaves the roster', () => {

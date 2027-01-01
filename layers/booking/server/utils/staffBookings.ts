@@ -215,6 +215,8 @@ export async function staffBooking(organizationId: string, code: string, opts: {
     /** Weather changes (#590, D261): who must answer, who has, the money, and a refund to send */
     staffWeatherChanges: await staffChanges(b.id),
     ...view,
+    /** A plate and a driver's number are the guest's and whoever sends the car's: staff read them on Drivers and on the board (#1123) */
+    rides: [],
     staffTaxes: breakdown && breakdown.taxes.length ? { netPesewas: breakdown.netPesewas, taxes: breakdown.taxes.map(t => ({ label: t.label, rateBp: t.rateBp, amountPesewas: t.amountPesewas })) } : null,
     themeName: named?.name ?? b.themeSlug,
     contact: { name: b.contactName, phone: b.contactPhone, email: b.contactEmail },

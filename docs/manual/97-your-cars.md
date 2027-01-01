@@ -57,7 +57,7 @@ We read the file on your own device, as plain values. Formulas and links in it a
 
 On a laptop the list is a sheet. Type in a cell, and press Enter to go down. Paste rows from Excel where the cursor is. The last row is for a new car. **Save** keeps the rows that are ready, and says what the others need.
 
-**Prices** beside it sets one price for several cars: pick them, fill in the form, and save.
+**Prices** beside it sets one price for several cars: pick them, fill in the form, and save. A spreadsheet has no column for an hour of waiting: a car keeps the one it has.
 
 ## How a car is priced
 
@@ -66,6 +66,29 @@ Each car has one way. Save another and the first one goes.
 - **By the day.** Choose the area, then a price for a day inside it and a day outside it. Leave one empty if the car doesn't go there. Say if it comes with a driver: **Always**, **Optional** (and what a driver adds a day) or **Never**. The guest pays for fuel.
 - **By distance.** A price for each kilometre, and the least for a trip. We measure the trip on the map. Always with a driver, and fuel is in the price.
 - **On a meter.** What your meter starts at, then a kilometre. We work the trip out from the map and the guest pays before it, so what the meter shows on the day changes nothing. Always with a driver, and fuel is in the price.
+
+**An hour of waiting.** By distance or on a meter, a car can also have a price for an hour of waiting, for a guest who asks it to wait and bring them back. Leave it empty if it doesn't wait.
+
+## What a trip costs
+
+**What a trip costs**, on **Your cars**, is one answer for all your cars.
+
+1. **Your cars start from:** the town. Guests never see your address.
+2. **They go up to:** kilometres by road from there, to the pick-up and to where the trip ends. Guests further away aren't offered your cars.
+3. **When the car is empty, the guest pays:** nothing, half or all of the car's own kilometre, on the way to them and on the way home.
+4. **Fixed prices:** one price for a route, for each sort of car, with the empty kilometres in it. It wins over the kilometres, for one way. If the car waits and brings them back, the trip goes by the kilometre. Leave a car's box empty to price it by the kilometre there.
+
+**Try a trip** shows the whole drive and the money beside each part: thick where the guest is in the car, hollow where it is empty, dotted while it waits. The kilometres are our own estimate.
+
+**A car priced by the day** costs a day's hire for a trip: its inside price when both places are in its area, and its outside price when either isn't. How far you go counts for it; empty kilometres and fixed prices don't. The guest buys the fuel, and we tell them about how much that is.
+
+If you are a partner, a change goes to 82Brands for a yes, and trips cost what they did until then.
+
+Selling rides by the trip isn't open yet. 82Brands will tell you when it is.
+
+## Send a car
+
+When a ride is booked, **Drivers** in the menu is where you choose which car goes and who drives it: [Drivers](23-partners.md#drivers).
 
 ## Change a car
 
@@ -79,8 +102,14 @@ Your own cars need no yes from 82Brands, and their papers count as soon as you a
 
 **Sell a ride from the list.** In Catalogue, on a transfer priced by the car, tick **As many as … has on its list of cars**. Its places, on every day it runs, are then that owner's cars of the same vehicle, for exactly **Max guests** people, that can go today. A car off the road or with a paper out of date takes a place away by itself. With none left the ride comes off sale, and you put it back on when a car can go. You can still close a day, but not give it a number of its own.
 
+**Price it by the trip.** Under that tick, **Priced by the trip** makes each booking cost what the owner's car and the kilometres come to, with our markup and Paystack's fee on top. The product's own rate is then only the least a trip can cost. It can't go on sale until 82Brands switches selling by the trip on. How it is priced can't change while somebody has booked it for a day to come: make a new product instead. A trip moved to another day keeps its price, for the guest and for the car's owner. Guests see "from" and the least price until they say where they are going, so it can't go on a quote you write or on a flat's menu.
+
 ## For 82Brands: saying yes <!-- for: sys-admin -->
 
 **System → Cars for hire** has each owner that waits, the longest first. Read each new car and its price, then **Say yes**. Open each paper, check the plate on it and type the last day you read, then **It's good**, or **Send it back** with what is wrong; its owner reads that. A change to a type, seats or price needs a few words either way. All of it asks for two-step sign-in.
+
+**What its trips cost** comes here too, each change on a line of its own. Your first yes needs no reason; a change to what guests already pay does.
+
+**Trips priced by the car** has the switch that sells them, and the two pump prices behind our fuel estimate. Look at them every two weeks, when prices at the pump can change.
 
 Below are the limits, which papers a car needs, whether guests may hire a car without a driver, the **types of vehicle** owners pick from, and the **areas** of each country. A type or an area a car still uses can't be taken off.

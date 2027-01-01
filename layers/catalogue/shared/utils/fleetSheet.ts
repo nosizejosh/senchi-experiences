@@ -262,7 +262,7 @@ function rowPrice(c: SheetCells, x: SheetContext, now: VehiclePrice | null): { p
   if (!driver) problems.driver = { message: 'Always, optional or never?' }
   const area = c.area ? areaNames(x.areas).find(a => norm(a) === norm(c.area!)) : x.areaSaid && byDay ? x.area : was.area
   if (mode === 'day' && !area) problems.area = { message: c.area ? 'We don\'t have that area' : 'Which area?' }
-  const draft: PriceDraft = { mode, area: area ?? '', inside: c.inside ?? was.inside, outside: c.outside ?? was.outside, driver: driver ?? 'always', driverAdds: c.driverAdds ?? was.driverAdds, km: c.km ?? was.km, least: c.least ?? was.least, start: c.start ?? was.start, meterKm: c.km ?? was.meterKm }
+  const draft: PriceDraft = { mode, area: area ?? '', inside: c.inside ?? was.inside, outside: c.outside ?? was.outside, driver: driver ?? 'always', driverAdds: c.driverAdds ?? was.driverAdds, km: c.km ?? was.km, least: c.least ?? was.least, start: c.start ?? was.start, meterKm: c.km ?? was.meterKm, /** An hour's waiting has no column (#1121): a car's own stays */ wait: was.wait }
   const used: PriceField[] = mode === 'day' ? ['inside', 'outside', ...(driver === 'optional' ? ['driverAdds' as const] : [])] : mode === 'km' ? ['km', 'least'] : ['start', 'km']
   for (const f of used) {
     const text = draft[f === 'km' && mode === 'meter' ? 'meterKm' : f as 'inside']

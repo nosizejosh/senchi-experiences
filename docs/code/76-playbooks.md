@@ -53,7 +53,7 @@ Call `perform()` and `putBack()`, never `act()` or `undo()`.
 
 ## Trip days' four
 
-`chase_partner`, `chase_driver`, `call_duty_partner` and `call_duty_driver` (R26, R27, D474) are `layers/tripdays/`'s own functions: [82](82-trip-days.md). `call_duty_incident` (R28, D476) is the same call about an incident nobody has taken. An undo stops what is still to be sent; it can't take back a message.
+`chase_partner`, `chase_driver`, `call_duty_partner` and `call_duty_driver` (R26, R27, D474) are `layers/tripdays/`'s own functions: [82](82-trip-days.md). `tell_host_car` (R27, D533) emails a ride's host that its owner still hasn't chosen a car ([98](98-ride-prices.md#which-car-is-coming)). `call_duty_incident` (R28, D476) is the same call about an incident nobody has taken. An undo stops what is still to be sent; it can't take back a message.
 
 ## A campaign's ad set
 

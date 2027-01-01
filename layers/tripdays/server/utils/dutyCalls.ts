@@ -19,8 +19,7 @@ import { dutyMessage } from '../../shared/utils/tripDayWords'
 import { accraDay, dayStop, isPickup, waitsForAnswer } from './dayStops'
 import { incidentUnanswered } from './incidentCalls'
 import { answerIncident } from './incidents'
-import { driverOf } from './driverRead'
-import { withTheGuest } from './tripDrivers'
+import { isSettled } from './tripDrivers'
 import { next } from './followUps'
 import { mayBeOn, onDuty } from './dutyRoster'
 
@@ -43,7 +42,7 @@ const isNeeded: Record<CallKind, (id: string) => Promise<boolean>> = {
   async driver_missing(id) {
     const s = await dayStop(id)
     // Moved to a later day meanwhile: that day has a look of its own
-    return !!s && isPickup(s) && s.onDate >= accraDay() && s.onDate <= addDays(accraDay(), 1) && !withTheGuest(await driverOf(id), s.onDate)
+    return !!s && isPickup(s) && s.onDate >= accraDay() && s.onDate <= addDays(accraDay(), 1) && !await isSettled(s)
   },
   // Until somebody takes it (#1113)
   incident: incidentUnanswered,

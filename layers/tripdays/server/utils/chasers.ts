@@ -10,14 +10,15 @@ import { receiptSettings } from '../../../booking/shared/utils/receipt'
 import { ruleLimits } from '../../../rules/server/utils/rulebook'
 import { ruleClockWords } from '../../../shared/shared/utils/ruleSettings'
 import { TRIP_DAY_RULES } from '../../shared/utils/tripDayRules'
-import { chaseMessage, driverAskMessage, staffRingMessage } from '../../shared/utils/tripDayWords'
+import { chaseMessage, driverAskMessage, hostNoCarMessage, staffRingMessage } from '../../shared/utils/tripDayWords'
 import { accraDay, accraMinute, dayStop, isPickup, waitsForAnswer, withItsTime, type DayStop } from './dayStops'
 import { PLAYBOOK_RULES } from '../../../rules/server/playbooks/registry'
 import { endCalls, startCall, stillNeeded, type CallKind } from './dutyCalls'
 import { next } from './followUps'
 import { standInsFor } from './standIns'
 import { driverOf } from './driverRead'
-import { withTheGuest } from './tripDrivers'
+import { isSettled } from './tripDrivers'
+import { needsCar } from './rideCars'
 
 /**
  * What the playbooks of R26 and R27 do (#1112, D474): ask the partner that has
@@ -52,8 +53,8 @@ export async function chaseReady(lineId: string, kind: ChaseKind, byHand = false
   if (kind === 'partner') return waitsForAnswer(s) ? { will: `${whom} ${s.phone || s.hasLogin ? 'is' : 'are'} asked for a yes or no by ${answerBy(s.dueAt!)}, ${again}.` } : { will: '', nothing: 'It has been answered, or its time to answer has run out.' }
   if (!isPickup(s) || s.onDate < accraDay()) return { will: '', nothing: 'This pick-up isn\'t going ahead.' }
   const d = await driverOf(lineId)
-  if (withTheGuest(d, s.onDate)) return { will: '', nothing: 'The guest has the driver\'s details.' }
-  return { will: d ? 'The guest is sent the driver\'s name, number and car.' : `${whom} ${s.phone || s.hasLogin ? 'is' : 'are'} asked who is driving, ${again}. The guest hears as soon as we know.` }
+  if (await isSettled(s)) return { will: '', nothing: 'The driver is known, and the guest has the details or is sent them two hours before.' }
+  return { will: d && !await needsCar(s) ? 'The guest is sent the driver\'s name, number and car.' : `${whom} ${s.phone || s.hasLogin ? 'is' : 'are'} asked who is driving, ${again}. The guest hears as soon as we know.` }
 }
 
 /** Sends one, the `n`th for this stop. Throws when nothing went, so nobody reads that they were asked */
@@ -98,7 +99,8 @@ export async function chaseNow(lineId: string, kind: ChaseKind, runId: string, n
   if (ready.nothing) return ready.nothing
   const s = (await dayStop(lineId))!
   const d = kind === 'driver' ? await driverOf(lineId) : null
-  if (d) {
+  // Known, and the guest hasn't it: sent. A car chosen that can't go any more is asked about again
+  if (d && !await needsCar(s)) {
     await next({ do: 'tell-driver', line: lineId, version: d.version })
     return 'The driver\'s details are on their way to the guest.'
   }
@@ -107,9 +109,11 @@ export async function chaseNow(lineId: string, kind: ChaseKind, runId: string, n
     await next({ do: 'chase', line: lineId, n, run: runId }, night * 60)
     return `It is night: ${s.runBy} is asked in the morning.`
   }
-  // The run in the name: a new breach asks again, and a job run twice doesn't
-  await ask(s, kind, `${runId.slice(-12)}-${n}`)
   const { chaseMinutes, chaseTimes } = await rulesNow(TRIP_DAY_RULES)
+  // Two playbooks can want the same driver (an early pick-up with no car yet): the owner hears once
+  const just = kind === 'driver' ? (await getAdminDB().execute(sql`select 1 from message_log where kind = 'driver_ask' and line_id = ${lineId}::uuid and subject not like '%:host:%' and subject not like ${`%:${runId.slice(-12)}-%`} and created_at > now() - make_interval(mins => ${Math.floor(chaseMinutes / 2)}) limit 1`)).rows.length > 0 : false
+  // The run in the name: a new breach asks again, and a job run twice doesn't
+  if (!just) await ask(s, kind, `${runId.slice(-12)}-${n}`)
   if (n < chaseTimes) await next({ do: 'chase', line: lineId, n: n + 1, run: runId }, chaseMinutes * 60)
   return kind === 'partner' ? `${s.runBy} was asked again.` : `${s.runBy} was asked who is driving.`
 }
@@ -123,14 +127,14 @@ export async function chaseAgain(lineId: string, runId: string, n: number): Prom
 export async function chaseByHand(lineId: string, kind: ChaseKind, userId: string): Promise<string> {
   const ready = await chaseReady(lineId, kind, true)
   if (ready.nothing) throw createError({ statusCode: 409, statusMessage: ready.nothing })
-  if (kind === 'driver' && await driverOf(lineId)) throw createError({ statusCode: 409, statusMessage: 'The driver is known: it is on its way to the guest.' })
+  if (kind === 'driver' && await driverOf(lineId) && !await needsCar((await dayStop(lineId))!)) throw createError({ statusCode: 409, statusMessage: 'The driver is known: it is on its way to the guest.' })
   const { handMinutes } = await rulesNow(TRIP_DAY_RULES)
   const name = kind === 'partner' ? 'partner_chase' : 'driver_ask'
   const db = getAdminDB()
   // One at a time for a stop, so two people on duty at once send one
   const stamp = await db.transaction(async (tx) => {
     await tx.execute(sql`select id from booking_line where id = ${lineId}::uuid for update`)
-    const [last] = (await tx.execute(sql`select max(created_at) as at from message_log where kind = ${name} and line_id = ${lineId}::uuid and status in ('sending', 'sent', 'delivered', 'read', 'unclear', 'held')`)).rows as Array<{ at: string | Date | null }>
+    const [last] = (await tx.execute(sql`select max(created_at) as at from message_log where kind = ${name} and line_id = ${lineId}::uuid and subject not like '%:host:%' and status in ('sending', 'sent', 'delivered', 'read', 'unclear', 'held')`)).rows as Array<{ at: string | Date | null }>
     if (last?.at && Date.now() - new Date(last.at).getTime() < handMinutes * 60_000) throw createError({ statusCode: 409, statusMessage: `They were asked less than ${handMinutes} minutes ago. Ring them instead, or wait a little.` })
     return Math.floor(Date.now() / (handMinutes * 60_000))
   })
@@ -141,10 +145,35 @@ export async function chaseByHand(lineId: string, kind: ChaseKind, userId: strin
   return `${s.runBy} was asked again.`
 }
 
+/**
+ * A ride tomorrow with no car, and its owner was reminded: its host hears
+ * (#1123). One email to the host's own people; nothing where the host runs the
+ * ride, or was asked to ring because the owner has no login.
+ */
+export async function tellHostReady(lineId: string): Promise<Chase> {
+  const s = await dayStop(lineId)
+  if (!s || !isPickup(s) || s.onDate < accraDay()) return { will: '', nothing: 'This ride isn\'t going ahead.' }
+  if (s.own || !s.hasLogin) return { will: '', nothing: 'The host was asked already.' }
+  if (!await needsCar(s)) return { will: '', nothing: 'Its car is chosen.' }
+  return { will: `The host's own people are told by email that ${s.runBy} hasn't said which car is coming.` }
+}
+export async function tellHost(lineId: string, runId: string): Promise<string> {
+  const ready = await tellHostReady(lineId)
+  if (ready.nothing) return ready.nothing
+  const s = await withItsTime((await dayStop(lineId))!)
+  const r = receiptSettings()
+  const m = hostNoCarMessage({ lineId: s.lineId, code: s.code, label: s.label, onDate: s.onDate, startTime: s.startTime, units: s.units, unitLabel: s.unitLabel, surprise: s.surprise, brand: r.brand, hostSlug: s.hostSlug, base: r.base, partner: s.runBy, phone: s.phone })
+  const target: LogTarget & { bookingId: string } = { bookingId: s.bookingId, code: s.code, audience: 'staff', kind: 'driver_ask', subject: `${s.lineId}:host:${runId.slice(-12)}`, lineId: s.lineId }
+  const email = await emailOnce(target, async () => oneEmail(r, await ownerEmails(s.hostId), m, `host-no-car-${target.subject}`)())
+  if (email.tried) await trace({ action: 'tripdays.host_told', subject: { type: 'booking', id: s.code }, outcome: email.went ? 'success' : 'failure', facts: { line: s.lineId, partner: s.runById } })
+  if (email.tried && !email.went) throw createError({ statusCode: 409, statusMessage: `No email to the host went. Ring ${s.runBy}${s.phone ? ` on ${s.phone}` : ''}.` })
+  return 'The host was told.'
+}
+
 const CALL_FOR = { partner: 'stop_unconfirmed', driver: 'driver_missing' } as const satisfies Record<ChaseKind, CallKind>
 export async function callReady(lineId: string, kind: ChaseKind): Promise<Chase> {
   const about = { kind: CALL_FOR[kind], subject: `stop:${lineId}` }
-  if (!await stillNeeded(about)) return { will: '', nothing: kind === 'partner' ? 'It has been answered, or its time to answer has run out.' : 'The guest has the driver\'s details.' }
+  if (!await stillNeeded(about)) return { will: '', nothing: kind === 'partner' ? 'It has been answered, or its time to answer has run out.' : 'The driver is known.' }
   const { callMinutes, callRounds, chaseMinutes } = await rulesNow(TRIP_DAY_RULES)
   const s = await dayStop(lineId)
   if (kind === 'partner' && s && justAsked(s, chaseMinutes)) return { will: '', nothing: JUST_ASKED }

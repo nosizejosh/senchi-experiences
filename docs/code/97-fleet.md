@@ -2,7 +2,7 @@
 
 Decisions D527 and D528 (#1118), D529 (#1119) and D530 (#1120). The files are `fleet*` and `vehicle*` in `layers/catalogue/`; the tables are in `server/database/schema/fleet.ts`. Test plan: `docs/test-plans/rides.md`.
 
-**The rule:** nobody is sent a car that can't go today, and nobody outside reads its plate.
+**The rule:** nobody is sent a car that can't go today, and nobody outside reads its plate but the guest it is coming for, from two hours before ([98](98-ride-prices.md#which-car-is-coming), D533).
 
 ## Where things are
 
@@ -31,7 +31,7 @@ fleetCarsFor(product): same shape + seats = Max guests ◀──────┘
 ```
 
 - Quotes, holds and bookings don't know about cars: they read places, as for everything else. So whatever changes whether a car can go calls `syncFleetProducts()`; whatever writes a product's days does too, so a number typed there doesn't last, and a day is open or closed.
-- Two products that follow the same cars (a pick-up and a drop-off) each have all of them, as two products always have. One car for one trip is #1122.
+- Two products that follow the same cars (a pick-up and a drop-off) each have all of them, as two products always have. One car for one trip as it is sold is #1122; as it is sent, `ride_car` (98).
 - A new plate on a partner's car clears the yes on its papers, and 82Brands' answer names the plate the paper was read against (409 when it has changed).
 - `asked` holds a change that waits. `cleared_at` is 82Brands' yes, or for a host the moment it was added.
 - The price history is `setting_change` under `vehicle.price@<id>`, as a product's is (D326).

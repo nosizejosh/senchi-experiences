@@ -150,6 +150,7 @@ The same pages are the app's Help (`/admin/<organisation>/help`, `/lab/help`), e
 - [58 WhatsApp: the sender, the templates, partners' Yes and No, and chats](code/58-whatsapp.md)
 - [93 Come-back messages: who is due one, the first yes, and what stops one](code/93-come-back-messages.md)
 - [97 Cars for hire: a car's record, one way of pricing, its papers, and a ride's places from real cars](code/97-fleet.md)
+- [98 The price of a ride: a car's own price, the whole drive, fixed prices, and the fuel estimate](code/98-ride-prices.md)
 - [96 The Site chat: what it does on Josh's word, and the rules it holds the line on](code/96-site-chat.md)
 
 Files `code/00` to `code/14` come from NuxtLayersStarter. Where they mention billing, plans, Stripe, Polar or subscriptions they no longer apply; where they disagree with 15 to 17 or with `decisions.md`, those win.

@@ -120,6 +120,7 @@ export async function v1Availability(raw: unknown) {
     name: product.name,
     priceBasis: product.priceBasis,
     guestPricePesewas: product.guestPricePesewas,
+    tripPriced: product.tripPriced,
     minGuests: product.minGuests,
     maxGuests: product.maxGuests,
     minNights: product.minNights,
@@ -145,7 +146,9 @@ export async function v1Availability(raw: unknown) {
     ...(free ? { free } : {}),
     label: p.name,
     priceBasis: p.priceBasis as PriceBasis,
-    guestPricePesewas: p.guestPricePesewas,
+    // A ride priced by the trip costs what its places come to (#1121): this has none, so it names no price
+    guestPricePesewas: p.tripPriced ? null : p.guestPricePesewas,
+    ...(p.tripPriced ? { priceNote: 'The price is for where it goes: plan it on our site' } : {}),
     minGuests: p.minGuests,
     maxGuests: p.maxGuests,
     minNights: p.minNights,

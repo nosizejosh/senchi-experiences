@@ -16,6 +16,7 @@ import { atlasMeasure } from '../../../field/server/utils/atlas'
 import { guideInterestParts } from '../../../field/server/utils/guide'
 import { tipShareParts, tipVerdictParts } from '../../../field/server/utils/tipMeasure'
 import { triedAndSpent } from '../../../field/server/utils/scoutPayMeasure'
+import { ridesWithoutCar } from '../../../tripdays/server/utils/rideCars'
 import { driversWaiting } from '../../../tripdays/server/utils/tripDrivers'
 import { microUsdToPesewas } from '../../../concierge/shared/utils/concierge'
 import { runInUse } from '../../../concierge/server/lib/deskProof'
@@ -415,6 +416,11 @@ export async function driverDetailsBy(_: Ask): Promise<Worked[]> {
   const w = await driversWaiting()
   return [{ ...is('', 'count', w.today.length), top: w.today.length, bottom: w.pickups }, ...w.today.filter(x => !w.late.includes(x)).map(x => is(`stop:${x.lineId}`, 'count', 1)), ...w.late.map(x => is(`late:${x.lineId}`, 'count', 1)), ...w.early.map(x => is(`early:${x.lineId}`, 'count', 1))]
 }
+/** R27's other half, now: tomorrow's rides with no car chosen by an owner who keeps a list of them (#1123) */
+export async function rideCarsBy(_: Ask): Promise<Worked[]> {
+  const w = await ridesWithoutCar()
+  return [is('', 'count', w.length), ...w.map(s => is(`stop:${s.lineId}`, 'count', 1))]
+}
 /** R28, now: minutes to a person answering, the slowest of those we were told of today or that somebody took today, so one told at 23:50 and taken at 00:40 counts; and each nobody has answered yet, by itself, whatever day it is from (#1113). `count`: a number of minutes */
 export async function incidentFirstResponse(a: Ask): Promise<Worked[]> {
   const rows = await rowsOf<{ id: string, waiting: boolean, minutes: number }>(sql`
@@ -587,6 +593,7 @@ export const MEASURES: Record<string, { work: (a: Ask) => Promise<Worked[]>, now
   tip_bad_share: { work: tipBadShare },
   stops_confirmed_by: { work: stopsConfirmedBy, now: true },
   driver_details_by: { work: driverDetailsBy, now: true },
+  ride_cars_by: { work: rideCarsBy, now: true },
   incident_first_response: { work: incidentFirstResponse, now: true },
   review_asked: { work: reviewAsked },
   review_reply: { work: reviewReply, now: true },

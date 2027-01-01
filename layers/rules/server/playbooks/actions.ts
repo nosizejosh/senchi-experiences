@@ -3,7 +3,7 @@ import { approval, corporateAccount, organization, ruleRun } from '~~/server/dat
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { instantIsPaused, instantProducts, pauseInstant, resumeInstant } from '../../../catalogue/server/utils/instantPause'
 import { creditOf, setCreditTerms } from '../../../booking/server/utils/credit'
-import { callAbout, callReady, chaseNow, chaseReady, stopCalling, stopName } from '../../../tripdays/server/utils/chasers'
+import { callAbout, callReady, chaseNow, chaseReady, stopCalling, stopName, tellHost, tellHostReady } from '../../../tripdays/server/utils/chasers'
 import { callAboutIncident, incidentCallReady, incidentName, stopCallingAboutIncident } from '../../../tripdays/server/utils/incidentCalls'
 import { adsName, pauseAds, pauseAdsReady, resumeAds } from '../utils/channelCost'
 import { comeBackFirstWaits, comeBackReady, queueComeBacks, stopComeBacks } from '../../../messaging/server/utils/comeBackSend'
@@ -172,6 +172,15 @@ export const ACTIONS: Record<ActionKey, Action> = {
       return { title: `Driver for ${name}`, ...await chaseReady(idIn(subject, 'stop'), 'driver') }
     },
     act: run => chaseNow(idIn(run.subject, 'stop'), 'driver', run.id),
+    async undo() { return NO_MORE }
+  },
+  tell_host_car: {
+    label: 'Tell a host its ride has no car',
+    door: null,
+    async ready(subject, _p, name) {
+      return { title: `Tell the host: no car for ${name}`, ...await tellHostReady(idIn(subject, 'stop')) }
+    },
+    act: run => tellHost(idIn(run.subject, 'stop'), run.id),
     async undo() { return NO_MORE }
   },
   call_duty_partner: {
