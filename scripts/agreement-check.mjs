@@ -353,7 +353,7 @@ try {
     check(r.status === 200 && (await missing()).includes(fresh.deal) && !(await missing()).includes(paperless.deal), 'or needs one when its kind doesn\'t')
     check((await setOwn(fresh, null, { was: 'needed' })).status === 200 && !(await missing()).includes(fresh.deal), 'and goes by its kind again')
     const said = (await q(`SELECT coalesce(facts::text, '') || coalesce(change::text, '') AS t FROM activity_event WHERE subject_id = $1 AND action IN ('partner.update', 'partner.paper_copy_changed')`, [fresh.deal])).map(e => e.t)
-    check(said.some(t => t.includes(mine)) && said.some(t => t.includes('not_needed')) && !said.some(t => t.includes('agreement-check')), 'which copy and which answer are in the event log, no name or reason in it')
+    check(said.some(t => t.includes(mine)) && said.some(t => /copyNeeded/.test(t) && /"after": ?false/.test(t)) && !said.some(t => t.includes('agreement-check')), 'which copy and which answer are in the event log, no name or reason in it')
 
     console.log('== we sign')
     r = await admin('GET', `${API}/${a.id}`)
@@ -565,7 +565,10 @@ try {
       await q('UPDATE partnership SET agreement_file_id = NULL WHERE id = $1', [paper.deal])
       await tab.goto(`${H}/admin/82brands/system/agreements`, { waitUntil: 'networkidle' })
       check(await tab.getByRole('list', { name: 'Paper agreements with no copy' }).getByRole('link', { name: new RegExp(`${NAME} ${size}-paper`) }).count() === 1, `${size}: System → Agreements lists who needs one`)
-      await looksFine(tab, 'which ones need a copy', true)
+      await tab.getByRole('heading', { name: 'Paper agreements with no copy' }).scrollIntoViewIfNeeded()
+      await looksFine(tab, 'who has no copy')
+      await tab.getByRole('heading', { name: 'Paper agreements that need a copy' }).scrollIntoViewIfNeeded()
+      await looksFine(tab, 'which ones need a copy')
       for (const ctx of [office, scout, partner]) await ctx.close()
     }
     if (process.env.KEEP_SIGN) {

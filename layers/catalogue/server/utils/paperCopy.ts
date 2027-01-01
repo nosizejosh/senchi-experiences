@@ -21,6 +21,9 @@ export async function withoutCopy(deals: string[]): Promise<Set<string>> {
   return new Set(rows.filter(r => copyNeeded(r.own, r.kind, rules)).map(r => r.id))
 }
 
+/** As the event log shows it: yes, no, or nothing for its kind's answer */
+const yes = (own: string | null) => own === null ? null : own === 'needed'
+
 /** Saves the exception as a business rule (D267): under the agreement's lock, the value read still there, with a reason, in the history and the event log. The route asks who */
 export async function savePaperCopy(hostId: string, partnershipId: string, own: PaperCopyOwn | null, opts: { was: PaperCopyOwn | null, reason: string, userId: string }) {
   await getAdminDB().transaction(async (tx) => {
@@ -30,7 +33,7 @@ export async function savePaperCopy(hostId: string, partnershipId: string, own: 
     if (deal.own === own) throw createError({ statusCode: 400, statusMessage: 'Nothing changed.' })
     await tx.update(partnership).set({ paperCopy: own }).where(eq(partnership.id, partnershipId))
     await tx.insert(settingChange).values({ key: historyKey(partnershipId), before: { own: deal.own }, after: { own }, reason: opts.reason, changedBy: opts.userId })
-    await trace({ action: 'partner.paper_copy_changed', userId: opts.userId, subject: { type: 'partnership', id: partnershipId }, change: [{ field: 'paperCopy', before: deal.own, after: own }], words: { reason: opts.reason } }, tx)
+    await trace({ action: 'partner.paper_copy_changed', level: 'platform', userId: opts.userId, subject: { type: 'partnership', id: partnershipId }, change: [{ field: 'copyNeeded', before: yes(deal.own), after: yes(own) }], words: { reason: opts.reason } }, tx)
   })
 }
 
