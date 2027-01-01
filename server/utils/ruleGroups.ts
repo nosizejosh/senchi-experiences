@@ -1,4 +1,3 @@
-import type { RuleGroup, RuleValues } from '../../layers/shared/shared/utils/ruleSettings'
 import { ACTIVITY_ALERT_RULES, ACTIVITY_KEEP_RULES } from '../../layers/activity/shared/utils/activityRules'
 import { AROUND_HOST_RULES, AROUND_RULES } from '../../layers/around/shared/utils/aroundRules'
 import { BOOKING_RULES } from '../../layers/booking/shared/utils/bookingRules'
@@ -23,6 +22,7 @@ import { PARTNER_SCHEDULE_RULES } from '../../layers/catalogue/shared/utils/part
 import { PERCENT_RULES } from '../../layers/catalogue/shared/utils/percentRules'
 import { PLACE_RULES } from '../../layers/catalogue/shared/utils/placeRules'
 import { DAY_RULES, DECK_RULES, PICKUP_RULES, ROAD_RULES } from '../../layers/catalogue/shared/utils/plannerRules'
+import { RIDE_RULES } from '../../layers/catalogue/shared/utils/ridePriceRules'
 import { AI_DESK_RULES } from '../../layers/concierge/shared/utils/aiDeskRules'
 import { CONCIERGE_LIMIT_RULES } from '../../layers/concierge/shared/utils/conciergeRules'
 import { AGREEMENT_RULES } from '../../layers/field/shared/utils/agreementRules'
@@ -52,6 +52,7 @@ import { PLAYBOOK_RULES } from '../../layers/rules/server/playbooks/registry'
 import { CHANNEL_COST_RULES } from '../../layers/rules/shared/utils/channelCostRules'
 import { CONTROL_ROOM_RULES } from '../../layers/rules/shared/utils/controlRoom'
 import { CORRECTIVE_RULES } from '../../layers/rules/shared/utils/correctiveAction'
+import type { RuleGroup, RuleValues } from '../../layers/shared/shared/utils/ruleSettings'
 import { KEEP_RULES } from '../../layers/themes/shared/utils/keepOnPhone'
 import { HUNT_RULES } from '../../layers/trails/shared/utils/huntRules'
 import { HUNT_TICKET_RULES } from '../../layers/trails/shared/utils/huntTicketRules'
@@ -116,6 +117,7 @@ const GROUPS = [
   REMINDER_RULES,
   RETENTION_RULES,
   REVIEW_REPLY_RULES,
+  RIDE_RULES,
   ROAD_RULES,
   SALES_DESK_RULES,
   SCOUT_PAY_RULES,
