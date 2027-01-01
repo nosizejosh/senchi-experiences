@@ -123,6 +123,18 @@ export const stayOrderItem = pgTable('stay_order_item', {
   movedAt: timestamp('moved_at', { withTimezone: true }),
   /** The stay moved to days this isn't offered on (#793, D366): `cant` with reason `other`, and never the host's no */
   stayMovedAt: timestamp('stay_moved_at', { withTimezone: true }),
+  /**
+   * What still has to be said of its last change (#1155), written with the
+   * change itself and cleared once said: to the partner who was told to come
+   * (moved | stay_moved | off) and to the host's phones (moved | cancelled |
+   * stay_moved). A newer change takes the older one's place
+   */
+  tellPartner: text('tell_partner'),
+  tellHost: text('tell_host'),
+  /** When that change was made: which one a message is about */
+  changedAt: timestamp('changed_at', { withTimezone: true }),
+  /** When its partner would come, by what it last heard: the time before the first change still unsaid */
+  toldFor: timestamp('told_for', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().$onUpdate(() => new Date()).notNull()
 }, t => [
@@ -132,10 +144,12 @@ export const stayOrderItem = pgTable('stay_order_item', {
   foreignKey({ name: 'stay_order_item_product_same_org_fk', columns: [t.productId, t.organizationId], foreignColumns: [product.id, product.organizationId] }).onDelete('restrict'),
   index('stay_order_item_order_idx').on(t.orderId),
   index('stay_order_item_day_idx').on(t.organizationId, t.onDate),
+  index('stay_order_item_tell_idx').on(t.changedAt).where(sql`${t.tellPartner} is not null or ${t.tellHost} is not null`),
   check('stay_order_item_status_check', sql`${t.status} in ('waiting', 'new', 'seen', 'on_way', 'done', 'cant')`),
   check('stay_order_item_cant_check', sql`(${t.status} = 'cant') = (${t.cantReason} is not null) and (${t.cantReason} is null or ${t.cantReason} in ('cook', 'time', 'stock', 'other')) and (${t.refundId} is null or ${t.status} = 'cant')`),
   check('stay_order_item_guest_cancel_check', sql`${t.guestCancelledAt} is null or ${t.status} = 'cant'`),
   check('stay_order_item_stay_moved_check', sql`${t.stayMovedAt} is null or (${t.status} = 'cant' and ${t.guestCancelledAt} is null)`),
+  check('stay_order_item_tell_check', sql`coalesce(${t.tellPartner} in ('moved', 'stay_moved', 'off'), true) and coalesce(${t.tellHost} in ('moved', 'cancelled', 'stay_moved'), true) and ((${t.tellPartner} is null and ${t.tellHost} is null) or (${t.changedAt} is not null and ${t.toldFor} is not null))`),
   check('stay_order_item_money_check', sql`${t.amountPesewas} > 0 and ${t.unitPricePesewas} > 0 and ${t.units} > 0 and ${t.people} > 0`),
   check('stay_order_item_time_check', sql`${t.startTime} = '' or ${t.startTime} ~ '^[0-2][0-9]:[0-5][0-9]$'`)
 ])

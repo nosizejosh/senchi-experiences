@@ -10,7 +10,9 @@
  * - a group above 10 on any occasion asks for a quote, with nothing held;
  * - a quote not paid by its last day expires (the minute job), and can't be
  *   paid after it ran out; inside the balance window a quote is paid in full;
- * - only a request or a quote can be quoted.
+ * - only a request or a quote can be quoted;
+ * - paid, it takes its places on a departure: all of them while it stands, as
+ *   many as are left once it ran out, none that nobody else could buy (#1355).
  *
  * Usage: node scripts/quote-check.mjs http://localhost:3000
  * Needs NUXT_DATABASE_URL, a test NUXT_PAYSTACK_SECRET_KEY,
@@ -173,6 +175,45 @@ try {
   r = await signedOut('POST', `/api/host/senchi/bookings/${s.code}/quote`, { ...base, lines: v.lines.map(l => ({ product: l.product, amountPesewas: l.amountPesewas })), remove: [SLUG] })
   check(r.status === 401 || r.status === 403, `signed out can't change stops (got ${r.status})`)
 
+  console.log('== a paid quote takes its places on its departure (#1355, D525)')
+  const day = inDays(47)
+  const places = async date => (await db.query(`SELECT coalesce(sum(booked), 0)::int AS n FROM slot WHERE product_id = $1 AND on_date = $2`, [productId, date])).rows[0].n
+  const quoted = async (guests, date = day) => {
+    const b = (await book({ theme: 'anniversary-or-birthday', date, guests, stops: [SLUG] })).json
+    await quote(b, { lines: [{ product: SLUG, amountPesewas: guests * 14000, reason: 'Group price' }], validUntil: inDays(7) })
+    return b
+  }
+  const [big, late, tooLate, over] = [await quoted(25), await quoted(12), await quoted(11), await quoted(20)]
+  check(await places(day) === 0, `sent, a quote holds nothing (${await places(day)})`)
+  await payNow(big)
+  check((await view(big)).status !== 'quoted' && await places(day) === 25, `paid, its 25 people are on the 09:00 (${await places(day)} booked)`)
+  // 40 places, 25 taken: one that has run out needs the room. 12 fit in the 15 left; the next 11 don't fit in the 3 after them
+  const ranOut = async (b) => {
+    const c = await admin('POST', `/api/bookings/${b.code}/pay`, { token: b.token }, `10.71.0.${++ip}`)
+    await db.query(`UPDATE booking SET status = 'expired', quote_valid_until = current_date - 1 WHERE code = $1`, [b.code])
+    const id = paystack.state.nextId++
+    paystack.state.charges.set(c.json.reference, { amount: c.json.amountPesewas, status: 'success', id })
+    await notify(H, sk, 'charge.success', { id, reference: c.json.reference, amount: c.json.amountPesewas, currency: 'GHS', status: 'success' })
+    eventKeys.push(`charge.success:${id}`)
+    await handled(db, `charge.success:${id}`)
+    return id
+  }
+  await ranOut(late)
+  check((await view(late)).status !== 'expired' && await places(day) === 37, `paid after it ran out, 12 still fit (${(await view(late)).status}, ${await places(day)} booked)`)
+  const lateId = await ranOut(tooLate)
+  check((await view(tooLate)).status === 'expired' && await places(day) === 37 && paystack.state.refunds.some(y => String(y.transaction) === String(lateId)), `paid after it ran out, 11 don't: refunded, and nothing taken (${(await view(tooLate)).status}, ${await places(day)} booked)`)
+  await payNow(over)
+  check((await view(over)).status !== 'quoted' && await places(day) === 57, `a quote that stands is the host's yes: 20 more are counted, over the 40 (${await places(day)} booked)`)
+  r = await book({ theme: 'anniversary-or-birthday', date: day, guests: 2, stops: [SLUG] })
+  check(r.status === 409, `and nobody can buy a place on it any more (${r.status})`)
+  // A time the product had before keeps its slot, closed, while a booking names it
+  const other2 = inDays(48)
+  await db.query(`INSERT INTO slot (id, organization_id, product_id, on_date, start_time, capacity, closed) VALUES (gen_random_uuid(), $1, $2, $3, '07:00', 40, true)`, [host, productId, other2])
+  const moved = await quoted(15, other2)
+  await payNow(moved)
+  const on = (await db.query(`SELECT start_time, booked FROM slot WHERE product_id = $1 AND on_date = $2 ORDER BY 1`, [productId, other2])).rows.map(y => `${y.start_time} ${y.booked}`).join()
+  check(on === '07:00 0,09:00 15', `a time no longer run is left alone: they are on the one that is (${on})`)
+
   console.log('== a quote not paid by its last day expires (up to 75 s)')
   await db.query(`UPDATE booking SET quote_valid_until = current_date - 1 WHERE code = $1`, [w.code])
   r = await admin('POST', `/api/bookings/${w.code}/pay`, { token: w.token }, `10.72.0.${++ip}`)
@@ -189,6 +230,8 @@ catch (err) {
 finally {
   const ids = [...codes]
   if (ids.length) {
+    // The seeded stops' places go back too: a paid quote took them (#1355)
+    await db.query(`UPDATE slot s SET booked = greatest(0, s.booked - x.n) FROM (SELECT h.slot_id, sum(h.quantity)::int AS n FROM hold h JOIN booking b ON b.id = h.booking_id WHERE b.code = ANY($1) AND h.status = 'converted' GROUP BY 1) x WHERE s.id = x.slot_id`, [ids])
     await db.query(`DELETE FROM money_attention WHERE booking_code = ANY($1)`, [ids])
     await db.query(`DELETE FROM payment_refund WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])
     await db.query(`DELETE FROM payment WHERE booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [ids])

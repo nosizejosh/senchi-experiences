@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { cleanPlaces, namesSponsor, reportWords, SPONSOR_PLACES, sponsorOn, sponsorProblems, sponsorReport, tidySponsor, type SponsorInput } from '../../../layers/trails/shared/utils/sponsor'
+import { cleanPlaces, namesSponsor, reportWords, SPONSOR_PLACES, sponsorOn, sponsorProblems, sponsorReport, withClips, tidySponsor, type SponsorInput } from '../../../layers/trails/shared/utils/sponsor'
 import { SPONSOR_RULES } from '../../../layers/trails/shared/utils/sponsorRules'
 import { BRAND_START, brandProblems, tidyBrand } from '../../../layers/themes/shared/utils/hostBrand'
 
@@ -78,9 +78,16 @@ describe('the report counts, and nothing else', () => {
     expect(sponsorReport({ calledOff: false, treasures: 8, teams: teams.slice(0, 1), clips: 2 }, r)).toEqual(few)
     expect(sponsorReport({ calledOff: false, treasures: 8, teams: [{ players: 2, finds: 8 }], clips: 1 }, { ...r, reportFrom: 0 })).toEqual(few)
   })
-  it('clips nobody counts yet are said to be that, never 0', () => {
+  it('its clips are as they stand when it is read, and given only where the rest is (#1337)', () => {
+    const r1 = sponsorReport({ calledOff: false, treasures: 8, teams, clips: null }, r)
+    expect(withClips(r1, 7)).toEqual({ ...r1, clips: 7 })
+    expect(withClips(r1, null)!.clips).toBeNull()
+    for (const quiet of [sponsorReport({ calledOff: false, treasures: 8, teams: teams.slice(0, 1), clips: null }, r), sponsorReport({ calledOff: true, treasures: 8, teams, clips: null }, r)]) expect(withClips(quiet, 7)!.clips).toBeNull()
+    expect(withClips(null, 7)).toBeNull()
+  })
+  it('clips nobody counted are said to be that, never 0', () => {
     const words = reportWords('Sat 13 Mar', sponsorReport({ calledOff: false, treasures: 8, teams, clips: null }, r))
-    expect(words).toEqual(['The hunt you sponsored, Sat 13 Mar', 'Players: 10', 'Finished it: 4', 'Clips shared: not counted yet'])
+    expect(words).toEqual(['The hunt you sponsored, Sat 13 Mar', 'Players: 10', 'Finished it: 4', 'Clips shared: not counted'])
     expect(reportWords('d', sponsorReport({ calledOff: false, treasures: 8, teams, clips: 0 }, r)).at(-1)).toBe('Clips shared: 0')
   })
   it('a hunt called off has nothing to count', () => {

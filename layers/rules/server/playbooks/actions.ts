@@ -86,7 +86,9 @@ export const ACTIONS: Record<ActionKey, Action> = {
       if (await instantIsPaused(id)) return { title: `Keep ${name}'s instant booking paused`, will: 'It is paused already, from an earlier task. This keeps it paused when that one is undone.' }
       const stops = await instantProducts(id)
       if (!stops.length) return { title, will: '', nothing: 'None of its stops is booked at once: each asks the partner first.' }
-      return { title, stands: stops.map(s => s.id).sort(), will: `${list(stops.map(s => s.name))} ${stops.length === 1 ? 'is' : 'are'} sold on request: the partner says yes to each before it is confirmed. Bookings already made stay as they are.` }
+      const onSite = stops.filter(s => s.inStay !== 'only').map(s => s.name)
+      const inFlats = stops.filter(s => s.inStay !== 'no').map(s => s.name)
+      return { title, stands: stops.map(s => s.id).sort(), will: [onSite.length ? `${list(onSite)} ${onSite.length === 1 ? 'is' : 'are'} sold on request: the partner says yes to each before it is confirmed.` : '', inFlats.length ? `${list(inFlats)} ${inFlats.length === 1 ? 'comes' : 'come'} off the menu in the flats.` : '', 'Bookings and orders already made stay as they are.'].filter(Boolean).join(' ') }
     },
     async act(run) {
       return await pauseInstant(idIn(run.subject, 'partner')) ? 'Paused. New bookings ask the partner first.' : 'It was paused already.'

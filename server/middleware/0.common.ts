@@ -1,5 +1,5 @@
 import { traceContext } from '../../layers/activity/server/utils/traceContext'
-import { maskPath } from '../utils/keyedPaths'
+import { leftOutOfLog, maskPath } from '../utils/keyedPaths'
 
 export default defineEventHandler(async (event) => {
   const start = performance.now()
@@ -13,6 +13,7 @@ export default defineEventHandler(async (event) => {
     const method = req.method
     // Path only: query strings can carry emails or references (D27)
     const url = (req.url || '').split('?')[0]
+    if (leftOutOfLog(String(url), statusCode)) return
 
     const timestamp = new Date().toLocaleString('en-US', {
       year: 'numeric',

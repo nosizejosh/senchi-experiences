@@ -245,7 +245,7 @@ function tapWater(e: MouseEvent) {
       <button v-if="!talking" type="button" class="mt-3 inline-block text-sm font-bold text-theme-accent underline underline-offset-4" @click="talking = true">
         Tell me in your own words
       </button>
-      <TellMe v-else input-id="tell-me-here" class="mt-4" autofocus :exclude="t.slug" placeholder="What would make it right?" />
+      <TellMe v-else input-id="tell-me-here" class="mt-4" autofocus :exclude="t.slug" :together="withFriends" placeholder="What would make it right?" />
     </section>
   </article>
 </template>

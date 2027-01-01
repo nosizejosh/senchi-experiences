@@ -16,8 +16,8 @@ import { forPeople, stayWindow } from '../../shared/utils/inStay'
 import { IN_STAY_RULES } from '../../shared/utils/inStayRules'
 import { daysBetween } from '../../shared/utils/payouts'
 import { raiseAttention } from './attention'
-import { refundItem } from './inStayHost'
-import { offeredSlots, tellHostChange, tellPartnerMoved, tellPartnerRefused } from './inStayOrders'
+import { refundItem, tellNow } from './inStayHost'
+import { leaveToTell, offeredSlots } from './inStayOrders'
 import { readSlots } from './staySpace'
 import { BookingError } from './submitBooking'
 
@@ -61,7 +61,7 @@ export async function planOrders(b: typeof booking.$inferSelect, stops: LineRow[
     const to = addDaysIso(i.onDate, days)
     const w = stayWindow(moved, unitProduct, { date, nights: b.nights })
     // On the menu at that time, in time and open; how many places it has is counted here, since this booking's own don't stand in its way
-    const menu = w ? await offeredSlots(b.organizationId, { b, ...w, lineId: '' }, i.productSlug, 0, { date: to, time: i.startTime }, now) : { offered: false, scheduled: false }
+    const menu = w ? await offeredSlots(b.organizationId, { b, ...w, lineId: '' }, i.productSlug, 0, { date: to, time: i.startTime }, now, true) : { offered: false, scheduled: false }
     let fits = menu.offered
     if (fits && menu.scheduled) {
       const key = `${i.productId} ${to} ${i.startTime}`
@@ -96,11 +96,13 @@ export async function saveOrders(tx: Tx, plan: OrdersMove, now: Date) {
   for (const g of plan.going) {
     await tx.update(stayOrderItem).set({ onDate: g.to, status: 'new', statusAt: null, movedAt: now }).where(eq(stayOrderItem.id, g.item.id))
     await tx.update(bookingLine).set({ onDate: g.to }).where(eq(bookingLine.id, g.item.bookingLineId!))
+    await leaveToTell(tx, g.item.id, { partner: 'stay_moved', host: 'moved', was: g.item }, now)
   }
   if (plan.going.length) await tx.update(stayOrder).set({ lateToldAt: null }).where(inArray(stayOrder.id, plan.going.map(g => g.item.orderId)))
   for (const i of plan.off) {
     await tx.update(stayOrderItem).set({ status: 'cant', cantReason: 'other', statusAt: now, stayMovedAt: now }).where(eq(stayOrderItem.id, i.id))
     await tx.update(bookingLine).set({ status: 'declined' }).where(eq(bookingLine.id, i.bookingLineId!))
+    await leaveToTell(tx, i.id, { partner: 'off', host: 'stay_moved', was: i }, now)
   }
 }
 
@@ -135,14 +137,6 @@ export async function settleOrders(plan: OrdersMove, by: { organizationId: strin
     if (state === 'owed') await raiseAttention({ kind: 'refund_not_started', key: `in_stay_cant:${i.id}`, bookingCode: by.code, amountPesewas: i.amountPesewas, detail: `The stay moved to days "${i.label}" isn't offered on, so ${(i.amountPesewas / 100).toFixed(2)} cedis is owed back to the guest. An owner or admin of the host sends it from Today, with two-step sign-in.` })
     seen.add(state)
   }
-  const quietly = (p: Promise<unknown>) => p.catch(err => console.error('[in-stay] Could not tell about a moved stay:', String((err as Error).message).slice(0, 160)))
-  for (const i of plan.off) {
-    await quietly(tellHostChange(i.id, 'stay_moved', now))
-    await quietly(tellPartnerRefused(i.bookingLineId!, now))
-  }
-  for (const g of plan.going) {
-    await quietly(tellHostChange(g.item.id, 'moved', now))
-    await quietly(tellPartnerMoved(g.item.bookingLineId!, now, now, true))
-  }
+  for (const i of [...plan.off, ...plan.going.map(g => g.item)]) await tellNow(i.id, now)
   return !seen.size ? 'none' : seen.has('unclear') ? 'unclear' : seen.has('owed') ? 'owed' : 'sent'
 }

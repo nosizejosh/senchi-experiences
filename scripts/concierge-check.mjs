@@ -43,6 +43,7 @@ await readTheLog(db)
 const suffix = randomUUID().slice(0, 6)
 const STOP = `test-concierge-stop-${suffix}`
 const PHONE = '024 555 0193'
+const NAME = 'Kwabena Darkwah'
 const EMAIL = `concierge-${suffix}@example.test`
 const month = `${new Date().toISOString().slice(0, 7)}-01`
 
@@ -117,19 +118,20 @@ try {
   console.log('== a message: the engine\'s price, contact details never sent')
   r = await guest('POST', '/api/concierge/chat', { theme: 'lake-day-out', device, plan: plan(), message: 'x'.repeat(2001) }, '10.61.0.1')
   check(r.status === 400, `a message over 2,000 characters (the setting's top) is refused (got ${r.status})`)
-  r = await chat({ message: `Please price it for three of us. Call me on ${PHONE} or ${EMAIL}, my booking SNCH-AB12CD` })
+  r = await chat({ message: `I'm ${NAME}, it's my wife Xanthe's birthday. Please price it for three of us. Call me on ${PHONE} or ${EMAIL}, my booking SNCH-AB12CD` })
   const quote = await guest('POST', '/api/plan/quote', { theme: 'lake-day-out', date: inDays(32), guests: 3, stops: [STOP] }, '10.61.0.2')
   const total = quote.json?.totalPesewas
   check(quote.status === 200 && total === 90000, `the engine prices 3 × GH₵300 at GH₵900 (got ${quote.status} ${total})`)
   check(r.status === 200 && r.json?.reply === 'For three it comes to GH₵900.', `the reply carries the engine's total as the tool wrote it (got ${r.status} ${r.text.slice(0, 160)})`)
   check(r.json?.plan?.guests === 3 && r.json.plan.stops?.[0]?.product === STOP && r.json.plan.labels?.[STOP] === 'Concierge check boat', 'the plan change comes back for the planner, with the engine\'s names')
   check(typeof r.json?.conversation?.id === 'string' && typeof r.json.conversation.token === 'string' && r.json.turnsLeft === 19, 'a new conversation and its token, 19 messages left')
-  check(JSON.stringify(r.json?.removed?.slice().sort()) === JSON.stringify(['code', 'email', 'phone']), `the guest is told contact details were taken out (got ${JSON.stringify(r.json?.removed)})`)
+  check(JSON.stringify(r.json?.removed?.slice().sort()) === JSON.stringify(['code', 'email', 'name', 'phone']), `the guest is told contact details and names were taken out (got ${JSON.stringify(r.json?.removed)})`)
   const convo = r.json?.conversation
   if (convo?.id) made.add(convo.id)
   const allSent = seen.map(s => s.body).join('\n')
   check(seen.length === 2 && seen.every(s => s.path === '/v1/messages' && s.key === process.env.NUXT_CONCIERGE_API_KEY), `two model calls, to the stand-in, with the key (got ${seen.length})`)
   check(!allSent.includes('555 0193') && !allSent.includes('5550193') && !allSent.includes(EMAIL) && !allSent.includes('AB12CD'), 'no phone number, email or booking code reached the model')
+  check(!/Kwabena|Darkwah|Xanthe/i.test(allSent) && allSent.includes('I\'m [name removed], it\'s my wife [name removed]\'s birthday'), 'nor the guest\'s name or the one they gave for somebody else (#1201)')
   check(allSent.includes('[number removed]') && allSent.includes('[email removed]'), 'the model was told they were removed')
   check(allSent.includes('It is not on the water') && allSent.includes('Concierge check boat (' + STOP + ')'), 'the model got the instructions and the plan on screen, as the engine names it')
   check(allSent.includes('"payNow":"GH₵900"') || allSent.includes('GH₵900'), 'the tool answer gave the amount as GH₵, from the engine')
@@ -137,7 +139,12 @@ try {
   console.log('== the conversation goes on, by its token only')
   r = await chat({ conversation: { id: convo.id, token: 'x'.repeat(32) }, message: 'hello' })
   check(r.status === 404, `a wrong token is 404 (got ${r.status})`)
+  // As a conversation begun before names were taken out has it
+  await db.query(`UPDATE concierge_conversation SET messages = jsonb_set(messages, '{0,text}', to_jsonb('This is ${NAME}, for three'::text)) WHERE id = $1`, [convo.id])
+  const sentBefore = seen.length
   r = await chat({ conversation: convo, message: 'Can I talk to a person?' })
+  check(seen.length > sentBefore && !/Kwabena|Darkwah/.test(seen.slice(sentBefore).map(s => s.body).join()) && seen.at(-1).body.includes('This is [name removed], for three'), 'a name kept in an earlier message doesn\'t go either')
+  await db.query(`UPDATE concierge_conversation SET messages = jsonb_set(messages, '{0,text}', to_jsonb('I''m [name removed], [number removed]'::text)) WHERE id = $1`, [convo.id])
   check(r.status === 200 && r.json?.person === true && r.json.reply === 'A person can help: tap the button.' && !r.json.plan, `ask_a_person shows the WhatsApp button (got ${r.text.slice(0, 120)})`)
   check(!r.json?.conversation?.token, 'the token is given once only')
 
