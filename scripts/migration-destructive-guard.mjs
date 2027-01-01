@@ -25,7 +25,8 @@ export function inBranch(base, head) {
   const bad = []
   const statements = []
   for (const f of files) {
-    const hits = found(git('show', `${head}:${f}`))
+    // git shows a link as its target's name, not the SQL a database would run: refused
+    const hits = git('ls-tree', head, '--', f).startsWith('120000 ') ? ['a link, not SQL'] : found(git('show', `${head}:${f}`))
     if (hits.length) bad.push(f)
     statements.push(...hits)
   }

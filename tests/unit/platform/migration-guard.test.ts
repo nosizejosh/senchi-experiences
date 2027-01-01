@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -75,6 +75,12 @@ describe('migration guard (#347, D173)', () => {
     expect(refused.stdout).toContain('::error file=supabase/migrations/0003_c.sql::Destructive statement in supabase/migrations/0003_c.sql')
     expect(refused.stdout).not.toContain('0001_a')
     expect(run(base, bad, 'true').status).toBe(0)
+    // A link would be read as its target's name, not the SQL a database would run
+    symlinkSync('../../payload.txt', join(dir, 'supabase/migrations/0004_d.sql'))
+    const linked = commit({ 'payload.txt': 'DROP TABLE "x";\n' })
+    const link = run(bad, linked)
+    expect(link.status).toBe(1)
+    expect(link.stdout).toContain('Destructive statement in supabase/migrations/0004_d.sql')
     // A base it can't read fails, never passes
     expect(run('nothing-such', bad).status).not.toBe(0)
   })
