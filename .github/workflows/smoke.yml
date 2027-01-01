@@ -1628,6 +1628,15 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/atlas-leads-check.mjs http://localhost:3000
 
+      - name: The week's field reports sorted by the Supply desk, for a person to read (#1328, D540)
+        if: matrix.group == 'company'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== the week's field reports: off by default, no guest's or safety report to a model, groups beside the reports"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/field-week-check.mjs http://localhost:3000
+
       - name: The content queue uses only photos a guest allowed, says AI, and posts nothing (#1101, D512, D513)
         if: matrix.group == 'company'
         env:

@@ -19,6 +19,9 @@
  *   with a goodwill gets the rest; a refund Paystack refuses is a person's, never
  *   asked again, and holds up nobody's receipt; a gift card may be the last
  *   payment; once the booking ends the plan costs its full price again;
+ * - moved to a day whose price has no room for the place, given or promised:
+ *   staff are told first, nothing moves without their word for exactly that, and
+ *   the plan says a promised one is off (#1334);
  * - the event log has each once, and no name or number is in the server's log.
  *
  * Usage: SERVER_LOG=server.log node scripts/organiser-reward-check.mjs http://localhost:3000
@@ -53,6 +56,8 @@ const TAG = randomUUID().slice(0, 6)
 const PRICE = 40_000
 const RICH = { slug: `test-reward-rich-${TAG}`, net: 20_000 }
 const THIN = { slug: `test-reward-thin-${TAG}`, net: 38_000 }
+// Mid: GH₵320, so three people have room for half a place at GH₵400 and for none at GH₵375 (#1334)
+const MID = { slug: `test-reward-mid-${TAG}`, net: 32_000 }
 const NAMES = ['Zuberi', 'Ybette', 'Xolani', 'Wambui', 'Vusumuzi', 'Uzoma', 'Tendai', 'Sekai', 'Rutendo']
 let phone = 0
 const codes = new Set()
@@ -139,7 +144,7 @@ const owed = async g => Number((await one(`SELECT sum(units * unit_net_pesewas) 
 try {
   const deal = await one(`SELECT p.id, p.host_organization_id AS host, p.partner_organization_id AS partner FROM partnership p JOIN organization h ON h.id = p.host_organization_id JOIN organization o ON o.id = p.partner_organization_id WHERE h.slug = 'senchi' AND o.slug = 'dodi-world'`)
   if (!deal) throw new Error('Seed the catalogue first (senchi and dodi-world)')
-  for (const p of [RICH, THIN]) {
+  for (const p of [RICH, THIN, MID]) {
     const id = randomUUID()
     await db.query(`INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis, net_rate_pesewas, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on)
       VALUES ($1, $2, $3, $4, $5, 'experience', 'Reward check stop', 'per_person', $6, $7, 'instant', 'published', true, true, current_date)`, [id, deal.host, deal.partner, deal.id, p.slug, p.net, PRICE])
@@ -323,6 +328,60 @@ try {
   await db.query(`UPDATE booking SET status = 'expired' WHERE code = $1`, [c.booking])
   v = await view(c.code, c.tokens[0])
   check(v.total?.totalPesewas === 4 * PRICE, `once the booking ends the plan shows its full price again (${v.total?.totalPesewas})`)
+
+  console.log('== moved to a day with less in it for us (#1334)')
+  // GH₵400 each with GH₵320 the partner's: half a place fits. At GH₵375 each it doesn't: 3 × 375 - 200 is GH₵925, and GH₵960 and a fee of GH₵18.04 are owed
+  const price = n => db.query('UPDATE product SET guest_price_pesewas = $2 WHERE slug = $1', [MID.slug, n])
+  const box = (g, q = '') => call('GET', `/api/host/senchi/bookings/${g.booking}/move?date=${inDays(41)}${q}`)
+  const moves = (g, p, more = {}) => call('POST', `/api/host/senchi/bookings/${g.booking}/move`, { date: p.to, reason: 'Reward check', partnersAgreed: true, shares: Object.fromEntries(p.shares.map(s => [s.number, s.changePesewas])), ...more })
+  const byDeposit = async () => {
+    const x = await group(3, MID.slug)
+    await book(x)
+    await db.query(`UPDATE booking SET policy = policy || '{"splitPays":"deposit"}'::jsonb WHERE code = $1`, [x.booking])
+    await splitAll(x)
+    for (const i of [0, 1, 2]) await pays(x, i)
+    return x
+  }
+  await save({ people: 2, percent: 50 })
+  const k = await byDeposit()
+  await pays(k, 1)
+  await pays(k, 2)
+  b = await row(k)
+  check(b.reward === PRICE / 2 && b.status === 'confirmed' && b.total === 100_000, `half a place is off, and the organiser still has some to pay (${b.total}, ${b.status})`)
+  r = await box(k)
+  check(r.status === 200 && r.json.reward === null, `another day at the same price: nothing to say (${r.status} ${JSON.stringify(r.json?.reward)})`)
+  await price(37_500)
+  r = await box(k)
+  check(r.json?.reward?.kind === 'short' && r.json.reward.shortPesewas === 5_304 && r.json.reward.key === 'short:5304', `a day at GH₵375: staff are told it is GH₵53.04 under what is owed (${JSON.stringify(r.json?.reward)})`)
+  check((await box(k, '&keepPrice=true')).json?.reward === null, 'not if the price is kept')
+  const first = r.json
+  for (const [what, more] of [['without a word about it', {}], ['ticked for another amount', { reward: 'short:1' }]]) {
+    r = await moves(k, first, more)
+    check(r.status === 409 && r.json?.data?.reward === true && (await row(k)).total === 100_000, `${what}, nothing moves (${r.status} ${r.json?.statusMessage ?? ''})`)
+  }
+  r = await moves(k, first, { reward: first.reward.key })
+  b = await row(k)
+  const said = await one(`SELECT facts FROM activity_event WHERE action = 'booking.date_changed' AND subject_id = $1 ORDER BY at DESC LIMIT 1`, [k.booking])
+  check(r.status === 200 && b.total === 92_500 && b.reward === PRICE / 2, `ticked: it moves, and the place stays free (${r.status} ${r.json?.statusMessage ?? ''}, ${b.total}, ${b.reward})`)
+  check(said?.facts?.belowOwedPesewas === 5_304 && said.facts.reward === 'no_longer_fits', `and the booking's history has it (${JSON.stringify(said?.facts)})`)
+  await price(PRICE)
+  const q = await byDeposit()
+  check((await view(q.code, q.tokens[0])).reward?.state === 'counting', 'promised, nobody has paid a whole share: the plan counts')
+  await price(37_500)
+  r = await box(q)
+  check(r.json?.reward?.kind === 'lost' && r.json.reward.key === 'lost', `the same day would take the promise back: staff are told (${JSON.stringify(r.json?.reward)})`)
+  const second = r.json
+  r = await moves(q, second)
+  check(r.status === 409 && (await view(q.code, q.tokens[0])).reward?.state === 'counting', `without a person's word it stands (${r.status})`)
+  r = await moves(q, second, { reward: 'lost' })
+  v = await view(q.code, q.tokens[1])
+  check(r.status === 200 && v.reward?.state === 'moved' && !/pesewas/i.test(JSON.stringify(v.reward)), `ticked: it moves, and the plan says there is no longer a place, with no amount (${r.status} ${r.json?.statusMessage ?? ''}, ${JSON.stringify(v.reward)})`)
+  await pays(q, 1)
+  await pays(q, 2)
+  check((await row(q)).reward === 0, 'two have paid: no place, as the plan says')
+  await price(PRICE)
+  r = await call('GET', `/api/host/senchi/bookings/${q.booking}/move?date=${inDays(40)}`)
+  check(r.json?.reward === null, `and back to a day with room, there is nothing to tick (${JSON.stringify(r.json?.reward)})`)
 
   if (process.env.SERVER_LOG) {
     const log = readFileSync(process.env.SERVER_LOG, 'utf8')

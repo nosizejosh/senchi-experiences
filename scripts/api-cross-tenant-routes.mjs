@@ -75,6 +75,8 @@ export const COVERED = [
   'partner/[slug]/gate/index.get.ts',
   'partner/[slug]/gate/index.post.ts',
   'partner/[slug]/gate/landmark.post.ts',
+  'partner/[slug]/launch-kit/index.get.ts',
+  'partner/[slug]/launch-kit/picture.get.ts',
   'partner/[slug]/photo-sets/index.get.ts',
   'partner/[slug]/photo-sets/[line].get.ts',
   'partner/[slug]/photo-sets/[line]/items.post.ts',

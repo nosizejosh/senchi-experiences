@@ -49,7 +49,7 @@ The month comes from when the visit, call or booking happened (UTC). Refresh, th
 
 **Photos:** only the Supply desk can be shown one, for a partner's own papers, and only once you allow it on its card. Phone numbers, emails and codes are taken out of words before an AI sees them. Nothing can take them out of a photo, so the AI company sees the whole picture, names and addresses too. No guest's photo is ever shown to a desk.
 
-Guests and Help keep their switch, budget and settings in System → Concierge. The other five start **off**, with GH₵200 a month each by default and GH₵50 for Sales, paid from 82Brands profit. Sales works on the pipeline. Supply drafts a listing from a partner's words in [Packs to check](78-packs-to-check.md#a-draft-from-their-words), and reads what a licence or insurance paper is and its last day. No feature uses the other three yet: each arrives with its own.
+Guests and Help keep their switch, budget and settings in System → Concierge. The other five start **off**, with GH₵200 a month each by default and GH₵50 for Sales, paid from 82Brands profit. Sales works on the pipeline. Supply drafts a listing from a partner's words in [Packs to check](78-packs-to-check.md#a-draft-from-their-words), and reads what a licence or insurance paper is and its last day. It also reads pages you paste for the [atlas](77-atlas.md), and puts the week's reports [from the field](82-trip-days.md#from-the-field) in groups. No feature uses the other three yet: each arrives with its own.
 
 On each card:
 

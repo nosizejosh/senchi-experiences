@@ -111,6 +111,8 @@ const WORDS = new Set([
   'move', 'refund',
   // What went wrong on a trip, and whose doing it was (#1113): INCIDENT_KINDS, INCIDENT_FAULTS
   'medical', 'partner_no_show', 'vehicle_breakdown', 'weather', 'late_guest', 'complaint', 'partner', 'us', 'guest', 'nobody',
+  // The organiser's place on a day or after a change with less in it for us (#1334)
+  'no_longer_fits',
   // What needed a person (server/database/schema/alerts.ts)
   'notice_mismatch', 'payment_mismatch', 'refund_not_started', 'refund_failed', 'payment_refunded', 'payout_problem', 'notice_failed', 'reconciliation_problem', 'reconciliation_failed'
 ])
@@ -121,7 +123,7 @@ const FACTS: Record<string, FactKind[]> = {
   // States and times
   from: ['word', 'when'], to: ['word', 'when'], status: ['word'], was: ['word'], result: ['word'], outcome: ['word'], reason: ['word'], why: ['word'],
   // By what way, by whom (never who)
-  channel: ['word'], email: ['word'], sms: ['word'], whatsapp: ['word'], via: ['word'], through: ['word'], by: ['word'], kind: ['word'], when: ['word'], purpose: ['word'], method: ['word'], how: ['word'], split: ['word'], keptAs: ['word'],
+  channel: ['word'], email: ['word'], sms: ['word'], whatsapp: ['word'], via: ['word'], through: ['word'], by: ['word'], kind: ['word'], when: ['word'], purpose: ['word'], method: ['word'], how: ['word'], split: ['word'], keptAs: ['word'], reward: ['word'],
   // What it is about
   product: ['slug'], swap: ['slug'], partner: ['id'], host: ['id'], reference: ['reference'], invoice: ['reference'], booking: ['code'],
   // A person in the team, by id; their role

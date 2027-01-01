@@ -35,6 +35,7 @@ const VERSIONS: Record<string, string> = {
   'supply.listing@1': '37f93a3a74ab39944a51152da88257343c21d11b2452f07bd23c1ac3b939590a',
   'supply.paper@1': '44e947f3989cc9aa3a913e1fd5fa0081df698f60cbd081b496f774a0a4b7cf83',
   'supply.leads@1': '08c8b9873ed86dd69f7707ce39b58b2e7e925700358991b95d03657bba6abfa7',
+  'supply.reports@1': 'a1b5d93eaf0953641ccabcf7738118fad07a77464a20b5438162b11cdfe10fa2',
   'trip-days.desk@1': '3e7f9655658f6a698d0a961d6339dcc6e87eceeb4fadb0413375dd49ee346b83',
   'growth.desk@1': '296a1293240c2cfe77f509b485d9dbc689495e8d0a1ea649dbfacc315fb824f7',
   'growth.photo@1': 'c6c8f739e67e6504a20879ca968519cf9081658af20ca3ac17e0d9717e3ecddf',

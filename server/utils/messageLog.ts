@@ -157,6 +157,10 @@ async function numberFor (row: { bookingId: string | null, lineId: string | null
         : row.kind === 'tip_news'
         // Whoever sent the tip, unless their number was forgotten since (#1110)
         ? await db.execute(sql`select s.contact as phone from tip t join tip_spotter s on s.id = t.spotter_id where t.id = ${id}::uuid`)
+        : row.kind === 'tip_late'
+        // The same, while one of the tips it is about still waits: once they are answered, the answer goes instead (#1375)
+        ? await db.execute(sql`select s.contact as phone from tip f join tip_spotter s on s.id = f.spotter_id where f.id = ${id}::uuid
+            and exists (select 1 from tip t where t.spotter_id = f.spotter_id and t.verdict is null and t.asking is null and (t.received_at at time zone 'UTC')::date = (f.received_at at time zone 'UTC')::date)`)
         : row.kind.startsWith('plan_')
           ? await db.execute(sql`select phone from group_member where id::text = any(string_to_array(${row.subject}, ':')) and left_at is null union select phone from group_ask where id = ${id}::uuid`)
         : row.audience === 'partner'
@@ -191,7 +195,7 @@ export async function coverBySms (logId: string): Promise<string> {
     throw err
   }
   // Replied STOP since: nothing goes in place of a message that isn't about their booking (#715)
-  if (phone && (row.kind === 'occasion_open' || row.kind === 'tip_news') && await hasStopped(phone)) phone = null
+  if (phone && ['occasion_open', 'tip_news', 'tip_late'].includes(row.kind) && await hasStopped(phone)) phone = null
   const r = phone ? await sendSms(phone, gsmText(row.text), nameOf(row)) : { status: 'no_address' as const, error: 'The number changed, was removed or replied STOP' }
   await db.update(messageLog).set({ cover: r.status, ...(r.status === 'failed' ? {} : { coverText: null }) }).where(eq(messageLog.id, logId))
   await auditMessage({ bookingId: row.booking_id, code: row.code ?? '', audience: row.audience, kind: row.kind, subject: row.subject }, 'sms', r.status, r.error)

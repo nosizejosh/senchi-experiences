@@ -47,6 +47,7 @@ A phone keeps a send until it has an answer, and tries again. `POST …/pack/sen
 | `POST …/:id/draft` | the Supply desk's draft from the partner's words: `{ draft }`, or `{ why }` when there is none |
 | `POST …/:id/papers/:photoId/read` | the Supply desk's reading of a paper: `{ reading }`, or `{ why }` |
 | `PUT …/:id/papers/:photoId` | what a person says the paper is, and its last day |
+| `POST …/:id/papers/:photoId/record` | a confirmed paper becomes the partner's check: `{ seen }` |
 | `POST …/:id/product` | the draft product, with `photos` or none; or `productId` for one that is there already |
 | `POST …/:id/photos` | the pack's photos on a draft made before |
 
@@ -73,12 +74,18 @@ Seven columns on `field_photo`. `reading` is the desk's; `paper`, `expires_on`, 
 
 `readPaper()` (`server/utils/packReadingPapers.ts`), as `draftListing()` does, asks with nothing locked:
 
-1. `desk_may_read`: false unless the phone's app says it had the notice that lets an AI read a paper when it kept the photo (`told`, from `DO.photo()`, sent on by the page and by `sw.js`). An older app says nothing.
+1. `desk_may_read`: false unless the phone's app says it had the notice that lets an AI read a paper when it kept the photo (`told`, from `DO.photo()`, sent on by the page and by `sw.js`). An older app says nothing. `host_may_keep` (#1346) is the same for the copy a host keeps: `told` is 2 from an app whose notice says both, and 1 from one whose notice stopped at the AI.
 2. `askDesk()` with `supply.paper` and the photo in `outside`, and no tools ([72](72-ai-gateway.md)).
 3. `readPaperLines()` (`shared/utils/packReadingPapers.ts`) reads four labelled lines, and refuses anything else whole. The kind and the marks are from fixed lists; a mark counts with other words round it, and other words alone are refused. The day counts only when `paperDay()` reads the same one from the words the desk copied. A paper marked `two_dates`, `start_only` or `not_a_paper` has no day. Nothing else it wrote is kept.
 4. `paperLooks()` says what to mind, each time the page is read.
 
 `confirmPaper()` is the only thing that writes the kind and the day. It takes `seen`, when what the page showed was confirmed, and answers 409 `moved` when that isn't so any more. Both, and the card, need `papersKept` on. `papersOf()` is what the page reads; `papersHeld()` is the business's own copy.
+
+### A confirmed paper becomes the partner's check (#1346)
+
+D489 left this to be typed a second time on the partner's page. `recordPaper()` (`server/utils/verifyChecks.ts`) writes the `partner_check` ([D166](../decisions.md)) itself, for one paper at a time and only when somebody asks. The kind and the last day are the confirmed ones, `checked_on` is `tested_on`, and the document is a copy of the photo in the host's own store (`keepOrgFile()`, which Files' upload uses too). It looks under the pack's lock, copies with nothing locked, then looks again and writes the file's row, the check and the events together. When it can't, the copy is taken away again.
+
+`paperCheck()` (pure) says whether one can be: a last day that hasn't gone, a yes to the checklist's `papers`, a kind that question is about (the licence and the insurance; a roadworthy or a hygiene certificate is recorded on the partner's page by whoever saw it), and `host_may_keep`, since the host's owners and admins can open what is in its Files. One of the same kind with the same last day is that check already, whoever recorded it, so nothing of ours has to remember which paper became which. Which host and partner is the product's agreement (`checksHome()`), and a product without one has none. Clearing the business takes the scout's photo; the copy in the host's Files is the host's record of its partner, as every check's is.
 
 ## The pack's photos on its draft (#1266, D490)
 
@@ -101,7 +108,7 @@ Nothing here tells anyone. `failedTests()` (`layers/rules`) reads `failed_at = '
 
 ## What happened
 
-`prospect.listing_drafted`, `.paper_read` and `.paper_confirmed` (which photo), `.photos_listed` (how many), `.call_tried`, `.call_passed`, `.test_booked`, `.test_passed`, `.sent_back` (`from`, how many points), `.fee_earned`, `.listed`. Ids and days; never a note.
+`prospect.listing_drafted`, `.paper_read`, `.paper_confirmed` and `.paper_recorded` (which photo), `.photos_listed` (how many), `.call_tried`, `.call_passed`, `.test_booked`, `.test_passed`, `.sent_back` (`from`, how many points), `.fee_earned`, `.listed`. Ids and days; never a note.
 
 ## Checks
 
