@@ -49,7 +49,7 @@ export async function scoutPayOffice() {
         ...p, waitingPesewas: Number(s.waiting), onListPesewas: Number(s.listed), paidPesewas: Number(s.paid),
         /** Fees taken back, ever */
         takenBack: Number(s.back), more: Number(s.n) > LINES_SHOWN,
-        lines: newest.get(p.id)!.map(l => ({ ...l, /** Until when this fee can be taken back; null when it can't be */ until: l.kind === 'partner' && !l.takenBack && clawBackUntil(l.onDate, rules.clawBackDays) >= today ? clawBackUntil(l.onDate, rules.clawBackDays) : null }))
+        lines: newest.get(p.id)!.map(l => ({ ...l, /** Until when this fee can be taken back; null when it can't be */ until: l.kind === 'partner' && !l.takenBack && clawBackUntil(l.onDate, rules.clawBackDays) >= today ? clawBackUntil(l.onDate, rules.clawBackDays) : null, /** A fee taken back that can be undone: on no payout, or on one still to pay (#1332) */ undo: l.kind === 'claw_back' && (!l.payoutStatus || ['owed', 'failed'].includes(l.payoutStatus)) }))
       }
     })
   }

@@ -48,6 +48,15 @@ async function take() {
   const { line } = taking.value!
   if (await send(() => $fetch(`/api/admin/scout-pay/lines/${line.id}/take-back`, { method: 'POST', body: { why: why.value, expectPesewas: line.amountPesewas, note: note.value.trim() || null, confirm: true } }), 'Fee taken back')) taking.value = null
 }
+const undoing = ref<{ person: Person, line: Line } | null>(null)
+const reason = ref('')
+function startUndo(person: Person, line: Line) {
+  reason.value = ''
+  undoing.value = { person, line }
+}
+async function undo() {
+  if (await send(() => $fetch(`/api/admin/scout-pay/lines/${undoing.value!.line.id}/undo`, { method: 'POST', body: { reason: reason.value.trim(), confirm: true } }), 'Undone: the fee stands')) undoing.value = null
+}
 const whyItems = Object.entries(CLAW_BACK_WHY).map(([value, label]) => ({ value: value as ClawBackWhy, label }))
 
 const paying = ref<Person | null>(null)
@@ -90,7 +99,7 @@ async function saveAccount() {
             <span class="min-w-0"><span class="block break-words text-highlighted" :class="{ 'line-through': l.takenBack }">{{ l.words }}</span><span class="block text-sm text-muted">{{ day(l.onDate) }}<template v-if="l.bookingCode"> · {{ l.bookingCode }}</template></span></span>
             <span class="text-sm text-muted">{{ at(l) }}</span>
             <span class="tabular-nums sm:text-right" :class="l.amountPesewas < 0 ? 'text-error' : 'text-highlighted'">{{ l.amountPesewas < 0 ? `−${staffCedis(-l.amountPesewas)}` : staffCedis(l.amountPesewas) }}</span>
-            <span class="sm:text-right"><UButton v-if="l.until" label="Take back" :aria-label="`Take back: ${l.words}`" size="sm" color="error" variant="outline" @click="startTake(p, l)" /></span>
+            <span class="sm:text-right"><UButton v-if="l.until" label="Take back" :aria-label="`Take back: ${l.words}`" size="sm" color="error" variant="outline" @click="startTake(p, l)" /><UButton v-else-if="l.undo" label="Undo" :aria-label="`Undo: ${l.words}`" size="sm" color="neutral" variant="outline" @click="startUndo(p, l)" /></span>
           </li>
         </ul>
         <p v-if="p.more" class="mt-3 text-sm text-muted">Older lines are on their monthly statements, below.</p>
@@ -107,7 +116,7 @@ async function saveAccount() {
     <UModal :open="!!taking" title="Take this fee back?" :description="taking ? `${taking.person.name}: ${taking.line.words}, ${staffCedis(taking.line.amountPesewas)}` : ''" @update:open="v => { if (!v) taking = null }">
       <template #body>
         <div class="space-y-4">
-          <p class="text-sm">It comes off their next payout. This can't be undone.</p>
+          <p class="text-sm">It comes off their next payout. You can undo it until that payout is sent or paid.</p>
           <UFormField label="Why" name="why"><URadioGroup v-model="why" :items="whyItems" /></UFormField>
           <UFormField label="Note" name="note" help="Kept in the activity log, for sys-admins only."><UInput v-model="note" autocomplete="off" maxlength="300" class="w-full" /></UFormField>
         </div>
@@ -116,6 +125,21 @@ async function saveAccount() {
         <div class="flex w-full justify-end gap-2">
           <UButton label="Not now" color="neutral" variant="ghost" @click="taking = null" />
           <UButton label="Take it back" color="error" :disabled="!why" :loading="busy" @click="take" />
+        </div>
+      </template>
+    </UModal>
+
+    <UModal :open="!!undoing" title="Undo this?" :description="undoing ? `${undoing.person.name}: ${undoing.line.words}, ${staffCedis(-undoing.line.amountPesewas)}` : ''" @update:open="v => { if (!v) undoing = null }">
+      <template #body>
+        <div class="space-y-4">
+          <p class="text-sm">The fee stands again, and the scout is owed it. You can still take it back within its days.</p>
+          <UFormField label="Why" name="reason" help="Kept in the activity log, for sys-admins only."><UInput v-model="reason" autocomplete="off" maxlength="300" class="w-full" /></UFormField>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton label="Not now" color="neutral" variant="ghost" @click="undoing = null" />
+          <UButton label="Undo it" :disabled="reason.trim().length < 3" :loading="busy" @click="undo" />
         </div>
       </template>
     </UModal>

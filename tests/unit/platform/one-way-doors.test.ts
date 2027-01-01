@@ -868,7 +868,7 @@ describe('scouts\' pay (#1107, D503): money only a sys-admin moves', () => {
   })
 
   it('is changed only by a sys-admin with two-step sign-in, asked first', () => {
-    for (const f of ['lines/[id]/take-back.post.ts', 'people/[id].put.ts']) expect(at(`layers/field/server/api/admin/scout-pay/${f}`).split('defineEventHandler(async (event) => {\n')[1]!.split('\n')[0], f).toBe('  const me = await requireMoneyAdmin(event)')
+    for (const f of ['lines/[id]/take-back.post.ts', 'lines/[id]/undo.post.ts', 'people/[id].put.ts']) expect(at(`layers/field/server/api/admin/scout-pay/${f}`).split('defineEventHandler(async (event) => {\n')[1]!.split('\n')[0], f).toBe('  const me = await requireMoneyAdmin(event)')
     expect(at('layers/field/server/api/admin/scout-pay/index.get.ts').split('defineEventHandler(async (event) => {\n')[1]!.split('\n')[0]).toBe('  await requireSysAdmin(event)')
   })
 
@@ -888,6 +888,16 @@ describe('scouts\' pay (#1107, D503): money only a sys-admin moves', () => {
     expect(at('layers/field/server/utils/scoutPayChange.ts')).toMatch(/transaction\(async \(tx\) => \{[\s\S]{0,160}await lockPayoutList\(tx\)[\s\S]*inArray\(payout\.status, \['owed', 'failed'\]\), gte\(payout\.amountPesewas, fee\.amountPesewas\)\)\)[\s\S]{0,120}\.for\('update'\)/)
     expect(pay).toContain('hashtext(\'payouts.build\')')
     expect(list).toContain('hashtext(\'payouts.build\')')
+  })
+
+  it('undoes a fee taken back only before its payout is sent or paid, and never beside another for the same business (#1332, D537)', () => {
+    const undo = at('layers/field/server/utils/scoutPayChange.ts').split('export async function undoTakeBack(')[1]!.split('\n}\n')[0]!
+    // The list's lock, the line, then its payout's row as it is now: refused, or the line goes and the payout is worked out again
+    expect(undo).toMatch(/await lockPayoutList\(tx\)[\s\S]*back\.kind !== 'claw_back'\) throw[\s\S]*from\(payout\)[^\n]*\.for\('update'\)[^\n]*\n {4}if \(on && !\['owed', 'failed'\]\.includes\(on\.status\)\) throw[\s\S]*await lockFees\(tx, [^\n]*\n {4}if \(await earnedSince\([^\n]*\) throw[\s\S]*tx\.delete\(scoutPayLine\)\.where\(eq\(scoutPayLine\.id, back\.id\)\)[\s\S]*putScoutPayOn\(tx, on\.id, \[\]\)\n {6}await rewithholdAffiliate\(/)
+    // Earning one takes the same lock, so neither sees the other half done
+    expect(at('layers/field/server/utils/verify.ts')).toMatch(/async function earnFee\([^\n]*\n[^\n]*\n {2}await lockFees\(tx, orgId\)/)
+    // Nothing else takes a line away
+    expect(serverFiles().filter(f => /delete\(scoutPayLine\)|delete from scout_pay_line/i.test(f.text)).map(f => f.file)).toEqual([expect.stringContaining('utils/scoutPayChange.ts')])
   })
 
   it('the docs guard labels it', () => {
