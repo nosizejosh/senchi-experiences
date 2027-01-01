@@ -13,6 +13,8 @@
  * - a secret in any of the branch's commits, and new code patterns or flawed
  *   dependencies to look at (#1115, scripts/security-scan.mjs);
  * - the docs guard, on the pull request's own description;
+ * - the migration guard's search for destructive statements (#1376 was marked
+ *   ready and went red on a word in its migration);
  * - a trial merge with its base and with every other open pull request
  *   (#897, #913 and #955 clashed, seen only after CI had run on each).
  *
@@ -28,6 +30,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { stripVTControlCharacters } from 'node:util'
+import { inBranch, verdict } from './migration-destructive-guard.mjs'
 import { readyLines, scan } from './security-scan.mjs'
 
 const MIGRATIONS = 'supabase/migrations'
@@ -122,7 +125,7 @@ async function main(number) {
     for (const m of ok ? [] : more) console.log(`     ${m}`)
   }
 
-  console.log('The whole unit suite, lint, types, db:generate, the security scans, the docs guard and the trial merges. A few minutes.')
+  console.log('The whole unit suite, lint, types, db:generate, the migration guard\'s search, the security scans, the docs guard and the trial merges. A few minutes.')
   const t = run('npm', ['run', 'test:run'], { env })
   const { totals, failed } = testLines(t.out)
   note(t.status === 0, `\`npm run test:run\`: ${totals.join(', ') || 'no totals: it didn\'t run'}`, failed)
@@ -143,6 +146,9 @@ async function main(number) {
   const none = g.status === 0 && !written && /No schema changes/.test(g.out)
   const behind = none ? '' : behindNewest(git('diff', '--name-only', '--diff-filter=A', `origin/${base}...HEAD`, '--', MIGRATIONS).split('\n'), git('ls-tree', '--name-only', `origin/${base}`, `${MIGRATIONS}/`).split('\n'))
   note(none, `\`npm run db:generate\`: ${none ? 'No schema changes' : behind || 'the schema and the newest snapshot differ (undone again here)'}`, none ? [] : [...written.split('\n').filter(Boolean), ...g.out.trim().split(/\r?\n/).slice(-8)])
+
+  const destructive = verdict(inBranch(`origin/${base}`, 'HEAD'), pr.labels.some(x => x.name === 'destructive-migration-approved'))
+  note(destructive.ok, destructive.line, destructive.more)
 
   for (const { ok, line, more } of readyLines(scan({ since: `origin/${base}` }))) note(ok, line, more)
 
