@@ -12,4 +12,4 @@
 - **Not here:** an approved owner's cars are in no ride search yet, and guests can't book one by itself. That is #1121, which prices a trip from each car (D528); until then the approval and the manual say so, and the rule on partners without work (R21) doesn't count car owners.
 - **Changed from the design board and the issue:** finishing later is by signing in, not by a link, because the page holds papers; where we pay them is added after the yes, in Your money, as every partner does (#67); the agreement is signed after we ring them, with no promise of how; and we don't ask whether they drive themselves, since each car says whether it comes with a driver.
 - **Replaces:** nothing; adds to D291 and D292.
-- **Migration:** 0180, `org_application.home_area` and `reach`.
+- **Migration:** 0181, `org_application.home_area` and `reach`.

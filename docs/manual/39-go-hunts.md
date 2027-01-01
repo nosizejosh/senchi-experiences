@@ -24,6 +24,7 @@ Only 82Brands' admins can open one for now, in **System → Hunts**.
 - The group finds the hunt on their plan's page. Each person picks a team and says yes to four safety lines. The hunt starts for everyone at the same second.
 - Each team waits between finds, 10 minutes by default, so running gains nothing.
 - The players see the marshals' names, where not to go and who stands at the road, and can call every marshal, until it ends.
+- Once a team has found something, and again at the end, its players can **film a clip** and share it from their own phones. We get a number of clips shared and nothing else.
 - **Call the marshals, then Call it off,** if you need to: rain, dusk, someone hurt. Phones with the hunt open show it within 15 seconds, with your reason; a phone in a pocket shows nothing. Don't name anyone in the reason. It can't be started again, but the plan can have a new one.
 
 ## Sell a public hunt by the ticket
@@ -40,7 +41,7 @@ A hunt moves once. The ticket keeps its price. If the new day doesn't suit someo
 
 **Call it off** refunds everyone in full, before it starts. Your reason is in the message they get, so don't name anyone.
 
-While a hunt is on sale, its product's days, times and way of being sold can't change in Catalogue. To stop selling, close the day there; whoever has a ticket keeps it. A big group's quote takes no places, so look at how many have tickets before you price one.
+While a hunt is on sale, its product's days, times and way of being sold can't change in Catalogue. To stop selling, close the day there; whoever has a ticket keeps it. A big group's quote takes its places once it is paid. Look at how many have tickets before you price one: if it no longer fits by then, its money goes back in full and the booking ends.
 
 **For a person to do:** a booking with other stops in it, one on a company's credit, or one the site couldn't move or refund, is listed there and in **System → Payments**, card 8. Do it on the booking and tell the guest yourself.
 
@@ -70,7 +71,11 @@ Every ticket has a place on a team from then. Friends from one booking are toget
 
 Its name is never on a receipt, a booking or a message. A hunt whose product has the sponsor's name in it is refused: rename the product first.
 
-A few minutes after the hunt ends its **report** is there to copy: how many played, how many finished, and clips shared (not counted yet). With fewer than 5 players, by default, it gives no numbers, and if only one or two finished, or didn't, it leaves that number out. Never send a sponsor a list of who came.
+**Its invoice:** tap **Who to bill** on the sponsor and give its registered name, then **Raise its invoice** on the hunt. It is for the amount agreed, with any taxes inside it, and has the next SPN number. It isn't sent: open its number to download it, and send it yourself. A wrong one can be voided and raised again, paid or not. Tap **The money arrived** when you see the transfer, and the invoice says paid. A hunt that was called off can't be billed: void its invoice if it has one.
+
+**Sponsors' money by month** adds up what was agreed, invoiced and arrived. **Copy for a sheet** takes it to Finance: Reports doesn't have it, since those are each host's.
+
+A few minutes after the hunt ends its **report** is there to copy: how many played, how many finished, and how many clips were shared, which goes up as people share them afterwards (a hunt from before this was counted says "not counted"). With fewer than 5 players, by default, it gives no numbers, and if only one or two finished, or didn't, it leaves that number out. Never send a sponsor a list of who came.
 
 ## What it won't let you do
 

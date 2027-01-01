@@ -167,7 +167,7 @@ Tests for a hunt between one group's teams (#934, D383, D386). Expected results 
 2. Tap **The money arrived** and give today and a reference.
 3. After that hunt has ended (D1), look again a few minutes later.
 
-**Expected:** 1: "With thanks to Hill Road Mall" is on every card, and not on the list of where they go. The hunt's page, its lobby and its result don't name it. 2: "GH₵500.00 agreed, arrived" and the day; **Take it off** is gone. 3: with 2 players, "Too few people played to give numbers without saying who they were." With 5 or more: how many played, how many finished ("not given" when only one or two did, or didn't), and "Clips shared: not counted yet".
+**Expected:** 1: "With thanks to Hill Road Mall" is on every card, and not on the list of where they go. The hunt's page, its lobby and its result don't name it. 2: "GH₵500.00 agreed, arrived" and the day; **Take it off** is gone. 3: with 2 players, "Too few people played to give numbers without saying who they were." With 5 or more: how many played, how many finished ("not given" when only one or two did, or didn't), and "Clips shared:" and a number.
 
 ## H. Ticket holders play
 
@@ -237,3 +237,58 @@ Start with F2's hunt: least 4, most 6, its second day a week later, its product 
 2. Tap **They keep their ticket**. Open the booking again, and **System → Payments**, card 8.
 
 **Expected:** 1: the hunt names the booking: it "asked for their money back: cancel the booking." 2: the line goes and the number paid goes up by its tickets; the booking says "It moved to" with **Get my money back** again, and the item is gone from card 8.
+
+## I. A group's quote for a public hunt
+
+### I1. It takes its places · 6 min · sysadmin
+**Steps:**
+1. Put a hunt on sale as in F1 with the most at 20, and its product on sale. As a guest ask to book it for 12, and as another guest for 11. Price both in **Bookings**.
+2. Pay the quote for 12. Look at the hunt under **By the ticket**, then try to book 9 tickets on its page.
+3. Pay the quote for 11.
+
+**Expected:** 2: "12 paid, 0 paying now", and 9 more can't be booked; 8 can. 3: the payment goes through, then the booking ends and all of it is refunded, since 23 would pass the 20. The hunt still says 12 paid.
+
+## J. A clip in a hunt
+
+Needs a hunt that is on, as in C1, on a phone with a camera.
+
+### J1. Film, and share it · 5 min · guest
+**Steps:**
+1. Open the hunt before your team has found anything, then find the first card and go back to the hunt.
+2. Under what you found, tap **Film a clip** and allow the camera. Record about 5 seconds and stop.
+3. Tap **Share it**, then close the share sheet. Tap it again and send it to yourself. Play it.
+4. Close the clip, then the camera.
+
+**Expected:** 1: nothing about filming until there is a flag, then "Film where you found it". 2: the picture is straight away from the back camera; the count runs "1 of 20 seconds" and on. Then "Your clip", its length, "no sound", "Anyone else in it?", and "When you share it I add one to this hunt's count of clips. I never get the clip, or who shared it." There is no **Add to our album**. 3: what you sent plays, with the hunt's title, your team, the day and the site's name along the bottom. 4: you are back at the hunt, at the same button, and the camera's light is off.
+
+### J2. No camera · 2 min · guest
+**Steps:**
+1. Tap **Film a clip** and refuse the camera.
+
+**Expected:** "I can't use your camera. Allow it for this site in your phone's settings, then try again." and **Try again**. The hunt goes on as before.
+
+### J3. What the sponsor is told · 3 min · sysadmin
+**Steps:**
+1. After J1's hunt ends, with a sponsor on it and 5 players or more, read its report. Share another clip from the result, and look again.
+
+**Expected:** "Clips shared:" and how many were sent; one more after the second. With under 5 players there is no number at all.
+
+## K. A sponsor's invoice
+
+Start with a sponsor on a hunt for GH₵5,000, its money not arrived (G2, step 1).
+
+### K1. Raise it, and void it · 6 min · sysadmin
+**Steps:**
+1. In **System → Hunts → Sponsors** look at the sponsored hunt. Tap **Who to bill** on the sponsor and give `Hill Road Mall Ltd`, an address and the TIN `C0012345678`.
+2. Tap **Raise its invoice**, give `PO 12`, and raise it. Open its number.
+3. Tap **Void the invoice** with a reason, open the same number again, and raise another.
+
+**Expected:** 1: "To raise its invoice, say who to bill, above." until you do; then **Raise its invoice** is there. 2: a PDF, `Invoice SPN-2027-0001` or the next number, to Hill Road Mall Ltd with its TIN and PO 12, "Sponsorship of a treasure hunt on" the day, 5,000.00, and "Due by bank transfer". The hunt's title isn't on it. **Take it off** is gone. 3: the first says VOID and why; the second has the next number.
+
+### K2. Its money, by month · 4 min · sysadmin
+**Steps:**
+1. Tap **The money arrived** and give today and a reference. Open the second invoice again.
+2. Look at **Sponsors' money by month**, tap **Copy for a sheet** and paste it into one.
+3. Look at **System → Rules**, R4, the next morning.
+
+**Expected:** 1: "Paid" and the day. 2: this month has GH₵5,000.00 invoiced once and arrived, and nothing **not invoiced**; the paste is six columns. 3: both of R4's figures are up by the amount, less its taxes.

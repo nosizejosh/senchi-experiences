@@ -82,6 +82,9 @@ export function useHunt (code: string) {
     await look(true)
   }
 
+  /** A clip of theirs was shared: one more on the hunt's count, with no body at all. Lost with no signal, and never tried again */
+  const sharedClip = () => { $fetch(`/api/hunts/${code}/clip`, { method: 'POST', headers: headers() }).catch(() => {}) }
+
   let tick: ReturnType<typeof setInterval> | undefined
   let poll: ReturnType<typeof setInterval> | undefined
   const onVisible = () => { if (document.visibilityState === 'visible') look() }
@@ -101,5 +104,5 @@ export function useHunt (code: string) {
     clearInterval(poll)
     document.removeEventListener('visibilitychange', onVisible)
   })
-  return { view, entry, why, now, act, join, look }
+  return { view, entry, why, now, act, join, look, sharedClip }
 }

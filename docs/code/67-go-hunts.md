@@ -62,7 +62,7 @@ Decisions [D383](../decisions/D383-go-hunts-rounds-or-a-town-with-two-views.md) 
 - **The day closes with a closed date, and keeps its start time.** A product with no start times is on request for every day (`availabilityOn()`): taking the time away opened it to everyone.
 - **The booking says whether it was done.** Each row is looked at again before it is acted on: already cancelled by us, or already on the second day, and it is only written down and told.
 - **A row ends** as `done` or `raised`. It is `raised` only when the item is in `money_attention`, since `raiseAttention()` never says it failed. `finish()` waits for every row.
-- **Tickets are counted from booking lines** in a booking that is paid for, so a deposit counts, and so does a group's quote, which has no hold. Holds only say who is paying now.
+- **Tickets are counted from booking lines** in a booking that is paid for, so a deposit counts, and so does a group's quote, which took no places before #1355. Holds only say who is paying now.
 - **The rest of the app asks `huntTicketGuard.ts`** before it changes a product's days, times, name or way of being sold, and `cancelBooking()` asks it whether all of it was promised back. A new route that writes `schedule_rule`, `schedule_exception` or `product` asks too.
 - The switch stops new ones. One on sale is decided, on or off.
 
@@ -122,3 +122,29 @@ Checks: `tests/unit/trails/hunt-ticket.test.ts`, `sponsor.test.ts`; `scripts/hun
 - Asking for money back writes `asked_back_at` and the item for a person in one transaction, and refunds nothing.
 
 Checks: `tests/unit/trails/hunt-seats.test.ts`; `scripts/hunt-holders-check.mjs` (the server) and `scripts/hunt-holders-flow-check.mjs` (a phone in a real browser), both in the smoke test.
+
+## A clip, and its count (#1337, D526)
+
+- `HuntFilm.vue` is the camera in a hunt: `trailSensors.ts` opens it, `trailRecorder.ts` records with no pins and the hunt's own frame, `TrailClip.vue` (`hunt`) shares or saves. Loaded on the first tap; the camera is off when it closes, when the page is hidden, and once there is a clip.
+- `TrailClip` says `shared` once for a clip, when the phone says the share went. The page then calls `POST /api/hunts/:code/clip`: no body, 204, `hunt.clips_shared` plus one (`countClip()`). No event, no line in the access log (`leftOutOfLog()`), no new `version`, and `updated_at` is kept: each would say when somebody shared.
+- `clips_shared` starts at 0 when a hunt is opened. Null is a hunt from before this: "not counted", never 0.
+- A sponsor's report is made once, but `withClips()` puts today's count in as it is read, only where its other numbers are given.
+
+Checks: `trail-privacy.test.ts`, `sponsor.test.ts`; `hunt-holders-check.mjs`, `hunt-ticket-check.mjs` and, filming with a stand-in camera, `hunt-flow-check.mjs`.
+
+## A sponsor's invoice and its money (#1338, D526)
+
+- `sponsor_invoice` (`server/database/schema/sponsor.ts`), `sponsorInvoice.ts` (pure: the series, who it is made out to, the PDF's lines through `brandInvoiceLines()`, the months) and `sponsorInvoices.ts` (raise, void, the document).
+- **There is no "paid" on an invoice:** `hunt_sponsor.received_on` says it, written by `sponsorPaid()`. A partial unique index lets one stand for each hunt.
+- **Lock order:** the sponsored hunt's row, then the series' advisory lock.
+- `sponsorsPaid()` in `layers/rules/server/measures/money.ts` gives R4 the money without its taxes; `measures-check.mjs` holds it to a sum done by hand.
+- **A late text never says what is no longer true:** `sweepCovers()` looks at the ticket before it covers a `hunt_ticket` message.
+- `writeTo()` offers `hunt_news` first, with `ticketNews().line`. Off, unapproved or refused, the text goes.
+
+| Route | Who |
+| --- | --- |
+| `PUT /api/admin/hunts/sponsors/:id/billing` | a sys-admin with two-step sign-in |
+| `POST /api/admin/hunts/sponsored/:id/invoices`, `POST …/invoices/void` | the same |
+| `GET /api/admin/hunts/sponsored/:id/invoices/:number` | a sys-admin; each download is an event (`looks.ts`) |
+
+Checks: `tests/unit/trails/sponsor-invoice.test.ts`; `hunt-ticket-check.mjs`, `measures-check.mjs`.
