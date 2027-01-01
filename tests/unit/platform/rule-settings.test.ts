@@ -15,6 +15,7 @@ import { AROUND_HOST_RULES, AROUND_RULES } from '../../../layers/around/shared/u
 import { ORGANISER_RULES } from '../../../layers/organisers/shared/utils/organiserRules'
 import { SCOUT_RULES } from '../../../layers/field/shared/utils/scoutRules'
 import { PACK_RULES } from '../../../layers/field/shared/utils/packRules'
+import { PAPER_COPY_RULES } from '../../../layers/catalogue/shared/utils/paperCopyRules'
 import { VERIFY_RULES } from '../../../layers/field/shared/utils/verifyRules'
 import { ATLAS_RULES } from '../../../layers/field/shared/utils/atlasRules'
 import { STARTER_RULES } from '../../../layers/field/shared/utils/starterRules'
@@ -182,6 +183,7 @@ const GROUPS = [
   ORGANISER_RULES,
   ...Object.values(AI_DESK_RULES),
   PACK_RULES,
+  PAPER_COPY_RULES,
   PARTNER_ANSWER_RULES,
   PARTNER_PAYOUT_RULES,
   PARTNER_SCHEDULE_RULES,
