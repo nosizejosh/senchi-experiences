@@ -6,12 +6,12 @@ import { trace } from '../../../activity/server/utils/trace'
 import { rewithholdAffiliate } from '../../../booking/server/utils/payoutList'
 import { clawBackUntil, type ClawBackWhy } from '../../shared/utils/scoutPay'
 import { SCOUT_PAY_RULES } from '../../shared/utils/scoutPayRules'
-import { lockPayoutList, putScoutPayOn } from './scoutPay'
+import { lockFees, lockPayoutList, putScoutPayOn, whyNotStand } from './scoutPay'
 
 /**
  * What a sys-admin with two-step sign-in changes about a scout's pay (#1107,
- * D503): takes a fee back, and says where the scout is paid. Neither moves
- * money. The routes ask who is there.
+ * D503): takes a fee back, undoes one taken back by mistake (#1332, D537), and
+ * says where the scout is paid. None moves money. The routes ask who is there.
  */
 const refuse = (statusCode: number, statusMessage: string) => createError({ statusCode, statusMessage })
 
@@ -46,6 +46,37 @@ export async function takeBackFee(by: string, lineId: string, given: { why: Claw
     }
     await trace({ action: 'scout_pay.taken_back', userId: by, subject: { type: 'affiliate', id: fee.affiliateId }, facts: { line: fee.id, why: given.why, amountPesewas: fee.amountPesewas, ...(off ? { reference: open.code } : {}) }, words: { reason: given.note } }, tx)
     return { ok: true, payout: off ? open.code : null }
+  })
+}
+
+/**
+ * Undoes a fee taken back by mistake (#1332, D537), while the line that took
+ * it is on no payout, or on one still to pay. That line goes, and with it all
+ * that followed from it: the fee stands, its payout and tax are worked out
+ * again, and it can be taken back once more inside its days. Who undid it, why
+ * and how much stay in the event log. A payout sent or paid never changes:
+ * then it is paid back by hand.
+ */
+export async function undoTakeBack(by: string, lineId: string, reason: string) {
+  return await getAdminDB().transaction(async (tx) => {
+    // A build or a payment of the list finishes first, as when it was taken
+    await lockPayoutList(tx)
+    const [back] = await tx.select().from(scoutPayLine).where(eq(scoutPayLine.id, lineId)).for('update').limit(1)
+    if (!back || back.kind !== 'claw_back') throw refuse(404, 'No such fee taken back, or it was undone already. Reload the page.')
+    // Mark paid and Pay now take the payout's row, not the list's lock: wait for it, and read what it is now
+    const [on] = back.payoutId ? await tx.select({ id: payout.id, code: payout.code, status: payout.status }).from(payout).where(eq(payout.id, back.payoutId)).for('update').limit(1) : []
+    if (on && !['owed', 'failed'].includes(on.status)) throw refuse(409, `It came off ${on.code}, which was sent or paid already. Pay the scout back by hand.`)
+    // No pack passes its call meanwhile, or one business would earn two fees
+    await lockFees(tx, back.organizationId)
+    const no = await whyNotStand(tx, back.organizationId, back)
+    if (no) throw refuse(409, no)
+    await tx.delete(scoutPayLine).where(eq(scoutPayLine.id, back.id))
+    if (on) {
+      await putScoutPayOn(tx, on.id, [])
+      await rewithholdAffiliate(tx, back.affiliateId, true)
+    }
+    await trace({ action: 'scout_pay.take_back_undone', userId: by, subject: { type: 'affiliate', id: back.affiliateId }, facts: { line: back.takesBackId, why: back.why, amountPesewas: -back.amountPesewas, ...(on ? { reference: on.code } : {}) }, words: { reason } }, tx)
+    return { ok: true, payout: on?.code ?? null }
   })
 }
 
