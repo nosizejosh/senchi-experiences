@@ -90,6 +90,14 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
       open.value = false
     }
   }, {
+    // The cars it hires out, their papers and prices (#1118)
+    label: 'Your cars',
+    icon: 'i-lucide-car-front',
+    to: `/admin/${tenantSlug.value}/cars`,
+    onSelect: () => {
+      open.value = false
+    }
+  }, {
     // Where guests meet them, pinned at the gate, and its link (#1307)
     label: partnerOnly.value ? 'Your gate' : 'Partner gate',
     icon: 'i-lucide-map-pin',
@@ -125,6 +133,14 @@ const links = computed<NavigationMenuItem[][]>(() => [[{
   label: 'Drivers',
   icon: 'i-lucide-car',
   to: `/admin/${tenantSlug.value}/partner/drivers`,
+  onSelect: () => {
+    open.value = false
+  }
+}, {
+  // The cars it hires out, their papers and prices (#1118)
+  label: 'Your cars',
+  icon: 'i-lucide-car-front',
+  to: `/admin/${tenantSlug.value}/cars`,
   onSelect: () => {
     open.value = false
   }
