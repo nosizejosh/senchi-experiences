@@ -959,12 +959,24 @@ describe('the partner agreement signed on a phone (#1105, D505, D506): a contrac
 
   it('keeps a product off sale before the countersignature, at the one place that puts one on', () => {
     const patch = at('layers/catalogue/server/api/host/[slug]/products/[id].patch.ts')
-    expect(patch).toMatch(/const blockers = \[[^\n]*\.\.\.\(goingOnSale \? \(await agreementBlocks\(\[next\]\)\)\.values\(\) : \[\]\)\]\n {4}if \(blockers\.length\) throw/)
+    expect(patch).toMatch(/const blockers = \[[^\n]*\.\.\.\(goingOnSale \? \(await agreementBlocks\(\[next\]\)\)\.values\(\) : await newRateBlocks\(p, next\)\)\]\n {4}if \(blockers\.length\) throw/)
     const puts = serverFiles().filter(f => f.text.includes('update(product)') && /\bstatus: (?:next\.status|'published')/.test(f.text)).map(f => f.file)
     expect(puts).toEqual([expect.stringContaining('products/[id].patch.ts')])
     const gate = at(`${U}agreementGate.ts`)
     // Its own unsigned agreement is asked first, and whatever the switch says
-    expect(gate).toMatch(/const at = newest\.get\(p\.id\)\n {4}if \(at\?\.status === 'open' \|\| at\?\.status === 'signed'\) out\.set[^\n]*\n {4}else if \(at\) \{\n[^\n]*packMoved\(at, packRules\)[^\n]*\n {4}\}\n {4}else if \(open && !paper\.has/)
+    expect(gate).toMatch(/const at = newest\.get\(p\.id\)\n {4}if \(at\?\.status === 'open' \|\| at\?\.status === 'signed'\) out\.set[^\n]*\n {4}else if \(at\) \{\n[^\n]*\n[^\n]*packMoved\(at, packRules\)[^\n]*\n {6}else if \(signed\) out\.set\(p\.id, rateWaits\(signed\)\)\n {4}\}\n {4}else if \(open && !paper\.has/)
+    // A rate that isn't the signed one keeps it off, and so does one given to it on sale, by what both signed (#1381)
+    expect(gate).toMatch(/const signed = rateNotSigned\(at\.schedule, p\)/)
+    expect(gate).toMatch(/find\(a => a\.status === 'countersigned'\)\n {2}const is = signed && rateNotSigned\(signed\.schedule, after\)/)
+  })
+
+  it('takes the day of a paper one only with two-step sign-in, and never one still to come (#1381, D538)', () => {
+    const f = at('layers/catalogue/server/api/host/[slug]/partners/[id].patch.ts')
+    expect(f).toMatch(/const newDay = signedOn !== undefined && signedOn !== deal\.signedOn\n {2}if \(newDay\) \{[\s\S]{0,200}signedOn > ghanaToday\(\)\) throw[^\n]*\n {4}await requireTwoStep\(user\.id, [^\n]*\n {2}\}/)
+    expect(f.indexOf('if (newDay) {')).toBeLessThan(f.indexOf('db.transaction('))
+    // The one place that writes it, and one written down before this that is still to come lets nothing on
+    expect(serverFiles().filter(x => /update\(partnership\)/.test(x.text) && /signedOn|input\.agreement/.test(x.text)).map(x => x.file)).toEqual([expect.stringContaining('partners/[id].patch.ts')])
+    expect(at(`${U}agreementGate.ts`)).toContain('lte(partnership.signedOn, new Date().toISOString().slice(0, 10))')
   })
 
   it('its links are keys: never in the access log, nor kept by a phone', () => {

@@ -172,7 +172,7 @@ const scaleLine = (t: Tier) => t.minDaysBefore === 0 ? `Under ${Math.min(...f.sc
               </UFormField>
               <UFormField v-if="f.rateBasis === 'commission'" label="Commission (%)" :help="`Whole percents, ${percentBounds('commission', data?.percents ?? PERCENT_RULES.defaults).join(' to ')}`"><UInputNumber v-model="f.commissionPercent" :step-snapping="false" :min="limits('commission', data?.agreement.commissionPercent)[0]" :max="limits('commission', data?.agreement.commissionPercent)[1]" class="w-full" /></UFormField>
               <UFormField label="Rates fixed until"><UInput v-model="f.ratesFixedUntil" type="date" class="w-full" /></UFormField>
-              <UFormField label="Signed on"><UInput v-model="f.signedOn" type="date" class="w-full" /></UFormField>
+              <UFormField label="Signed on" help="The day a paper agreement was signed. Changing it needs two-step sign-in."><UInput v-model="f.signedOn" type="date" :max="today" class="w-full" /></UFormField>
               <UFormField label="Keep guest details (days)"><UInputNumber v-model="f.guestDataDays" :min="1" :max="365" class="w-full" /></UFormField>
               <UFormField label="Agreement">
                 <USelect v-model="f.status" :items="[{ label: 'Active', value: 'active' }, { label: 'Paused', value: 'paused' }, { label: 'Ended', value: 'ended' }]" class="w-full" />

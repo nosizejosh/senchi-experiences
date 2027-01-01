@@ -12,7 +12,7 @@ import { requireTwoStep } from '../../../../../../booking/server/utils/twoStep'
 import { bookableThemesWith } from '../../../../../../themes/server/utils/themeAdmin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { VEHICLE_KINDS } from '../../../../../shared/utils/vehicles'
-import { agreementBlocks } from '../../../../../../field/server/utils/agreementGate'
+import { agreementBlocks, newRateBlocks } from '../../../../../../field/server/utils/agreementGate'
 import { feeRate, PAYSTACK_RULES } from '../../../../../../booking/shared/utils/termsFeesRules'
 
 /**
@@ -225,7 +225,7 @@ export default defineEventHandler(async (event) => {
   if (next.status === 'published') {
     // One already on sale keeps a blocker it had, never gains one (#618, D281); a partner's checks are always looked at again
     const facts = { licenceOnFile: true, partnershipStatus: deal?.status ?? null }
-    const blockers = [...saveBlockers({ ...p, ...facts }, { ...next, ...facts }), ...checkProblems, ...(goingOnSale ? (await agreementBlocks([next])).values() : [])]
+    const blockers = [...saveBlockers({ ...p, ...facts }, { ...next, ...facts }), ...checkProblems, ...(goingOnSale ? (await agreementBlocks([next])).values() : await newRateBlocks(p, next))]
     if (blockers.length) throw createError({ statusCode: 422, statusMessage: 'Not ready to publish', data: { blockers } })
   }
 
