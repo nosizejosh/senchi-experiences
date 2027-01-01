@@ -38,7 +38,7 @@ Clashes that come back every chain, and their answers:
 
 ## 4. Verify the tip
 
-All of it, every chain; it is the proof the merge gate trusts (D86, #1395):
+All of it, every chain: GitHub runs CI on the tip alone and the full smoke test only on the release (D522), so a fault in the running site that this misses waits for that:
 
 ```bash
 npm ci --legacy-peer-deps
@@ -58,11 +58,13 @@ A fix made at the tip for a cross-pull-request clash goes on the branch whose wo
 
 ## 5. Push, note, label
 
+A push runs nothing (D522), and the status stays on the commit before it. So make each pull request a draft (`POST /repos/{owner}/{repo}/pulls/{n}/ccr/convert_to_draft`), push, write the notes, then mark it ready again: the guards answer once for the commit that merges, a minute each. One stacked on another pull request is pointed at `develop` before that, or no check starts.
+
 ```bash
 git push origin $(cat ORDER.txt)
 ```
 
-On every pull request body append `## Merge chain (<date>)`: its position and the ones before it, what the merge changed in it (a renumbered migration, a count, a re-lettered section), and the tip's verification lines with counts. Label the tip `smoke` only when Josh wants GitHub's full run for that chain (#1395: the chain's proof is this local run; the full smoke runs on releases). Mark drafts ready only when their Proof is filled and their checks ran here. Then the order to Josh as a table, the attention items (a label to add, a one-way door to review, what was left out and why), and the next batch.
+On every pull request body append `## Merge chain (<date>)`: its position and the ones before it, what the merge changed in it (a renumbered migration, a count, a re-lettered section), and the tip's verification lines with counts. Label the tip `tip` **while it is a draft**, then mark it ready: CI runs on it, about 7 minutes, and the chain merges when it is green. Labelled after ready, it stands green on the guards alone until CI starts. CI can't put the label `one-way-door` on, so a tip that opens a door gets it by hand if it was never ready before. The label `smoke` in place of `tip` adds the full smoke test, 155 minutes of the month's 2,000: only when Josh asks. Mark drafts ready only when their Proof is filled and their checks ran here. Then the order to Josh as a table, the attention items (a one-way door to review; **wait for Migrate database to go green** after each pull request with a migration, since the next one's deploy isn't held for it; what was left out and why), and the next batch.
 
 ## 6. Next batch
 
