@@ -271,10 +271,8 @@ Needs the concierge on for WhatsApp (01.3). Its words vary; its prices don't.
 **Expected:** The chat shows STOP, and the reply is refused: they replied STOP, so nothing more goes to them on WhatsApp.
 
 ### F9. Forgetting a guest who hides their number · 10 min · sysadmin
-Needs a WhatsApp account with a username that hides its number, on a third phone on the allowlist, and a finished booking or a **Tell me when** sign-up with that phone's number.
-
 **Steps:**
-1. Have the site send that phone a message of ours on WhatsApp: its receipt, or **Text their booking** on the booking's page. See it arrive.
+1. Take a third phone on the allowlist, with a finished booking under its number and a WhatsApp username that hides the number. Have the site send that phone a message of ours on WhatsApp: its receipt, or **Text their booking** on the booking's page. See it arrive.
 2. From it, write `What can I do on a Saturday?` and have the chat passed to a person. Open it in **Inbox**.
 3. System → Guests and data: find the phone's number, download the copy, then forget them.
 
