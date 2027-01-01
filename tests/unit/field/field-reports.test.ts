@@ -111,8 +111,8 @@ describe('who may do what', () => {
   const firstLine = (f: string) => read(f).split('defineEventHandler(async (event) => {\n')[1]?.split('\n')[0]
   it('the desk asks for duty first, an issue for a sys-admin, who has which for two-step sign-in', () => {
     const desk = files('layers/field/server/api/trip-days')
-    expect(desk.length).toBe(6)
-    for (const f of desk) expect(firstLine(f), f).toMatch(f.includes('/issue.') ? /await requireSysAdmin\(event\)/ : /await requireDuty\(event\)/)
+    expect(desk.length).toBe(7)
+    for (const f of desk) expect(firstLine(f), f).toMatch(/\/(?:issue|sorting)\./.test(f) ? /await requireSysAdmin\(event\)/ : /await requireDuty\(event\)/)
     expect(firstLine('layers/field/server/api/admin/scouts/report-owners.put.ts')).toContain('requireMoneyAdmin(event)')
     expect(firstLine('layers/field/server/api/admin/scouts/report-owners.get.ts')).toContain('requireSysAdmin(event)')
   })

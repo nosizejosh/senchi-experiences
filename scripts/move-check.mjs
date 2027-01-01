@@ -459,7 +459,7 @@ try {
   await db.query(`UPDATE slot SET booked = 0 WHERE product_id = $1 AND on_date = $2`, [cabinId, inDays(121)])
   r = await move(e, { date: inDays(130), reason: 'Guest asked' })
   check(r.status === 200 && (await heldOn(e.code)).filter(x => x.startsWith('cabin')).length === 2, `a stay that held one of its two nights takes both (${r.status} ${r.json?.message ?? ''}; ${await heldOn(e.code)})`)
-  // A day the host priced: its departures are the host's to arrange, so none is held (D80), but its nights are (#274)
+  // A day the host priced: the walk runs twice and a quote keeps no time, so none is held (#1355, D525), but its nights are (#274)
   await perCar(`${SLUG}-hall`, 'night', 3, flat)
   await db.query(`UPDATE schedule_rule SET capacity_per_slot = 12 WHERE product_id = $1`, [walkId])
   r = await book({ theme: 'team-day-out', date: inDays(110), guests: 12, nights: 1, stops: [`${SLUG}-walk`, `${SLUG}-hall`] })

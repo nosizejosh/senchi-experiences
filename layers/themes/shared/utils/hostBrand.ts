@@ -133,8 +133,8 @@ const grouped = (p: number) => {
   return `${p < 0 ? '-' : ''}${whole!.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${part}`
 }
 
-/** The PDF's lines, as a company invoice lays them out (D224) */
-export function brandInvoiceLines(i: { number: string, issuedOn: string, status: string, paidOn: string | null, voidReason: string | null, content: BrandInvoiceContent }): string[] {
+/** The PDF's lines, as a company invoice lays them out (D224). `what`: what it is for, when it isn't the add-on (a hunt's sponsor, #1338) */
+export function brandInvoiceLines(i: { what?: string, number: string, issuedOn: string, status: string, paidOn: string | null, voidReason: string | null, content: BrandInvoiceContent }): string[] {
   const c = i.content
   const w = Math.min(78, PDF_LINE)
   const money = (label: string, p: number) => `${label.padEnd(w - 14)}${grouped(p).padStart(14)}`
@@ -150,7 +150,7 @@ export function brandInvoiceLines(i: { number: string, issuedOn: string, status:
     ...(c.po ? [`Purchase order: ${c.po}`] : []),
     '',
     '-'.repeat(w),
-    ...hang('', `Host brand add-on, ${c.from} to ${c.to}: your logo and colours on your own pages.`),
+    ...hang('', i.what ?? `Host brand add-on, ${c.from} to ${c.to}: your logo and colours on your own pages.`),
     '-'.repeat(w),
     money('Total', c.totalPesewas),
     ...(c.taxes.length

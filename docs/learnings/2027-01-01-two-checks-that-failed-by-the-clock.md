@@ -1,0 +1,6 @@
+## 2027-01-01 — A check waited for ever, and another failed on the 1st (#1400)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| The full smoke test's people group said nothing for 14 minutes and was cut off at 25. `weather-whatsapp-check` was waiting for the server to be killed by an email | The check made a booking, then set the trap for its email. The app's own run each minute fell between the two and sent the email first, so nothing ever killed the server, and the wait had no end | The trap is set before the booking is paid, when nobody is owed an email yet. The wait ends after a minute and says which message never came | `check-scripts.test.ts` fails a script that waits without end for a server to stop. To see a gap like this, run the app's own job in it on purpose: the old check hangs at once |
+| The payments group failed on 1 January: "this month adds up" was GH₵300 short. The app was right | The check sold a card today and set its use-by date to yesterday. On the 1st that is last month, so the card ran out before it was sold | The card is moved whole: sold three days ago, run out yesterday | Run with the clock on the 1st, 2nd and 3rd and on a month's last day. `faketime` moves Postgres, the server and the check together |

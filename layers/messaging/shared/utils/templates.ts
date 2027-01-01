@@ -183,6 +183,12 @@ export const WHATSAPP_TEMPLATES = {
     body: 'News from {{name}} about the place you told us of, {{1}}: {{2}} Reply MY TIPS to see where each of your tips stands.',
     examples: ['Adukrom kente weavers', 'it is new to us, and we\'re working on it. You\'ve earned GHS 20.']
   },
+  tip_late: {
+    to: 'guest',
+    when: 'A tip has waited for our answer longer than rule R24 says: once, for the tips somebody sent that day; off to start',
+    body: 'You told {{name}} about {{1}}. We said we\'d tell you what we found, and it is taking longer than that. We\'re still looking, and there is nothing you need to do. Reply MY TIPS to see where each of your tips stands.',
+    examples: ['Adukrom kente weavers']
+  },
   plan_code: {
     to: 'guest',
     category: 'AUTHENTICATION',
@@ -191,6 +197,14 @@ export const WHATSAPP_TEMPLATES = {
     body: '*{{1}}* is your verification code. For your security, do not share this code.',
     examples: ['123456'],
     link: { text: 'Copy code', path: '', example: '123456' }
+  },
+  hunt_news: {
+    to: 'guest',
+    urgent: true,
+    when: 'A public hunt goes ahead, moves to its second day, or is off and refunded',
+    body: 'News about the hunt in your {{name}} booking {{1}}: {{2}} The details are on your booking page.',
+    examples: ['SNCH-7KQ2MD', 'Hill Town Hunt moves from Sat 13 Mar to Sat 20 Mar, same time, 10:00. Too few people had tickets by the cutoff. Your ticket has moved with it. If that day doesn\'t suit you, ask from your booking\'s page before Wed 17 Mar at 10:00 and all your money goes back.'],
+    link: BOOKING_LINK
   },
   partner_ask: {
     to: 'partner',

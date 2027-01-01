@@ -51,7 +51,7 @@ A stay can be part of another (`product.part_of_product_id`). `layers/booking/sh
 - `readStaySpace(db, ids, from, to, ignore)`: rooms booked and held on each night for the stays named and their kin, summed over every slot of the night (a changed check-in time leaves the old slot holding its bookings). `ignore` leaves out a booking being moved, or a shared plan's own booking. Quotes (`planDay()`), `GET /api/stays`, suggestions and `/api/v1/availability` pass it to the engine as `QuoteStop.taken`.
 - `lockSlotsAndKin(tx, slotIds)`: an advisory lock per shared space and night, then the slots in id order. Everything that takes places calls it first: submit, `takePlaces()`, `movePlaces()`, `holdChange()` and `applyChange()`. Locking slot rows alone isn't enough: the other room's slot may not be made yet.
 - `placesFit()` checks needs one after another, so two in one booking can't both take the last of a shared space; `allocate()` does the same for submit and moves.
-- `takeQuotedNights()`: a quote holds nothing, so `takePlaces()` books its stays' nights when it's paid or confirmed on credit, counted even if the night is sold or closed while the quote stands. A quote that ran out and is then paid needs the nights still free, or it's refunded like any late payment.
+- `takeQuotedNights()`: a quote holds nothing, so `takePlaces()` books its stays' nights and its departures' places (#1355, D525) when it's paid or confirmed on credit, counted even if the night or the departure is sold or closed while the quote stands. Two need them still free, or are refunded like any late payment: a quote that ran out and is then paid, and one with a public hunt, which never passes its most (D517). A departure is the one at the line's time, or the day's only one; with several and no time, none is taken.
 - **Tests:** `tests/unit/booking/stay-space.test.ts`, `scripts/room-inventory-check.mjs` (smoke, six bookings at the same moment on six nights).
 
 ## Places left on a departure (#734, D332)
@@ -231,6 +231,7 @@ Drawn on the design canvas ("Book and pay, your booking, the trip card") before 
 - **Saved** under the booking's lock, refused (409) if the booking changed since the preview: line dates (and engine prices), the booking's date, status, total, deposit, balance, due date and quote's last day. Audited `booking.date_changed`.
 - **Tests:** `scripts/move-check.mjs` (smoke), `scripts/api-cross-tenant.mjs`.
 - **Paid in shares (#965, D393):** `planMove()` works out the shares on the new total with `sharesAfterMove()` (`layers/booking/shared/utils/split.ts`) by the host rule `groupMoves`, with what was refunded for a cheaper day off its own payer's share first (`took`, #1062), and lists them in the preview as `shares`; `moveBooking()` works them out again under the lock and saves them with the total. `splitPaysOf()` answers `deposit` for any confirmed split: what is left is then collected by the balance date, so Remind, the balance reminders and the group page treat it as the rest of each share. Checked by `scripts/split-check.mjs`.
+- **The organiser's reward (#1334):** the preview's `reward` says when the new day has no room for it; the body's `reward` must name the same `key`, else 409 with `data.reward` ([70](70-organisers.md)). Checked by `scripts/organiser-reward-check.mjs`.
 
 ## Sending the quote or the booking again (#378, D146)
 

@@ -100,7 +100,7 @@ describe('row-level security coverage (D24)', () => {
     expect(hasPolicy(name)).toBe(false)
   })
 
-  it.each(['hunt_ticket', 'hunt_ticket_booking', 'sponsor', 'hunt_sponsor'])('hunts by the ticket and their sponsors: %s has RLS on and no policy, since 82Brands alone runs them, through the server (D517, D518)', (name) => {
+  it.each(['hunt_ticket', 'hunt_ticket_booking', 'sponsor', 'hunt_sponsor', 'sponsor_invoice'])('hunts by the ticket and their sponsors: %s has RLS on and no policy, since 82Brands alone runs them, through the server (D517, D518)', (name) => {
     expect(tables.some(t => t.name === name)).toBe(true)
     expect(rlsOn(name)).toBe(true)
     expect(hasPolicy(name)).toBe(false)

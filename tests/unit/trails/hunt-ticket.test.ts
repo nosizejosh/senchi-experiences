@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { template } from '../../../layers/messaging/shared/utils/templates'
 import { readdirSync, readFileSync } from 'node:fs'
-import { decideAt, promiseWords, startsAt, ticketBlockers, ticketNews, ticketVerdict, type TicketAsk, type TicketNews, type TicketProduct } from '../../../layers/trails/shared/utils/huntTicket'
+import { decideAt, needWords, promiseWords, startsAt, ticketBlockers, ticketNews, ticketVerdict, type TicketAsk, type TicketNews, type TicketProduct } from '../../../layers/trails/shared/utils/huntTicket'
 import { HUNT_TICKET_RULES } from '../../../layers/trails/shared/utils/huntTicketRules'
 import { HUNT_RULES } from '../../../layers/trails/shared/utils/huntRules'
 import type { Treasure } from '../../../layers/trails/shared/utils/trail'
@@ -8,7 +9,7 @@ import type { Treasure } from '../../../layers/trails/shared/utils/trail'
 const rules = { ...HUNT_TICKET_RULES.defaults, open: 'on' as const }
 const treasure = (id: string, more: Partial<Treasure> = {}): Treasure => ({ id, kind: 'story', name: `The ${id}`, hint: 'Look up', story: 'A story long enough to be one.', lat: 6.21, lng: 0.08, byWater: false, opens: null, closes: null, photo: null, audio: null, ...more })
 const trail = { mode: 'walk' as const, title: 'The town', intro: 'A walk round the old town.', treasures: [treasure('aaaaaa'), treasure('bbbbbb'), treasure('cccccc'), treasure('dddddd', { byWater: true })] }
-const ask = (more: Partial<TicketAsk> = {}): TicketAsk => ({ product: 'x', date: '2027-03-13', from: '10:00', to: '12:00', least: 8, most: 24, ifShort: 'refund', moveTo: '', agreed: false, ...more })
+const ask = (more: Partial<TicketAsk> = {}): TicketAsk => ({ product: 'x', date: '2027-03-13', from: '10:00', to: '12:00', least: 8, most: 24, ifShort: 'refund', moveTo: '', agreed: false, prize: '', ...more })
 const product = (more: Partial<TicketProduct> = {}): TicketProduct => ({ priced: true, anyDay: false, closed: [], kind: 'experience', priceBasis: 'per_person', bookingMode: 'instant', inStay: 'no', allotment: 0, trail, runs: false, standing: false, ...more })
 const NOW = new Date('2027-02-01T00:00:00Z')
 const stops = (a: Partial<TicketAsk> = {}, p: Partial<TicketProduct> | null = {}, r = rules, now = NOW, soonest = 0) => ticketBlockers(ask(a), p && product(p), r, HUNT_RULES.defaults, now, { latest: '2028-08-01', earliest: at => new Date(at.getTime() + soonest * 86_400_000).toISOString().slice(0, 10) })
@@ -82,6 +83,26 @@ describe('what a ticket holder reads', () => {
     const when = { least: 8, decideAt: new Date('2027-03-10T10:00:00Z') }
     expect(promiseWords({ ...when, ifShort: 'refund', moveTo: null })).toBe('It goes ahead with 8 players or more. If fewer have paid by Wed 10 Mar at 10:00, it is off and all your money goes back.')
     expect(promiseWords({ ...when, ifShort: 'move', moveTo: '2027-03-20' })).toContain('it moves to Sat 20 Mar, same time, and your ticket moves with it')
+  })
+  it('on: the day, and the way into the lobby for everyone they got a ticket for (#1336)', () => {
+    const n = news({ what: 'on' })
+    expect(n.subject).toContain(' is on (')
+    expect(n.sms).toContain('each plays on their own phone')
+    expect(n.text).not.toMatch(/money|refund/i)
+  })
+  it('the same news in one line, for WhatsApp\'s template, however it was typed (#1338)', () => {
+    const until = new Date('2027-03-17T10:00:00Z')
+    for (const n of [news({ what: 'on' }), news({ what: 'moved', moveTo: '2027-03-20', until }), news({ calledOff: 'Heavy rain\nall day' }), news({ what: 'unpaid' })]) {
+      expect(n.line).not.toMatch(/[\n\t]| {2}|https?:/)
+      const t = template('hunt_news', ['SNCH-7KQ2MD', n.line], { link: 'SNCH-7KQ2MD?token=x' })
+      expect(t.body).toHaveLength(3)
+      // `templateValue()` cuts a value at 400
+      expect(n.line.length).toBeLessThanOrEqual(400)
+    }
+    expect(news({ what: 'moved', moveTo: '2027-03-20', until }).line).toBe('Hill Town Hunt moves from Sat 13 Mar to Sat 20 Mar, same time, 10:00. Too few people had tickets by the cutoff. Your ticket has moved with it. If that day doesn\'t suit you, ask from your booking\'s page before Wed 17 Mar at 10:00 and all your money goes back.')
+  })
+  it('the headline until the least is reached', () => {
+    expect([0, 5, 7, 8, 11].map(s => needWords(s, 8))).toEqual(['Eight more and it\'s on', 'Three more and it\'s on', 'One more and it\'s on', 'It\'s on', 'It\'s on'])
   })
   it('refunded: all of it, and nothing to do', () => {
     expect(news().sms).toContain('Hill Town Hunt on Sat 13 Mar is off. Too few people had tickets by the cutoff. All your money goes back')

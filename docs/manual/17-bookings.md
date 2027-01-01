@@ -95,6 +95,8 @@ A request whose day has passed can't be priced: the page says so. Change the dat
 
 ### Adding or taking off a stop
 
+**Places:** a quote holds none until it is paid. Then its people are on their departures and its rooms are booked, even if that makes more than the day's places: your price was your yes. A public hunt is different: a quote that no longer fits is refunded in full. A stop with several start times that day takes none, so keep places for the group yourself by lowering that day's in Catalogue.
+
 Before you save, you can change which stops the quote has:
 
 1. Tap **Add a stop**, pick one of your published stops and, on a trip of more than a day, its day. It joins the list marked **New**, with its catalogue price shown as a guide. Enter its price: a new stop needs no reason.
@@ -117,6 +119,7 @@ Owners and admins can move a request, a quote or a booked day (paid in part or i
    - If a car, a group or a room takes fewer people than when it was booked, it says how many it takes now, such as "now takes 2 cars, not 1 car". The new number is booked and priced; agree it with whoever runs it. With the price kept, the old number stays booked.
    - A partner's stay is paid for the rooms and nights it has on the new day: moved from weekdays to a weekend, the partner gets its weekend rate. The box says what the partner is paid now and what it was. With the price kept, the partner's pay stays too.
    - If a group pays the booking in shares, the box says whose share changes and by how much. A dearer day is paid by the organiser who booked, or by everyone by their share if your booking rules say so (Settings → Booking rules, **Group size and Today**). A cheaper day comes off what is still to pay; what 82Brands refunded to one of them for it comes off that person's share first. Each of them pays on the group's page. Tell them yourself: the app only reminds whoever still owes shortly before the balance date (by default 7 days and 1 day; System → Reminders).
+   - If the trip has [the organiser's reward](04-platform-switches.md#the-organisers-reward) and the new day's price has no room for it, the box says so. With the reward already given, it says how much 82Brands would be short once everyone is paid. With it only promised, it says nobody will get one, and the plan then tells the group. Tick that you've read it to move the booking, keep today's price, or pick another day.
    - What the guest ordered in the flat moves with the stay, by the same number of days and at the price paid. Under **Not offered on the new days** the box lists what will be cancelled and refunded, with the amount. The refund goes at once if you have two-step sign-in on; otherwise an owner or admin who has sends it from Today.
 3. Say why the day changes. On a booked day with partner stops, tick that you agreed the new day with every partner first.
 4. Tap **Move to …**. The places move to the new day, the stops' dates and the balance date follow, and **Date changed** is in the history with your reason.

@@ -44,6 +44,7 @@ export const SYSTEM_GROUPS: SystemGroup[] = [
       { label: 'Weather', icon: 'i-lucide-cloud-rain', path: 'weather' },
       { label: 'Reminders', icon: 'i-lucide-bell', path: 'reminders' },
       { label: 'Planner', icon: 'i-lucide-calendar-clock', path: 'planner' },
+      { label: 'Cars for hire', icon: 'i-lucide-car-front', path: 'fleet' },
       { label: 'People around', icon: 'i-lucide-message-circle-warning', path: 'people-around' },
       { label: 'Scouts', icon: 'i-lucide-binoculars', path: 'scouts' },
       { label: 'Packs to check', icon: 'i-lucide-clipboard-check', path: 'verify' },
