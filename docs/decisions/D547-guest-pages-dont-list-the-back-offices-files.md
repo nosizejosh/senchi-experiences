@@ -1,4 +1,4 @@
-## 2027-01-02 — D547: A guest's first script doesn't list the scripts of `/admin` pages
+## 2027-01-01 — D547: A guest's first script doesn't list the scripts of `/admin` pages
 
 - **Decision (#1081):** the first script of every page names every page of the app, and beside each the files to fetch with it. For `/admin` pages those lists are left out, so a guest no longer downloads them: about 3 KB, compressed, on every guest page. Stylesheets stay listed.
 - **What it costs staff:** moving to a back-office page fetches the page's file, then its pieces, where both used to go together. On a line with 150 ms each way and nothing kept yet, that is 20 to 170 ms more (five pages, median of five: 477 to 636 ms for Bookings, 1,095 to 1,267 for System → Planner). Only the first time after a release, and not for a link the mouse has rested on, which is fetched ahead. Opening a page by its address is as it was.
