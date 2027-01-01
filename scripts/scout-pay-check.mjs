@@ -317,9 +317,10 @@ try {
     check(r.status === 200 && r.json.payout === null, 'a paid fee is taken back: nothing is owed to take it off yet')
     await build()
     check(!(await owed(ama)), 'a claw-back alone makes no payout')
-    r = await undo((await backLine(ama)).id)
+    const loose = await backLine(ama)
+    r = await undo(loose.id)
     await build()
-    check(r.status === 200 && r.json.payout === null && !(await owed(ama)) && !(await backLine(ama)), `on no payout yet, it is undone, and nothing is owed either way (${r.status})`)
+    check(r.status === 200 && r.json.payout === null && !(await owed(ama)) && (await backLine(ama)).id !== loose.id, `on no payout yet, it is undone, and nothing is owed either way (${r.status})`)
     check((await take(paidLine.id, { why: 'never_agreed' })).status === 200, 'then taken back again')
     await build()
     check((await one('SELECT amount_pesewas AS n FROM payout WHERE id = $1', [p.id])).n === 8_000, 'and the paid one is as it was')
@@ -370,6 +371,11 @@ try {
     check((await take((await lines(ama)).filter(l => l.kind === 'partner').at(-1).id)).status === 200, 'the first scout\'s false pack: its fee goes back')
     const truePack = await sent(kojo, same)
     await q('UPDATE field_prospect p SET lat = f.lat, lng = f.lng FROM field_prospect f WHERE p.id = $1 AND f.id = $2', [truePack, falsePack])
+    // One business in the atlas, as somebody there says: without that the first fee wouldn't be in the way at all
+    const entry = async id => (await one('SELECT id, merged_into AS into FROM atlas_entry WHERE prospect_id = $1', [id]))
+    const [theFalse, theTrue] = [await entry(falsePack), await entry(truePack)]
+    r = theFalse.into || theTrue.into ? { status: 200 } : await admin('POST', `/api/admin/atlas/${theTrue.id}/merge`, { into: theFalse.id })
+    check(r.status === 200, `the atlas has them as one (${r.status} ${r.text ?? ''})`)
     await rung(truePack)
     check(!!(await one('SELECT fee_earned_at AS at FROM field_verify WHERE id = $1', [await round(truePack)])).at, 'the second, who brought them properly, earns theirs')
     const falseBack = await backLine(ama)
@@ -456,7 +462,8 @@ try {
       if (size === 'laptop') {
         await undoIt.click()
         await tab.getByText('Undone: the fee stands', { exact: true }).first().waitFor()
-        check(await button.count() === 1, 'laptop: undone from the page, the fee can be taken back again')
+        await button.waitFor({ timeout: 10_000 }).catch(() => {})
+        check(await button.count() === 1 && !(await one(`SELECT 1 FROM scout_pay_line b JOIN scout_pay_line f ON f.id = b.takes_back_id JOIN field_prospect p ON p.id = f.prospect_id WHERE p.name = $1`, [`${NAME} fourth`])), 'laptop: undone from the page, the fee can be taken back again')
       }
       await ctx.close()
     }
