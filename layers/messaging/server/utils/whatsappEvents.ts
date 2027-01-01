@@ -15,6 +15,7 @@ import { readDutyTap } from '../../../tripdays/shared/utils/dutyOrder'
 import { answerTip, takeTip } from '../../../field/server/utils/tipInbound'
 import { noteComeBackReply } from './comeBackSend'
 import { answerPartnerTap, partnerPage } from './partnerReplies'
+import { sameContact } from './whatsappIds'
 import { answerGuest, chatFor, noteStop } from './whatsappChats'
 
 /** Delivery notices and partners' taps; guests' words apart, so a slow answer never holds up a Yes */
@@ -42,7 +43,7 @@ export async function storeNotices(notices: Notice[]): Promise<number> {
       const onDuty = call ? await dutyPersonAt(n.from) : null
       const partners = n.from.startsWith('+') ? (await db.select({ id: partnerProfile.organizationId }).from(partnerProfile).where(eq(partnerProfile.whatsappContact, n.from))).map(p => p.id) : []
       const stop = stopWord(n.text)
-      if (stop) await setStop(n.from, stop)
+      if (stop) await setStop([n.from, ...(n.userId ? [n.userId] : [])], stop)
       // About a tip (#1110), from anyone, a partner too. While tips are off this is null, and everything below is as it was
       const about = call || stop ? null : await takeTip(n)
       // Anything somebody writes but START ends the come-back rule it answers, a partner's own words too (#1099). A tap answers an ask, never that
@@ -70,13 +71,16 @@ async function queue(id: string, type: WhatsAppEventData['type']) {
   }
 }
 
-/** STOP and START take effect as they arrive: nothing sent after a STOP waits for a job */
-async function setStop(from: string, word: 'stop' | 'start') {
+/**
+ * STOP and START take effect as they arrive: nothing sent after a STOP waits for a job. They count for every way we know the person,
+ * their number and Meta's id for them (#1350), so a STOP from somebody who hides their number stops what we send to it
+ */
+async function setStop(from: [string, ...string[]], word: 'stop' | 'start') {
   const db = getAdminDB()
-  const hash = contactHash(from)
-  if (word === 'stop') await db.insert(whatsappStop).values({ contactHash: hash }).onConflictDoNothing()
-  else await db.delete(whatsappStop).where(eq(whatsappStop.contactHash, hash))
-  await trace({ action: `whatsapp.${word}`, subject: { type: 'contact', id: hash.slice(0, 12) } })
+  const hashes = await sameContact(from)
+  if (word === 'stop') await db.insert(whatsappStop).values(hashes.map(contactHash => ({ contactHash }))).onConflictDoNothing()
+  else await db.delete(whatsappStop).where(inArray(whatsappStop.contactHash, hashes))
+  await trace({ action: `whatsapp.${word}`, subject: { type: 'contact', id: contactHash(from[0]).slice(0, 12) } })
 }
 
 /** Runs one notice. Never throws: a failure is counted and the sweep brings it back, five times at most */

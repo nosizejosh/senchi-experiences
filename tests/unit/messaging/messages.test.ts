@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { numbered, TEMPLATE_NAMES, template, templateDefinition, templateForMeta, templatePreview, WHATSAPP_TEMPLATES } from '../../../layers/messaging/shared/utils/templates'
 import { bookingSuffix, guestNotice, meetWords, receiptWhatsApp, weatherWhatsApp, type GuestNotice } from '../../../layers/messaging/shared/utils/guestMessages'
 import { askReason, askTemplate, changedWords, changeTemplate, confirmNo, moveTemplate, partnerNotice, readTap, readWeatherTap, tapPayload } from '../../../layers/messaging/shared/utils/partnerMessages'
-import { canReply, readNotices, stopWord, wantsPerson } from '../../../layers/messaging/shared/utils/webhookNotice'
+import { canReply, readIdPairs, readNotices, stopWord, wantsPerson } from '../../../layers/messaging/shared/utils/webhookNotice'
 import { inDaylight, morningDue, reminderDue } from '../../../layers/messaging/shared/utils/noticeTimes'
 import { siteBrand } from '../../../layers/themes/shared/utils/siteBrand'
 import { gsmText } from '../../../server/utils/sms'
@@ -287,6 +287,15 @@ describe('Meta\'s notices', () => {
     expect((out[2] as { cardPhone: string }).cardPhone.replace(/\D/g, '')).toBe('233240000616')
     expect((out[3] as { pin?: unknown }).pin ?? null).toBeNull()
     expect(JSON.stringify(out)).not.toMatch(/Esi|House 12/)
+  })
+  it('joins a number to Meta\'s id wherever a notice carries both (#1350)', () => {
+    const delivered = wrap({ contacts: [{ wa_id: '233240000099', user_id: 'GH.111111' }], statuses: [{ id: 'w', status: 'delivered' }] })
+    const written = wrap({ messages: [{ id: 'a', from: '233240000098', from_user_id: 'GH.222222', type: 'text', text: { body: 'STOP' } }] })
+    expect(readIdPairs(delivered, '123')).toEqual([{ number: '+233240000099', userId: 'GH.111111' }])
+    expect(readIdPairs(written, '123')).toEqual([{ number: '+233240000098', userId: 'GH.222222' }])
+    expect(readNotices(written, '123')[0]).toMatchObject({ from: '+233240000098', userId: 'GH.222222' })
+    // A hidden number, another number's notice and an id that isn't Meta's shape join nothing
+    for (const none of [wrap({ contacts: [{ user_id: 'GH.111111' }], messages: [{ id: 'b', from_user_id: 'GH.111111', type: 'text' }] }), wrap({ contacts: [{ wa_id: '233240000099', user_id: 'GH.111111' }] }, '999'), wrap({ contacts: [{ wa_id: '233240000099', user_id: 'someone' }] }), null]) expect(readIdPairs(none, '123')).toEqual([])
   })
   it('ignores another number\'s notices and anything malformed', () => {
     expect(readNotices(wrap({ messages: [{ id: 'a', from: '233240000099', type: 'text', text: { body: 'hi' } }] }, '999'), '123')).toEqual([])

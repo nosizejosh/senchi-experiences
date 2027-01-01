@@ -1,6 +1,7 @@
 import { verifyWhatsAppSignature, whatsappSettings } from '~~/server/utils/whatsapp'
-import { readNotices } from '../../../shared/utils/webhookNotice'
+import { readIdPairs, readNotices } from '../../../shared/utils/webhookNotice'
 import { storeNotices } from '../../utils/whatsappEvents'
+import { keepIdPairs } from '../../utils/whatsappIds'
 
 /**
  * POST /api/whatsapp/webhook — public, guarded by Meta's signature over the
@@ -22,6 +23,8 @@ export default defineEventHandler(async (event) => {
   catch {
     throw createError({ statusCode: 400, statusMessage: 'Invalid JSON payload' })
   }
+  // First, so a STOP in the same notice already counts for both ways we know them (#1350)
+  await keepIdPairs(readIdPairs(payload, s.phoneNumberId))
   await storeNotices(readNotices(payload, s.phoneNumberId))
   return { received: true }
 })
