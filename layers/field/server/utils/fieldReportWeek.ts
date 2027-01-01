@@ -22,9 +22,9 @@ import { platformOrg } from './scoutAccess'
  * scout typed. docs/code/88-field-reports.md
  */
 export const FIELD_WEEK_QUEUE = 'field.reports-week'
-const DAY = 86_400_000
+const before = (d: Date, days: number) => { const b = new Date(d); b.setUTCDate(b.getUTCDate() - days); return b }
 /** Midnight as the week began, so a job that runs days late still sorts the whole week before */
-const thisMonday = (now: Date) => { const d = new Date(`${now.toISOString().slice(0, 10)}T00:00:00Z`); return new Date(d.getTime() - (d.getUTCDay() + 6) % 7 * DAY) }
+const thisMonday = (now: Date) => { const d = new Date(`${now.toISOString().slice(0, 10)}T00:00:00Z`); return before(d, (d.getUTCDay() + 6) % 7) }
 const keyOf = (orgId: string) => `field-reports.week@${orgId}`
 const readKept = async (orgId: string) => (await getAdminDB().select({ value: platformSetting.value }).from(platformSetting).where(eq(platformSetting.key, keyOf(orgId))).limit(1))[0]?.value as SortKept | undefined
 export const sortingOn = async () => { const r = await rulesNow(FIELD_REPORT_RULES); return r.open === 'on' && r.weekly === 'on' }
@@ -36,7 +36,7 @@ async function knownNames(reports: Array<{ scoutId: string | null }>, from: Date
   const scouts = [...new Set(reports.flatMap(r => r.scoutId ? [r.scoutId] : []))]
   const [ours, guests] = await Promise.all([
     scouts.length ? db.select({ name: user.name }).from(user).where(inArray(user.id, scouts)) : [],
-    db.selectDistinct({ name: booking.contactName }).from(booking).where(and(isNull(booking.forgottenAt), gte(booking.onDate, day(new Date(from.getTime() - 7 * DAY))), lt(booking.onDate, day(new Date(to.getTime() + 7 * DAY)))))
+    db.selectDistinct({ name: booking.contactName }).from(booking).where(and(isNull(booking.forgottenAt), gte(booking.onDate, day(before(from, SORT_DAYS.around))), lt(booking.onDate, day(before(to, -SORT_DAYS.around)))))
   ])
   return [...ours, ...guests].flatMap(r => r.name ? [r.name] : [])
 }
@@ -47,7 +47,7 @@ export async function sortWeek(byHand: boolean, now = new Date()): Promise<strin
   const db = getAdminDB()
   const org = await platformOrg()
   const to = byHand ? now : thisMonday(now)
-  const from = new Date(to.getTime() - SORT_DAYS.week * DAY)
+  const from = before(to, SORT_DAYS.week)
   // Only what reached us while this was on: switching it on sends nothing older anywhere (D267)
   const eras = await rulesEras(FIELD_REPORT_RULES)
   const rows = (await db.select({ id: fieldReport.id, kind: fieldReport.kind, note: fieldReport.note, scoutId: fieldReport.scoutId, at: fieldReport.createdAt }).from(fieldReport)
@@ -127,4 +127,4 @@ export async function readSorting(madeAt: string, userId: string): Promise<void>
 }
 
 /** Every night: a sorting nothing newer replaced goes, before any report's own words do */
-export const dropOldSorting = async () => (await getAdminDB().delete(platformSetting).where(and(eq(platformSetting.key, keyOf((await platformOrg()).id)), lt(platformSetting.updatedAt, new Date(Date.now() - SORT_DAYS.kept * DAY)))).returning({ key: platformSetting.key })).length
+export const dropOldSorting = async () => (await getAdminDB().delete(platformSetting).where(and(eq(platformSetting.key, keyOf((await platformOrg()).id)), lt(platformSetting.updatedAt, before(new Date(), SORT_DAYS.kept)))).returning({ key: platformSetting.key })).length

@@ -62,6 +62,7 @@ const adminEmail = adminEmails.split(',')[0].trim()
 const DESK = '/api/trip-days/field'
 const admin = person(H), anon = person(H)
 const KEYS = ['rules.field-reports', 'rules.ai-desk-supply']
+const password = `Wk-${s}-Passw0rd!`
 const users = [], bookings = []
 const duty = randomUUID()
 let org, browser, ready = false, settingsBefore = [], spendBefore = [], keptBefore = []
@@ -99,12 +100,12 @@ async function sort() {
 }
 async function someone(name, role) {
   const email = `week-${name}-${s}@example.com`
-  await admin('POST', '/api/auth/admin/create-user', { email, password: 'Week-Check-Passw0rd!', name: { scout: `Akosuaz${s} Scoutname`, duty: 'Esi Duty', staff: 'Plain Member' }[name], role: 'user' })
+  await admin('POST', '/api/auth/admin/create-user', { email, password, name: { scout: `Akosuaz${s} Scoutname`, duty: 'Esi Duty', staff: 'Plain Member' }[name], role: 'user' })
   const u = await one(`UPDATE "user" SET email_verified = true WHERE email = $1 RETURNING id`, [email])
   users.push(u.id)
   await q(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ($1, $2, $3, $4, now())`, [randomUUID(), org, u.id, role])
   const who = person(H)
-  const r = await who('POST', '/api/auth/sign-in/email', { email, password: 'Week-Check-Passw0rd!' }, `10.151.0.${users.length}`)
+  const r = await who('POST', '/api/auth/sign-in/email', { email, password }, `10.151.0.${users.length}`)
   if (r.status !== 200) throw new Error(`${name} sign-in returned ${r.status}`)
   return who
 }

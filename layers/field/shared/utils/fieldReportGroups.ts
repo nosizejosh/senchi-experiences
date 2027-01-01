@@ -19,8 +19,8 @@ export const isSorted = (kind: string): kind is typeof KINDS_SORTED[number] => (
 
 /** What one call is given at most, and how it is cut: limits on a mistake, not business rules. Two reports are the fewest that can go together */
 export const SORT_LIMITS = { reports: 60, letters: 500, heading: 90, least: 2 } as const
-/** Days a week has, and days the last sorting stays if no newer one takes its place: under the shortest time a report's own words are kept */
-export const SORT_DAYS = { week: 7, kept: 28 } as const
+/** Days a week has, days on each side of it whose guests' names are looked for, and days the last sorting stays if no newer one takes its place: under the shortest time a report's own words are kept */
+export const SORT_DAYS = { week: 7, around: 7, kept: 28 } as const
 
 const ABOUT = { partner: 'about a partner', site: 'about our site or app' } as const
 /** What the desk reads: one report to a line, so a note can't pass for another report. No scout, place, time or photo */
