@@ -16,6 +16,8 @@ const props = withDefaults(defineProps<{
   autofocus?: boolean
   /** Leave this occasion out of the answer (on its own page) */
   exclude?: string
+  /** They came by Going with friends? (#1131), so every way on carries it to the planner (#1226) */
+  together?: boolean
 }>(), { inputId: 'tell-me', placeholder: 'A quiet weekend near Akosombo', autofocus: false, exclude: undefined })
 
 interface ThemeTile {
@@ -100,7 +102,7 @@ onMounted(() => {
     <p v-if="speech.supported.value" class="mt-2 max-w-xl pl-5 text-xs text-ds-ink-muted">
       {{ speech.listening.value ? 'Listening. Tap stop when you are done.' : 'The mic uses your browser\'s speech-to-text.' }}
     </p>
-    <LazyTellMeSheet v-if="open" :words="said" :themes="themes" :thinking="!themes.length && status !== 'error'" :exclude="exclude" @words="said = $event" @close="open = false" />
+    <LazyTellMeSheet v-if="open" :words="said" :themes="themes" :thinking="!themes.length && status !== 'error'" :exclude="exclude" :together="together" @words="said = $event" @close="open = false" />
   </div>
 </template>
 

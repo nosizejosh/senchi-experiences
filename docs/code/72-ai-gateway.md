@@ -22,7 +22,7 @@ if (r.refused) return waitingForAPerson(r.task)
 return r.reply
 ```
 
-- **Scrub first.** Whatever a person typed goes through `scrubContact()` before `history` (D239). The gateway can't tell a name from a word.
+- **Scrub first.** Whatever a person typed goes through `scrubContact()` before `history` (D239). What a guest types to the concierge goes through `scrubGuest()` (`server/lib/guestWords.ts`), which takes out names as well (#1201, D523). Never use it on a page, a listing or a colleague's note, which keep theirs. The gateway itself can't tell a name from a word.
 - **A refusal is an answer** (`refused`, a code from `AI_REFUSALS`, and the task left). A provider that fails throws `TurnError`, after it is counted, traced and left as a task.
 - **`limits`** only for the guests' desk and Help. A staff desk's come from System → AI desks.
 
@@ -73,7 +73,7 @@ const r = await askDesk({
 - **Give it a photo we drew ourselves** (`layers/files`): one straight from a phone can hold where it was taken.
 - Nothing can be scrubbed out of it, so the desk's instructions say what may be written down, and your code keeps only what it knows how to read.
 - It goes between marks of its own, before the words, and `outside-photo.v1.ts` is added after `outside-content.v1.ts`.
-- **Refused before the model is asked:** `no_photos` (not that desk), `photos_off`, `photo_limits` (more, or larger, than System → AI desks allows), `not_a_photo`, `photo_in_question`.
+- **Refused before the model is asked:** `no_photos` (not that desk), `photos_off`, `photo_limits` (more, or larger, than System → AI desks allows), `not_a_photo`, `photo_in_question`. R34 counts the first and the last: the rest are settings and bad files, not a desk reaching past its list (#1330).
 - `messages` comes back without it. On a call that follows, pass it again.
 - `deskSees(desk)` says why it can't be shown one now, for a page that offers it.
 - Its tokens are in the provider's own count, so they are under the desk's cap like the rest.
@@ -114,7 +114,7 @@ Calls at the same moment can each pass the cap check before either is counted, a
 - **Sales** (#1096): `sales.read`, `sales.write` and `sales.quote`, on a lead's page, none with a tool. [81](81-sales-desk.md). Its Try it still uses `sales.desk`.
 - **Growth** (#1101): `growth.photo` and `growth.kit`, on System → Content queue, with its reading tools. [94](94-content-queue.md). Its Try it still uses `growth.desk`.
 
-- **Supply:** `supply.listing` drafts a listing from a partner's words (#1104, D457), and `supply.paper` reads what a paper is and its last day off its photo (D489), both with no tool. [78](78-verify-and-test.md).
+- **Supply:** `supply.listing` drafts a listing from a partner's words (#1104, D457), and `supply.paper` reads what a paper is and its last day off its photo (D489), both with no tool. [78](78-verify-and-test.md). `supply.reports` sorts the week's field reports, with no tool and never a guest's or a safety report (#1328, D540). [88](88-field-reports.md#the-week-in-groups-1328).
 
 ## Desks that run themselves
 

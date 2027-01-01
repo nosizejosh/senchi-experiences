@@ -1,10 +1,11 @@
-import { and, asc, desc, eq, gte, inArray, sql } from 'drizzle-orm'
-import { booking, huntSponsor, huntTicket, huntTicketBooking, organization, product, scheduleException, scheduleRule, sponsor, trail } from '~~/server/database/schema'
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, sql } from 'drizzle-orm'
+import { booking, hunt, huntSponsor, huntTicket, huntTicketBooking, moneyAttention, organization, product, scheduleException, scheduleRule, sponsor, trail } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
 import { bookingModeNow } from '../../../catalogue/server/utils/instantPause'
 import { BOOKING_RULES, earliestBookable, latestBookable } from '../../../booking/shared/utils/bookingRules'
+import { CANCELLABLE } from '../../../booking/shared/utils/cancel'
 import { HUNT_RULES } from '../../shared/utils/huntRules'
 import { decideAt, startsAt, ticketBlockers, type IfShort, type TicketAsk, type TicketProduct } from '../../shared/utils/huntTicket'
 import { HUNT_TICKET_RULES } from '../../shared/utils/huntTicketRules'
@@ -63,6 +64,7 @@ export async function openTicket(ask: TicketAsk, userId: string): Promise<{ id: 
       decideAt: decideAt(ask.date, ask.from, settings.rules.cutoffHours),
       ifShort: ask.ifShort,
       moveTo: ask.ifShort === 'move' ? ask.moveTo : null,
+      prize: ask.prize.replace(/\s+/g, ' ').trim() || null,
       rules: settings.rules,
       createdBy: userId
     }
@@ -93,11 +95,33 @@ export async function callOffTicket(id: string, o: { reason: string, players: nu
     if (by && namesSponsor(why, by.name)) throw refuse(422, 'The ticket holders read this, so leave the sponsor\'s name out of it.')
     const { sold } = await ticketCounts(tx, t)
     if (sold !== o.players) throw refuse(409, `${sold} players have tickets now, not ${o.players}. Look at it again, then call it off.`, { players: sold })
+    // Whoever has its lobby open reads why, as the ticket holders do. Before the day's places: `matchSeats()` holds a hunt while it waits for a booking, whose cancelling waits for them
+    await tx.update(hunt).set({ stoppedAt: new Date(), stoppedReason: why, version: sql`${hunt.version} + 1` }).where(and(eq(hunt.ticketId, id), isNull(hunt.stoppedAt)))
     await closeDay(tx, t, 'refund', sold, why)
     return t.productId
   })
   await slotsFollow(productId)
   await trace({ action: 'hunt_ticket.called_off', userId, subject: { type: 'hunt_ticket', id }, facts: { players: o.players }, words: { reason: why } })
+}
+
+/**
+ * Somebody who asked for their money back after a move and keeps their ticket
+ * after all: they have their place again, and the item for a person is closed.
+ * Until the start, by a person who has spoken to them.
+ */
+export async function keepTicket(id: string, code: string, userId: string): Promise<void> {
+  await getAdminDB().transaction(async (tx) => {
+    const [t] = await tx.select().from(huntTicket).where(eq(huntTicket.id, id)).for('update')
+    if (!t) throw refuse(404, 'That hunt isn\'t here any more.')
+    const [x] = await tx.select({ row: huntTicketBooking.id, status: booking.status }).from(huntTicketBooking).innerJoin(booking, eq(booking.id, huntTicketBooking.bookingId))
+      .where(and(eq(huntTicketBooking.ticketId, id), eq(booking.code, code), isNotNull(huntTicketBooking.askedBackAt))).limit(1)
+    if (!x) throw refuse(409, 'This booking isn\'t waiting for its money back.')
+    if (!CANCELLABLE.has(x.status)) throw refuse(409, 'This booking has ended: its money is on its way.')
+    if (!['on_sale', 'going'].includes(t.status) || startsAt(t.onDate, t.starts) <= new Date()) throw refuse(409, 'Too late: the hunt is off, or has started. Cancel the booking instead.')
+    await tx.update(huntTicketBooking).set({ askedBackAt: null }).where(eq(huntTicketBooking.id, x.row))
+    await tx.update(moneyAttention).set({ status: 'resolved', resolvedAt: new Date(), resolvedBy: userId }).where(and(eq(moneyAttention.bookingCode, code), like(moneyAttention.dedupeKey, `hunt_ticket_back:${x.row}:%`), eq(moneyAttention.status, 'open')))
+  })
+  await trace({ action: 'hunt_ticket.kept', userId, subject: { type: 'booking', id: code } })
 }
 
 export interface TicketForAdmin {
@@ -121,21 +145,28 @@ export interface TicketForAdmin {
   soldThen: number | null
   calledOff: string | null
   started: boolean
+  prize: string | null
+  /** The hunt its ticket holders play, once it is opened */
+  hunt: string | null
   /** Bookings a person has to see to: codes, never who */
   byHand: string[]
+  /** Bookings that asked for their money back after a move, and aren't cancelled yet: codes */
+  askedBack: string[]
   /** Still to move or refund */
   left: number
 }
 export async function ticketList(): Promise<TicketForAdmin[]> {
   const db = getAdminDB()
-  const rows = await db.select({ t: huntTicket, product: product.name, productStatus: product.status, host: organization.name }).from(huntTicket).innerJoin(product, eq(product.id, huntTicket.productId)).innerJoin(organization, eq(organization.id, huntTicket.organizationId)).orderBy(desc(huntTicket.onDate), desc(huntTicket.id)).limit(100)
+  const rows = await db.select({ t: huntTicket, product: product.name, productStatus: product.status, host: organization.name, hunt: hunt.id }).from(huntTicket).leftJoin(hunt, eq(hunt.ticketId, huntTicket.id)).innerJoin(product, eq(product.id, huntTicket.productId)).innerJoin(organization, eq(organization.id, huntTicket.organizationId)).orderBy(desc(huntTicket.onDate), desc(huntTicket.id)).limit(100)
   if (!rows.length) return []
   const todo = await db.select({ ticketId: huntTicketBooking.ticketId, state: huntTicketBooking.state, code: booking.code }).from(huntTicketBooking).innerJoin(booking, eq(booking.id, huntTicketBooking.bookingId))
     .where(and(inArray(huntTicketBooking.ticketId, rows.map(r => r.t.id)), inArray(huntTicketBooking.state, ['due', 'raised']))).orderBy(asc(booking.code))
-  return await Promise.all(rows.map(async ({ t, product: name, productStatus, host }) => {
+  const asked = await db.select({ ticketId: huntTicketBooking.ticketId, code: booking.code }).from(huntTicketBooking).innerJoin(booking, eq(booking.id, huntTicketBooking.bookingId))
+    .where(and(inArray(huntTicketBooking.ticketId, rows.map(r => r.t.id)), isNotNull(huntTicketBooking.askedBackAt), inArray(booking.status, [...CANCELLABLE] as Array<typeof booking.$inferSelect['status']>))).orderBy(asc(booking.code))
+  return await Promise.all(rows.map(async ({ t, product: name, productStatus, host, hunt: opened }) => {
     const { sold, held } = await ticketCounts(db, t)
     const mine = todo.filter(x => x.ticketId === t.id)
-    return { id: t.id, product: name, host, published: productStatus === 'published', status: t.status, onDate: t.onDate, starts: t.starts, ends: t.ends, least: t.least, most: t.most, sold, held, decideAt: t.decideAt.toISOString(), ifShort: t.ifShort, moveTo: t.moveTo, movedFrom: t.movedFrom, soldThen: t.soldThen, calledOff: t.calledOff, started: startsAt(t.onDate, t.starts) <= new Date(), byHand: mine.filter(x => x.state === 'raised').map(x => x.code), left: mine.filter(x => x.state === 'due').length }
+    return { id: t.id, product: name, host, published: productStatus === 'published', status: t.status, onDate: t.onDate, starts: t.starts, ends: t.ends, least: t.least, most: t.most, sold, held, decideAt: t.decideAt.toISOString(), ifShort: t.ifShort, moveTo: t.moveTo, movedFrom: t.movedFrom, soldThen: t.soldThen, calledOff: t.calledOff, started: startsAt(t.onDate, t.starts) <= new Date(), prize: t.prize, hunt: opened, byHand: mine.filter(x => x.state === 'raised').map(x => x.code), askedBack: asked.filter(x => x.ticketId === t.id).map(x => x.code), left: mine.filter(x => x.state === 'due').length }
   }))
 }
 

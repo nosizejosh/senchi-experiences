@@ -1,5 +1,5 @@
 {
-  "id": "6dc2aa81-bc27-4e1b-8e06-3a3884318a6e",
+  "id": "6263bc80-b794-4043-906b-57ccf1ced55f",
   "prevId": "f4b4b5aa-4994-4657-946a-8f708163803d",
   "version": "7",
   "dialect": "postgresql",
@@ -553,12 +553,6 @@
         "consent_version": {
           "name": "consent_version",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "received_at": {
-          "name": "received_at",
-          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -6852,30 +6846,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "offers_agreed": {
-          "name": "offers_agreed",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "offers_at": {
-          "name": "offers_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "offers_wording": {
-          "name": "offers_wording",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "offers_version": {
-          "name": "offers_version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_via": {
           "name": "created_via",
           "type": "text",
@@ -7118,28 +7088,6 @@
           "method": "btree",
           "with": {}
         },
-        "booking_offers_idx": {
-          "name": "booking_offers_idx",
-          "columns": [
-            {
-              "expression": "contact_phone",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "offers_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"booking\".\"offers_agreed\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "booking_promo_idx": {
           "name": "booking_promo_idx",
           "columns": [
@@ -7321,10 +7269,6 @@
         "booking_terms_check": {
           "name": "booking_terms_check",
           "value": "\"booking\".\"terms_accepted_at\" is not null or \"booking\".\"created_via\" = 'agent'"
-        },
-        "booking_offers_check": {
-          "name": "booking_offers_check",
-          "value": "(\"booking\".\"offers_agreed\" is null) = (\"booking\".\"offers_at\" is null) and (\"booking\".\"offers_agreed\" is not true or (\"booking\".\"offers_wording\" is not null and \"booking\".\"offers_version\" is not null))"
         },
         "booking_quoted_check": {
           "name": "booking_quoted_check",
@@ -22838,6 +22782,13 @@
         },
         "desk_may_read": {
           "name": "desk_may_read",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "host_may_keep": {
+          "name": "host_may_keep",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,

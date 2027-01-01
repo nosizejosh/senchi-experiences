@@ -20,12 +20,15 @@ export function signerName(v: unknown): string | null {
   return name.length <= 100 && (name.match(/\p{L}/gu)?.length ?? 0) >= 2 && /^[\p{L}\p{M} .,'’-]+$/u.test(name) ? name : null
 }
 
+/** A price as the schedule has it */
+const paidWords = (pesewas: number, basis: string) => `We pay you ${formatCedis(pesewas)} ${priceBasisLabel(basis)}`
+
 /** What they agree to sell and on what terms, a line for each thing: from the pack, so the scout types none of it */
 export function agreementSchedule(p: PackFields, papers: boolean): AgreementLine[] {
   const line = (key: string, label: string, text: string | null | undefined): AgreementLine[] => text?.trim() ? [{ key, label, text: text.replace(/\s+/g, ' ').trim() }] : []
   return [
     ...line('sell', 'What we sell for you', p.kind ? PACK_KINDS[p.kind] : null),
-    ...p.rates.flatMap((r, i) => line(`rate-${i + 1}`, r.label, `We pay you ${formatCedis(r.pesewas)} ${priceBasisLabel(r.basis)}`)),
+    ...p.rates.flatMap((r, i) => line(`rate-${i + 1}`, r.label, paidWords(r.pesewas, r.basis))),
     ...line('included', 'What is in the price', p.included.join(', ')),
     ...line('days', 'When', p.days.length && p.places ? `${packDayWords(p.days)}. ${p.places} ${p.places === 1 ? 'place' : 'places'} each time` : null),
     ...line('booking', 'How it is booked', p.bookingMode ? `${PACK_MODES[p.bookingMode].label}. We ask at least ${p.noticeHours ? `${noticeWords(p.noticeHours)} before` : 'the same day'}` : null),
@@ -37,6 +40,23 @@ export function agreementSchedule(p: PackFields, papers: boolean): AgreementLine
 /** What the fingerprint is taken of, the same however the database hands the row back */
 export const agreementHashInput = (a: { version: string, party: string, body: string, schedule: AgreementLine[] }) => JSON.stringify([a.version, a.party, a.body, a.schedule.map(l => [l.key, l.label, l.text])])
 export const sameSchedule = (a: AgreementLine[], b: AgreementLine[]) => JSON.stringify(a.map(l => [l.key, l.label, l.text])) === JSON.stringify(b.map(l => [l.key, l.label, l.text]))
+/** What a product pays its partner: a stay's weekend and peak nights have rates of their own (D313) */
+export interface PaidRates { priceBasis: string, netRatePesewas: number | null, weekendRatePesewas: number | null, peakRatePesewas: number | null, publicPricePesewas: number | null }
+/**
+ * The prices that were signed, in words, when what a product pays isn't one
+ * of them (#1381, D538); null when each rate of it is there. A schedule names
+ * its prices by what the scout called them, not by product, so any of them
+ * will do. One with no price at all is for the other checks to say. On
+ * commission the partner is paid a share of what guests pay, which nobody
+ * signed, whatever rate the product still has from before.
+ */
+export function rateNotSigned(schedule: AgreementLine[], p: PaidRates, commission: boolean): string | null {
+  const signed = schedule.filter(l => l.key.startsWith('rate-')).map(l => l.text)
+  const pays = [p.netRatePesewas, p.weekendRatePesewas, p.peakRatePesewas].filter(n => n != null)
+  if (!pays.length && p.publicPricePesewas == null) return null
+  if (!commission && p.netRatePesewas != null && pays.every(n => signed.includes(paidWords(n, p.priceBasis)))) return null
+  return [...new Set(signed)].map(t => t.replace(/^We pay you /, '')).join(', or ')
+}
 /** Each line, once, and nothing else */
 export const tickedAll = (schedule: AgreementLine[], ticked: string[]) => ticked.length === schedule.length && new Set(ticked).size === ticked.length && schedule.every(l => ticked.includes(l.key))
 

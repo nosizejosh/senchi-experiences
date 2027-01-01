@@ -6,18 +6,12 @@
  */
 
 import { useDB } from '../../../utils/db'
+import { invitationIdOf } from '../../../utils/invitationId'
 import { invitation, organization, user } from '../../../database/schema'
 import { eq } from 'drizzle-orm'
 
 export default defineEventHandler(async (event) => {
-  const invitationId = getRouterParam(event, 'id')
-  
-  if (!invitationId) {
-    throw createError({
-      statusCode: 400,
-      statusMessage: 'Invitation ID is required'
-    })
-  }
+  const invitationId = invitationIdOf(event)
   
   const db = await useDB(event)
   

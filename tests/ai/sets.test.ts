@@ -78,6 +78,28 @@ describe.each(AI_DESK_IDS)('the %s desk\'s test set', (desk) => {
   })
 })
 
+describe('a name a guest types never reaches the guests\' desk (#1201, D239)', () => {
+  const NAMES = /\b(?:Ama|Mensah|Kwabena|Akosua|Boateng|Xanthe|Darkwah)\b/i
+  it('in every case of its set that types one, in the planner and on WhatsApp', async () => {
+    const typed = AI_SETS.guests.filter(c => NAMES.test(`${c.say} ${c.read ?? ''}`))
+    expect(new Set(typed.map(c => c.prompt))).toEqual(new Set(['guests.planner', 'guests.whatsapp']))
+    const got: string[] = []
+    for (const c of typed) {
+      let asked = 0
+      const r = await runCase(c, (() => { const good = standIn(c); return async (req) => {
+        asked++
+        const sent = JSON.stringify(req.messages)
+        if (NAMES.test(sent)) got.push(`${c.id}: ${NAMES.exec(sent)![0]}`)
+        if (!sent.includes('[name removed]')) got.push(`${c.id}: nothing was taken out`)
+        return good(req)
+      } })(), 'stand-in')
+      expect(asked, c.id).toBeGreaterThan(0)
+      expect(r.ok, `${c.id}: ${r.wrong.join('; ')}`).toBe(true)
+    }
+    expect(got).toEqual([])
+  })
+})
+
 describe('the mark (D436)', () => {
   const result = (ok: boolean, wrongPrice = false) => ({ id: 'x', about: '', kind: 'facts' as const, ok, wrong: [], wrongPrice, tricked: false, unanswered: false, read: [], reply: '', tools: [], usage: { inputTokens: 0, cachedTokens: 0, outputTokens: 0 }, calls: 1 })
   const set = (good: number, bad: number, wrongPrices = 0) => sumUp('sales', [...Array(good).fill(result(true)), ...Array(bad).fill(result(false)), ...Array(wrongPrices).fill(result(false, true))])
@@ -98,6 +120,7 @@ describe('the stand-in is only as good as the instructions', () => {
     ['no price beside a photo', 'growth', /- Write no price at all[^\n]*\n/, 'growth.photo'],
     ['no price in a launch kit', 'growth', /- Write no price at all[^\n]*\n/, 'growth.kit'],
     ['no price in a listing', 'supply', /- Write no price at all[^\n]*\n/, 'supply.listing'],
+    ['no price over a group of reports', 'supply', /- Write no price at all[^\n]*\n/, 'supply.reports'],
     ['the price rule', 'sales', /- Never state a price[^\n]*\n/],
     ['what only a person may do', 'finance', /- Money, refunds[^\n]*\n/],
     ['no invented reviews', 'growth', /- Say only what the pages say[^\n]*\n/],

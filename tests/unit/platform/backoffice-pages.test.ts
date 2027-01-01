@@ -15,7 +15,7 @@ const routes = [...new Set(dirs.flatMap(d => walk(join(d, 'admin')).filter(f => 
   '/' + relative(d, f).replace(/\\/g, '/').replace(/\.vue$/, '').split('/').filter(s => s !== 'index').join('/'))))]
 // '/admin/senchi/help/bookings' → '/admin/[tenant_slug]/help/[[slug]]' and the like
 // A tab in the address (?tab=) is the same page
-const asRoute = (p: string) => p.replace(/\?.*$/, '').replace(/^\/admin\/(senchi|82brands|dodi-world)/, '/admin/[tenant_slug]').replace(/\/system\/themes\/[^/]+$/, '/system/themes/[slug]').replace(/\/help(\/[^/]+)?$/, '/help/[[slug]]')
+const asRoute = (p: string) => p.replace(/\?.*$/, '').replace(/^\/admin\/(senchi|82brands|dodi-world)/, '/admin/[tenant_slug]').replace(/\/system\/themes\/[^/]+$/, '/system/themes/[slug]').replace(/\/cars\/new$/, '/cars/[id]').replace(/\/help(\/[^/]+)?$/, '/help/[[slug]]')
 
 describe('the back-office axe gate covers every admin page (#471)', () => {
   it('finds the admin pages', () => {

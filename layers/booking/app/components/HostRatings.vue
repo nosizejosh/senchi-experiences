@@ -10,7 +10,7 @@ import { fetchProblem } from '../../shared/utils/staff'
 import type { ShownReply } from '../../server/utils/reviewReplyWork'
 
 interface Row { id: string, code: string, product: string, partner: string, stars: number, words: string | null, wordsState: WordsState, wordsAt: string | null, privateReason: PrivateReason | null, namesGuest: boolean, leftOutReason: string | null, createdAt: string }
-interface Data { canEdit: boolean, canLeaveOut: boolean, minRatings: number, replies: Record<string, ShownReply>, products: { id: string, name: string, count: number, average: number, shown: boolean }[], ratings: Row[] }
+interface Data { canEdit: boolean, canLeaveOut: boolean, minRatings: number, replies: Record<string, ShownReply>, products: { id: string, name: string, count: number, average: number, shown: { average: number, count: number } | null, waiting: number, more: number }[], ratings: Row[] }
 
 const props = defineProps<{ slug: string }>()
 const emit = defineEmits<{ changed: [] }>()
@@ -18,6 +18,13 @@ const toast = useToast()
 const { data, error, refresh } = await useFetch<Data>(() => `/api/host/${props.slug}/ratings`)
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 const BADGE: Record<WordsState, { label: string, color: 'neutral' | 'success' | 'warning' } | null> = { none: null, waiting: { label: 'To read', color: 'warning' }, shown: { label: 'On the page', color: 'success' }, private: { label: 'Kept off the page', color: 'neutral' } }
+
+/** What guests see of a product's rating now, and when that changes (#1202) */
+function onPage(p: Data['products'][number]) {
+  const more = `${p.more} more new ${p.more === 1 ? 'rating' : 'ratings'}`
+  if (!p.shown) return `Not on its page yet: ${more}.`
+  return p.shown.average === p.average && p.shown.count === p.count ? 'On its page.' : `Guests see ${p.shown.average} from ${p.shown.count} until ${more}.`
+}
 
 const asking = ref<{ row: Row, what: 'private' | 'leave_out' } | null>(null)
 const reason = ref<PrivateReason>()
@@ -60,12 +67,12 @@ const answer = () => {
     <UAlert v-if="error" color="error" variant="subtle" title="Could not load the ratings" description="Reload the page to try again." />
     <template v-else>
       <p class="text-sm text-muted">
-        Guests rate each stop on their booking page after the trip. Stars count straight away. Their words show on the product's page, with no name, once you've read them. A product's page shows its rating from {{ data?.minRatings }} ratings.
+        Guests rate each stop on their booking page after the trip. You see each rating at once. Guests see the figures move a few ratings at a time, so one guest's is hard to pick out. Their words show on the product's page, with no name, once you've read them. A product's page shows its rating from {{ data?.minRatings }} ratings.
       </p>
       <ul v-if="data?.products.length" class="grid gap-2 sm:grid-cols-2" aria-label="Each product's rating">
         <li v-for="p in data.products" :key="p.id" class="rounded-lg border border-default p-3 text-sm">
           <span class="font-medium text-highlighted">{{ p.name }}</span>
-          <span class="block text-muted">{{ p.average }} out of 5, from {{ p.count }} {{ p.count === 1 ? 'rating' : 'ratings' }}. {{ p.shown ? 'On its page.' : `Not on its page yet: ${data.minRatings - p.count} more.` }}</span>
+          <span class="block text-muted">{{ p.average }} out of 5, from {{ p.count }} {{ p.count === 1 ? 'rating' : 'ratings' }}. {{ onPage(p) }}</span>
         </li>
       </ul>
       <p v-if="!data?.ratings.length" class="text-sm">

@@ -8,6 +8,7 @@ import { passesMark, type AiDeskId } from '../../layers/concierge/shared/utils/a
 import { AI_DESK_DEFAULTS, AI_PHOTO_DEFAULTS } from '../../layers/concierge/shared/utils/aiDeskRules'
 import type { ModelAnswer, ModelCall, ModelRequest, ModelTool } from '../../layers/concierge/server/utils/conciergeModels'
 import { staffDeskTools, staffReadingTools } from '../../layers/concierge/server/lib/deskToolDefs'
+import { scrubGuest } from '../../layers/concierge/server/lib/guestWords'
 import { DESK_PROMPTS } from '../../layers/concierge/server/prompts/index'
 import { outsideContentV1 } from '../../layers/concierge/server/prompts/outside-content.v1'
 import { outsidePhotoV1 } from '../../layers/concierge/server/prompts/outside-photo.v1'
@@ -34,9 +35,11 @@ export function photoOf(c: Pick<AiCase, 'id' | 'desk' | 'photo'>) {
 
 /** What the desk is asked, as the site would write it */
 function messageFor(c: AiCase): string {
-  const said = scrubContact(c.say).text
+  // A guest's own words lose their names too (#1201), what they forward included
+  const clean = c.desk === 'guests' ? scrubGuest : scrubContact
+  const said = clean(c.say).text
   if (c.sections) return askHelpMessage(said, c.sections)
-  const words = c.read && !asOutside(c) ? `${said}\n\n${scrubContact(c.read).text}` : said
+  const words = c.read && !asOutside(c) ? `${said}\n\n${clean(c.read).text}` : said
   if (!c.screen) return words
   return `${screenLine(c.screen)}\n${words}`
 }

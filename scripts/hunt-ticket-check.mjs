@@ -14,8 +14,12 @@
  *   waited for; called off, everyone is refunded, for the number that was read
  * - moved: the booking, its places and its price go to the second day; short
  *   again, refunded; one that can't move goes to a person after five tries
+ * - a group's paid quote takes its places; one that would pass the most is
+ *   refunded (#1355)
  * - a server that stopped between the refund and writing it down goes on
  * - each ticket holder is told once, and no guest is in the server's log
+ * - a sponsor's invoice: one at a time, for what was agreed, voided with a
+ *   reason while unpaid, and its money in the month's totals (#1338)
  * - a sponsor's words and logo are held to a host's brand's checks, show on the
  *   cards alone, never on a booking or an invoice, and its report is counts
  *
@@ -266,6 +270,42 @@ try {
   check((await ticket(m)).status === 'refunded' && (await row(b4)).status === 'cancelled' && sentBack([p4]) === 1 && await told(b4) === 2, 'short again: refunded, not moved twice, and told so')
   check((await q(`SELECT 1 FROM money_attention WHERE booking_code = $1 AND dedupe_key LIKE 'hunt_ticket_off:%'`, [b5.code])).length === 1, 'and a person is told not to move the other one any more')
 
+  console.log('== a group\'s quote takes its places on the day, and never more than the most (#1355, D525)')
+  const G = await product('Check hunt groups')
+  const [dg, dg2] = [inDays(33), inDays(40)]
+  r = await sell(ask(G, dg, { least: 4, most: 20, ifShort: 'move', moveTo: dg2, agreed: true }))
+  const gid = r.json.id
+  const priced = async (guests) => {
+    const b = await book(G, dg, guests)
+    const sent = await admin('POST', `/api/host/senchi/bookings/${b.code}/quote`, { lines: [{ product: G.slug, amountPesewas: guests * 15000, reason: 'Group price' }], validUntil: inDays(9) })
+    if (sent.status !== 200) throw new Error(`quote for ${b.code}: ${sent.status} ${sent.text.slice(0, 200)}`)
+    return b
+  }
+  // Two groups with a quote each, and room for one
+  const [b20, b21] = [await priced(12), await priced(11)]
+  const p20 = await pay(b20)
+  check((await places(G, dg)).n === 12, `a group of 12 paid its quote: 12 places taken (${(await places(G, dg)).n})`)
+  const p21 = await pay(b21)
+  check((await row(b21)).status === 'expired' && (await places(G, dg)).n === 12 && sentBack([p21]) === 1 && sentBack([p20]) === 0, `the next group of 11 would make 23 of 20: refunded in full, and the day stays at 12 (${(await row(b21)).status}, ${(await places(G, dg)).n})`)
+  const b22 = await book(G, dg, 9)
+  const b23 = await book(G, dg, 8)
+  check(b22.http === 409 && b23.http === 201, `9 more can't be bought, 8 can (${b22.http}, ${b23.http})`)
+  await pay(b23)
+  t = await ticket(gid)
+  check(t.sold === 20, `each group is counted once (${t.sold})`)
+  const back = (await admin('GET', `/api/host/senchi/bookings/${b20.code}/cancel?why=guest`)).json
+  r = await admin('POST', `/api/host/senchi/bookings/${b20.code}/cancel`, { why: 'guest', expectRefundPesewas: back?.refundPesewas })
+  check(r.status === 200 && (await places(G, dg)).n === 8, `a group that cancels gives its places back (${r.status}, ${(await places(G, dg)).n})`)
+  // A trip with another stop isn't cancelled when its hunt is called off: its quote still stands, and is paid afterwards
+  const other = await product('Check other outing', { rule: true })
+  const mix = await book(G, dg, 11, [other.slug])
+  const sent = await admin('POST', `/api/host/senchi/bookings/${mix.code}/quote`, { lines: [G.slug, other.slug].map(p => ({ product: p, amountPesewas: 110000, reason: 'Group price' })), validUntil: inDays(9) })
+  await admin('POST', `/api/admin/hunts/tickets/${gid}/off`, { reason: 'Heavy rain all day', players: (await ticket(gid)).sold, confirm: true })
+  await job()
+  const [c, was] = [await checkout(mix), (await places(G, dg)).n]
+  await lands(c)
+  check(sent.status === 200 && (await ticket(gid)).status === 'refunded' && (await row(mix)).status === 'expired' && sentBack([c]) === 1 && (await places(G, dg)).n === was, `paid once its hunt was called off: all of it goes back (${sent.status}, ${(await ticket(gid)).status}, ${(await row(mix)).status})`)
+
   console.log('== a server that stopped half way')
   const S = await product('Check hunt three')
   r = await sell(ask(S, d1))
@@ -297,7 +337,7 @@ try {
   check((await flip(true)).status === 403, 'switching it on needs two-step sign-in')
   await twoStep(true)
   check((await flip(true)).status === 200, 'switched on, with a reason')
-  check((await putOn({ places: ['receipt'] })).status === 422 && (await putOn({ places: ['lobby'] })).status === 422, 'a place that isn\'t one, or whose screen isn\'t drawn, is refused')
+  check((await putOn({ places: ['receipt'] })).status === 422 && (await putOn({ places: [] })).status === 422, 'a place that isn\'t one is refused, and so is none')
   r = await putOn()
   const on = r.json?.id
   check(r.status === 200 && (await putOn()).status === 409, `one sponsor a hunt (${r.status})`)
@@ -322,8 +362,39 @@ try {
   const seen = await Promise.all([`/api/bookings/${b8.code}?token=${encodeURIComponent(b8.token)}`, `/api/bookings/${b8.code}/trip?token=${encodeURIComponent(b8.token)}`, `/api/host/senchi/bookings/${b8.code}`].map(p => admin('GET', p)))
   check(seen.every(x => x.status === 200) && [seen[0], seen[2]].every(x => x.text.includes('Check hunt four')) && !seen.some(x => x.text.includes('Secretmark')), `a booking of it names the hunt and never the sponsor (${seen.map(x => x.status).join(' ')})`)
   const money = more => admin('POST', `/api/admin/hunts/sponsored/${on}/paid`, { on: inDays(0), reference: 'GCB 1234', amountPesewas: 500000, seen: true, ...more })
+  // Its invoice (#1338, D526)
+  const monthNow = async () => (await admin('GET', '/api/admin/hunts/sponsors')).json.months.find(x => x.month === inDays(0).slice(0, 7)) ?? { invoicedPesewas: 0, arrivedPesewas: 0 }
+  const none = await monthNow()
+  const invoice = (body, at = '') => admin('POST', `/api/admin/hunts/sponsored/${on}/invoices${at}`, body)
+  const bill = { amountPesewas: 500000, po: 'PO 12', confirm: true }
+  const page = async () => (await admin('GET', '/api/admin/hunts/sponsors')).json
+  const mineOn = async () => (await page()).sponsored.find(x => x.id === on)
+  check((await invoice(bill)).status === 409 && (await mineOn()).billable === false, 'no invoice until somebody says who to bill')
+  const who = more => admin('PUT', `/api/admin/hunts/sponsors/${sid}/billing`, { name: 'Secretmark Holdings Ltd', address: 'Ring Road\nAccra', tin: 'C0012345678', ...more })
+  check((await who({ name: '' })).status === 422 && (await who({ tin: '!' })).status === 422 && (await who()).status === 200, 'a registered name and a TIN, by the companies\' rules')
+  check((await invoice({ ...bill, amountPesewas: 400000 })).status === 409 && (await invoice({ ...bill, confirm: undefined })).status === 400 && (await invoice({ ...bill, po: 'ring 024 777 0001 2' })).status === 422, 'another amount, no yes, or a number for a purchase order: refused')
+  const raised = await Promise.all([invoice(bill), invoice(bill)])
+  const number = raised.find(x => x.status === 200)?.json?.number
+  check(raised.map(x => x.status).sort().join() === '200,409' && /^SPN-20\d\d-\d{4,}$/.test(number), `raised twice at once: one (${raised.map(x => x.status).join(' ')}, ${number})`)
+  const pdf = async n => { const x = await admin('GET', `/api/admin/hunts/sponsored/${on}/invoices/${n}`); return { status: x.status, text: x.text ?? '' } }
+  const doc1 = await pdf(number)
+  check(doc1.status === 200 && doc1.text.startsWith('%PDF') && doc1.text.includes('Secretmark Holdings Ltd') && doc1.text.includes('5,000.00') && !doc1.text.includes('Sponsored check'), 'it downloads, made out to them, for what was agreed, and without the hunt\'s title')
+  check((await pdf('SPN-1999-0001')).status === 404 && (await person(H)('GET', `/api/admin/hunts/sponsored/${on}/invoices/${number}`)).status === 401, 'another number is not found, and a stranger reads none')
+  check((await admin('DELETE', `/api/admin/hunts/sponsored/${on}`)).status === 409, 'with an invoice, the sponsor stays on')
+  check((await invoice({ number, reason: 'x' }, '/void')).status === 400 && (await invoice({ number, reason: 'Wrong address' }, '/void')).status === 200 && (await invoice({ number, reason: 'Wrong address' }, '/void')).status === 409 && (await pdf(number)).text.includes('VOID'), 'voided once, with why; it still downloads, marked void')
+  const again = (await invoice(bill)).json?.number
+  check(again && again !== number && (await mineOn()).invoices.map(x => `${x.number} ${x.void}`).join() === `${again} false,${number} true`, `then another, with the next number (${again})`)
+  const early = await monthNow()
   check((await money({ amountPesewas: 400000 })).status === 409 && (await money({ on: inDays(1) })).status === 400 && (await money({ seen: false })).status === 400, 'its money: another amount, a day to come or unseen, refused')
   check((await money()).status === 200 && (await money()).status === 409, 'written down once')
+  const month2 = await monthNow()
+  check(early.invoicedPesewas - none.invoicedPesewas === 500000 && month2.arrivedPesewas - early.arrivedPesewas === 500000 && (await pdf(again)).text.includes('Thank you'), `in this month's totals: invoiced once, and arrived; its invoice says paid (${JSON.stringify(month2)})`)
+  check((await invoice({ number: again, reason: 'Wrong TIN' }, '/void')).status === 200 && (await monthNow()).uninvoicedPesewas === 500000, 'a paid one with a mistake is voided too, and its money says it has no invoice')
+  const third = (await invoice(bill)).json?.number
+  check((await pdf(third)).text.includes('Thank you') && (await monthNow()).uninvoicedPesewas === 0, `and another says paid at once (${third})`)
+  await q(`UPDATE hunt SET stopped_at = now(), stopped_reason = 'Rain' WHERE id = $1`, [h.id])
+  check((await mineOn()).off === true && (await invoice({ number: third, reason: 'Called off' }, '/void')).status === 200 && (await invoice(bill)).status === 409, 'called off: nothing to bill for')
+  await q(`UPDATE hunt SET stopped_at = NULL, stopped_reason = NULL WHERE id = $1`, [h.id])
   check((await admin('DELETE', `/api/admin/hunts/sponsored/${on}`)).status === 409, 'once its money is in, it can\'t be taken off')
   // Six played in two teams, one more never said yes; one team found all three
   const people = []
@@ -342,6 +413,9 @@ try {
   await q(`UPDATE hunt SET ends_at = now() - interval '1 second' WHERE id = $1`, [h.id])
   await job()
   check(JSON.stringify(await report()) === JSON.stringify({ few: false, held: true, clips: null, players: 6, finishers: 3 }) || (r = await report(), r?.players === 6 && r.finishers === 3 && r.clips === null), `counts: six played, three finished, clips not counted (${JSON.stringify(await report())})`)
+  await q('UPDATE hunt SET clips_shared = 4 WHERE id = $1', [h.id])
+  check((await report())?.clips === 4, 'and its clips, as they stand now (#1337)')
+  await q('UPDATE hunt SET clips_shared = NULL WHERE id = $1', [h.id])
   const all = (await admin('GET', '/api/admin/hunts/sponsors')).text
   check(!/Efuamark|Teammark|\+23324|WORD /.test(all) && all.includes(SPONSOR), 'and nobody who played is in anything the page is given')
   await q('DELETE FROM hunt_player WHERE hunt_id = $1', [h.id])
@@ -361,6 +435,7 @@ catch (err) {
 }
 finally {
   const quiet = (sql, params) => q(sql, params).catch(e => console.error(`  not cleared: ${e.message}`))
+  await quiet('DELETE FROM sponsor_invoice WHERE hunt_sponsor_id IN (SELECT id FROM hunt_sponsor WHERE sponsor_id = ANY($1))', [made.sponsors])
   await quiet('DELETE FROM hunt_sponsor WHERE sponsor_id = ANY($1)', [made.sponsors])
   await quiet('DELETE FROM sponsor WHERE id = ANY($1)', [made.sponsors])
   if (made.plan) await quiet('DELETE FROM group_plan WHERE id = $1', [made.plan])
