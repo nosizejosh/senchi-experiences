@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { maskPath } from './keyedPaths'
 
 /**
  * Content security policy (D109, #51). Every HTML page gets a policy that
@@ -96,5 +97,5 @@ export function cspReportLine (body: unknown): string | null {
     try { return new URL(u).origin } catch { return u.replace(/[^a-z-]/gi, '').slice(0, 20) || '-' }
   }
   const directive = (pick('effective-directive', 'effectiveDirective', 'violated-directive', 'violatedDirective') ?? '-').split(' ')[0]!.replace(/[^a-z-]/gi, '')
-  return `[csp] ${directive} blocked=${origin(pick('blocked-uri', 'blockedURL'))} page=${path(pick('document-uri', 'documentURL'))}`
+  return `[csp] ${directive} blocked=${origin(pick('blocked-uri', 'blockedURL'))} page=${maskPath(path(pick('document-uri', 'documentURL')))}`
 }

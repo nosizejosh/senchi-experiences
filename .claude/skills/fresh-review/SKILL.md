@@ -112,6 +112,7 @@ Start both as subagents, each with a fresh context, each told the repository is 
   - A record that says it answers or covers other rows: does it name them, or say "all up to this time"? Save one more between the read and the lock, leave one out and bring it back, and change the one thing its words depend on (the stars, not the text). (#1098)
   - Something approved for a person to do by hand: can it be taken back before it is done, and recorded when it was done just before the approval went out of date? (#1098)
   - A `catch` that swallows a refusal as "nothing to do" looks for that one reason, and logs every other. (#1098)
+  - A job that cancels, moves or refunds: what happens to a payment on its way at that moment, and is a hand-over to a person written in the same transaction as the state that stops the job looking again? (#1354, #1339)
 
 Ask each for findings most severe first: file and line, the failure scenario, the smallest fix, under 500 words. Keep the two reports apart; don't merge or rerank them.
 

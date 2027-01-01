@@ -322,6 +322,11 @@ async function work() {
   await says(WHO.hidden, 'STOP', { hidden: true, quotes: got(WHO.hidden)[0]?.id })
   check(!!(await waitFor(() => kept(WHO.hidden, 'quiet'), x => x?.stopped_at))?.stopped_at, 'somebody who hides their number is known by what they quote')
   check((await q('SELECT 1 FROM whatsapp_stop WHERE contact_hash = $1', [hashOf(WHO.hidden)])).length === 1, 'and their STOP is kept for the number we wrote to')
+  // With nothing quoted (#1350): a message from their number told us their id, and a STOP under the id alone ends the number's rules
+  await says(WHO.anniversary, 'START')
+  await says(WHO.anniversary, 'STOP', { hidden: true })
+  check(!!(await waitFor(() => kept(WHO.anniversary, 'anniversary'), x => x?.stopped_at))?.stopped_at, 'a STOP that quotes nothing ends it too, once we know whose the id is')
+  await says(WHO.anniversary, 'START', { hidden: true })
 
   console.log('== stopped before it goes')
   busy = true
@@ -441,6 +446,7 @@ finally {
   await q(`DELETE FROM whatsapp_chat WHERE contact = ANY($1)`, [Object.values(WHO).flatMap(p => [p, metaId(p)])])
   await q('DELETE FROM whatsapp_event')
   await q('DELETE FROM whatsapp_stop WHERE contact_hash = ANY($1)', [Object.values(WHO).flatMap(p => [hashOf(p), hashOf(metaId(p))])])
+  await q('DELETE FROM platform_setting WHERE key = ANY($1)', [Object.values(WHO).map(p => `whatsapp.id:${hashOf(metaId(p))}`)])
   await q(`DELETE FROM interest_signup WHERE phone = ANY($1) OR email LIKE 'come-back-%@example.com' OR (phone IS NULL AND email IS NULL AND created_at >= $2)`, [Object.values(WHO), startedAt])
   await q('DELETE FROM booking WHERE id = ANY($1)', [made.bookings])
   if (made.company) await q('DELETE FROM corporate_account WHERE id = $1', [made.company])
