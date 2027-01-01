@@ -21,6 +21,8 @@ A **day in the field** is one the scout logged a visit or added a prospect on. A
 
 A partner who sold with us before the scout brought them gives no bonus.
 
+The amount for a verified partner is also what a partner earns whose tip brings another partner ([92 Tips](92-tips.md#what-a-tip-earns)). That goes by this page's setting while scouts' pay is off, too.
+
 ## Switching it on
 
 1. At the bottom of the page set **Work out scouts' pay** to **On**, and check the amounts.

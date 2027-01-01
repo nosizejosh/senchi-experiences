@@ -824,7 +824,9 @@ describe('spotters\' tips (#1110, D507, D508)', () => {
     const r = read('server/utils/tipRewards.ts')
     // Either of the table's two rules stops a second one: once for the tip, once for what it is about
     expect(r).toMatch(/insert\(tipReward\)\.values\(\{[^}]*about, amountPesewas \}\)\.onConflictDoNothing\(\)/)
-    expect(r).toMatch(/const amountPesewas = Number\(rules\[AMOUNT\[w\]\]\)/)
+    expect(r).toMatch(/const amountPesewas = amounts\[w\]/)
+    expect(r).toMatch(/const \{ partnerPesewas \} = await rulesNow\(SCOUT_PAY_RULES\)\n {2}return \{ new: Number\(rules\.newPesewas\), live: Number\(rules\.livePesewas\), booked: Number\(rules\.bookedPesewas\), partner: Number\(partnerPesewas\) \}/)
+    expect(r).toContain('await earn(org.id, await amountsNow(rules))')
     // Nobody forgotten is given anything, and nothing is sent after a STOP
     expect(r).toMatch(/eq\(tip\.verdict, 'new'\), isNull\(tipSpotter\.forgottenAt\)\)\)\.orderBy/)
     expect(r).toMatch(/!await hasStopped\(contact\)\) await sendCard\(id\)/)
