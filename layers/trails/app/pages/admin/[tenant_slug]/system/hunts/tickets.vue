@@ -16,7 +16,7 @@ const { data, refresh } = await useFetch<{ tickets: TicketForAdmin[], products: 
 const open = computed(() => data.value?.rules.open === 'on')
 const products = computed(() => (data.value?.products ?? []).map(p => ({ value: p.id, label: p.label })))
 
-const f = reactive({ product: '', date: '', from: '10:00', to: '12:00', least: data.value?.rules.least ?? 8, most: data.value?.rules.most ?? 24, ifShort: (data.value?.rules.ifShort ?? 'refund') as 'move' | 'refund', moveTo: '', agreed: false })
+const f = reactive({ product: '', date: '', from: '10:00', to: '12:00', least: data.value?.rules.least ?? 8, most: data.value?.rules.most ?? 24, ifShort: (data.value?.rules.ifShort ?? 'refund') as 'move' | 'refund', moveTo: '', agreed: false, prize: '' })
 const ask = computed(() => ({ ...f, least: Number(f.least) || 0, most: Number(f.most) || 0 }))
 const promise = computed(() => {
   const days = f.ifShort === 'move' ? [f.date, f.moveTo] : [f.date]
@@ -53,7 +53,7 @@ async function sell() {
   try {
     await $fetch('/api/admin/hunts/tickets', { method: 'POST', body: ask.value })
     toast.add({ title: 'Its day is set', description: 'If its product isn\'t on sale yet, put it on sale in Catalogue now. It is decided by itself at the cutoff.', color: 'success' })
-    Object.assign(f, { product: '', date: '', moveTo: '', agreed: false })
+    Object.assign(f, { product: '', date: '', moveTo: '', agreed: false, prize: '' })
     await refresh()
   }
   catch (e) {
@@ -123,6 +123,7 @@ const hunts = computed(() => route.path.replace(/\/[^/]+\/?$/, ''))
             <UFormField label="Least players"><UInputNumber v-model="f.least" :min="2" :max="60" class="w-full" /></UFormField>
             <UFormField label="Most players"><UInputNumber v-model="f.most" :min="2" :max="60" class="w-full" /></UFormField>
           </div>
+          <UFormField label="The prize, in your words" hint="Optional" help="On its page, before anyone buys."><UInput v-model="f.prize" maxlength="120" placeholder="Lunch for the winning team" class="w-full" /></UFormField>
           <UFormField label="When too few have paid by the cutoff">
             <URadioGroup v-model="f.ifShort" :items="[{ value: 'refund', label: 'Refund everyone in full' }, { value: 'move', label: 'Move everyone to a second day' }]" />
           </UFormField>
@@ -163,10 +164,15 @@ const hunts = computed(() => route.path.replace(/\/[^/]+\/?$/, ''))
             <p class="text-sm">{{ t.sold }} paid, {{ t.held }} paying now, least {{ t.least }}, most {{ t.most }}</p>
             <p v-if="!t.published && (t.status === 'on_sale' || t.status === 'going')" class="text-sm font-medium">Nobody can buy yet: put its product on sale in Catalogue.</p>
             <p class="text-sm">{{ next(t) }}</p>
+            <p v-if="t.status === 'going' && !t.hunt && !t.started" class="text-sm font-medium">Nobody can join a team yet: name its marshals and open the hunt.</p>
             <p v-if="t.left" class="text-sm">{{ t.left }} {{ t.left === 1 ? 'booking' : 'bookings' }} still to go through.</p>
             <p v-if="t.byHand.length" class="text-sm">For a person to do: {{ t.byHand.join(', ') }}. System → Payments, card 8, says why.</p>
           </div>
+          <div class="flex flex-wrap gap-2">
+          <UButton v-if="t.status === 'going' && !t.hunt && !t.started" label="Open the hunt" icon="i-lucide-flag" :to="{ path: hunts, query: { ticket: t.id } }" />
+          <UButton v-else-if="t.hunt" label="Cards" icon="i-lucide-printer" color="neutral" variant="outline" :to="`${hunts}/${t.hunt}`" />
           <UButton v-if="(t.status === 'on_sale' || t.status === 'going') && !t.started" label="Call it off" color="error" variant="outline" @click="off = t" />
+          </div>
         </div>
       </UCard>
     </section>

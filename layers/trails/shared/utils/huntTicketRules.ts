@@ -22,7 +22,7 @@ export const HUNT_TICKET_RULES: RuleGroup<HuntTicketRules> = {
   applies: 'Applies to hunts put on sale from now on. One already on sale keeps its own, and is still decided when this is off.',
   appliesTo: 'Hunts put on sale from now on follow them; those on sale keep theirs.',
   fields: [
-    { key: 'open', kind: 'choice', label: 'Sell hunts by the ticket', help: 'Leave it off on the live site until ticket holders can join a team in the lobby (#890): until then somebody who pays has no way into the game.', options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }] },
+    { key: 'open', kind: 'choice', label: 'Sell hunts by the ticket', help: 'Once one goes ahead, open it in System → Hunts: its ticket holders can\'t join a team until you do.', options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }] },
     { key: 'least', kind: 'number', label: 'Least players, to begin with', help: 'Each hunt can have its own.', unit: 'count', min: 2, max: 60 },
     { key: 'most', kind: 'number', label: 'Most players, to begin with', help: 'Never more than its teams hold (Go hunts, People in a team).', unit: 'count', min: 2, max: 60 },
     { key: 'cutoffHours', kind: 'number', label: 'Decided before the start by', help: 'How long before it starts we count who has paid.', unit: 'hours', min: 24, max: 336 },

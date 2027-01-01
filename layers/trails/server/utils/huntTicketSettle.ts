@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, lte, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, lte, sql } from 'drizzle-orm'
 import { booking, bookingLine, huntSponsor, huntTicket, huntTicketBooking, moneyAttention, product, scheduleException, scheduleRule, slot } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { MessageRetry, notifyGuest } from '~~/server/utils/notify'
@@ -50,13 +50,15 @@ export async function slotsFollow(productId: string) {
  * Players with a ticket paid for, in part or whole, and places somebody is
  * paying for now. Counted from the bookings, not the places: a group priced by
  * hand takes none (`takeQuotedNights()`). Someone a person still has to move
- * from the first day has paid too, so the second count has them.
+ * from the first day has paid too, so the second count has them; somebody who
+ * asked for their money back after a move has no ticket any more.
  */
 export async function ticketCounts(db: Pick<Db, 'execute'>, t: Pick<TicketRow, 'id' | 'productId' | 'onDate'>): Promise<{ sold: number, held: number }> {
   const [r] = (await db.execute(sql`
     select
       (select coalesce(sum(coalesce(l.units, l.guests, b.guests)), 0)::int from booking_line l join booking b on b.id = l.booking_id
         where l.product_id = ${t.productId}::uuid and l.status not in ('cancelled', 'declined') and b.status in ('awaiting_partner', 'confirmed', 'balance_due', 'paid', 'completed')
+          and not exists (select 1 from hunt_ticket_booking y where y.ticket_id = ${t.id}::uuid and y.booking_id = b.id and y.asked_back_at is not null)
           and (l.on_date = ${t.onDate}::date or exists (select 1 from hunt_ticket_booking x where x.ticket_id = ${t.id}::uuid and x.booking_id = b.id and x.to_do = 'move' and x.state = 'raised' and x.from_date = l.on_date))) as sold,
       (select coalesce(sum(h.quantity), 0)::int from hold h join slot s on s.id = h.slot_id
         where s.product_id = ${t.productId}::uuid and s.on_date = ${t.onDate}::date and h.status = 'active' and h.expires_at > now()) as held`)).rows as Array<{ sold: number, held: number }>
@@ -64,9 +66,22 @@ export async function ticketCounts(db: Pick<Db, 'execute'>, t: Pick<TicketRow, '
 }
 
 /** The day's places, locked: a booking being made or paid for waits, and then finds the day as we leave it */
-async function lockDay(tx: Tx, t: Pick<TicketRow, 'productId' | 'onDate'>) {
+export async function lockDay(tx: Tx, t: Pick<TicketRow, 'productId' | 'onDate'>) {
   const slots = await tx.select({ id: slot.id }).from(slot).where(and(eq(slot.productId, t.productId), eq(slot.onDate, t.onDate)))
   if (slots.length) await lockSlotsAndKin(tx, slots.map(s => s.id).sort())
+}
+
+/**
+ * Lowers the most the day takes, in the caller's transaction, which holds the
+ * ticket's row and the day (`lockDay()`): once the hunt is opened, no more can
+ * buy than its marshals and its teams can take (#1336). A day a host closed
+ * stays closed.
+ */
+export async function capDay(tx: Tx, t: TicketRow, places: number) {
+  if (places >= t.most) return
+  await tx.insert(scheduleException).values({ organizationId: t.organizationId, productId: t.productId, onDate: t.onDate, closed: false, capacity: places, note: 'What the hunt\'s marshals and teams can take' })
+    .onConflictDoUpdate({ target: [scheduleException.productId, scheduleException.onDate], set: { capacity: places } })
+  await tx.update(slot).set({ capacity: places }).where(and(eq(slot.productId, t.productId), eq(slot.onDate, t.onDate)))
 }
 
 /**
@@ -202,6 +217,45 @@ async function tellOne(t: TicketRow, row: TodoRow, title: string, now: Date): Pr
   }
 }
 
+/**
+ * It goes ahead: everyone who had paid by then is told, as its page promised
+ * ("whichever way it goes"), with the way to the lobby. The message log says
+ * who has been, so a run that stops half way tells nobody twice. Once it has
+ * started there is nothing to say.
+ */
+async function tellGoing(t: TicketRow, title: string, now: Date): Promise<void> {
+  const db = getAdminDB()
+  if (startsAt(t.onDate, t.starts) > now) {
+    const rows = await db.select({ id: booking.id, code: booking.code, onDate: booking.onDate, contactEmail: booking.contactEmail, contactPhone: booking.contactPhone }).from(booking)
+      .where(and(isNull(booking.forgottenAt), lte(booking.createdAt, t.decidedAt!), inArray(booking.status, ['awaiting_partner', 'confirmed', 'balance_due', 'paid']), sql`exists (select 1 from booking_line l where l.booking_id = ${booking.id} and l.product_id = ${t.productId}::uuid and l.on_date = ${t.onDate}::date and l.status not in ('cancelled', 'declined'))`)).orderBy(asc(booking.createdAt))
+    const r = receiptSettings()
+    const smsMissing = r.missing.filter(x => x !== 'NUXT_APP_NOTIFY_EMAIL')
+    let waiting = false
+    for (const b of rows) {
+      const n = ticketNews({ what: 'on', title, code: b.code, brand: r.brand, link: `${r.base}/booking/${b.code}?token=${encodeURIComponent(bookingToken(b.id, b.onDate, await linkKeep()))}`, date: t.onDate, from: t.starts })
+      const target = { bookingId: b.id, code: b.code, audience: 'guest' as const, kind: 'hunt_ticket' as const, subject: `on:${t.id}:${b.id}` }
+      try {
+        await notifyGuest({
+          kind: target.kind, subject: target.subject,
+          booking: { id: b.id, code: b.code, contactEmail: b.contactEmail, contactPhone: b.contactPhone }, payer: { isOrganiser: true, email: null, phone: null }, ledger: logLedger(target),
+          content: {
+            whatsapp: () => null,
+            sms: () => smsMissing.length ? { missing: smsMissing } : { text: gsmText(n.sms), label: `hunt_ticket for ${b.code}` },
+            email: () => r.missing.length ? { missing: r.missing } : { subject: n.subject, text: n.text, from: `${r.brand.name} <${r.from}>`, idempotencyKey: `hunt-on-${t.id}-${b.id}` }
+          }
+        })
+      }
+      catch (err) {
+        if (!(err instanceof MessageRetry)) throw err
+        waiting = true
+      }
+    }
+    // Their booking's page says it all the same; after a day of trying, leave it there
+    if (waiting && now.getTime() - t.decidedAt!.getTime() < GIVE_UP_MS) return
+  }
+  await db.update(huntTicket).set({ goingToldAt: new Date() }).where(eq(huntTicket.id, t.id))
+}
+
 /** Every booking dealt with: a hunt that moved is on sale again on its second day, counted again before it; a refunded one is over */
 async function finish(id: string): Promise<void> {
   const out = await getAdminDB().transaction(async (tx) => {
@@ -255,6 +309,9 @@ export async function settleTickets(now = new Date()): Promise<{ decided: number
     }
     await quietly('Not finished', () => finish(t.id))
   }
+
+  const going = await db.select({ t: huntTicket, title: product.name }).from(huntTicket).innerJoin(product, eq(product.id, huntTicket.productId)).where(and(eq(huntTicket.status, 'going'), isNull(huntTicket.goingToldAt), isNotNull(huntTicket.decidedAt)))
+  for (const x of going) await quietly('Ticket holders not told it is on', () => tellGoing(x.t, x.title, now))
 
   const untold = await db.select({ row: huntTicketBooking, t: huntTicket, title: product.name }).from(huntTicketBooking).innerJoin(huntTicket, eq(huntTicket.id, huntTicketBooking.ticketId)).innerJoin(product, eq(product.id, huntTicket.productId))
     .where(and(eq(huntTicketBooking.state, 'done'), isNull(huntTicketBooking.toldAt))).orderBy(asc(huntTicketBooking.doneAt)).limit(200)

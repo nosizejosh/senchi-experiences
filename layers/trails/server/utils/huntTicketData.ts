@@ -1,5 +1,5 @@
-import { and, asc, desc, eq, gte, inArray, sql } from 'drizzle-orm'
-import { booking, huntSponsor, huntTicket, huntTicketBooking, organization, product, scheduleException, scheduleRule, sponsor, trail } from '~~/server/database/schema'
+import { and, asc, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm'
+import { booking, hunt, huntSponsor, huntTicket, huntTicketBooking, organization, product, scheduleException, scheduleRule, sponsor, trail } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
@@ -63,6 +63,7 @@ export async function openTicket(ask: TicketAsk, userId: string): Promise<{ id: 
       decideAt: decideAt(ask.date, ask.from, settings.rules.cutoffHours),
       ifShort: ask.ifShort,
       moveTo: ask.ifShort === 'move' ? ask.moveTo : null,
+      prize: ask.prize.replace(/\s+/g, ' ').trim() || null,
       rules: settings.rules,
       createdBy: userId
     }
@@ -94,6 +95,8 @@ export async function callOffTicket(id: string, o: { reason: string, players: nu
     const { sold } = await ticketCounts(tx, t)
     if (sold !== o.players) throw refuse(409, `${sold} players have tickets now, not ${o.players}. Look at it again, then call it off.`, { players: sold })
     await closeDay(tx, t, 'refund', sold, why)
+    // Whoever has its lobby open reads why, as the ticket holders do
+    await tx.update(hunt).set({ stoppedAt: new Date(), stoppedReason: why, version: sql`${hunt.version} + 1` }).where(and(eq(hunt.ticketId, id), isNull(hunt.stoppedAt)))
     return t.productId
   })
   await slotsFollow(productId)
@@ -121,6 +124,9 @@ export interface TicketForAdmin {
   soldThen: number | null
   calledOff: string | null
   started: boolean
+  prize: string | null
+  /** The hunt its ticket holders play, once it is opened */
+  hunt: string | null
   /** Bookings a person has to see to: codes, never who */
   byHand: string[]
   /** Still to move or refund */
@@ -128,14 +134,14 @@ export interface TicketForAdmin {
 }
 export async function ticketList(): Promise<TicketForAdmin[]> {
   const db = getAdminDB()
-  const rows = await db.select({ t: huntTicket, product: product.name, productStatus: product.status, host: organization.name }).from(huntTicket).innerJoin(product, eq(product.id, huntTicket.productId)).innerJoin(organization, eq(organization.id, huntTicket.organizationId)).orderBy(desc(huntTicket.onDate), desc(huntTicket.id)).limit(100)
+  const rows = await db.select({ t: huntTicket, product: product.name, productStatus: product.status, host: organization.name, hunt: hunt.id }).from(huntTicket).leftJoin(hunt, eq(hunt.ticketId, huntTicket.id)).innerJoin(product, eq(product.id, huntTicket.productId)).innerJoin(organization, eq(organization.id, huntTicket.organizationId)).orderBy(desc(huntTicket.onDate), desc(huntTicket.id)).limit(100)
   if (!rows.length) return []
   const todo = await db.select({ ticketId: huntTicketBooking.ticketId, state: huntTicketBooking.state, code: booking.code }).from(huntTicketBooking).innerJoin(booking, eq(booking.id, huntTicketBooking.bookingId))
     .where(and(inArray(huntTicketBooking.ticketId, rows.map(r => r.t.id)), inArray(huntTicketBooking.state, ['due', 'raised']))).orderBy(asc(booking.code))
-  return await Promise.all(rows.map(async ({ t, product: name, productStatus, host }) => {
+  return await Promise.all(rows.map(async ({ t, product: name, productStatus, host, hunt: opened }) => {
     const { sold, held } = await ticketCounts(db, t)
     const mine = todo.filter(x => x.ticketId === t.id)
-    return { id: t.id, product: name, host, published: productStatus === 'published', status: t.status, onDate: t.onDate, starts: t.starts, ends: t.ends, least: t.least, most: t.most, sold, held, decideAt: t.decideAt.toISOString(), ifShort: t.ifShort, moveTo: t.moveTo, movedFrom: t.movedFrom, soldThen: t.soldThen, calledOff: t.calledOff, started: startsAt(t.onDate, t.starts) <= new Date(), byHand: mine.filter(x => x.state === 'raised').map(x => x.code), left: mine.filter(x => x.state === 'due').length }
+    return { id: t.id, product: name, host, published: productStatus === 'published', status: t.status, onDate: t.onDate, starts: t.starts, ends: t.ends, least: t.least, most: t.most, sold, held, decideAt: t.decideAt.toISOString(), ifShort: t.ifShort, moveTo: t.moveTo, movedFrom: t.movedFrom, soldThen: t.soldThen, calledOff: t.calledOff, started: startsAt(t.onDate, t.starts) <= new Date(), prize: t.prize, hunt: opened, byHand: mine.filter(x => x.state === 'raised').map(x => x.code), left: mine.filter(x => x.state === 'due').length }
   }))
 }
 

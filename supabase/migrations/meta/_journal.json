@@ -1156,6 +1156,13 @@
       "when": 1798759357881,
       "tag": "0175_pack_papers",
       "breakpoints": true
+    },
+    {
+      "idx": 176,
+      "version": "7",
+      "when": 1798803234253,
+      "tag": "0176_hunt_ticket_holders",
+      "breakpoints": true
     }
   ]
 }

@@ -1,8 +1,8 @@
 /**
  * @fileoverview Go hunts (#934, D383, D386)
  *
- * A hunt is made by 82Brands for one group's shared plan, from a finished
- * trail. It keeps its own copy of the treasures, each with the word on its
+ * A hunt is made by 82Brands for one group's shared plan, or for the
+ * bookings of a public hunt's tickets (#1336, D524), from a finished trail. It keeps its own copy of the treasures, each with the word on its
  * card, so the trail can change (or never be published) without touching a
  * hunt. Players only get what `huntView()` builds: never a word, a
  * coordinate or a treasure's name before they find it.
@@ -12,18 +12,25 @@
  *
  * Personal data: the marshals' names and numbers (shown to the group until
  * the hunt ends), the teams' names, and which member said yes and found
- * what. All of it goes when the plan is forgotten. See docs/code/67-go-hunts.md.
+ * what. All of it goes when the plan is forgotten. A ticket holder is a first
+ * name and a phone's key, hashed; both go as a plan's do, and the day they said
+ * 18 or over stays with nobody's name on it. See docs/code/67-go-hunts.md.
  */
-import { check, index, integer, jsonb, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
+import { check, index, integer, jsonb, pgTable, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import { user } from './auth'
+import { booking } from './booking'
 import { product } from './catalogue'
 import { groupMember, groupPlan } from './group'
+import { huntTicket } from './huntTicket'
 
 export const hunt = pgTable('hunt', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
-  groupId: uuid('group_id').notNull().references(() => groupPlan.id, { onDelete: 'cascade' }),
+  /** The plan whose members play; null for a hunt by the ticket */
+  groupId: uuid('group_id').references(() => groupPlan.id, { onDelete: 'cascade' }),
+  /** The public hunt whose ticket holders play (#1336) */
+  ticketId: uuid('ticket_id').references(() => huntTicket.id, { onDelete: 'restrict' }),
   /** Whose trail it was made from; the hunt goes on without it */
   productId: uuid('product_id').references(() => product.id, { onDelete: 'set null' }),
   title: text('title').notNull(),
@@ -54,6 +61,9 @@ export const hunt = pgTable('hunt', {
   // One that stands a plan: `openHunt` sees to it under the plan's row, since "stands" also ends by the clock
   index('hunt_group_idx').on(t.groupId),
   index('hunt_starts_at_idx').on(t.startsAt),
+  // A public hunt is played once: called off before its start, it is refunded and over
+  uniqueIndex('hunt_one_a_ticket').on(t.ticketId).where(sql`${t.ticketId} is not null`),
+  check('hunt_for_one_check', sql`(${t.groupId} is null) <> (${t.ticketId} is null)`),
   check('hunt_times_check', sql`${t.endsAt} > ${t.startsAt}`),
   check('hunt_stopped_check', sql`(${t.stoppedAt} is null) = (${t.stoppedReason} is null)`)
 ])
@@ -71,11 +81,25 @@ export const huntTeam = pgTable('hunt_team', {
   check('hunt_team_name_check', sql`char_length(${t.name}) between 1 and 24`)
 ])
 
+/**
+ * Someone in a team: a member of the plan, or one ticket of a booking
+ * (#1336). Every ticket has its row from the moment the hunt is opened, so
+ * friends keep their places together; it is somebody once a phone took it,
+ * which it can't without saying 18 or over (D383).
+ */
 export const huntPlayer = pgTable('hunt_player', {
   id: uuid('id').primaryKey().$default(() => uuidv7()),
   huntId: uuid('hunt_id').notNull().references(() => hunt.id, { onDelete: 'cascade' }),
   teamId: uuid('team_id').notNull().references(() => huntTeam.id, { onDelete: 'cascade' }),
-  memberId: uuid('member_id').notNull().references(() => groupMember.id, { onDelete: 'cascade' }),
+  memberId: uuid('member_id').references(() => groupMember.id, { onDelete: 'cascade' }),
+  bookingId: uuid('booking_id').references(() => booking.id, { onDelete: 'cascade' }),
+  /** What their team calls them; null until somebody takes the ticket, and again once forgotten */
+  firstName: text('first_name'),
+  /** sha256 of the key their phone keeps */
+  tokenHash: text('token_hash'),
+  /** The day they said they were 18 or over, and which wording (HUNT_ADULT_VERSION) */
+  adultAt: timestamp('adult_at', { withTimezone: true }),
+  adultVersion: text('adult_version'),
   /** When they said yes to the safety lines, and which wording */
   readyAt: timestamp('ready_at', { withTimezone: true }),
   safetyVersion: text('safety_version'),
@@ -83,6 +107,11 @@ export const huntPlayer = pgTable('hunt_player', {
 }, t => [
   unique('hunt_player_member_unique').on(t.huntId, t.memberId),
   index('hunt_player_team_idx').on(t.teamId),
+  index('hunt_player_booking_idx').on(t.bookingId),
+  uniqueIndex('hunt_player_token_unique').on(t.tokenHash).where(sql`${t.tokenHash} is not null`),
+  check('hunt_player_who_check', sql`(${t.memberId} is null) <> (${t.bookingId} is null)`),
+  check('hunt_player_adult_check', sql`(${t.adultAt} is null) = (${t.adultVersion} is null) and (${t.adultAt} is not null or (${t.firstName} is null and ${t.tokenHash} is null and (${t.bookingId} is null or ${t.readyAt} is null)))`),
+  check('hunt_player_name_check', sql`${t.firstName} is null or char_length(${t.firstName}) between 1 and 40`),
   check('hunt_player_ready_check', sql`(${t.readyAt} is null) = (${t.safetyVersion} is null)`)
 ])
 

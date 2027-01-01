@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, or, sql } from 'drizzle-orm'
+import { and, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm'
 import { hunt, huntSponsor, huntTicket, sponsor } from '~~/server/database/schema'
 import type { getAdminDB } from '~~/server/utils/db-admin'
 import { namesSponsor } from '../../shared/utils/sponsor'
@@ -30,6 +30,9 @@ export async function keepHuntTimes(db: Db, productId: string): Promise<void> {
 export async function keepHuntDay(db: Db, productId: string, date: string, how: 'open' | 'places'): Promise<void> {
   const left = await db.$count(huntTicket, and(eq(huntTicket.productId, productId), or(eq(huntTicket.movedFrom, date), and(eq(huntTicket.onDate, date), inArray(huntTicket.status, ['moving', 'refunding', 'refunded'])))))
   if (left) throw refuse('A public hunt left this day when it was moved or refunded, so it stays closed. Put another hunt on sale for a new day.')
+  // Opened again, the day would take as many as it was sold with, not what its marshals look after (#1336)
+  const open = how === 'open' && await db.$count(hunt, and(isNull(hunt.stoppedAt), inArray(hunt.ticketId, db.select({ id: huntTicket.id }).from(huntTicket).where(and(eq(huntTicket.productId, productId), eq(huntTicket.onDate, date))))))
+  if (open) throw refuse('This day\'s hunt is open, with its marshals and teams set, so the day stays as it is.')
   if (how === 'places' && await stands(db, productId)) throw refuse('A public hunt is on sale as this product, with the most players it was sold with. That can\'t change now.')
 }
 
@@ -50,11 +53,14 @@ export async function huntProductProblem(db: Db, p: Facts, next: Omit<Facts, 'id
 /**
  * Somebody whose hunt moved was promised all their money back if the new day
  * doesn't suit them, until it is counted again. Until when, or null: whoever
- * cancels for them, the terms don't apply (`cancelBooking()`).
+ * cancels for them, the terms don't apply (`cancelBooking()`). Somebody who
+ * asked in time keeps the promise until the hunt starts, however long staff
+ * take to cancel it.
  */
 export async function promisedInFull(db: Db, bookingId: string): Promise<Date | null> {
   const [r] = (await db.execute(sql`
-    select t.decide_at as until from hunt_ticket_booking x join hunt_ticket t on t.id = x.ticket_id join booking b on b.id = x.booking_id
-    where x.booking_id = ${bookingId}::uuid and x.to_do = 'move' and x.state = 'done' and t.status = 'on_sale' and t.moved_from = x.from_date and t.decide_at > now() and b.on_date = t.on_date limit 1`)).rows as Array<{ until: Date | string }>
+    select case when x.asked_back_at is null then t.decide_at else (t.on_date + t.starts::time) at time zone 'UTC' end as until from hunt_ticket_booking x join hunt_ticket t on t.id = x.ticket_id join booking b on b.id = x.booking_id
+    where x.booking_id = ${bookingId}::uuid and x.to_do = 'move' and x.state = 'done' and t.moved_from = x.from_date and b.on_date = t.on_date
+      and ((t.status = 'on_sale' and t.decide_at > now()) or x.asked_back_at is not null) limit 1`)).rows as Array<{ until: Date | string }>
   return r ? new Date(r.until) : null
 }
