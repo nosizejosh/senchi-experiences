@@ -1191,6 +1191,13 @@
       "when": 1798823930197,
       "tag": "0180_fleet",
       "breakpoints": true
+    },
+    {
+      "idx": 181,
+      "version": "7",
+      "when": 1798825763222,
+      "tag": "0181_ride_prices",
+      "breakpoints": true
     }
   ]
 }

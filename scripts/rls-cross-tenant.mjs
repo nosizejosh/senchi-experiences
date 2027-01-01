@@ -372,6 +372,7 @@ try {
     await client.query(`INSERT INTO file (id, organization_id, original_name, file_name, mime_type, file_type, size, path, storage_provider) VALUES ($1, $2, 'car.pdf', 'c.pdf', 'application/pdf', 'application', 1, 'rls/c.pdf', 'local')`, [doc, org])
     await client.query(`INSERT INTO vehicle (id, organization_id, type, seats, make, model, year, colour, plate, plate_key) VALUES ($1, $2, 'car', 4, 'RLS', 'check', 2020, 'White', 'GT 1-20', 'GT120')`, [car, org])
     await client.query(`INSERT INTO vehicle_paper (id, organization_id, vehicle_id, kind, expires_on, file_id) VALUES ($1, $2, $3, 'insurance', current_date, $4)`, [id(), org, car, doc])
+    await client.query(`INSERT INTO ride_terms (organization_id, asked, asked_at) VALUES ($1, '{}', now())`, [org])
   }
 
   // Scouts (#1102, D441): A's two scouts, each with a prospect; A's owner reads both, its member none
@@ -536,6 +537,7 @@ try {
     ['gate_ask', 0, 0, 0, 0],
     ['vehicle', 1, 1, 1, 0],
     ['vehicle_paper', 1, 1, 1, 0],
+    ['ride_terms', 1, 1, 1, 0],
     ['receipt', 1, 1, 0, 0],
     ['payer_reminder', 1, 1, 0, 0],
     // Staff notes: each host's own; never the partner (#379)
@@ -672,6 +674,7 @@ try {
   check(await refused(`INSERT INTO vehicle_paper (id, organization_id, vehicle_id, kind, expires_on, file_id) VALUES ($1, $2, $3, 'insurance', current_date, $4)`, [id(), A, carOf[P], fileA]), 'a paper on another organisation\'s car is refused')
   check(await refused(`INSERT INTO vehicle (id, organization_id, type, seats, make, model, year, colour, plate, plate_key) VALUES ($1, $2, 'car', 4, 'RLS', 'check', 2020, 'White', 'GT-1-20', 'GT120')`, [id(), A]), 'the same plate twice on one owner\'s list is refused')
   check(await refused(`UPDATE vehicle SET price = '{"mode": "km", "kmPesewas": 900, "leastPesewas": 15000, "insidePesewas": 90000}' WHERE id = $1`, [carOf[A]]), 'a car priced two ways at once is refused')
+  check(await refused(`UPDATE vehicle SET price = '{"mode": "day", "area": "Accra", "insidePesewas": 90000, "driver": "always", "waitPesewas": 4000}' WHERE id = $1`, [carOf[A]]), 'an hour of waiting on a price by the day is refused')
 
   // Partner checks (#136): the database refuses mixed or impossible ones
   check(await refused(`INSERT INTO partner_check (id, organization_id, partnership_id, partner_organization_id, kind, checked_on, expires_on, file_id)
