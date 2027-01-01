@@ -29,9 +29,9 @@ export default defineEventHandler(async (event) => {
   const parsed = planRequest.safeParse(await readBody(event).catch(() => null))
   if (!parsed.success) throw createError({ statusCode: 400, statusMessage: PLAN_REQUEST_HELP })
 
-  const plan = await planDay(parsed.data)
-  const { theme, policy, quote, products, promo, taxes, taxSettings, company, hostPrices, quoteAboveGuests } = plan
-  const vehicles = await vehicleChoices(parsed.data, plan)
+  const plan = await planDay(parsed.data, {}, { address: clientIp(event) })
+  const { theme, policy, quote, products, promo, taxes, taxSettings, company, hostPrices, quoteAboveGuests, trips } = plan
+  const vehicles = await vehicleChoices(parsed.data, plan, clientIp(event))
   setHeader(event, 'cache-control', 'no-store')
   // The terms the money follows (#32): deposit and when the balance is due
   return { theme: theme.slug, currency: 'GHS', policy: policy ? { slug: policy.slug, name: policy.name, depositPercent: policy.depositPercent, balanceDaysBefore: policy.balanceDaysBefore, refundTiers: policy.refundTiers, cancellation: policy.wording.cancellation ?? null } : null, ownTerms: quote.lines.flatMap(l => products.get(l.product)?.ownTerms ? [{ product: l.product, label: l.label, refundTiers: products.get(l.product)!.ownTerms! }] : []), ...quote, promo: promo && (promo.ok ? { code: promo.code, label: promo.label, applied: promo.applied, discountPesewas: quote.discountPesewas, left: promo.left, message: promo.message, ...(promo.founding ? { asks: promo.founding.asks } : {}) } : { code: promo.code, applied: false, reason: promo.reason, message: promo.message }),
@@ -41,6 +41,8 @@ export default defineEventHandler(async (event) => {
     taxes: guestTaxes(taxes, taxSettings.show),
     /** For a ride with several, every vehicle and its price, by the stop it would replace (#1083, D419) */
     ...(Object.keys(vehicles).length ? { vehicles } : {}),
+    /** A ride priced by the trip (#1121, D531): where it goes, about how far, and our estimate of the fuel a guest buys on a day's hire, a car. An estimate: it is in no total here and nobody is charged it (D532) */
+    ...(trips.size ? { trips: Object.fromEntries([...trips].map(([slug, t]) => [slug, { from: t.from.name, to: t.to.name, km: Math.round(t.roads.trip), minutes: t.roads.minutes.trip, waitHours: t.waitHours, fuelEstimatePesewas: t.fuelPesewas }])) } : {}),
     /** Booking through a company's link (#585, D256): its name only */
     company: company ? { name: company.name, carded: company.carded } : null }
 })

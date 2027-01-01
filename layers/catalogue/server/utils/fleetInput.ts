@@ -12,8 +12,8 @@ const pesewas = z.number().int().min(0).max(100_000_000)
 /** Strict: a price by the day with a kilometre in it is refused, not trimmed (D528) */
 const price = z.discriminatedUnion('mode', [
   z.strictObject({ mode: z.literal('day'), area: words, insidePesewas: pesewas.nullable(), outsidePesewas: pesewas.nullable(), driver: z.enum(['always', 'optional', 'never']), driverPesewas: pesewas.nullable() }),
-  z.strictObject({ mode: z.literal('km'), kmPesewas: pesewas, leastPesewas: pesewas }),
-  z.strictObject({ mode: z.literal('meter'), startPesewas: pesewas, kmPesewas: pesewas })
+  z.strictObject({ mode: z.literal('km'), kmPesewas: pesewas, leastPesewas: pesewas, waitPesewas: pesewas.nullish() }),
+  z.strictObject({ mode: z.literal('meter'), startPesewas: pesewas, kmPesewas: pesewas, waitPesewas: pesewas.nullish() })
 ])
 export const vehicleBody = z.strictObject({
   type: words, seats: whole, make: words, model: words, year: whole, colour: words, plate: words,

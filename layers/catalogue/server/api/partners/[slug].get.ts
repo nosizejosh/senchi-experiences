@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
   if (!partner) throw createError({ statusCode: 404, statusMessage: 'Not found' })
 
   const products = await db
-    .select({ id: product.id, slug: product.slug, name: product.name, kind: product.kind, bookingMode: bookingModeNow, guestPricePesewas: product.guestPricePesewas, weekendGuestPricePesewas: product.weekendGuestPricePesewas, peakGuestPricePesewas: product.peakGuestPricePesewas, peakDates: product.peakDates, priceBasis: product.priceBasis, status: product.status, hostId: product.organizationId })
+    .select({ id: product.id, slug: product.slug, name: product.name, kind: product.kind, bookingMode: bookingModeNow, guestPricePesewas: product.guestPricePesewas, weekendGuestPricePesewas: product.weekendGuestPricePesewas, peakGuestPricePesewas: product.peakGuestPricePesewas, peakDates: product.peakDates, tripPriced: product.tripPriced, priceBasis: product.priceBasis, status: product.status, hostId: product.organizationId })
     .from(product)
     .where(preview ? eq(product.supplierOrganizationId, partner.id) : and(eq(product.supplierOrganizationId, partner.id), and(eq(product.status, 'published'), ne(product.inStay, 'only'))))
     .orderBy(asc(product.name))
@@ -50,6 +50,6 @@ export default defineEventHandler(async (event) => {
     checks,
     rating: partnerRating([...totals.values()].map(t => ratingBrief(t, rules))),
     draft: !products.some(p => p.status === 'published'),
-    products: products.map(({ id, status, hostId: _host, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, ...p }) => ({ ...p, priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }), draft: status !== 'published', rating: ratingBrief(totals.get(id), rules) }))
+    products: products.map(({ id, status, hostId: _host, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, tripPriced, ...p }) => ({ ...p, priceFrom: priceVaries({ tripPriced, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }), draft: status !== 'published', rating: ratingBrief(totals.get(id), rules) }))
   }
 })

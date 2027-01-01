@@ -59,6 +59,10 @@ const paid = computed(() => carPriceProblem(price.value, { ...props.areas, citie
         <UInput v-model="draft.least" inputmode="decimal" autocomplete="off" size="lg" class="w-full" :ui="{ base: 'ps-13' }"><template #leading><span class="text-sm text-muted">GH₵</span></template></UInput>
       </UFormField>
     </div>
+    <!-- For a guest it brings back (#1121, D531) -->
+    <UFormField v-if="draft.mode !== 'day'" label="An hour of waiting" help="For a guest who asks the car to wait and bring them back. Leave it empty if it doesn't wait.">
+      <UInput v-model="draft.wait" inputmode="decimal" autocomplete="off" size="lg" class="w-full" :ui="{ base: 'ps-13' }"><template #leading><span class="text-sm text-muted">GH₵</span></template></UInput>
+    </UFormField>
     <p class="text-sm text-muted">
       <template v-if="draft.mode === 'km'">We measure the trip on the map. Always with a driver. </template>
       <template v-else-if="draft.mode === 'meter'">We work out the meter's price from the map, and the guest pays it before the trip. Always with a driver. </template>
@@ -78,6 +82,9 @@ const paid = computed(() => carPriceProblem(price.value, { ...props.areas, citie
           </dd>
         </div>
       </dl>
+      <p v-if="draft.mode !== 'day'" class="mt-1.5 text-sm text-muted">
+        Empty kilometres come on top, as What a trip costs says.
+      </p>
     </section>
   </fieldset>
 </template>

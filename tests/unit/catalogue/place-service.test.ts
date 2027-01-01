@@ -40,7 +40,20 @@ beforeEach(() => {
   Object.assign(state, { provider: 'builtin', limits: { lookups: 10_000, address: 500 }, used: 0, kept: [], roads: [], told: [] })
   asked.length = 0
   forgetPlaceTroubles()
-  vi.stubGlobal('useRuntimeConfig', () => ({ places: { googleKey: 'g', mapboxToken: 'm', osmSearchUrl: 'http://photon.internal', osmRoadsUrl: 'http://osrm.internal' } }))
+  vi.stubGlobal('useRuntimeConfig', () => ({ betterAuthSecret: 'unit-test-only', places: { googleKey: 'g', mapboxToken: 'm', osmSearchUrl: 'http://photon.internal', osmRoadsUrl: 'http://osrm.internal' } }))
+})
+
+describe('an id that holds its place', () => {
+  it('is read only when this server gave it', async () => {
+    state.provider = 'osm'
+    network({ 'photon.internal': answers.photon })
+    const s = await placeService(guest('osm'))
+    const { answer: [first] } = await s.suggest('labadi')
+    expect((await s.locate(first!.id)).answer).toMatchObject({ name: 'Labadi Beach', town: 'Accra' })
+    // Kumasi by name with the coast's point, as somebody could write it: priced as a short trip and driven as a long one (#1121)
+    const forged = Buffer.from(JSON.stringify(['Kumasi', 5.56, -0.14, 'Kumasi', 'Ashanti', 'Ghana'])).toString('base64url')
+    for (const id of [`osm:${forged}`, `osm:${first!.id.slice(4, 26)}${forged}`, 'osm:', 'osm:x']) expect((await s.locate(id)).answer).toBeNull()
+  })
 })
 
 describe('what is kept', () => {

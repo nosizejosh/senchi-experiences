@@ -1,6 +1,6 @@
 # Senchi test plan: rides
 
-Cars for hire: an owner's list, prices and papers, 82Brands' yes, and a ride sold from the list (#1118). On staging or the production build.
+Cars for hire: an owner's list, prices and papers, 82Brands' yes, a ride sold from the list (#1118), and what a trip costs (#1121). On staging or the production build.
 
 ## 0. Test data
 
@@ -22,11 +22,11 @@ Cars for hire: an owner's list, prices and papers, 82Brands' yes, and a ride sol
 
 ### A2. Each way of pricing has its own form · 3 min · backoffice
 **Steps:**
-1. On that car, choose **By distance**. Type `12` and `250`.
+1. On that car, choose **By distance**. Type `12` and `250`, and `50` for **An hour of waiting**.
 2. Choose **On a meter**. Type `20`, then `10`.
 3. Choose **By the day** again, and don't save.
 
-**Expected:** 1: only **A kilometre** and **Least for a trip**; a 60 km trip pays GH₵720 and a 10 km trip GH₵250; "Fuel is in the price." 2: only **The meter starts at** and **Then, a kilometre**; a 60 km trip pays GH₵620. 3: the area and its two prices are back.
+**Expected:** 1: only **A kilometre**, **Least for a trip** and **An hour of waiting**; a 60 km trip pays GH₵720, a 10 km trip GH₵250, and 60 km with 3 hours' wait and back GH₵1,590; "Fuel is in the price." 2: only **The meter starts at** and **Then, a kilometre**; a 60 km trip pays GH₵620. 3: the area and its two prices are back.
 
 ### A3. The same plate twice · 2 min · backoffice
 **Steps:** Add another car with the plate `gt-5512-20`.
@@ -206,3 +206,50 @@ Test data: sign-up is open on the test site, and a sys-admin has set **People wi
 **Steps:** Decline an application with a car and a paper. Then remove their details, typing their web address.
 
 **Expected:** They read your note and can't change their cars. After removing, the business, its cars, papers and account are gone.
+
+## G. What a trip costs
+
+The owner needs one car, 4 seats, priced by distance at `9` a kilometre, `150` at least and `40` an hour of waiting.
+
+### G1. The first time · 4 min · backoffice
+**Steps:**
+1. As the owner open **Your cars** → **What a trip costs**. Choose **Tema**, then **Next: how far you go**.
+2. Leave 200 km, **Nothing** on the way to them and **Half** on the way home. Under **Try a trip** leave Kotoka airport to Akosombo.
+3. Tap **Save, and ask 82Brands**.
+
+**Expected:** 2: the drive goes Tema, Kotoka airport, Akosombo, Tema: 24 km empty at GH₵0, 105 km with the guest at GH₵942, 91 km home at GH₵410. "You'd be paid" GH₵1,352. 3: "Waiting for 82Brands", and trips have no price until then.
+
+### G2. Change what is above the drive · 2 min · backoffice
+**Steps:** Choose **All of it** on the way to them. Put it back to **Nothing**. Turn on **It waits, and brings them back** with 3 hours. Then choose **Kumasi** in **To**.
+
+**Expected:** The first leg becomes GH₵212 and the sum GH₵1,563. Waiting adds "3 hours waiting" at GH₵120 and the sum is GH₵2,110. Kumasi: "Guests won't be offered this", with how far it is and your 200 km.
+
+### G3. Say yes · 2 min · sysadmin
+**Steps:** System → **Cars for hire**. Read "what its trips cost" and tap **Say yes**.
+
+**Expected:** Each answer is on a line of its own. It leaves the page, and the owner gets an email.
+
+### G4. A fixed price · 5 min · sysadmin
+**Steps:**
+1. As the owner tap **Add a route**: Kotoka airport, Akosombo, the same price both ways, `1300`. **Keep this route**, then **Save, and ask 82Brands**.
+2. As 82Brands try **Say yes** with no reason, then type `Agreed by phone` and say yes.
+3. As the owner look at **Try a trip** again, one way, then waiting 3 hours.
+
+**Expected:** 1: the drive's sum is GH₵1,300 at once on this page. 2: **Say yes** can't be tapped until there is a reason. 3: one way, "Your fixed price for this route. By the kilometre it's GH₵1,352."; waiting, GH₵2,110 and "a fixed price is for one way".
+
+### G5. Turned down · 2 min · sysadmin
+**Steps:** As the owner change how far they go to 150 and save. As 82Brands type `Keep 200 for now` and tap **Don't take it**.
+
+**Expected:** The owner's page says "82Brands couldn't take your last change" with the note, and 200 km stands.
+
+## H. A ride priced by the trip
+
+### H1. It stays off sale · 4 min · sysadmin
+**Steps:** As the host, on a transfer priced by the car from that owner, Max guests 4 and **As many as … has on its list of cars** ticked, tick **Priced by the trip** and tap **Save and publish**.
+
+**Expected:** Not published: "Selling rides by the trip is off in System → Cars for hire". Its own rate is GH₵150, the least for a trip.
+
+### H2. Nor can one already on sale turn to it · 3 min · sysadmin
+**Steps:** As the host, take **Priced by the trip** off the same transfer, give it a rate of GH₵500 and publish it. Then tick **Priced by the trip** again and save, with a reason if it asks.
+
+**Expected:** Not saved: "Selling rides by the trip is off in System → Cars for hire". Guests still pay the price it had.

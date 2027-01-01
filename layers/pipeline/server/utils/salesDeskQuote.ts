@@ -1,7 +1,7 @@
 import { and, eq, ne } from 'drizzle-orm'
 import { booking, bookingLine, pipelineQuote } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
-import { stopsOfLines } from '../../../booking/server/utils/moveBooking'
+import { stopsOfLines, tripsOfLines } from '../../../booking/server/utils/moveBooking'
 import { planDay } from '../../../catalogue/server/utils/planQuote'
 import type { QuoteFigures } from '../../shared/utils/salesDesk'
 import type { QuoteAbout } from '../lib/salesDeskWork'
@@ -27,7 +27,7 @@ export async function priceRequest(bookingId: string, leadId: string): Promise<P
   if (!lines.length) return byHand('It has no stops.')
   let day
   try {
-    day = await planDay({ theme: b.themeSlug, date: b.onDate, guests: b.guests, nights: b.nights ?? undefined, stops: stopsOfLines(lines, b.guests) }, { bookingId: b.id }, { exists: true, agreed: b.corporateAccountId ? { accountId: b.corporateAccountId, organizationId: b.organizationId, onDate: b.onDate } : null })
+    day = await planDay({ theme: b.themeSlug, date: b.onDate, guests: b.guests, nights: b.nights ?? undefined, stops: stopsOfLines(lines, b.guests) }, { bookingId: b.id }, { exists: true, trips: tripsOfLines(lines), agreed: b.corporateAccountId ? { accountId: b.corporateAccountId, organizationId: b.organizationId, onDate: b.onDate } : null })
   }
   catch (e) {
     const x = e as { statusCode?: number, statusMessage?: string }

@@ -29,7 +29,7 @@ const session = z.string().regex(/^[\w-]{8,64}$/).optional()
 const told = z.enum(PLACE_COMPANY_IDS).nullish()
 const body = z.discriminatedUnion('do', [
   z.object({ do: z.literal('suggest'), typed: z.string().trim().min(1).max(80), near: point.nullish(), session, told }).strict(),
-  z.object({ do: z.literal('locate'), id: z.string().regex(/^(?:builtin|osm|mapbox|google):[\w-]{1,600}$/), session, told }).strict(),
+  z.object({ do: z.literal('locate'), id: z.string().regex(/^(?:builtin|osm|mapbox|google):[\w-]{1,622}$/), session, told }).strict(),
   z.object({ do: z.literal('roads'), from: point.refine(roadReaches), to: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,119}$/)).min(1).max(100), told }).strict()
 ])
 

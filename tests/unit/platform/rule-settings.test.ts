@@ -26,6 +26,7 @@ import { AI_DESK_RULES } from '../../../layers/concierge/shared/utils/aiDeskRule
 import { CONCIERGE_LIMIT_RULES } from '../../../layers/concierge/shared/utils/conciergeRules'
 import { DAY_RULES, DECK_RULES, PICKUP_RULES, ROAD_RULES, layoutRulesOf } from '../../../layers/catalogue/shared/utils/plannerRules'
 import { FLEET_RULES } from '../../../layers/catalogue/shared/utils/fleetRules'
+import { RIDE_RULES } from '../../../layers/catalogue/shared/utils/ridePriceRules'
 import { RATING_RULES } from '../../../layers/booking/shared/utils/ratings'
 import { APPROVAL_RULES } from '../../../layers/rules/server/approvals/settings'
 import { PLAYBOOK_RULES } from '../../../layers/rules/server/playbooks/registry'
@@ -202,6 +203,7 @@ const GROUPS = [
   REMINDER_RULES,
   RETENTION_RULES,
   REVIEW_REPLY_RULES,
+  RIDE_RULES,
   ROAD_RULES,
   SALES_DESK_RULES,
   SCOUT_PAY_RULES,

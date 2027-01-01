@@ -269,6 +269,13 @@ describe('our own sheet', () => {
     const cars: ListedCar[] = [hiace, { ...hiace, id: 'h2', plate: 'GT 2-20', price: { mode: 'km', kmPesewas: 950, leastPesewas: 15_000 } }, { ...hiace, id: 'h3', plate: 'GT 3-20', price: { mode: 'meter', startPesewas: 2000, kmPesewas: 1400 } }, { ...hiace, id: 'h4', plate: 'GT 4-20', price: { ...day, outsidePesewas: null, driver: 'optional', driverPesewas: 20_000 } as VehiclePrice }, { ...hiace, id: 'h5', plate: 'GT 5-20', price: null }, { ...hiace, id: 'h6', plate: 'GT 6-20', price: { ...day, driver: 'never', driverPesewas: null } as VehiclePrice }]
     expect(back(cars.map(c => rowFor(c, types)), cars).map(r => r.what)).toEqual(Array.from({ length: 6 }, () => 'same'))
   })
+  it('an hour\'s waiting has no column, and stays with its car (#1121)', () => {
+    const waits: ListedCar = { ...hiace, price: { mode: 'km', kmPesewas: 950, leastPesewas: 15_000, waitPesewas: 4000 } }
+    expect(back([rowFor(waits, types)], [waits]).map(r => r.what)).toEqual(['same'])
+    const at = OUR_COLUMNS.findIndex(c => c.field === 'km')
+    const dearer = rowFor(waits, types).map((v, i) => i === at ? '10' : v)
+    expect(back([dearer], [waits])[0]!.car.price).toEqual({ mode: 'km', kmPesewas: 1000, leastPesewas: 15_000, waitPesewas: 4000 })
+  })
   it('its two examples add nothing', () => {
     expect(exampleRows(types, 'Accra')).toHaveLength(2)
     expect(back(exampleRows(types, 'Accra'))).toEqual([])

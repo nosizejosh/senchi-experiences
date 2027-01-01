@@ -75,6 +75,8 @@ export interface QuoteStop {
   /** null for a stop that isn't published yet: no units, no price */
   priceBasis: PriceBasis | null
   guestPricePesewas: number | null
+  /** Why there is no price, when it isn't one to confirm: a trip these cars don't make (#1121) */
+  priceNote?: string
   minGuests: number
   maxGuests: number | null
   bookingMode: string | null
@@ -376,7 +378,7 @@ export function quoteDay(stops: QuoteStop[], input: QuoteInput): Quote {
     const unitPrice = groups ? (groups.length === 1 ? groups[0]!.unitPricePesewas : null) : stop.guestPricePesewas
     const amount = stop.guestPricePesewas == null || u.units == null ? null : groups ? nightsTotal(groups) * (u.units / stayNights) : stop.guestPricePesewas * u.units
     const need = minNights ? minNightsOn(stop, date) : null
-    const note = !stop.priceBasis ? 'Not open for booking yet' : need ? (need.peak ? `At least ${need.nights} nights for ${need.peak}` : need.byDay ? `At least ${need.nights} nights when you arrive on a ${WEEKDAY[weekday(date)]}` : `At least ${need.nights} nights`) : stop.guestPricePesewas == null ? 'Price to confirm with the partner' : u.note
+    const note = !stop.priceBasis ? 'Not open for booking yet' : need ? (need.peak ? `At least ${need.nights} nights for ${need.peak}` : need.byDay ? `At least ${need.nights} nights when you arrive on a ${WEEKDAY[weekday(date)]}` : `At least ${need.nights} nights`) : stop.guestPricePesewas == null ? stop.priceNote ?? 'Price to confirm with the partner' : u.note
     return {
       kind: stop.kind ?? null,
       product: stop.product,

@@ -371,6 +371,8 @@ async function applyChange(tx: Tx, l: ListingRow, x: ListingDetails, deal: { rat
   if (changed.has('noticeHours')) next.noticeHours = x.noticeHours
   if (changed.has('outdoors')) next.outdoors = x.outdoors
   if (changed.has('photos')) next.photos = w.details.photos ?? []
+  // Its price is its owner's cars' (#1121, D531), changed there
+  if (changed.has('pricePesewas') && p.tripPriced) throw fail(409, 'This is priced by the trip, so its price is changed on their cars. Send it back so they can take the price off it.')
   if (changed.has('pricePesewas')) {
     Object.assign(next, deal.rateBasis === 'commission' ? { publicPricePesewas: x.pricePesewas } : { netRatePesewas: x.pricePesewas }, { rateIsEstimate: false, rateInWriting: true })
     next.guestPricePesewas = guestPricePesewas({ rateBasis: deal.rateBasis, netRatePesewas: next.netRatePesewas, publicPricePesewas: next.publicPricePesewas, markupPercent: next.markupPercent }, fee)

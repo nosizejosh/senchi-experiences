@@ -249,7 +249,7 @@ export function activityAction(action: string): string {
 /** The filter of an action that no rule of `activityKind()` names, by the part before its first dot */
 const KIND_OF: Record<string, ActivityKind> = {
   booking: 'booking', company: 'booking', referral: 'booking', rating: 'booking',
-  product: 'product', vehicle: 'product', schedule: 'product', trail: 'product', hunt_ticket: 'product', sponsor: 'product', clash: 'product', channel: 'product', in_stay: 'product', theme: 'product', content: 'product',
+  product: 'product', vehicle: 'product', ride: 'product', schedule: 'product', trail: 'product', hunt_ticket: 'product', sponsor: 'product', clash: 'product', channel: 'product', in_stay: 'product', theme: 'product', content: 'product',
   fleet: 'settings', tripdays: 'booking', incident: 'booking', rules: 'settings', risk: 'settings', corrective: 'settings', codes: 'settings', promo: 'settings', founding: 'settings', concierge: 'settings', taxes: 'settings',
   auth: 'team', brand: 'team', organiser: 'team', org: 'team', profile: 'team', user: 'team', application: 'team', created_by_platform: 'team', host_requested: 'team', kind_changed: 'team', change_email: 'team',
   come_back: 'message', reset_password: 'message', verification: 'message', change_email_link: 'message', change_email_notice: 'message', in_stay_order_late: 'message'

@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from 'node:crypto'
 import { allowRequest } from '~~/server/utils/rateLimit'
 import { rulesNow } from '~~/server/utils/ruleSettings'
 import { trace } from '../../../activity/server/utils/trace'
@@ -44,6 +45,15 @@ function fellBack(provider: string, reason: Reason, status: number | null = null
 
 /** A refusal of one question (a 400) says nothing about the next; no answer, a refused key or a server in trouble does */
 const isDown = (e: PlaceProblem) => e.code === 'timeout' || e.status === null || e.status >= 500 || [401, 402, 403, 429].includes(e.status)
+
+/** How long our mark on an id is */
+const SIGN = 22
+function signOf(id: string): string {
+  const secret = String(useRuntimeConfig().betterAuthSecret || process.env.NUXT_BETTER_AUTH_SECRET || '')
+  if (!secret) throw createError({ statusCode: 503, statusMessage: 'Places are not configured' })
+  return createHmac('sha256', createHmac('sha256', secret).update('place-id-v1').digest()).update(id).digest('base64url').slice(0, SIGN)
+}
+const isOurs = (sign: string, id: string) => sign.length === SIGN && timingSafeEqual(Buffer.from(sign.padEnd(SIGN)), Buffer.from(signOf(id)))
 
 export async function placesCompany(): Promise<PlaceCompany | null> {
   const { provider } = await rulesNow(PLACE_RULES)
@@ -94,7 +104,9 @@ export async function placeService(guest?: ForGuest) {
     console.warn('[places] the cache didn\'t answer')
     return nothing
   })
-  const given = (id: string) => `${provider}:${id}`
+  // One that holds its own place comes back from a page, so it goes out signed: nobody can name one town and give another's point (D531)
+  const holds = !!company && !company.adapter.locateAsks
+  const given = (id: string) => `${provider}:${holds ? signOf(id) : ''}${id}`
 
   return {
     now: placesNowOf(company),
@@ -122,9 +134,11 @@ export async function placeService(guest?: ForGuest) {
         return { by: 'builtin', answer: p && { ...p, id } }
       }
       if (!company || !provider || who !== provider || !company.adapter.isId(rest)) return { by: 'builtin', answer: null }
-      // The id holds the place: nobody is asked
-      if (!company.adapter.locateAsks) {
-        const p = await company.adapter.locate(rest)
+      // The id holds the place: nobody is asked, and only one of ours is read
+      if (holds) {
+        const [sign, place] = [rest.slice(0, SIGN), rest.slice(SIGN)]
+        if (!isOurs(sign, place)) return { by: provider, answer: null }
+        const p = await company.adapter.locate(place)
         return { by: provider, answer: p && { ...p, id } }
       }
       const kept = await orNothing(keptAnswer<MapPoint>(provider, 'locate', rest, terms.points), null)
