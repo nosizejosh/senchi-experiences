@@ -166,18 +166,23 @@ describe('the server\'s log', () => {
 })
 
 describe('what the guest worker keeps', () => {
-  type Rule = { urlPattern: RegExp | ((o: unknown) => boolean), method?: string }
+  type Rule = { urlPattern: RegExp | ((o: unknown) => boolean), method?: string, handler: string, options: { precacheFallback?: unknown } }
   const rules = pwaOptions.generateSW.runtimeCaching as unknown as Rule[]
-  const kept = (path: string, mode: string) => {
+  const rulesFor = (path: string, mode: string) => {
     const url = new URL(path, 'https://x.test')
-    return rules.some(r => !r.method && (r.urlPattern instanceof RegExp ? r.urlPattern.test(url.href) : r.urlPattern({ url, sameOrigin: true, request: { mode, method: 'GET' } })))
+    return rules.filter(r => !r.method && (r.urlPattern instanceof RegExp ? r.urlPattern.test(url.href) : r.urlPattern({ url, sameOrigin: true, request: { mode, method: 'GET' } })))
   }
+  // NetworkOnly asks the server every time and stores nothing
+  const kept = (path: string, mode: string) => rulesFor(path, mode).some(r => r.handler !== 'NetworkOnly')
 
   it('is said for each keyed page, and pwa-options.ts does as it says', () => {
     for (const k of KEYED_PATHS.filter(k => !k.path.startsWith('/api/'))) {
       expect(k.kept, `say whether the worker may keep ${k.path}`).toBeDefined()
       expect(kept(k.path.replace('*', KEY), 'navigate'), k.path).toBe(!!k.kept)
     }
+  })
+  it('shows the offline page for a family view with no signal, and still keeps nothing', () => {
+    for (const p of [`/live/${KEY}`, `/fr/live/${KEY}`]) expect(rulesFor(p, 'navigate').map(r => [r.handler, r.options.precacheFallback]), p).toEqual([['NetworkOnly', { fallbackURL: '/offline.htm' }]])
   })
   it('is never an answer of a keyed route', () => {
     for (const k of KEYED_PATHS.filter(k => k.path.startsWith('/api/'))) {

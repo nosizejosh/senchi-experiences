@@ -89,8 +89,8 @@ describe('pwa-options (#33, D50)', () => {
     // The fallback is not itself kept as a guest page
     expect(nav('/offline.htm')).toBe(false)
     expect(nav('/offline.htm?x=1')).toBe(false)
-    // Only the guest-page rule has one: a build file or an API reply that fails is just a failure
-    for (const r of rules.filter(r => !['senchi-pages', 'senchi-trails', 'senchi-trips', 'senchi-gates'].includes(r.options.cacheName))) expect((r.options as { precacheFallback?: unknown }).precacheFallback).toBeUndefined()
+    // Only page rules have one: a build file or an API reply that fails is just a failure. NetworkOnly is the family view (#1383)
+    for (const r of rules.filter(r => !['senchi-pages', 'senchi-trails', 'senchi-trips', 'senchi-gates'].includes(r.options.cacheName) && !((r as { handler?: string }).handler === 'NetworkOnly' && (r.urlPattern as Match)({ request: { mode: 'navigate' }, url: new URL('https://senchi.test/live/x'), sameOrigin: true })))) expect((r.options as { precacheFallback?: unknown }).precacheFallback).toBeUndefined()
   })
   it('the offline page is plain files that need only themselves: no framework, one same-origin script, names written as text (#235)', () => {
     const html = readFileSync(resolve(__dirname, '../../public/offline.htm'), 'utf8')

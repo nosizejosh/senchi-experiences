@@ -94,6 +94,12 @@ export const pwaOptions = {
         options: { cacheName: 'senchi-trips', networkTimeoutSeconds: 4, precacheFallback: { fallbackURL: '/offline.htm' }, expiration: { maxEntries: 12, maxAgeSeconds: 60 * 24 * 3600 } }
       },
       {
+        // A family member's view (#1383): never kept, and with no signal the offline page rather than the browser's own error
+        urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.mode === 'navigate' && /^\/(?:(?:fr|es)\/)?live\//.test(url.pathname),
+        handler: 'NetworkOnly' as const,
+        options: { precacheFallback: { fallbackURL: '/offline.htm' } }
+      },
+      {
         // Guest pages, network first. Never the back office, sign-in, accounts, the API, a draft preview, a partner's agreement (#1105) or a family member's view, which must say nothing once stopped (#1383)
         urlPattern: ({ request, url, sameOrigin }: { request: Request, url: URL, sameOrigin: boolean }) => sameOrigin && request.mode === 'navigate'
           && !url.searchParams.has('preview')
