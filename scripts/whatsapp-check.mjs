@@ -45,6 +45,7 @@ import { PgBoss } from 'pg-boss'
 import { checker, fakePaystack, handled, inDays, notify, person, sleep, wakeWorker, withTwoStep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { sameDayFor } from './lib/new-day.mjs'
+import { TEMPLATE_NAMES } from '../layers/messaging/shared/utils/templates.ts'
 import { siteBrand } from '../layers/themes/shared/utils/siteBrand.ts'
 import { clearEvents, readTheLog } from './lib/the-log.mjs'
 
@@ -925,7 +926,10 @@ try {
   const kinds = new Set(named.map(m => m.template.name))
   check(!!BRAND && kinds.size >= 12 && named.every(m => allValues(m).filter(v => v === BRAND).length === 1), `every template sent says the platform's name once (${named.length} messages, ${kinds.size} kinds)`)
   r = await admin('GET', '/api/admin/whatsapp')
-  check(r.status === 200 && r.json.on && r.json.templates.length === 30 && r.json.templates.every(t => t.status === 'NOT_SENT') && !r.text.includes(TOKEN) && !r.text.includes(SECRET), `on, 30 templates not sent yet, no secret (got ${r.status}, ${r.json?.templates?.length})`)
+  // The list in templates.ts, never a number: a new template needs no edit here (#1378)
+  const shown = r.json?.templates?.map(t => t.name) ?? []
+  const missing = TEMPLATE_NAMES.filter(n => !shown.includes(n))
+  check(r.status === 200 && r.json.on && !missing.length && shown.length === TEMPLATE_NAMES.length && r.json.templates.every(t => t.status === 'NOT_SENT') && !r.text.includes(TOKEN) && !r.text.includes(SECRET), `on, the ${TEMPLATE_NAMES.length} templates in templates.ts not sent yet, no secret (got ${r.status}, ${shown.length}${missing.length ? `, without ${missing.join(' ')}` : ''})`)
   r = await admin('POST', '/api/admin/whatsapp/templates', { confirm: true })
   check(r.status === 403 && !Object.keys(listed).length, `sending them to Meta needs two-step sign-in (got ${r.status})`)
 

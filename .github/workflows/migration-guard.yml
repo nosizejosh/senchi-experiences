@@ -50,24 +50,8 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'destructive-migration-approved') }}
-        run: |
-          files="$(git diff --name-only --diff-filter=AM "$BASE_SHA"..."$HEAD_SHA" -- 'supabase/migrations/*.sql')"
-          if [ -z "$files" ]; then echo "No migration changes."; exit 0; fi
-          echo "Migrations in this pull request:"; echo "$files"
-          bad=0
-          for f in $files; do
-            # Read as one line, so a statement split over lines is still seen. DROP CONSTRAINT
-            # counts too, even to add it back with new rules (#347, D173): Josh labels it
-            if tr '\n' ' ' < "$f" | grep -oEi 'DROP[[:space:]]+(TABLE|COLUMN|SCHEMA|TYPE|CONSTRAINT)|RENAME[[:space:]]+(TO|COLUMN)|ALTER[[:space:]]+COLUMN[^;]*[[:space:]]TYPE[[:space:]]|TRUNCATE'; then
-              echo "::error file=$f::Destructive statement in $f"
-              bad=1
-            fi
-          done
-          if [ "$bad" = 1 ] && [ "$APPROVED" != "true" ]; then
-            echo "Migrations must only add (CLAUDE.md rule 6, D29). Split the change: add the new shape, move the code, drop later with Josh's approval label."
-            exit 1
-          fi
-          echo "Migration guard passed."
+        # One script, which ready.mjs runs too (#1385)
+        run: node scripts/migration-destructive-guard.mjs "$BASE_SHA" "$HEAD_SHA"
 
       - name: Answer under "All checks passed" (#881), as the last check to end or after a green one; says nothing for a draft
         if: always() && github.event_name == 'pull_request'

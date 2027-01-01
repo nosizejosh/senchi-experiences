@@ -8,10 +8,13 @@ import { spawn } from 'node:child_process'
 import { openSync } from 'node:fs'
 import { AxeBuilder } from '@axe-core/playwright'
 import { chromium } from 'playwright-core'
+import { requireFreshBuild } from './fresh-build.mjs'
 import { person as call } from './money-test.mjs'
 
 export async function signupServer({ main, port }) {
   const H = `http://localhost:${port}`
+  // A server left on this port would answer in the new one's place (#1362)
+  requireFreshBuild(H)
   const log = process.env.SERVER_LOG ? openSync(process.env.SERVER_LOG, 'a') : 'ignore'
   const server = spawn(process.execPath, ['.output/server/index.mjs'], { env: { ...process.env, NODE_ENV: 'production', PORT: port, NUXT_TENANT_SIGNUP_ENABLED: 'true' }, stdio: ['ignore', log, log === 'ignore' ? 'inherit' : log] })
   const exited = new Promise(resolve => server.once('exit', resolve))
