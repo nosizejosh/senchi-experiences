@@ -1756,6 +1756,15 @@ jobs:
           sleep 11  # let the sign-in rate-limit window pass (#126)
           SERVER_LOG=server.log NODE_ENV=test node scripts/creator-check.mjs http://localhost:3000
 
+      - name: "Car owners sign up: on a phone, saved as they go, one yes for them and their cars (#1120, D530)"
+        if: matrix.group == 'people'
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          echo "== somebody with cars applies, is taken on as 82Brands' own partner, or is removed with their cars"
+          sleep 11  # let the sign-in rate-limit window pass (#126)
+          SERVER_LOG=server.log NODE_ENV=test node scripts/car-owner-check.mjs http://localhost:3000
+
       - name: "Partners' own photos, days and closed dates (#744, #745, D324, D325)"
         if: matrix.group == 'people'
         env:
