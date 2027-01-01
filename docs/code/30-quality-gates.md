@@ -1,6 +1,17 @@
 # 30 Quality gates: accessibility, Lighthouse and compression (#115, #239, D52, D53)
 
-The smoke test (`.github/workflows/smoke.yml`) checks every guest page in a real browser against the production build: axe and the browser checks in its **guest** group, the back office's gate and the back office, sign-in and concierge browser checks in its **browser** group, Lighthouse in two of its own, **lighthouse** (the pages anyone can open) and **lighthouse-trips** (the pages of a trip, after the checks that leave them; #1188, D424), each with its own server and database, alongside the other groups (D233, D400). It runs on a pull request labelled `smoke`, on releases and at night (D423), and fails when a page loses accessibility or search basics, or gets much slower. **On a pull request without the label nothing measures your pages but you:** run axe and Lighthouse on the ones you changed, below.
+The smoke test (`.github/workflows/smoke.yml`) checks every guest page in a real browser against the production build: axe and the browser checks in its **guest** group, the back office's gate and the back office, sign-in and concierge browser checks in its **browser** group, Lighthouse in two of its own, **lighthouse** (the pages anyone can open) and **lighthouse-trips** (the pages of a trip, after the checks that leave them; #1188, D424), each with its own server and database, alongside the other groups (D233, D400). It runs on releases, and on a pull request labelled `smoke` when Josh asks for it (D522), and fails when a page loses accessibility or search basics, or gets much slower. **Everywhere else nothing measures your pages but you, and the next to do it is the release:** run axe and Lighthouse on the ones you changed, below.
+
+## Who runs what (D522)
+
+| Where | What runs | Who |
+| --- | --- | --- |
+| Before a pull request is ready | `node scripts/ready.mjs <n>`: the unit suite, lint, `db:generate`, types, the security scans, both guards' rules, trial merges. Then the smoke steps for what changed, and axe and Lighthouse for guest pages | The chat, on its own machine; the lines go in Proof |
+| Marked ready | The docs guard, and the migration guard when `supabase/` changed: one job, about a minute | GitHub |
+| A chain's tip (label `tip`) | The guards, advisories, lint, the build and that it starts, types, unit tests: one job, about 7 minutes | GitHub, after the Site chat's own run (the `merge-chain` skill) |
+| `release/*`, `hotfix/*`, label `smoke` | CI as at a tip, and the full smoke test, every step below | GitHub |
+
+What "CI's build-and-test job" runs in the table below is what runs at a tip and on releases.
 
 ## What runs
 

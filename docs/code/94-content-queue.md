@@ -12,6 +12,7 @@ Photos guests allowed and new partners' launch kits, with the words the Growth d
 | `layers/memories/server/lib/contentQueueWork.ts` | What the model is asked, word for word. No database, so the test set asks the same |
 | `layers/memories/server/utils/contentQueuePhotos.ts` | **The only way a photo leaves an album.** `photoNow()`, `photosToWrite()`, `photoBytes()`, `stopContentFor()` |
 | `layers/memories/server/utils/contentQueueKits.ts` | New partners, and what a kit can be made of |
+| `layers/memories/server/utils/contentQueuePartner.ts` | A partner's own approved kit, and its picture, for its owner and admins (#1364) |
 | `layers/memories/server/utils/contentQueue.ts` | Drafting, taking out, the picture to download, the page |
 | `layers/memories/server/utils/contentQueueApproval.ts` | The inbox's kind `content`, and `sourceOf()`: what an item stands on, now |
 | `layers/memories/app/components/MemoriesAllow.vue` | The guest's sheet. Its words are fingerprinted |
@@ -65,6 +66,15 @@ All but the first need two-step sign-in.
 
 Approve is the inbox's own route.
 
+**The partner's side (#1364),** for that business's owner and admins (`requirePartnerAccess(event, { answer: true })`), and nobody else, sys-admins included: they have the queue.
+
+| Route | What |
+| --- | --- |
+| `GET /api/partner/:slug/launch-kit` | `{ kit }`: the message whole, its tagged link, the picture; or null |
+| `GET /api/partner/:slug/launch-kit/picture` | The JPEG file, named as the queue names it; 404 once there is no kit. An event, `content.downloaded` |
+
+`kitOf()` asks everything again on each read: the queue on, the item a kit, theirs and `ready`, its product on sale and its photo still on it (`sourceOf()`). So a kit goes from their Home by itself, and nothing tells them it came: the approval says they can take it. `PartnerLaunchKit.vue` is the card, on `PartnerHome.vue`.
+
 ## To change something
 
 - **The guest's words:** change `MemoriesAllow.vue`, set the `PHOTO_USE_VERSION` the unit test prints, and read the privacy notice beside it. Yeses already given keep their version.
@@ -74,5 +84,5 @@ Approve is the inbox's own route.
 ## Checks
 
 - `tests/unit/memories/content-queue.test.ts`; "the content queue" in `one-way-doors.test.ts`; `tests/ai/sets/growthWork.ts` in the Growth desk's test set.
-- `scripts/content-queue-check.mjs` (smoke, company group), with a stand-in model that breaks the rules in turn; also axe on the guest's sheet and the page, at both widths.
+- `scripts/content-queue-check.mjs` (smoke, company group), with a stand-in model that breaks the rules in turn; also axe on the guest's sheet, the page and the partner's card, at both widths. `scripts/api-cross-tenant.mjs`: another organisation's owner gets no kit.
 - **Before the Growth desk can be switched on,** its set has to pass with the real model and be filed ([72](72-ai-gateway.md#the-test-sets-1094-d436)).

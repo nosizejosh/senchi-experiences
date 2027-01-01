@@ -39,7 +39,7 @@ const ready = computed(() => data.value?.items.filter(i => i.state === 'ready' &
     <div class="flex items-start justify-between gap-4">
       <div class="space-y-1">
         <h1 class="text-xl font-semibold text-highlighted">Content queue</h1>
-        <p class="max-w-3xl text-sm text-muted">Photos guests said may be used publicly, and a launch kit for each new partner. The Growth desk writes the words, you approve them, and you publish them yourself. Nothing is posted or sent from here.</p>
+        <p class="max-w-3xl text-sm text-muted">Photos guests said may be used publicly, and a launch kit for each new partner. The Growth desk writes the words, you approve them, and you publish them yourself. A partner can take its approved kit from its own Home. Nothing is posted or sent from here.</p>
       </div>
       <UButton icon="i-lucide-refresh-cw" variant="ghost" :loading="pending" aria-label="Refresh" @click="refresh()" />
     </div>

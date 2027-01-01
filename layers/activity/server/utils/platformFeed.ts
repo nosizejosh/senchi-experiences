@@ -136,6 +136,7 @@ async function namesOf(rows: Array<typeof activityEvent.$inferSelect>): Promise<
     select id::text as ref, name from product where id::text = ${list} union all select slug, name from product where slug = ${list}
     union all select id::text, name from organization where id::text = ${list} union all select id::text, name from "user" where id::text = ${list}
     union all select id::text, name from corporate_account where id::text = ${list}
+    union all select id::text, make || ' ' || model from vehicle where id::text = ${list}
     union all select id::text, label from stay_unit where id::text = ${list} union all select id::text, name from affiliate where id::text = ${list} union all select id::text, 'Gift card ****' || code_last4 from gift_card where id::text = ${list}
     union all select s.id::text, o.name from partnership s join organization o on o.id = s.partner_organization_id where s.id::text = ${list}
     union all select id::text, coalesce(details->>'name', '') from partner_listing where id::text = ${list}`)).rows as Array<{ ref: string, name: string }>

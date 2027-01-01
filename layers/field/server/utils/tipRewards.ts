@@ -11,9 +11,11 @@ import { isHeld, shareTips, tipEarned, type TipEarns, type TipNews, type TipWait
 import { inDaylight } from '../../../messaging/shared/utils/noticeTimes'
 import { REMINDER_RULES } from '../../../booking/shared/utils/reminderRules'
 import { whatsappSettings } from '~~/server/utils/whatsapp'
+import { SCOUT_PAY_RULES } from '../../shared/utils/scoutPayRules'
 import { TIP_RULES, type TipRules } from '../../shared/utils/tipRules'
 import { tipEntries } from './atlas'
 import { platformOrg } from './scoutAccess'
+import { tellLate } from './tipLate'
 import { givenIn, lockRewards, prospectsVerified, spotterCounts, tellSpotter, tipLimits } from './tips'
 
 /**
@@ -27,7 +29,11 @@ import { givenIn, lockRewards, prospectsVerified, spotterCounts, tellSpotter, ti
  * while tips are off.
  */
 const today = () => new Date().toISOString().slice(0, 10)
-const AMOUNT: Record<TipEarns, keyof TipRules> = { new: 'newPesewas', live: 'livePesewas', booked: 'bookedPesewas', partner: 'partnerPesewas' }
+/** What each thing earns now. A partner who brings another earns the scout's fee, which is set with scouts' pay and nowhere else (#1373) */
+async function amountsNow(rules: TipRules): Promise<Record<TipEarns, number>> {
+  const { partnerPesewas } = await rulesNow(SCOUT_PAY_RULES)
+  return { new: Number(rules.newPesewas), live: Number(rules.livePesewas), booked: Number(rules.bookedPesewas), partner: Number(partnerPesewas) }
+}
 /** News older than this isn't told: tips switched on again don't write about last month */
 const NEWS_DAYS = 3
 
@@ -55,7 +61,7 @@ async function theirOwn(t: { partnerId: string | null, contact: string | null },
  * we first heard of from a tip, only its first tip, and once for each product
  * or prospect whatever is put together or kept apart in the atlas later.
  */
-async function earn(orgId: string, rules: TipRules): Promise<number> {
+async function earn(orgId: string, amounts: Record<TipEarns, number>): Promise<number> {
   const db = getAdminDB()
   const tips = await db.select({ t: tip, contact: tipSpotter.contact }).from(tip).innerJoin(tipSpotter, eq(tipSpotter.id, tip.spotterId)).where(and(eq(tip.organizationId, orgId), eq(tip.verdict, 'new'))).orderBy(asc(tip.receivedAt), asc(tip.id))
   const entries = await tipEntries(orgId, tips.flatMap(x => x.t.atlasEntryId ? [x.t.atlasEntryId] : []))
@@ -74,10 +80,10 @@ async function earn(orgId: string, rules: TipRules): Promise<number> {
     const passed = e.prospects.find(p => verified.has(p))
     const already = new Set(mine.flatMap(x => had.get(x.t.id) ?? []).map(r => r.what))
     // The first one is earned by the answer itself (`answerFor()`); one set to nothing earns nothing
-    const what = tipEarned(!!t.partnerId, { live: ours && e.live, booked: ours && booked.has(e.productId!), verified: !!passed }).filter(w => w !== 'new' && !already.has(w) && Number(rules[AMOUNT[w]]) > 0)
+    const what = tipEarned(!!t.partnerId, { live: ours && e.live, booked: ours && booked.has(e.productId!), verified: !!passed }).filter(w => w !== 'new' && !already.has(w) && amounts[w] > 0)
     if (!what.length || await theirOwn({ partnerId: t.partnerId, contact }, e)) continue
     for (const w of what) {
-      const amountPesewas = Number(rules[AMOUNT[w]])
+      const amountPesewas = amounts[w]
       const about = w === 'partner' && passed ? passed : e.productId!
       n += await db.transaction(async (tx) => {
         // The answer may have been put right meanwhile, and a forgotten number has nobody to give it to
@@ -172,8 +178,9 @@ export async function runTips(now = new Date()): Promise<string> {
   if (!inDaylight(now.getUTCHours() * 60 + now.getUTCMinutes(), await rulesNow(REMINDER_RULES)) && !whatsappSettings().standIn) return 'it waits for the day'
   const org = await platformOrg()
   const unsettled = await unearn(org.id)
-  const earned = await earn(org.id, rules)
+  const earned = await earn(org.id, await amountsNow(rules))
   const g = await give(org.id, rules, unsettled)
   const told = await tellNews(org.id)
-  return `${earned} earned, ${g.cards} cards, ${g.cash} for the payout list, ${g.waiting} waiting, ${told} pieces of news are out`
+  const late = await tellLate(org.id, now)
+  return `${earned} earned, ${g.cards} cards, ${g.cash} for the payout list, ${g.waiting} waiting, ${told} pieces of news are out, ${late} told that we are late`
 }

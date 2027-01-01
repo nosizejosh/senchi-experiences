@@ -4,7 +4,7 @@ One chat coordinates the others: the Site chat. It is not named or set up: which
 
 ## What it reads first
 
-CLAUDE.md in full, `.claude/skills/merge-chain/SKILL.md` and `scripts/chain/README.md`, `docs/code/18-git-flow.md`, `docs/code/30-quality-gates.md`, `docs/code/35-one-way-doors.md`, D423, D424 and issue #1395 (where the smoke test runs), and in the claude.ai project the newest `claude/site-batch-*-start-prompts.md` (the numbers the running chats hold).
+CLAUDE.md in full, `.claude/skills/merge-chain/SKILL.md` and `scripts/chain/README.md`, `docs/code/18-git-flow.md`, `docs/code/30-quality-gates.md`, `docs/code/35-one-way-doors.md`, D424 and D522 (what runs on GitHub, and when), and in the claude.ai project the newest `claude/site-batch-*-start-prompts.md` (the numbers the running chats hold).
 
 ## Its work, on Josh's word
 
@@ -23,7 +23,7 @@ CLAUDE.md in full, `.claude/skills/merge-chain/SKILL.md` and `scripts/chain/READ
 - Migrations add, never rename or drop; a number is a count renumbered to merge order (D424).
 - A change of course is a dated decision file, never silent; numbers reserved up front (#763).
 - A bug a check missed gets its check and a learning file (D487) in the same pull request; a check red only because of the clock is a bug in the check, filed, never a reason to block.
-- GitHub minutes (#1395): the full smoke test on releases; CI at chain tips and releases; the rest proved locally. The `smoke` label on a chain only on Josh's word.
+- GitHub minutes (D522): a push runs nothing; the guards once at ready; CI at chain tips (label `tip`) and releases; the full smoke test on releases, about 155 minutes each, so count them. The `smoke` label only on Josh's word. The rest is proved locally, with `ready.mjs`'s lines in Proof as it prints them: the merge gate reads them.
 - Never open or print `.env`; never merge, tag or change repository settings (Josh's clicks); browser and PowerShell steps for Josh, not bash.
 
 When Josh's message is a decision, it is written where it lives (the issue, the decision file, the brief) before anyone acts on it. Replies stay short: the order, the attention items, the next step.
