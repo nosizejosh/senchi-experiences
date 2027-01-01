@@ -1154,6 +1154,12 @@ jobs:
           check -H 'content-type: application/csp-report' -d '{"csp-report":{"document-uri":"http://x/booking/SNCH-9?t=SECRET","effective-directive":"script-src-elem","blocked-uri":"https://evil.example/a.js?q=1"}}' $H/api/csp-report; [ "$code" = 204 ]
           sleep 1; grep -q '\[csp\] script-src-elem blocked=https://evil.example page=/booking/SNCH-9' server.log; nogrep -q 'SECRET' server.log
 
+          echo "== a link that is a key never reaches the server's log, in the request's line or its error's (#1383)"
+          for p in /gift/ /api/gift/ /live/ /api/live/ /t/ /api/trips/ /m/ /api/album-invites/ /api/calendar/ /g/ /s/ /hunt/ /accept-invitation/ /api/org/invitations/ /api/auth/reset-password/; do
+            curl -s -o /dev/null -H 'accept: text/html' --max-time 10 "$H${p}keymarkabcd2345?x=querymarkabcd"
+          done
+          sleep 1; grep -q 'GET /gift/… 404' server.log; grep -q '\[GET\] http://localhost:3000/gift/…' server.log; nogrep -qE 'keymarkabcd2345|querymarkabcd' server.log
+
       - name: "Cross-tenant checks through the API (#74, #265)"
         if: matrix.group == 'admin'
         run: |

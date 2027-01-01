@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { maskPath } from '../../../server/utils/keyedPaths'
 
 // #1307, D484: a guest's own gate is a home. What opens it, and what never does
 vi.mock('../../../server/utils/db-admin', () => ({ getAdminDB: () => ({}) }))
@@ -60,7 +61,8 @@ describe('where a guest\'s gate may be read', () => {
   const read = (f: string) => readFileSync(join(__dirname, '../../..', f), 'utf8')
   it('the driver list says there is one and nothing about it; the access log holds no key', () => {
     expect(read('layers/tripdays/server/utils/tripDrivers.ts')).not.toMatch(/guestGateToken|giveGuestGate/)
-    expect(read('server/middleware/0.common.ts')).toMatch(/pin\|gate\|private|\(\?:.*gate.*pin|pin.*gate/)
+    for (const p of ['/pin/', '/gate/', '/api/gates/pin/', '/api/gates/private/']) expect(maskPath(`${p}k3y.sig`), p).toBe(`${p}…`)
+    expect(read('server/middleware/0.common.ts')).toContain('maskPath(String(url))')
   })
   it('the public answer never reads a guest\'s own', () => {
     for (const f of ['layers/gates/server/api/gates/at/[business]/index.get.ts', 'layers/gates/server/api/gates/at/[business]/[product].get.ts']) expect(read(f)).not.toMatch(/guestGate/)
