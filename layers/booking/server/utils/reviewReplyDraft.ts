@@ -30,8 +30,8 @@ async function namesOf(bookingId: string): Promise<string[]> {
 }
 
 export async function deskDraft(theirs: Unanswered[], eras: Awaited<ReturnType<typeof replyEras>>, turn: DeskTurn): Promise<string | null> {
-  // Only words written while the desk was the one to draft: what came before was written under a notice that didn't say so (D267)
-  if (turn.stopped || Date.now() > turn.until || !theirs.every(t => eraAt(eras, t.wordsAt).writer === 'desk')) return null
+  // The setting says so now, and did when each was written: what came before was written under a notice that didn't say so (D267)
+  if (turn.stopped || Date.now() > turn.until || ![new Date(), ...theirs.map(t => t.wordsAt)].every(at => eraAt(eras, at).writer === 'desk')) return null
   try {
     if (!(await deskState('growth')).on) {
       turn.stopped = true

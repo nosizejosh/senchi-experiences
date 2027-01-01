@@ -9,6 +9,7 @@ import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 import { draftReply, replyState, stillAbout, type ReplyState } from '../../shared/utils/reviewReply'
 import { starsWords } from '../../shared/utils/ratings'
 import { deskDraft, deskTurn } from './reviewReplyDraft'
+import { clearDrafts, forgetReplies } from './reviewReplyForget'
 import { afterRating } from './reviewReplyNudge'
 import { COVERS, repliesOn, replyEras, unanswered, type Unanswered } from './reviewReplyRead'
 import { BookingError } from './submitBooking'
@@ -38,6 +39,7 @@ async function draftFor(bookingId: string, eras: Awaited<ReturnType<typeof reply
     if (live && stillAbout(live.covers, theirs)) return { reply: live, theirs, made: false }
     // They changed what they gave before anyone answered. One that was approved keeps its words: it may have been sent a minute ago
     if (live) await tx.update(reviewReply).set({ status: 'dropped', ...(live.status === 'ready' ? {} : { message: null }) }).where(eq(reviewReply.id, live.id))
+    if (live?.status === 'written') await clearDrafts(tx, [live.id], 'The guest changed what they gave since, so another reply is drafted.')
     const [reply] = await tx.insert(reviewReply).values({
       organizationId: theirs[0]!.organizationId, bookingId, covers: theirs.map(t => ({ rating: t.ratingId, at: t.at, stars: t.stars })),
       message: draftReply(theirs.map(t => ({ name: t.product, stars: t.stars })), siteBrand().name)
@@ -59,6 +61,27 @@ async function putInInbox(r: Reply, theirs: Unanswered[], desk: string | null): 
   return !!id
 }
 
+/** Drafts nobody approved whose words the guest has taken back or changed, every one they were about: dropped, and what they said cleared. One that was declined is settled all the same */
+async function dropGone(): Promise<void> {
+  const noneLeft = sql`r.status = 'written' and not exists (select 1 from trip_rating t where t.booking_id = r.booking_id and t.words is not null and ${COVERS})`
+  const { rows } = await getAdminDB().execute(sql`select r.id, r.booking_id as booking from review_reply r where ${noneLeft}`)
+  for (const { id, booking: b } of rows as Array<{ id: string, booking: string }>) {
+    // The booking first, as a rating, a draft and a forgetting take it
+    await getAdminDB().transaction(async (tx) => {
+      await tx.execute(sql`select id from booking where id = ${b}::uuid for update`)
+      const done = await tx.execute(sql`update review_reply r set status = 'dropped', message = null where r.id = ${id}::uuid and ${noneLeft} returning r.id`)
+      if (done.rows.length) await clearDrafts(tx, [id], 'There is nothing left to answer: the words are gone.')
+    })
+  }
+}
+/** Forgotten in the moment between asking and now: the approval that came after goes as the rest did. The lock waits for a forgetting on its way */
+async function gone(bookingId: string): Promise<void> {
+  await getAdminDB().transaction(async (tx) => {
+    const { rows } = await tx.execute(sql`select forgotten_at from booking where id = ${bookingId}::uuid for update`)
+    if ((rows[0] as { forgotten_at: Date | null } | undefined)?.forgotten_at) await forgetReplies(tx, [bookingId])
+  })
+}
+
 /** Bookings a turn asks about at most: a limit on a mistake, not a business rule. The rest are the next turn's */
 const A_TURN = 50
 /** The job: what was written and has no draft gets one, and one whose yes ran out, or was cut off, is asked for again */
@@ -68,6 +91,7 @@ export async function lookAtReviews(): Promise<{ drafted: number, asked: number 
   const eras = await replyEras()
   const turn = deskTurn()
   let done = 0
+  await dropGone()
   for (const t of new Map((await unanswered(undefined, undefined, eras)).map(t => [t.bookingId, t])).values()) {
     if (done >= A_TURN) break
     try {
@@ -78,6 +102,7 @@ export async function lookAtReviews(): Promise<{ drafted: number, asked: number 
       if (replyState({ status: d.reply.status, approval: was?.status ?? null }) !== 'to_ask') continue
       done++
       if (await putInInbox(d.reply, d.theirs, d.made ? await deskDraft(d.theirs, eras, turn) : null) && !d.made) out.asked++
+      await gone(t.bookingId)
     }
     catch (e) {
       // Nothing left to answer by now: the next turn reads it as it is. Anything else is said, and holds no other guest's up

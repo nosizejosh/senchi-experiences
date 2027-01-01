@@ -476,7 +476,26 @@ try {
   await rate(capped, [3, `Past its cap ${s}`])
   check(ours(await waits(capped)) && seen.length === before5, 'at its cap: our own words, and no model asked')
   check(await tasks() === 0, 'and none of it left anybody a task')
+  // What a draft says of the guest's words goes with them
+  await q(`DELETE FROM ai_desk_spend WHERE desk = 'growth'`)
+  says = [`I'm sorry about the stripes, and about the wait. Is there a good time to talk?`]
+  const shrunk = await mine()
+  await rate(shrunk, [2, `${SAID}, long wait`])
+  const draft1 = await waits(shrunk)
+  const keeps = async id => JSON.stringify(await one('SELECT input, first_input, will FROM approval WHERE id = $1', [id]))
+  check((await keeps(draft1.asked)).includes('stripes'), 'a draft that says what they wrote waits')
+  await q(`UPDATE trip_rating SET words = NULL, words_state = 'none', words_at = NULL WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [shrunk.code])
+  await look()
+  check(!(await keeps(draft1.asked)).includes('stripes') && (await one('SELECT status FROM approval WHERE id = $1', [draft1.asked])).status === 'withdrawn' && !await live(shrunk), 'they take their words back: the draft leaves the inbox, and what it said goes')
+  const moved = await mine()
+  await rate(moved, [2, `${SAID} again`])
+  const draft2 = await waits(moved)
+  const asksSoFar = seen.length
   await setting({ writer: 'ours' })
+  await rate(moved, [1, `${SAID} again`])
+  const draft3 = await waitFor(() => live(moved), x => x?.answer === 'waiting' && x.id !== draft2.id, { ceilingMs: 40_000 })
+  check(ours(draft3) && seen.length === asksSoFar, 'the setting put back: words written while it was the desk\'s don\'t go to it any more')
+  check(!(await keeps(draft2.asked)).includes('stripes'), 'and the draft the new one replaced keeps nothing')
   await desk({ switch: 'off' })
 
   console.log('== switched off again')

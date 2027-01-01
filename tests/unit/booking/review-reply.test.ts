@@ -116,6 +116,13 @@ describe('nothing in it sends or touches a rating (D88)', () => {
     expect(text).not.toMatch(/\.(?:insert|update|delete)\(|askApproval/)
     expect(code('layers/booking/server/utils/reviewReplyWork.ts').match(/deskDraft\(/g)).toHaveLength(1)
   })
+  it('the team\'s email never has the draft, which may say what the guest wrote: forgetting them can\'t reach an email (#1361)', () => {
+    expect(code('layers/booking/server/utils/reviewReplyApproval.ts')).toMatch(/\n {2}mail: 'The draft is in System → Approvals, beside what they wrote\.',/)
+    const inbox = code('layers/rules/server/approvals/approvals.ts')
+    const told = inbox.slice(inbox.indexOf('const news = '), inbox.indexOf('return { expired, cut, withdrawn }'))
+    expect(told).toContain('${kindOf(a.kind).mail ?? a.will}')
+    expect(told.match(/a\.will|a\.input/g)).toEqual(['a.will'])
+  })
   it('and none writes to a rating: `trip_rating` is only read', () => {
     for (const f of mine) expect(code(f), f).not.toMatch(/(update|insert|delete)\(tripRating\)|(update|insert into|delete from) trip_rating/i)
   })

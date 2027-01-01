@@ -33,6 +33,8 @@ export const reviewReplyKind: Kind = {
   label: TITLE,
   door: 'new_contact',
   doorSays: 'A message to a guest',
+  // A draft may say what the guest wrote, and forgetting them can't reach an email
+  mail: 'The draft is in System → Approvals, beside what they wrote.',
   fields: [{ key: 'messages', label: 'The reply', unit: 'words', max: REPLY_LETTERS, help: '[guest] and [sender] become the names when you copy. Don\'t ask them to change their rating.' }],
   async look(input) {
     const { reply, messages } = replyInput.parse(input)
