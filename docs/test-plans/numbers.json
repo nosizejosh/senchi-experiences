@@ -171,7 +171,7 @@
   },
   "rides": {
     "name": "Senchi test plan: rides",
-    "numbers": ["A1", "A2", "A3", "A4", "A5", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "C1", "C2", "D1"],
+    "numbers": ["A1", "A2", "A3", "A4", "A5", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "C1", "C2", "D1", "G1", "G2", "G3", "G4", "G5", "H1"],
     "retired": []
   },
   "rules": {
