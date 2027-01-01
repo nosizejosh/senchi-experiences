@@ -402,7 +402,9 @@ try {
   const ledger = (await db.query(`SELECT coalesce(sum(amount_pesewas), 0)::int AS n FROM gift_card_entry WHERE gift_card_id = $1 AND kind = 'spend'`, [c4.card.id])).rows[0].n
   check(spent === 30000 && ledger === -30000 && (await cardRow(c4.card.id)).balance_pesewas === 0 && both.some(x => x.status === 409), `the same code on two bookings at once spends 300.00 once (${both.map(x => x.status).join(',')}, spent ${spent}, ledger ${ledger})`)
   const c5 = await buyCard(30000)
-  await db.query(`UPDATE gift_card SET valid_until = current_date - 1 WHERE id = $1`, [c5.card.id])
+  // Bought three days ago and run out yesterday: bought today, on the 1st it would run out the month before it was sold, and this month wouldn't add up (#1400)
+  await db.query(`UPDATE gift_card SET valid_until = current_date - 1, issued_at = issued_at - interval '3 days', created_at = created_at - interval '3 days' WHERE id = $1`, [c5.card.id])
+  await db.query(`UPDATE gift_card_entry SET created_at = created_at - interval '3 days' WHERE gift_card_id = $1`, [c5.card.id])
   r = await payCard(x2, c5.card.code)
   check(r.status === 409 && /run out of time/.test(r.text), `a card past its use-by date can't pay (got ${r.status})`)
   view = await guest('GET', `/api/gift/${c5.r.json.token}`)
