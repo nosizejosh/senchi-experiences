@@ -146,7 +146,6 @@ async function readyFor(lineId: string, no: number, orgId: string, now: Date): P
   const askUntil = await askCloses(s.onDate)
   const [b] = await db.select().from(booking).where(eq(booking.id, s.bookingId)).limit(1)
   const whyNotAsk = askUntil <= now.getTime() ? 'Too late to ask the guest about a smaller one' : b?.onCreditAt ? 'A company pays for this ride on its account: ring us about a smaller one' : null
-  const unitNow = sold.line.unitPricePesewas
   // Alike cars cost the same, and an owner may have two hundred
   const sums = new Map<string, Promise<{ paid: number | null, off: number, back: number } | string>>()
   const sumIn = (v: typeof rows[number]) => {
