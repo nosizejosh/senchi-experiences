@@ -8,7 +8,7 @@ import { rulesNow } from '~~/server/utils/ruleSettings'
 import { hasStopped } from '~~/server/utils/messageLog'
 import { contactHash, sendWhatsApp, type WhatsAppResult } from '~~/server/utils/whatsapp'
 import { scrubContact } from '../../../concierge/shared/utils/concierge'
-import { conciergeOn, conciergeWhatsAppIntro, conciergeWhatsAppTurn } from '../../../concierge/server/utils/conciergeService'
+import { conciergeOn, conciergeWhatsAppIntro, conciergeWhatsAppTurn, dropConversation } from '../../../concierge/server/utils/conciergeService'
 import { attentionRecipients } from '../../../booking/server/utils/attention'
 import { receiptSettings } from '../../../booking/shared/utils/receipt'
 import { MESSAGE_RULES } from '../../shared/utils/messageRules'
@@ -187,7 +187,12 @@ export async function answerGuest(chatId: string, m: { text: string | null, medi
     return r.ended === 'limit' ? 'limit, to a person' : 'concierge off, to a person'
   }
   const misses = r.missed ? chat.misses + 1 : 0
-  await db.update(whatsappChat).set({ conversationId: r.conversationId, misses }).where(eq(whatsappChat.id, chat.id))
+  const [there] = await db.update(whatsappChat).set({ conversationId: r.conversationId, misses }).where(eq(whatsappChat.id, chat.id)).returning({ id: whatsappChat.id })
+  // They were forgotten while it was being answered: what the concierge has just kept of it goes too, and nothing more is said (#1393)
+  if (!there) {
+    await dropConversation(r.conversationId)
+    return 'chat gone'
+  }
   if (r.reply) await say(chat, 'concierge', r.link && !r.reply.includes(r.link) ? `${r.reply}\n\n${r.link}` : r.reply, {}, eventId)
   if (r.person || misses >= rules.missesBeforePerson) {
     await toPerson(chat, r.person ? 'asked' : r.reply ? 'not_understood' : 'error', CHAT_LINES.person, eventId)

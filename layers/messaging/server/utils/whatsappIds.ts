@@ -1,4 +1,4 @@
-import { and, gte, inArray, like, lt, or, sql } from 'drizzle-orm'
+import { and, gte, inArray, like, lt, sql } from 'drizzle-orm'
 import { platformSetting, whatsappStop } from '~~/server/database/schema'
 import { getAdminDB } from '~~/server/utils/db-admin'
 import { contactHash } from '~~/server/utils/whatsapp'
@@ -35,8 +35,7 @@ export async function keepIdPairs(pairs: IdPair[]): Promise<void> {
 }
 
 /** Every hash one person goes by: the contacts given, the number behind any id among them, and every id of those numbers */
-export async function sameContact(contacts: string[]): Promise<string[]> {
-  const db = getAdminDB()
+export async function sameContact(contacts: string[], db: Pick<ReturnType<typeof getAdminDB>, 'select'> = getAdminDB()): Promise<string[]> {
   const given = [...new Set(contacts.map(c => contactHash(c)))]
   const behind = await db.select({ number: numberOf }).from(platformSetting).where(inArray(platformSetting.key, given.map(h => PREFIX + h)))
   const numbers = [...new Set([...given, ...behind.map(r => r.number)])]
@@ -44,10 +43,13 @@ export async function sameContact(contacts: string[]): Promise<string[]> {
   return [...new Set([...numbers, ...ids.map(r => r.key.slice(PREFIX.length))])]
 }
 
-/** Forgetting a guest (D125): the link between their number and Meta's id goes, unless they said STOP, which stays and needs it */
-export async function forgetIdPairs(hashes: string[]): Promise<void> {
+/**
+ * Forgetting a guest (D125): the link between their number and Meta's id goes, unless they said STOP, which stays and needs it. `hashes` are
+ * all of theirs (`sameContact()`): a pair a notice brings meanwhile stays, since what is under its id hasn't been forgotten
+ */
+export async function forgetIdPairs(hashes: string[], db: Pick<ReturnType<typeof getAdminDB>, 'delete'> = getAdminDB()): Promise<void> {
   if (!hashes.length) return
-  await getAdminDB().delete(platformSetting).where(and(ours, noStop, or(inArray(numberOf, hashes), inArray(platformSetting.key, hashes.map(h => PREFIX + h)))))
+  await db.delete(platformSetting).where(and(ours, noStop, inArray(platformSetting.key, hashes.map(h => PREFIX + h))))
 }
 
 /** The daily clear-out: a pair no notice has carried for the months a guest's details were kept when it was last seen (#664, D282). Returns how many went */

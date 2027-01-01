@@ -23,16 +23,18 @@ export async function whatsAppHeld(phone: string) {
  * Forgets numbers on WhatsApp (D125, D134, D302), under every id of Meta's we know them by too (#1393, D545): the chat goes, words and
  * number together, with what the concierge kept of it, the come-back messages they had and what joins the number to Meta's id (#1350), and
  * the message log no longer points at them. A STOP stays, as a keyed hash: forgetting it would start messages again.
+ * All of it or none, with its audit entry: a chat half forgotten couldn't be found again to finish it.
  */
 export async function forgetWhatsApp(phones: string[], by: string | null) {
   if (!phones.length) return
-  const hashes = await sameContact(phones)
-  const db = getAdminDB()
-  const gone = await db.delete(whatsappChat).where(inArray(whatsappChat.contactHash, hashes)).returning({ id: whatsappChat.id })
-  await forgetWhatsAppConversations(hashes)
-  await forgetComeBacks(hashes)
-  await db.update(messageLog).set({ toHash: null, coverText: null }).where(inArray(messageLog.toHash, hashes))
-  // Last: without the pair, a second try after a failure above couldn't find what is under the id
-  await forgetIdPairs(hashes)
-  if (gone.length) await trace({ action: 'guest.whatsapp_chat_forgotten', userId: by ?? undefined, subject: { type: 'guest', id: 'WhatsApp chat' }, facts: { chats: gone.length, reason: by ? 'request' : 'retention' } })
+  await getAdminDB().transaction(async (tx) => {
+    const hashes = await sameContact(phones, tx)
+    // The concierge's record before the chat that points at it: the order its own clear-out locks them in
+    await forgetWhatsAppConversations(hashes, tx)
+    const gone = await tx.delete(whatsappChat).where(inArray(whatsappChat.contactHash, hashes)).returning({ id: whatsappChat.id })
+    await forgetComeBacks(hashes, tx)
+    await tx.update(messageLog).set({ toHash: null, coverText: null }).where(inArray(messageLog.toHash, hashes))
+    await forgetIdPairs(hashes, tx)
+    if (gone.length) await trace({ action: 'guest.whatsapp_chat_forgotten', userId: by ?? undefined, subject: { type: 'guest', id: 'WhatsApp chat' }, facts: { chats: gone.length, reason: by ? 'request' : 'retention' } }, tx)
+  })
 }
