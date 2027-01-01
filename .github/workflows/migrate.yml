@@ -2,9 +2,8 @@ name: Migrate database
 
 # Applies supabase/migrations to Supabase whenever develop or master changes them, so nobody
 # runs `npm run db:migrate` by hand (D29), then loads the catalogue seeds
-# (scripts/seed-catalogue.mjs). Only when supabase/ changed (D522): a merge that changes
-# only seeds/ or the seed script loads them with the next migration, or now by Actions →
-# Migrate database → Run workflow on that branch. Railway's "Wait for CI" holds this
+# (scripts/seed-catalogue.mjs). Only when supabase/, seeds/ or the seed script changed
+# (D522): a changed deposit in seeds/ must not wait for somebody's next migration. Railway's "Wait for CI" holds this
 # commit's deploy until this passes, so its code doesn't start before its tables exist;
 # a commit merged seconds later with no migration of its own is not held
 # (docs/code/18-git-flow.md, Deploys). Migrations are additive only; the migration guard
@@ -25,7 +24,7 @@ name: Migrate database
 on:
   push:
     branches: [develop, master]
-    paths: ['supabase/**']
+    paths: ['supabase/**', 'seeds/**', 'scripts/seed-catalogue.mjs']
   workflow_dispatch:
 
 concurrency:

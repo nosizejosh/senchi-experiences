@@ -184,9 +184,9 @@ describe('what starts on GitHub (D522)', () => {
       expect(starts(e), `${ref} ${labels}`).toEqual([asksForCi(pr) ? 'build-and-test' : 'docs-guard', ...(asksForSmoke(pr) ? ['build'] : [])])
     }
   })
-  it('nothing of the three starts on a push to a branch or at night, and the database only for supabase/', () => {
+  it('nothing of the three starts on a push to a branch or at night, and the database only for a migration or the seeds', () => {
     for (const f of Object.keys(FIRST)) expect(Object.keys(flow(f).on), f).toEqual(['pull_request'])
-    expect(flow('migrate.yml').on.push).toEqual({ branches: ['develop', 'master'], paths: ['supabase/**'] })
+    expect(flow('migrate.yml').on.push).toEqual({ branches: ['develop', 'master'], paths: ['supabase/**', 'seeds/**', 'scripts/seed-catalogue.mjs'] })
     expect(existsSync(join(root, '.github/workflows/migration-guard.yml'))).toBe(false)
   })
   it('a skipped build skips the rest of the full test, its answer too', () => {
