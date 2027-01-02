@@ -1,5 +1,6 @@
 /** What trip days' messages say (#1112, D474). Pure, unit-tested. A partner and the team never read a guest's name or number here */
-import { SURPRISE_PARTNER_NOTE, answerBy, shortDay, unitsText } from '../../../booking/shared/utils/partnerPortal'
+import { SURPRISE_PARTNER_NOTE, answerBy, unitsText } from '../../../booking/shared/utils/partnerPortal'
+import { shortDay } from '../../../booking/shared/utils/shortDay'
 import { bookingSuffix } from '../../../messaging/shared/utils/guestMessages'
 import { tapPayload } from '../../../messaging/shared/utils/partnerMessages'
 import { template } from '../../../messaging/shared/utils/templates'

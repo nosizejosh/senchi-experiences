@@ -5,7 +5,8 @@
  * guest's name or contact, the guest price or our margin.
  */
 import { lineNetPesewas } from './payouts'
-import { cedis, ghanaDate, ghs } from './receipt'
+import { shortDay } from './shortDay'
+import { cedis, ghs } from './receipt'
 import type { BrandNames } from '../../../themes/shared/utils/siteBrand'
 import { brandLead, brandSignOff } from '../../../themes/shared/utils/siteBrand'
 
@@ -57,13 +58,6 @@ export const TRIP_STATE_LABEL: Record<PartnerTripState, string> = {
   said_no: 'You said no',
   timed_out: 'No answer in time',
   cancelled: 'Cancelled'
-}
-
-/** "Sat 18 Jan" */
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-export function shortDay(date: string): string {
-  const d = new Date(`${date}T12:00:00Z`)
-  return `${DAYS[d.getUTCDay()]} ${ghanaDate(date).replace(/ \d{4}$/, '')}`
 }
 
 /**

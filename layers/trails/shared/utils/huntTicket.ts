@@ -4,7 +4,7 @@
  * gets. The money itself is the booking layer's. Unit-tested in
  * tests/unit/trails/hunt-ticket.test.ts.
  */
-import { shortDay } from '../../../booking/shared/utils/partnerPortal'
+import { shortDay } from '../../../booking/shared/utils/shortDay'
 import { brandLead, brandSignOff, type BrandNames } from '../../../themes/shared/utils/siteBrand'
 import { HUNT_CHECKS, huntBlockers, huntCount, TEAMS_MAX, TEAMS_MIN } from './hunt'
 import type { HuntRules } from './huntRules'
