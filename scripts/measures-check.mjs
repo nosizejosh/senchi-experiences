@@ -23,6 +23,7 @@
  * row of the series back and removes what it made, but for lines in the event log.
  */
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { checker, person, waitFor } from './lib/money-test.mjs'
@@ -337,7 +338,12 @@ try {
   const [noCosts, noCash] = [(await at('cash_reserve', '2019-04-10'))[''], (await at('cash_reserve', '2019-05-10'))['']]
   check(noCosts.why === 'needs_costs' && noCash.why === 'needs_cash', `the cash reserve: ${noCosts.words} (January), ${noCash.words} (the last is over a week old)`)
   const latest = (await admin('GET', API)).json.measures
-  check(latest.length === 41 && latest.every(m => /^R\d+$/.test(m.rule) && m.parts.length > 0 && m.parts.every(p => (p.value === null) === !!p.why)), `all 41 measures have an answer, each a value or why not (${latest.length})`)
+  // Every measure in the code's own table, never a number typed here; `guide_interest` is only watched, so no rule names it (D516)
+  const table = readFileSync(new URL('../layers/rules/server/measures/work.ts', import.meta.url), 'utf8')
+  const all = [...table.slice(table.indexOf('export const MEASURES')).matchAll(/^ {2}([a-z0-9_]+): \{ work: /gm)].map(m => m[1])
+  const missing = all.filter(n => !latest.some(m => m.measure === n))
+  const odd = latest.filter(m => (m.measure === 'guide_interest' ? m.rule != null : !/^R\d+$/.test(m.rule)) || !m.parts.length || m.parts.some(p => (p.value === null) !== !!p.why)).map(m => m.measure)
+  check(all.length > 40 && latest.length === all.length && !missing.length && !odd.length, `all ${all.length} measures have an answer, each a value or why not (${latest.length}; missing: ${missing.join(', ') || 'none'}; odd: ${odd.join(', ') || 'none'})`)
   check(latest.find(m => m.measure === 'partner_concentration_90d') && (await at('partner_concentration_90d', '2019-04-30'))[`partner:${p1}`].name === 'Dodi World', 'a partner is shown by name')
 
   console.log('== working out again changes nothing')
