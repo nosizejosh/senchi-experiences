@@ -192,15 +192,6 @@ export function planLink(theme: string, cards: DeckCard[], s: DeckState, when: {
   return `${planPath(theme)}?${q.toString()}`
 }
 
-/** "2 hours", "90 minutes", "5 hours 30 minutes" */
-export function durationWords(minutes: number | null | undefined): string | null {
-  if (!minutes || minutes <= 0) return null
-  if (minutes < 120 && minutes % 60) return `${minutes} minutes`
-  const h = Math.floor(minutes / 60)
-  const m = minutes % 60
-  return `${h} hour${h === 1 ? '' : 's'}${m ? ` ${m} minutes` : ''}`
-}
-
 /** How the stop confirms, in a line */
 export function confirmWords(c: Pick<DeckCard, 'booking' | 'published'>): string {
   if (!c.published) return "Still being set up with the partner: I'll confirm it and its price."

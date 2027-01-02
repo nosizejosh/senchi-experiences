@@ -2361,6 +2361,17 @@ People on one trip who land on different flights can share cars when that takes 
 
 **Expected:** The lake day-out opens as laid out, with its own stops, and nothing says a stop is missing.
 
+### AR3. A plan from a link, changed with no signal · 5 min · guest
+**Steps:** On a phone, in an ordinary window (a private one may keep nothing):
+1. Open `/plan/lake-day-out?with=test-kotoka-pickup&guests=3`, wait ten seconds, and reload the page once.
+2. Turn on flight mode.
+3. In the talk box type `4 people` and send it.
+4. Tap **+ Someone else lands at another time**.
+5. Reload the page.
+6. Turn flight mode off and wait a few seconds.
+
+**Expected:** With flight mode on, the bar says "Priced when you're back online", with no price, and a second arrival opens under the first. After the reload both arrivals and the 4 people are still there. With the signal back the price for 4 comes without a tap (#1081).
+
 ## AS. The slide-up sheet: Tell me, and when and who (#827, D351 to D354)
 
 One sheet, two uses. Prices are the seeds' and the test lodges', worked out by running the code: a weekday night for two starts from GH₵704, a Friday, Saturday or peak night from GH₵763 (Riverside room with breakfast); F2 is GH₵704, GH₵880 at weekends and GH₵1,115 at Easter. If someone has booked the cheapest stay on a night, "from" goes up.
