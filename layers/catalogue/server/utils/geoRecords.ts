@@ -16,6 +16,7 @@ import { PICKUP_RULES, ROAD_RULES } from '../../shared/utils/plannerRules'
 import { BOOKING_RULES } from '../../../booking/shared/utils/bookingRules'
 import { siteBrand } from '../../../themes/shared/utils/siteBrand'
 import { listedPlaces } from './staysNear'
+import { productGates } from '../../../gates/server/utils/gates'
 
 /**
  * Everything the sitemap, robots.txt and llms.txt may show (#27, #117):
@@ -65,6 +66,7 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
       hostId: product.organizationId,
       ride: product.ride,
       vehicle: product.vehicle,
+      createdAt: product.createdAt,
       updatedAt: product.updatedAt,
       partnerName: organization.name,
       partnerSlug: organization.slug,
@@ -91,19 +93,25 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
   })
 
   // The public page /experiences/<slug> shows the oldest product with a slug, so list each slug once
-  const seen = new Set<string>()
   const experiences: GeoExperience[] = []
   const partners = new Map<string, GeoPartner>()
-  const listed = productRows.filter(p => !seen.has(p.slug) && !!seen.add(p.slug))
+  const oldest = new Map<string, (typeof productRows)[number]>()
+  for (const p of productRows) {
+    const had = oldest.get(p.slug)
+    if (!had || p.createdAt < had.createdAt) oldest.set(p.slug, p)
+  }
+  const listed = productRows.filter(p => oldest.get(p.slug) === p)
   // When each runs and its own terms, as its page shows them (D96), for llms-full.txt's questions (#391)
   const schedules = await productSchedules(listed.map(p => p.id))
+  // Where guests meet (#1359, D484): everything here is on sale, and a gate pinned or taken off clears these records
+  const gates = await productGates(listed.map(p => p.id))
   // System → Planner's when the product doesn't say (#661, D275); kept with these records, so a change shows when they are next made
   const pickupRules = await rulesNow(PICKUP_RULES)
   // What guests who went gave each (#774, D464): the same average and number its page shows
   const { rules: ratingRules, totals } = await starTotals(listed.map(p => p.id))
   const ratedBy = new Map<string | null, Array<RatingBrief | null>>()
   const rides = new Map<string, string>()
-  for (const { id, partnerCancellation, airportPickup, bagsPerCar, childSeats, pickupWaitMinutes, weekendNights, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, peakMinNights, airportDropoff, dropoffLeadMinutes, supplierIsPartner, stayFit, hostId, ride, ...p } of listed) {
+  for (const { id, partnerCancellation, airportPickup, bagsPerCar, childSeats, pickupWaitMinutes, weekendNights, weekendGuestPricePesewas, peakGuestPricePesewas, peakDates, peakMinNights, airportDropoff, dropoffLeadMinutes, supplierIsPartner, stayFit, hostId, ride, createdAt: _made, ...p } of listed) {
     const updatedAt = p.updatedAt.toISOString()
     // An airport pick-up (#540, D262): its big bags a car and children's seats, for the planner's arrival card
     const pickup = airportPickup && p.kind === 'transfer' && p.priceBasis === 'car' ? { bagsPerCar: bagsPerCar ?? pickupRules.bagsPerCar, childSeats, waitMinutes: pickupWaitMinutes ?? pickupRules.waitMinutes } : null
@@ -115,7 +123,8 @@ export const loadGeoRecords = defineCachedFunction(async (): Promise<GeoRecords>
     const rideOf = ride ? `${hostId} ${!!pickup} ${!!dropoff} ${rideKey(ride)}` : null
     if (rideOf && !rides.has(rideOf)) rides.set(rideOf, `ride-${rides.size + 1}`)
     const rating = ratingBrief(totals.get(id), ratingRules)
-    experiences.push({ ...p, ride: rideOf ? rides.get(rideOf)! : null, ...stayRules(p.kind, stayFit), priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }), rates, pickup, dropoff, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt, ownTerms: ownTerms(partnerCancellation), schedule: schedules.get(id) ?? { rules: [], closedDates: [] }, rating })
+    const gate = gates.get(id)
+    experiences.push({ ...p, gate: gate?.open ? { path: gate.path, view: { pin: gate.view.pin, photo: gate.view.photo, look: gate.view.look } } : null, ride: rideOf ? rides.get(rideOf)! : null, ...stayRules(p.kind, stayFit), priceFrom: priceVaries({ weekendGuestPricePesewas, peakGuestPricePesewas, peakDates }), rates, pickup, dropoff, included: p.included ?? [], excluded: p.excluded ?? [], photos: p.photos ?? [], updatedAt, ownTerms: ownTerms(partnerCancellation), schedule: schedules.get(id) ?? { rules: [], closedDates: [] }, rating })
     ratedBy.set(p.partnerSlug, [...ratedBy.get(p.partnerSlug) ?? [], rating])
     const had = partners.get(p.partnerSlug)
     const noPage = p.ownProduct && !supplierIsPartner

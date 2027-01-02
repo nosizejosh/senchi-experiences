@@ -51,6 +51,22 @@ describe('v1 mappers', () => {
     expect('lat' in v1Experience({ ...product, lat: 6.2959, lng: 0.051 } as never, origin)).toBe(false)
   })
 
+  it('gives its gate\'s link, pin and photo, and nothing of who pinned it, its versions or how sure they were (#1359, D484)', () => {
+    const view = { name: 'Dodi World', landmark: 'Total station', place: 'after', side: 'left', from: 'Accra', to: 'Akosombo', look: 'Blue gate. Hoot twice', pin: { lat: 6.20361, lng: 0.08912, within: 6 }, metres: 80, ends: [], photo: { small: '/api/gates/photo/p1/750.webp', large: '/api/gates/photo/p1/1600.webp', spot: { x: 50, y: 55 } }, checkedOn: '2026-12-31', movedOn: null }
+    const gate = { path: '/at/dodi-world/dodi-island-cruise', view, own: false, row: { id: 'uuid', organizationId: 'org', checkedBy: 'scout' } }
+    const e = v1Experience({ ...product, gate } as never, origin)
+    expect(e.gate).toEqual({
+      url: 'https://example.test/at/dodi-world/dodi-island-cruise',
+      pin: { lat: 6.20361, lng: 0.08912 },
+      photo: { src: 'https://example.test/api/gates/photo/p1/1600.webp', alt: 'The gate. Blue gate. Hoot twice.' }
+    })
+    expectNoPrivate(e)
+    expect(v1ExperienceDetail({ ...product, gate } as never, origin).gate).toEqual(e.gate)
+    const bare = v1Experience({ ...product, gate: { ...gate, view: { ...view, photo: null, look: null } } } as never, origin)
+    expect(bare.gate).toEqual({ url: 'https://example.test/at/dodi-world/dodi-island-cruise', pin: { lat: 6.20361, lng: 0.08912 }, photo: null })
+    expect(v1Experience(product as never, origin).gate).toBeNull()
+  })
+
   it('a stay says its fewest nights and keeps the canonical address', () => {
     const e = v1Experience({ ...product, kind: 'stay_night', priceBasis: 'night', minNights: 2 } as never, origin)
     expect(e.minNights).toBe(2)
@@ -137,6 +153,15 @@ describe('OpenAPI description', () => {
     expect(spec.openapi).toBe('3.1.0')
     expect(spec.servers).toEqual([{ url: 'https://example.test/api/v1' }])
     expect(Object.keys(spec.paths).sort()).toEqual([...V1_PATHS].sort())
+  })
+
+  it('describes a product\'s gate, field for field as it is sent, and says since when (#1359)', () => {
+    const { gate } = spec.components.schemas.Experience.properties as unknown as { gate: { properties: Record<string, { properties?: object }>, description: string } }
+    const sent = v1Experience({ ...product, gate: { path: '/at/a/b', view: { pin: { lat: 6, lng: 0 }, look: null, photo: { small: '/s', large: '/l', spot: null } } } } as never, origin).gate!
+    expect(Object.keys(gate.properties)).toEqual(Object.keys(sent))
+    expect(Object.keys(gate.properties.photo!.properties!)).toEqual(Object.keys(sent.photo!))
+    expect(gate.description).toMatch(/Added in 1\.10\.0/)
+    expect(spec.info.version).toBe('1.10.0')
   })
 
   it('every $ref points at something defined', () => {

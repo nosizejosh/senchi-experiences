@@ -17,10 +17,11 @@ import { occasionPath, planPath } from '../../../themes/shared/utils/occasionAdd
 import { photoAbsolute } from './photos'
 import { CHECK_KIND_KEYS } from './trust'
 import type { NightRateGroup, StayRates } from './stayRates'
+import { gateLook, type GateView } from '../../../gates/shared/utils/gate'
 import type { BrandNames } from '../../../themes/shared/utils/siteBrand'
 import { aheadWords, DEFAULT_BOOKING_WORDS, type BookingWords, earliestRule } from '../../../booking/shared/utils/bookingRules'
 
-export const API_V1_VERSION = '1.9.0'
+export const API_V1_VERSION = '1.10.0'
 
 const toUrl = (origin: string, path: string) => `${origin.replace(/\/+$/, '')}${path}`
 
@@ -105,9 +106,22 @@ interface ExperienceIn {
   /** Where it happens (#131, #540): decimal degrees, both or neither */
   lat?: number | null
   lng?: number | null
+  /** Its gate and its link (#1307, D484), its own or its business's; null until somebody has pinned it */
+  gate?: GateIn | null
   /** From guests who went, once enough have (#774, D464) */
   rating?: V1Rating | null
 }
+
+/** What v1 takes of a gate: the link, and what the page behind it draws */
+export interface GateIn { path: string, view: Pick<GateView, 'pin' | 'photo' | 'look'> }
+/** The gate as its link shows it to anyone while the product is on sale (#1359, D484): `meetingPoint` has the way there in words */
+const v1Gate = (g: GateIn | null | undefined, origin: string) => g
+  ? {
+      url: toUrl(origin, g.path),
+      pin: { lat: g.view.pin.lat, lng: g.view.pin.lng },
+      photo: g.view.photo ? { src: photoAbsolute(g.view.photo.large, origin), alt: ['The gate', gateLook(g.view)].filter(Boolean).join('. ') } : null
+    }
+  : null
 
 /** Only the average and the number, whatever else came with it: guests' words stay on the product's page */
 interface V1Rating { average: number, count: number }
@@ -152,6 +166,7 @@ export function v1Experience(e: ExperienceIn, origin: string) {
     meetingPoint: e.meetingPoint ?? null,
     // Where it happens, so assistants can sort by distance themselves (#540, D262); null where it isn't set
     place: e.lat != null && e.lng != null ? { lat: e.lat, lng: e.lng } : null,
+    gate: v1Gate(e.gate, origin),
     photos: (e.photos ?? []).map(p => ({ src: photoAbsolute(p.src, origin), alt: p.alt, ...(p.credit ? { credit: p.credit } : {}) })),
     rating: v1Rating(e.rating),
     // The one address search engines get (D49); stays answer at /stays/<slug> too
@@ -595,6 +610,16 @@ export function openApiSpec(origin: string, brand: Pick<BrandNames, 'name'>, w: 
               description: 'Where it happens, in decimal degrees (WGS 84); null where it isn\'t set. Some are a town-level point (the town, not the exact spot); the meetingPoint says where to go. Added in 1.3.0',
               properties: { lat: { type: 'number', minimum: -90, maximum: 90 }, lng: { type: 'number', minimum: -180, maximum: 180 } },
               required: ['lat', 'lng']
+            },
+            gate: {
+              type: ['object', 'null'],
+              description: 'The gate guests go to, as the business, its host or a scout pinned it. Send people `url`: it needs no sign-in, tells them the way, and shows the gate as it is now, so don\'t keep the pin or the photo. Null until one is pinned, and for what comes to the guest (a transfer, an extra). Only while the product is on sale. Added in 1.10.0',
+              properties: {
+                url: { type: 'string', format: 'uri', description: 'The page with the way to the gate' },
+                pin: { type: 'object', description: 'Decimal degrees (WGS 84): the gate itself, for a maps app', properties: { lat: { type: 'number', minimum: -90, maximum: 90 }, lng: { type: 'number', minimum: -180, maximum: 180 } }, required: ['lat', 'lng'] },
+                photo: { type: ['object', 'null'], description: 'The gate from the road', properties: { src: { type: 'string', format: 'uri' }, alt: str }, required: ['src', 'alt'] }
+              },
+              required: ['url', 'pin', 'photo']
             },
             photos: { type: 'array', items: ref('Photo') },
             rating: ratingSchema('From guests who booked it and went.'),

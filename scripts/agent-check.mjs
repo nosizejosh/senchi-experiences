@@ -14,6 +14,8 @@
  *   opens; once paid the status says so;
  * - one contact keeps at most 3 bookings waiting to be paid on a product
  *   (#496, D230), by phone or email;
+ * - a product's gate, its pin, photo and link (#1359, D484), in the API and
+ *   the MCP server while it is on sale, and nothing of it once it isn't;
  * - methods, CORS preflight and the 10-a-minute booking limit.
  *
  * Usage: node scripts/agent-check.mjs http://localhost:3000
@@ -50,6 +52,7 @@ const STOP = `test-agent-stop-${suffix}`
 const codes = new Set()
 const eventKeys = []
 let productId = null
+let twinHost = null
 
 let cookie = ''
 /** A request as an agent sends it: its own origin, an Idempotency-Key, no cookies (unless signed in as the sys-admin before booking opens) */
@@ -204,6 +207,65 @@ try {
   if (r.json?.code) codes.add(r.json.code)
   check(r.status === 201, `once one of the 3 lets go, the person can book again (${r.status})`)
 
+  console.log('== the gate, only while the product is on sale (#1359, D484)')
+  const own = { lat: 6.20361, lng: 0.08912 }
+  const photoId = randomUUID()
+  const at = `/at/senchi/${STOP}`
+  const bare = await call('GET', `/api/v1/experiences/${STOP}`, undefined, undefined, '10.86.0.1', { signedIn: false })
+  check(bare.status === 200 && bare.json.gate === null, `no gate pinned yet: null (got ${JSON.stringify(bare.json?.gate)})`)
+  await db.query(`INSERT INTO gate (id, organization_id, kind, product_id, lat, lng, within_metres, landmark, landmark_lat, landmark_lng, landmark_within, place, side, from_town, to_town, look, photo_id, spot_x, spot_y, checked_on, checked_by)
+    VALUES (gen_random_uuid(), $1, 'product', $2, $3, $4, 7, 'Agent check station', 6.20286, 0.08912, 5, 'after', 'left', 'Accra', 'Akosombo', 'Blue gate. Hoot twice', $5, 50, 55, current_date, 'host')`, [host, productId, own.lat, own.lng, photoId])
+  if (!cookie) {
+    const res = await fetch(`${H}/api/auth/sign-in/email`, { method: 'POST', headers: { 'content-type': 'application/json', origin: H }, body: JSON.stringify({ email: adminEmails.split(',')[0].trim(), password: adminPassword }) })
+    if (res.status !== 200) throw new Error(`admin sign-in returned ${res.status}`)
+    cookie = (res.headers.getSetCookie?.() ?? []).map(c => c.split(';')[0]).join('; ')
+  }
+  /** As the host changes it in the back office, which also clears what the lists are kept from */
+  const change = async (body) => {
+    const res = await fetch(`${H}/api/host/senchi/products/${productId}`, { method: 'PATCH', headers: { 'content-type': 'application/json', cookie, origin: H }, body: JSON.stringify(body) })
+    if (res.status !== 200) throw new Error(`could not change the product (${res.status}): ${(await res.text()).slice(0, 200)}`)
+  }
+  const tool = async (name, args) => (await call('POST', '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }, undefined, '10.86.0.2', { signedIn: false })).json?.result
+  /** Every public answer that could name it */
+  const places = async () => {
+    const get = path => call('GET', path, undefined, undefined, '10.86.0.3', { signedIn: false })
+    const [one, list, partner, found, got] = [await get(`/api/v1/experiences/${STOP}`), await get('/api/v1/experiences'), await get('/api/v1/partners/senchi'), await tool('search_experiences', { query: 'Agent check boat' }), await tool('get_experience', { slug: STOP })]
+    return { one, list, partner, found, got, text: [one.text, list.text, partner.text, JSON.stringify(found), JSON.stringify(got)].join('\n') }
+  }
+  // Another host sells something under the same slug, made later, whose name comes first, with a gate of its own: the product's page,
+  // the gate's link and every list go by the oldest
+  twinHost = randomUUID()
+  await db.query(`INSERT INTO organization (id, name, slug, is_host, joined_as) VALUES ($1, 'Agent check host', $2, true, 'host')`, [twinHost, `agent-check-${suffix}`])
+  const twin = (await db.query(`INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, status, rate_in_writing, terms_on_file, tested_on, created_at)
+    VALUES (gen_random_uuid(), $1, $1, $2, 'experience', 'A boat before it', 'per_person', 10000, 'instant', 'published', true, true, current_date, now() + interval '1 minute') RETURNING id`, [twinHost, STOP])).rows[0].id
+  await db.query(`INSERT INTO gate (id, organization_id, kind, product_id, lat, lng) VALUES (gen_random_uuid(), $1, 'product', $2, 5.9, 0.1)`, [twinHost, twin])
+  await change({ durationMinutes: 90 })
+  let p = await places()
+  const want = JSON.stringify({ url: `${H}${at}`, pin: own, photo: { src: `${H}/api/gates/photo/${photoId}/1600.webp`, alt: 'The gate. Blue gate. Hoot twice.' } })
+  check(p.one.status === 200 && JSON.stringify(p.one.json.gate) === want, `on sale: the gate's link, pin and photo (${JSON.stringify(p.one.json?.gate)})`)
+  const inList = (rows = []) => JSON.stringify(rows.find(x => x.slug === STOP)?.gate)
+  check(inList(p.list.json?.experiences) === want && inList(p.partner.json?.experiences) === want, 'the same in the list and under its partner')
+  check(JSON.stringify(p.got?.structuredContent?.gate) === want && inList(p.found?.structuredContent?.experiences) === want, 'the same from the MCP server, one and searched for')
+  check(!/Agent check station|checkedBy|within|"version"|landmark/.test(p.one.text), 'not how sure the pin was, who checked it or its parts')
+  const opened = await fetch(`${H}${at}`)
+  // Its photo isn't drawn here: gate-check.mjs takes and opens a real one
+  check(opened.status === 200 && (await opened.text()).includes('Blue gate'), `its link opens that gate, signed out (${opened.status})`)
+  await db.query('DELETE FROM product WHERE id = $1', [twin])
+  const nothing = async (said) => {
+    p = await places()
+    const left = [at, photoId, String(own.lat), 'Hoot twice'].filter(x => p.text.includes(x))
+    check(p.one.status === 404 && p.got?.isError === true && !left.length, `${said}: 404, refused, and nothing of its gate anywhere (${p.one.status}${left.length ? `, still there: ${left.join(', ')}` : ''})`)
+  }
+  const menu = async (inStay) => {
+    const res = await fetch(`${H}/api/host/senchi/in-stay/menu/${productId}`, { method: 'PUT', headers: { 'content-type': 'application/json', cookie, origin: H }, body: JSON.stringify({ inStay }) })
+    if (res.status !== 200) throw new Error(`could not change where it sells (${res.status}): ${(await res.text()).slice(0, 200)}`)
+  }
+  await menu('only')
+  await nothing('sold only in the flats')
+  await menu('no')
+  await change({ status: 'unpublished' })
+  await nothing('off sale')
+
   console.log('== methods, preflight and the booking limit')
   r = await call('GET', '/api/v1/bookings')
   check(r.status === 405 && r.headers.get('allow') === 'POST, OPTIONS', `GET /bookings → 405, Allow POST (got ${r.status})`)
@@ -231,6 +293,10 @@ finally {
   if (productId) {
     await db.query(`DELETE FROM slot WHERE product_id = $1`, [productId])
     await db.query(`DELETE FROM product WHERE id = $1`, [productId])
+  }
+  if (twinHost) {
+    await db.query(`DELETE FROM product WHERE organization_id = $1`, [twinHost])
+    await db.query(`DELETE FROM organization WHERE id = $1`, [twinHost])
   }
   await db.end()
   paystack.close()

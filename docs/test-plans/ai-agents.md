@@ -51,6 +51,11 @@ Numbered tests for the MCP server: an AI assistant (Claude here) finding, pricin
 
 **Expected:** Get\_experience (and search\_experiences for the second part). The chalet's tool result has `place` with lat 6.2959 and lng 0.051, the point for Akosombo town, and Claude doesn't call it the exact spot. F1 to F4, F5, F5a and F5b each have lat 6.2546, lng 0.0839 (Senchi). Products with no place set show `place: null`. No net rates or contacts appear (#540, D262).
 
+### A8. The way to the gate · 4 min · guest
+**Steps:** Use something on sale whose page shows **See the way in** (the gates test plan, A, pins one). Ask: "How do I find the gate at" and its name, "and is there a photo?" Open the tool result, then open the link Claude gives.
+
+**Expected:** Get\_experience. The result has `gate` with a `url` ending `/at/`, the business and the product (as in `/at/dodi-world/dodi-island-cruise`), a `pin`, and a `photo`, or null for a gate pinned with none. Claude gives the link, and it opens the way to the gate with no sign-in. Ask the same about one with no gate: `gate` is null, and Claude gives the meeting point's words alone (#1359).
+
 ## B. Pricing and booking
 
 ### B1. A quote · 4 min · guest

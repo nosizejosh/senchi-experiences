@@ -113,7 +113,7 @@ export function mcpTools(w: Omit<BookingWords, 'termsVersion'> = DEFAULT_BOOKING
     {
       name: 'get_experience',
       title: 'Get an experience',
-      description: `One published product in full: what is included and not, the meeting point, its schedule (days, start times, closed dates in the next ${w.listDays} days) and what is on file about who runs it (the day our team tried it, and the partner's licences and safety checks in date).`,
+      description: `One published product in full: what is included and not, the meeting point, the gate (its pin, its photo and a link to send the person, once it is pinned), its schedule (days, start times, closed dates in the next ${w.listDays} days) and what is on file about who runs it (the day our team tried it, and the partner's licences and safety checks in date).`,
       inputSchema: { type: 'object', properties: { slug: slug('experience') }, required: ['slug'], additionalProperties: false },
       annotations: read
     },
