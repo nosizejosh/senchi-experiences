@@ -52,7 +52,7 @@ Pick from the smoke test's steps; each script takes the base URL. Wait 11 s betw
 | Tenants, RLS, API access | `rls-cross-tenant.mjs`, `api-cross-tenant.mjs` |
 | Guest flows | `node scripts/flow-check.mjs`, `node scripts/offline-check.mjs` (planner; scout mode alone: `--only=scout`) |
 | Guest UI (speed, accessibility) | `node scripts/axe-check.mjs http://localhost:3000` and `npx lhci autorun` (`docs/code/30-quality-gates.md`) |
-| The back office's axe gate | `AXE_BACKOFFICE=1 node scripts/axe-check.mjs http://localhost:3000`, after the smoke steps "The admin owns Senchi Retreat" and "A paid booking's own page" (without them: "no booking to open"). About 20 minutes on two cores: start it in the background (#1149) |
+| The back office's axe gate | `AXE_BACKOFFICE=1 node scripts/axe-check.mjs http://localhost:3000` (`light` or `dark` for one half), after the smoke steps "The admin owns Senchi Retreat" and "A paid booking's own page" (without them: "no booking to open"). About 20 minutes on two cores: start it in the background (#1149) |
 | Any step of the smoke test | `node scripts/smoke-step.mjs "words from its name"` (`--list` names them all, `--print` shows what runs). It brings the smoke test's env, and what this shell sets wins |
 | One smoke line | Copy it from `--print "Smoke checks"` with its `check` and `nogrep` helpers |
 

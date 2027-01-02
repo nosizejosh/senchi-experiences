@@ -98,8 +98,8 @@ To merge in an emergency, set the ruleset to **Disabled**, merge, and set it bac
 | --- | --- | --- |
 | A push to a draft, or to a pull request that isn't a tip | Nothing | 0 |
 | Marked ready, or opened ready | The guards, in one job | 1 |
-| The label `tip`, and each push to a ready tip | CI: the guards, then advisories, lint, the build and that it starts, types and unit tests | about 7 |
-| `release/*` and `hotfix/*` once ready, and the label **`smoke`** when Josh asks | CI and the full smoke test, about 25 minutes to wait for | about 160 |
+| The label `tip`, and each push to a ready tip | CI: the guards, then advisories, lint, the build and that it starts, types and unit tests | about 14 (7 while public) |
+| `release/*` and `hotfix/*` once ready, and the label **`smoke`** when Josh asks | CI and the full smoke test, about 25 minutes to wait for | about 210 |
 | A push to `develop` or `master` | The database migration and the catalogue seeds, only when `supabase/`, `seeds/` or `scripts/seed-catalogue.mjs` changed; on `master`, the release | 2 |
 
 A job that isn't wanted is skipped by its own `if`, which bills nothing. Only docs changed: the full smoke test never runs, and CI stops after the guards (D68). By the clock, only the nightly backup and Monday's security scan run.
@@ -142,21 +142,23 @@ The repository is private on GitHub Free: **2,000 Actions minutes a month**, res
 
 **Interim (D73).** The repository is public until 1 January 2027, so checks run free. Fork pull requests need approval before their workflows run (Settings → Actions → General). No secrets are in the repository; keys stay in Railway and GitHub secrets.
 
+**A private repository's machine is half the size (#1446).** 2 processors and 8 GB, where a public one's has 4 and 16. Release 0.10.0 was the first to meet it: Node stopped itself at about 2 GB in the build (exit 134), so nothing was tested. Now both workflows give the build 6 GB, and the back office's accessibility gate has two groups of its own, so each group takes 20 minutes or less there. Measured on 2 January 2027 on machines cut down to that size: the build 130 to 170 seconds, CI 13 minutes, the slowest groups (admin, money, guest, the trip pages' Lighthouse) 20 of their 25, and 197 billed for a full run.
+
 **For good (D68, D522).** What runs, and what each costs, is in "What runs on GitHub" above. The spending limit stays at US$0: GitHub never charges, it stops the workflows when the minutes are gone.
 
 **What a month comes to**, from the pace of December 2026 (4 to 31 December, and its busiest week, 25 to 31 December, as if every week were that one):
 
 | | December's pace | Its busiest week's |
 | --- | --- | --- |
-| Full smoke test, 155 each | 7.6 releases: 1,180 | 4.3 releases: 670 |
-| CI at tips and releases, 7 each | 11 and 7.6: 130 | 35 and 4.3: 275 |
+| Full smoke test, 200 each | 7.6 releases: 1,520 | 4.3 releases: 860 |
+| CI at tips and releases, 14 each | 11 and 7.6: 260 | 35 and 4.3: 550 |
 | The guards, once when ready | 580 | 1,085 |
 | The guards again, for each pull request in a chain | 130 | 400 |
 | Migrations and seeds, 2 each | 280 | 515 |
 | Backup, security scan, release, AI desk tests | 110 | 110 |
-| **Total** | **about 2,400** | **about 3,000** |
+| **Total** | **about 2,900** | **about 3,500** |
 
-Before D522 it was about 16,000 by #1395's count. It is still over 2,000 at either pace, so the number of releases and of pull requests matters: with 4 releases a month, December's pace is about 1,800; the busiest week's stays at 3,000, mostly guards. A release whose first run fails costs a second one.
+Before D522 it was about 16,000 by #1395's count. It is still over 2,000 at either pace, so the number of releases and of pull requests matters: with 4 releases a month, December's pace is about 2,100, with 3 about 1,900; the busiest week's stays at 3,500, mostly guards. A release whose first run fails costs a second one.
 
 **Back to private on 1 January 2027** (a scheduled reminder sends these steps):
 1. Actions tab: wait until nothing is running.
