@@ -38,7 +38,7 @@ import pg from 'pg'
 import { chromium } from 'playwright-core'
 import sharp from 'sharp'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
-import { checker, person, withTwoStep } from './lib/money-test.mjs'
+import { checker, deskOff, person, withTwoStep } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -156,6 +156,7 @@ try {
   const { licence, cover } = boat.photos
 
   console.log('== who may, and while it is off')
+  await deskOff(admin, 'supply')
   for (const [name, who, want] of [['signed out', anon, 401], ['someone on the team', staff.who, 403], ['the scout', scout.who, 403]]) {
     const got = [await read(boat.round, licence, who), await confirm(boat.round, licence, { paper: 'other', expiresOn: null }, who), await who('POST', `${V}/${boat.round}/photos`, { photos: [{ id: boat.photos.bank, alt: 'A boat' }] })].map(x => x.status)
     check(got.every(x => x === want), `${name}: ${want} on all three (${got})`)

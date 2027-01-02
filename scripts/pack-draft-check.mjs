@@ -27,7 +27,7 @@ import AxeBuilder from '@axe-core/playwright'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
-import { checker, person, withTwoStep } from './lib/money-test.mjs'
+import { checker, deskOff, person, withTwoStep } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -160,6 +160,7 @@ try {
   check((await admin('GET', '/api/admin/scouts')).status === 200 && (await page(id)).pack.words === WORDS, 'whoever rings reads them on the pack\'s page')
 
   console.log('== who may draft, and when')
+  await deskOff(admin, 'supply')
   next = FIVE
   r = await draft(id); check(r.status === 409, `not before it has passed → 409 (got ${r.status})`)
   await pass(id, staff.id)

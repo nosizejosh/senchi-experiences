@@ -30,7 +30,7 @@ import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { chromium } from 'playwright-core'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
-import { checker, person, runJob, waitFor, withTwoStep } from './lib/money-test.mjs'
+import { checker, deskOff, person, runJob, waitFor, withTwoStep } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -134,6 +134,8 @@ try {
 
   console.log('== off, as it starts')
   await waitFor(async () => (await page()).on, v => v === false)
+  // The check before this one leaves the Supply desk on, and the server remembers a setting for some seconds after its row is gone
+  await deskOff(admin, 'supply')
   same((await page()).sorted, { on: false, last: null }, 'nothing is sorted')
   const before = await report('partner', `From before it was on, ${s}`, '2 days')
   r = await admin('POST', `${DESK}/sorting`, { do: 'sort' }); check(r.status === 409, `the button's route says it is off (${r.status})`)
