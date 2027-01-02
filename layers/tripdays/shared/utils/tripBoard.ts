@@ -1,7 +1,7 @@
 /** The trip-day board, as the server sends it and the page shows it (#1112, D474). Pure, unit-tested */
 import type { IncidentLine } from './incidentView'
 import type { Emergency } from './runbooks'
-import { shortDay } from '../../../booking/shared/utils/partnerPortal'
+import { shortDay } from '../../../booking/shared/utils/shortDay'
 
 export type AnswerState = 'yes' | 'waiting' | 'to_price'
 export interface BoardDriver { name: string, phone: string, car: string, version: number, withGuest: boolean, byHand: boolean }

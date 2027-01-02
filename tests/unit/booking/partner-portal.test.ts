@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { PARTNER_REASONS, answerBy, askNotice, isPartnerReason, partnerTripState, shortDay, toPartnerPesewas, unitsText } from '../../../layers/booking/shared/utils/partnerPortal'
+import { PARTNER_REASONS, answerBy, askNotice, isPartnerReason, partnerTripState, toPartnerPesewas, unitsText } from '../../../layers/booking/shared/utils/partnerPortal'
+import { shortDay } from '../../../layers/booking/shared/utils/shortDay'
 import { gsmText } from '../../../server/utils/sms'
 
 const BRAND = { name: 'Show Up And Go', short: 'ShowUpGo', tagline: '' }

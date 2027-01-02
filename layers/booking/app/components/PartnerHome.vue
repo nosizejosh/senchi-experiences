@@ -7,7 +7,8 @@
  * (D80). docs/manual/23-partners.md
  */
 import { formatCedis } from '../../../catalogue/shared/utils/money'
-import { PARTNER_REASONS, SURPRISE_PARTNER_NOTE, answerBy, shortDay, unitsText, type PartnerReason } from '../../shared/utils/partnerPortal'
+import { PARTNER_REASONS, SURPRISE_PARTNER_NOTE, answerBy, unitsText, type PartnerReason } from '../../shared/utils/partnerPortal'
+import { shortDay } from '../../shared/utils/shortDay'
 import { fetchProblem } from '../../shared/utils/staff'
 import type { TodayStop } from './PartnerToday.vue'
 
