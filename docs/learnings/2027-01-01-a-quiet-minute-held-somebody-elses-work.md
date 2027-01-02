@@ -1,0 +1,6 @@
+## 2027-01-01 — A quiet minute held somebody else's work (#1442)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| "The database answered 855 statements a minute with nobody there" failed the smoke test on a pull request that changed two other checks. The server was as quiet as ever | The check before it. Postgres reports an idle connection's last statements up to ten seconds late, and whatever that check set off still runs; both are counted in the next minute (how much is each wasn't measured). In the smoke test's own order: 1,303 in the first minute, 635 in the second, 397 in the third | Three minutes are counted and the lowest is judged, against the same 800. What asks all day is in every minute: with the worker back at 2 seconds the lowest is 3,942 | `job-pace-check.mjs` prints all three. Run it straight after another check, not on a server left alone |
+| The five-minute housekeeping was blamed, and a minute begun just after it would have been worse | A tick costs little. Once a day, and on a new database at its first tick, pg-boss also tidies each queue by itself: about 500 statements in the seconds **after** it stamps `monitor_on`. 910 in that minute | The same | `pg_stat_statements`, read every five seconds, names the statements. The count alone fitted a wrong guess |

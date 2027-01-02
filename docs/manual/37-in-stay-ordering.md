@@ -12,7 +12,7 @@ A card with a QR code in each flat opens a menu on the guest's phone. They order
 
 **In-stay ordering** in the menu, for owners and admins.
 
-1. **On the menu:** for each thing, choose **Not on the menu**, **On the menu and the site** or **Only on the menu**. Only published things that sell without asking first, and have a price, can go on. Prices, places, times and notice are the ones on its catalogue page. Something already on the menu that stops qualifying says "Guests don't see it now", and why.
+1. **On the menu:** for each thing, choose **Not on the menu**, **On the menu and the site** or **Only on the menu**. Only published things that sell without asking first, and have a price, can go on. Prices, places, times and notice are the ones on its catalogue page. Something already on the menu that stops qualifying says "Guests don't see it now", and why. While 82Brands has paused a partner's instant booking, its things come off the menu by themselves, and back on when the pause is lifted; what was ordered before stands (#1232).
 2. **Flats and their QR cards:** give the flat a short name (F2) and tap **Turn on**, then **Print card**. Put it where guests see it. Until a card is on, nothing changes for guests.
 3. **New code** if a card is lost or photographed: the old card, and every phone that opened the menu with it, stop at once. Print the new one before the next guest.
 
@@ -68,7 +68,7 @@ The phone keeps today, tomorrow and orders still to do: flats, first names, orde
 
 ## When you can't do it
 
-Tap **I can't do this**, say why and confirm. The guest is told at once, and gets that item's price back in full. If a partner was coming, they're told not to. It can't be undone.
+Tap **I can't do this**, say why and confirm. The guest is told at once, and gets that item's price back in full. If a partner was coming, they're told not to, by email and text at once. If that can't be sent, it is tried again, and 82Brands is asked to call them in time (#1155). It can't be undone.
 
 If you're an owner or admin with two-step sign-in, the money goes back at once. Otherwise Home and the host app show **Send it back** in red until an owner or admin taps it.
 

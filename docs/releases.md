@@ -2,6 +2,145 @@
 
 Newest first. Each release is a `release/X.Y.Z` branch merged into `master` and tagged `vX.Y.Z` (D28). Details for each item are in its pull request and issue.
 
+## 0.10.0 — 1 Jan 2027 — The guide, cars for hire, hunts by the ticket, a desk that sees photos: 41 pull requests
+
+Everything since 0.9.0, from 41 pull requests merged on 1 Jan: the guide (the atlas's public pages, off until switched on), cars for hire and their owners signing up, hunts for ticket holders with a sponsor's clips and invoice, the AI gateway shown a photo and papers read off their photos, partners always told of a changed in-stay order, ratings that give nothing away, the box for offers, WhatsApp's STOP from a hidden number and its 30-day clear-out, keyed links kept out of the log, the guards run once and CI at a chain's tip (D522), and the repository renamed `showupandgo` (#871).
+
+**Known gaps** <!-- for: tester, host -->
+- Cars for hire: the price of a ride (#1121) and Find a ride (#1122) are being built; selling by a car's own price stays off until one car can't be sold twice. A standalone car owner's switch stays off until the lawyer's and the insurer's word (#1124).
+- The guide, the AI gateway's photo reading and every AI desk stay off until their switches (D514 to D516, D490); the guide's pages and Tell me when need the privacy notice's line the lawyer reads (#107).
+- No map company answers yet: our own list of towns and straight-line road times until Josh picks one in System → Planner (D467).
+- WhatsApp, the AI concierge, Ask Help, People around and Tour organisers' public pages stay off until their switches (#29, D248 to D252, D269, D384, D415).
+- The seeded test products stop being seeded on 8 Feb 2027 (#1014); the checks that name them go red from that day unless S4 lands first.
+- This is the first release whose full smoke test runs only here (D522): a fault the chats' and the chain's own steps missed shows on this pull request, not the night before.
+
+
+**Packs to check**
+- The Supply desk can read what a licence or insurance paper is and its last day off the photo. You hold each against the photo and confirm it, or write them down yourself. Off until you turn on **A pack's licence and insurance** at the bottom of the list, and the AI only once you allow it in System → AI desks (#1104, D489).
+- A pack's own photos can go on its draft product, each with what it shows. Off until you turn it on at the bottom of the list (#1266, D490).
+- A pack that fails its test in person can open a corrective action, and one that passes later shows that the fix held. Off to start (#1268, D490).
+- The privacy notice says that a photo of a business's paper may be sent to the AI company. Papers a scout took before it said so never are (D489). It also says that photos of a place can become part of its listing (D490).
+- A licence or insurance paper confirmed on a pack becomes the partner's check by one tap, once the pack is a product: the photo goes into the host's Files with the kind, the last day and the day of the test, so nobody types it twice (#1346). Only papers photographed from this release on: the privacy notice now says that the host keeps a copy.
+
+**For partners and hosts who hire out cars** <!-- for: partner, host -->
+- **Your cars** in the menu is your list of cars, minibuses and buses: each with its number plate, seats, price, photos and papers. Like cars are one choice for guests, with as many free as you have (#1118, D527).
+- Choose how each car is priced: by the day (inside an area and outside it, with or without a driver), by distance, or on a meter. Only that form shows (#1118, D528).
+- A car off the road, or with its insurance or roadworthy certificate out of date, isn't offered (#1118).
+- Bring your own spreadsheet to **Your cars**: an .xlsx or .csv with your own column names, or rows you paste. You see what will be added and changed first, each wrong cell is named, and the good rows save without the rest (#1119, D529).
+- Upload it again whenever it changes. Cars are known by their number plate, so none is added twice (#1119).
+- On a laptop the list is a sheet to type in, and **Prices** sets one price for several cars (#1119).
+
+**Catalogue** <!-- for: host -->
+- A ride can have as many places as its owner has cars that can go. Tick **As many as … has on its list of cars** (#1118).
+
+**System → Cars for hire** <!-- for: sys-admin -->
+- Say yes to partners' new cars, changed prices and papers, and keep the types of vehicle and each country's cities and regions (#1118).
+- **People with cars may apply to hire them out** is the switch: leave it at No until the lawyer and the insurer have answered (#1120).
+
+**Signing up to sell** <!-- for: partner -->
+- Somebody with cars can apply to hire them out, on a phone: about you, your cars, what's left. It saves as you go, and you can finish on another phone. Off until 82Brands switches it on (#1120, D530).
+
+**System → Organisations** <!-- for: sys-admin -->
+- A car owner's application has their cars, prices and papers on the same screen, and one yes covers them (#1120).
+
+**The guide** <!-- for: tester, sys-admin -->
+- Say what you feel like and see the places we know near you, which ones you can book today, and how far we've got with the rest. Off until we open it (#1128).
+- On a place you can't book yet, leave a number or an email and hear once, the day you can (#1128).
+
+**The atlas** <!-- for: sys-admin -->
+- **On the guide**, on each entry: write what guests read, put it up or take it off, and see how many people are waiting. The switch is at the foot of the Atlas page, and it is off (#1128).
+- Places many guests ask about go to the top of the scouts' list and the Atlas page (#1128).
+
+**For developers**
+- `GET /api/v1/guide` (v1.9.0) lists the guide's places that can be booked (#1128).
+
+**In-stay ordering** <!-- for: tester, host, partner -->
+- A partner told to come for an order in a flat always hears when it moves or is called off, even if the site stopped or a message was refused at that moment, and once for each change. If nobody can reach them in time, 82Brands is asked to call (#1155).
+- While a partner's instant booking is paused, its things are off the menu in the flats. What was ordered before stands (#1232).
+
+**The planner's AI helper** <!-- for: everyone -->
+- Names you type to it are taken out before it sees them, as phone numbers, emails and booking codes already were. It can miss one it doesn't know, so still leave names out (#1201).
+
+**Ratings** <!-- for: tester, host, partner -->
+- The average and number guests see on a product now move only once three more bookings have rated it, so a look before and after a trip doesn't say what one guest gave. Stars a guest changes move with them. Hosts still see every rating at once in Catalogue → Ratings, with what guests see beside it (#1202).
+
+**Going with friends** <!-- for: everyone -->
+- Tap Going with friends? on the home page and then use Tell me: it still opens Plan it together once your day is there (#1226).
+
+**AI desks**
+- The Supply desk can be shown a photo, once you allow it on its card in System → AI desks. It is off, and nothing uses it yet (#1264, D488).
+
+**Trip days**
+- From the field puts the week's reports that are about the same thing together, once you switch it on in System → Scouts. The Supply desk (AI) drafts it each Monday, and never sees a report about a guest or safety (#1328, D540).
+
+**Booking** <!-- for: everyone -->
+- When you book, a second box asks whether you'd like occasional offers on WhatsApp. It starts empty, and booking is the same without it. Booking again with the same number and the box empty stops them (#1331).
+
+**Guests and data** <!-- for: sys-admin -->
+- Each booking says what the guest answered about offers, and when. Their copy has the exact words, and forgetting them clears it (#1331).
+
+**Tips and scouts' pay**
+- A scout's fee taken back by mistake can be undone, with a reason, until the payout it came off is sent or paid. The payout and its tax are worked out again (#1332).
+- The scout's fee is set in one place, **System → Scouts' pay**. A partner whose tip brings another partner earns that same amount, also while scouts' pay is off. System → Tips no longer has a fee of its own (#1373).
+- The monthly statement of somebody paid in cash for tips lists each reward they were given that month with the place, the payout, the day it was paid and its reference, in the PDF and the CSV (#1374).
+- A spotter's cash can't be set to go to a scout's own row, which would have left part of it out of the payout (#1407).
+- Whoever sent a tip can be told, once, that our answer is taking longer than we said. Off until you switch on **Say when our answer is late** in System → Tips, which waits for Meta to approve the message **tip_late** (#1375).
+
+**Bookings** <!-- for: host -->
+- Changing a booking's date says so first when the new day has no room for the organiser's reward, and by how much. Nothing moves until you tick that you've read it. The reward is off (#1334).
+
+**Treasure hunts** <!-- for: tester -->
+- A public hunt has its own page: how many more it needs, what happens if it falls short, and tickets to buy (#1336).
+- Your booking says whether the hunt is waiting, on, moved or off. After a move you can ask for your money back (#1336).
+- Everyone with a ticket joins a team from the booking's link, each on their own phone: a first name, and a yes to 18 or over (#1336).
+- Film a clip in a hunt, once your team has a flag and again at the end, and share it from your phone. I count that one was shared; the clip stays yours (#1337).
+
+**Treasure hunts, for 82Brands** <!-- for: sys-admin -->
+- Open a hunt for the people who bought tickets, from System → Hunts → By the ticket. It is still switched off in System → Planner (#1336).
+- A sponsor's name can also go on the hunt's page, in the lobby and under the result (#1336).
+- A sponsor's report says how many clips were shared (#1337).
+- The privacy notice says what is counted: a number for the hunt, never the clip or who shared it (#1337).
+- Raise a sponsor's invoice from System → Hunts → Sponsors, in its own series (SPN), and download it to send. A wrong one can be voided (#1338).
+- Sponsors' money by month, to copy into a sheet. Rule R4, how close sales are to VAT, counts it too (#1338).
+- News about a public hunt can go by WhatsApp once Meta approves its template. Until then a text and an email go, as now (#1338).
+- A group's quote can't take a public hunt past its most players: one that no longer fits when it is paid is refunded in full (#1355).
+
+**WhatsApp** <!-- for: everyone -->
+- STOP now stops our WhatsApp messages for a guest who hides their number behind a username, not only for one whose number we see. WhatsApp is still switched off (#1350).
+- WhatsApp chats are now deleted 30 days after the last message, as the privacy notice says. The daily clear-out had been failing (#1392). WhatsApp is still switched off.
+
+**Bookings** <!-- for: host, sys-admin -->
+- A group's quote takes its places on a departure once it is paid, so nobody else can buy them. Before, only its rooms were booked (#1355).
+
+**Ratings**
+- The first draft of an answer to what a guest wrote can come from the Growth desk (AI), which answers what they said. Choose it in System → Bookings; a person still reads, approves and sends it, and our own words are there whenever the desk can't (#1361, D541).
+
+**Partners** <!-- for: partner -->
+- Your launch kit is on your Home once it is approved: a picture, a message for your customers and your own link, to share, download or copy (#1364).
+
+**Catalogue** <!-- for: tester, host -->
+- The day a paper agreement was signed, on a partner's page, needs two-step sign-in to change and can't be a day still to come (#1381).
+- Keep a photo or scan of a paper agreement beside the day it was signed, on a partner's page: taken with your phone, or chosen from Files (#1436).
+
+**Scouts and agreements**
+- A product made from a scout's pack goes on sale only at a price the partner signed, and its rate can't be moved off it while it is on sale. Its page says which price was signed (#1381).
+- Say in System → Agreements which kinds of partner need a photo or scan of a paper agreement, set one partner differently on its page, and see who has none. Nobody needs one to start (#1436).
+
+**Your trip** <!-- for: tester -->
+- A family member's view of your day (Share my trip) is no longer kept on their phone: with no signal it shows No signal right now, and once you stop it an old copy can't show (#1383).
+
+**Retest** <!-- for: tester -->
+- [Senchi test plan: rides](test-plans/rides.md): A, B, C, D (new); E (new); F (new)
+- [Senchi test plan: the guide](test-plans/guide.md): A, B, C (new)
+- [Senchi test plan: in-stay ordering](test-plans/in-stay.md): G (G8 new)
+- [Senchi test plan: concierge](test-plans/concierge.md): C (C13 new)
+- [Senchi test plan: guest booking](test-plans/guest-booking.md): L (L16 new)
+- [Senchi test plan: groups](test-plans/groups.md): S (S6 new); T (T6 new)
+- [Senchi test plan: booking and payment](test-plans/booking-payment.md): W (new)
+- [Senchi test plan: Go hunts](test-plans/hunts.md): B, H (new); C, G (G2), J (new); K (new); I (new)
+- [Senchi test plan: the trip on the day](test-plans/trip-companion.md): E (E5 new)
+- [Senchi test plan: Scouts](test-plans/scouts.md): G (G10 new)
+
 ## 0.9.0 — 31 Dec 2026 — Rules that run the business, the field, the gate: 29 pull requests
 
 Everything since 0.8.0, from 29 pull requests merged on 31 Dec: the business run on rules, with the AI desks' drafts in Approvals, come-back messages, answers to what guests write and the Google review step, channel cost against what a product leaves, the organiser's free place, the content queue; the field, with field reports and check-ins, scouts' pay on the payout list, the partner agreement signed on a phone, spotters' tips by WhatsApp, atlas leads and Places to stay as an atlas kind; hunts sold by the ticket with sponsors; the driver's own number on the day; an ops API for desks outside the app; and the gate: one link that shows the way, from its photo to Directions on the pin. Learnings are now one file each (D487). The last release before the repository becomes `showupandgo` on 1 Jan.

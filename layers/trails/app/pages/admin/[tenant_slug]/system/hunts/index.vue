@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * System → Hunts (#934, D383, D386): open a hunt for one group's shared plan
- * from a finished trail, print its cards, see how it's going and call it off.
+ * System → Hunts (#934, D383, D386): open a hunt from a finished trail, for
+ * one group's shared plan or for a public hunt's ticket holders (#1336), print its cards, see how it's going and call it off.
  * What still stops it being opened is asked of the server as the form
  * changes, so the button never surprises. Sys-admins only (the server's
  * System guard refuses everyone else, D27). docs/manual/39-go-hunts.md
@@ -12,19 +12,35 @@ import type { HuntForAdmin, HuntTrail } from '../../../../../../server/utils/hun
 
 const toast = useToast()
 const route = useRoute()
-const { data, refresh } = await useFetch<{ hunts: HuntForAdmin[], trails: HuntTrail[], rules: HuntRules }>('/api/admin/hunts')
+const { data, refresh } = await useFetch<{ hunts: HuntForAdmin[], trails: HuntTrail[], rules: HuntRules, tickets: Array<{ id: string, product: string, title: string, when: string, sold: number, prize: string | null }> }>('/api/admin/hunts')
 const trails = computed(() => (data.value?.trails ?? []).map(t => ({ value: t.id, label: `${t.title} · ${t.host} · ${t.treasures.length} treasures${t.published ? '' : ' · not published'}` })))
 
-const f = reactive({ trail: '', plan: '', title: '', date: '', from: '10:00', to: '12:00', teams: 2, prize: '', keepAway: '', crossing: '' as '' | 'none' | 'marshal', crossingMarshal: '', marshals: [{ name: '', phone: '' }], uses: [] as string[], checks: [] as string[] })
+/** Who it is for: a group's plan, or the ticket holders of a public hunt that is going ahead. From By the ticket, the one chosen there */
+const tickets = computed(() => data.value?.tickets ?? [])
+const f = reactive({ for: 'plan' as 'plan' | 'ticket', ticket: '', trail: '', plan: '', title: '', date: '', from: '10:00', to: '12:00', teams: 2, prize: '', keepAway: '', crossing: '' as '' | 'none' | 'marshal', crossingMarshal: '', marshals: [{ name: '', phone: '' }], uses: [] as string[], checks: [] as string[] })
 const trail = computed(() => data.value?.trails.find(t => t.id === f.trail) ?? null)
 watch(trail, (t) => {
   f.uses = (t?.treasures ?? []).filter(x => !x.byWater).map(x => x.id)
   if (t && !f.title) f.title = t.title
 })
+const sale = computed(() => f.for === 'ticket' ? tickets.value.find(t => t.id === f.ticket) ?? null : null)
+watch(sale, (t) => {
+  if (!t) return
+  // Its trail, day and times are the ticket's: what people paid for
+  f.trail = t.product
+  f.title = t.title
+  f.prize = t.prize ?? ''
+  f.teams = Math.min(TEAMS_MAX, Math.max(TEAMS_MIN, Math.ceil(t.sold / (data.value?.rules.teamPeople ?? 4))))
+})
+onMounted(() => {
+  const asked = tickets.value.find(t => t.id === route.query.ticket)
+  if (asked) Object.assign(f, { for: 'ticket', ticket: asked.id })
+})
 const toggle = (list: string[], v: string, on: boolean | 'indeterminate') => on ? [...new Set([...list, v])] : list.filter(x => x !== v)
 const ask = computed(() => ({
   trail: f.trail,
-  plan: f.plan,
+  plan: f.for === 'plan' ? f.plan : '',
+  ticket: sale.value?.id ?? null,
   uses: f.uses,
   title: f.title,
   date: f.date,
@@ -50,7 +66,7 @@ let asked = 0
 watch(ask, () => {
   clearTimeout(timer)
   blockers.value = null
-  if (!f.trail) return
+  if (!f.trail || (f.for === 'ticket' && !sale.value)) return
   timer = setTimeout(async () => {
     const mine = ++asked
     try {
@@ -71,7 +87,7 @@ async function open() {
   opening.value = true
   try {
     const { id } = await $fetch<{ id: string }>('/api/admin/hunts', { method: 'POST', body: ask.value })
-    toast.add({ title: 'The hunt is open', description: 'Print its cards next. The group finds it on their plan\'s page.', color: 'success' })
+    toast.add({ title: 'The hunt is open', description: sale.value ? 'Print its cards next. Ticket holders find the lobby on their booking\'s page.' : 'Print its cards next. The group finds it on their plan\'s page.', color: 'success' })
     await navigateTo(`${route.path.replace(/\/$/, '')}/${id}`)
   }
   catch (e) {
@@ -115,7 +131,7 @@ const when = (h: HuntForAdmin) => `${formatDate(new Date(h.startsAt), { weekday:
         </div>
       </div>
       <p class="max-w-3xl text-sm text-muted">
-        A treasure hunt on foot for one group's teams. It is made from a trail, published or not; only the group sees it, and never where a treasure is on a map. Each treasure has a card with a word: a team types the word and the find is timed here.
+        A treasure hunt on foot, for one group's teams or for everyone with a ticket to a public one. It is made from a trail, published or not; only its players see it, and never where a treasure is on a map. Each treasure has a card with a word: a team types the word and the find is timed here.
       </p>
     </div>
 
@@ -124,7 +140,13 @@ const when = (h: HuntForAdmin) => `${formatDate(new Date(h.startsAt), { weekday:
         <template #header><h2 class="font-semibold">Open a hunt</h2></template>
         <p v-if="!trails.length" class="text-sm text-muted">Write a trail on foot first: Catalogue, a product, Treasure trail. It needn't be published.</p>
         <div v-else class="space-y-4">
-          <UFormField label="From this trail"><USelect v-model="f.trail" :items="trails" placeholder="Choose a trail" class="w-full" /></UFormField>
+          <UFormField v-if="tickets.length" label="Who plays">
+            <URadioGroup v-model="f.for" :items="[{ value: 'plan', label: 'One group, from its shared plan' }, { value: 'ticket', label: 'Everyone with a ticket to a public hunt' }]" />
+          </UFormField>
+          <UFormField v-if="f.for === 'ticket'" label="The public hunt" help="One that is going ahead. Its trail, its day and its times are what people paid for.">
+            <USelect v-model="f.ticket" :items="tickets.map(t => ({ value: t.id, label: `${t.title} · ${t.when} · ${t.sold} players` }))" placeholder="Choose a hunt" class="w-full" />
+          </UFormField>
+          <UFormField v-else label="From this trail"><USelect v-model="f.trail" :items="trails" placeholder="Choose a trail" class="w-full" /></UFormField>
           <UAlert v-if="trail?.published" color="warning" variant="subtle" icon="i-lucide-eye" title="This trail is published" description="Its page shows anyone exactly where each treasure is, so a player could look them up. Use one that isn't published." />
           <fieldset v-if="trail">
             <legend class="mb-2 text-sm font-medium">Its treasures</legend>
@@ -134,11 +156,13 @@ const when = (h: HuntForAdmin) => `${formatDate(new Date(h.startsAt), { weekday:
             </div>
           </fieldset>
           <UFormField label="The hunt's name"><UInput v-model="f.title" maxlength="60" class="w-full" /></UFormField>
-          <UFormField label="The group's shared plan" help="Paste its link, or the code at the end of it. Its members are the players."><UInput v-model="f.plan" placeholder="https://…/g/…" class="w-full" /></UFormField>
+          <UFormField v-if="f.for === 'plan'" label="The group's shared plan" help="Paste its link, or the code at the end of it. Its members are the players."><UInput v-model="f.plan" placeholder="https://…/g/…" class="w-full" /></UFormField>
           <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <UFormField label="Day"><UInput v-model="f.date" type="date" class="w-full" /></UFormField>
-            <UFormField label="Starts"><UInput v-model="f.from" type="time" class="w-full" /></UFormField>
-            <UFormField label="Ends"><UInput v-model="f.to" type="time" class="w-full" /></UFormField>
+            <template v-if="f.for === 'plan'">
+              <UFormField label="Day"><UInput v-model="f.date" type="date" class="w-full" /></UFormField>
+              <UFormField label="Starts"><UInput v-model="f.from" type="time" class="w-full" /></UFormField>
+              <UFormField label="Ends"><UInput v-model="f.to" type="time" class="w-full" /></UFormField>
+            </template>
             <UFormField label="Teams"><UInputNumber v-model="f.teams" :min="TEAMS_MIN" :max="TEAMS_MAX" class="w-full" /></UFormField>
           </div>
           <fieldset class="space-y-2">
@@ -168,10 +192,11 @@ const when = (h: HuntForAdmin) => `${formatDate(new Date(h.startsAt), { weekday:
         <template #header><h2 class="font-semibold">Before it can open</h2></template>
         <div role="status">
           <p v-if="problem" class="text-sm text-error">{{ problem }}</p>
-          <p v-else-if="!f.trail" class="text-sm text-muted">Choose a trail to begin.</p>
+          <p v-else-if="!f.trail || (f.for === 'ticket' && !sale)" class="text-sm text-muted">Choose {{ f.for === 'ticket' ? 'a hunt' : 'a trail' }} to begin.</p>
           <p v-else-if="!blockers" class="text-sm text-muted">Checking…</p>
           <template v-else>
-            <p v-if="people" class="mb-2 text-sm text-muted">{{ people }} people on the plan.</p>
+            <p v-if="people" class="mb-2 text-sm text-muted">{{ people }} people {{ sale ? 'have a ticket, or are paying for one now' : 'on the plan' }}.</p>
+            <p v-if="sale" class="mb-2 text-sm text-muted">Once it is open, no more can buy than its teams hold and its marshals look after.</p>
             <ul v-if="blockers.length" class="space-y-2 text-sm">
               <li v-for="b in blockers" :key="b" class="flex gap-2"><UIcon name="i-lucide-circle-dashed" class="mt-0.5 shrink-0" />{{ b }}</li>
             </ul>
@@ -189,10 +214,10 @@ const when = (h: HuntForAdmin) => `${formatDate(new Date(h.startsAt), { weekday:
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0">
             <p class="font-medium text-highlighted">{{ h.title }} <UBadge :label="STATES[h.state].label" :color="STATES[h.state].color" variant="subtle" class="ml-1" /></p>
-            <p class="text-sm text-muted">{{ when(h) }} · <NuxtLink :to="`/g/${h.planCode}`" class="underline">the group's plan</NuxtLink><template v-if="h.marshals.length"> · with {{ h.marshals.join(', ') }}</template></p>
+            <p class="text-sm text-muted">{{ when(h) }} · <NuxtLink v-if="h.planCode" :to="`/g/${h.planCode}`" class="underline">the group's plan</NuxtLink><template v-else>by the ticket, {{ h.plan }}</template><template v-if="h.marshals.length"> · with {{ h.marshals.join(', ') }}</template></p>
             <p v-if="h.stoppedReason" class="text-sm">Why: {{ h.stoppedReason }}</p>
             <ul class="mt-2 text-sm">
-              <li v-for="t in h.teams" :key="t.name">{{ t.name }}: {{ t.people }} in it, {{ t.ready }} ready, {{ t.finds }} of {{ h.total }} found</li>
+              <li v-for="t in h.teams" :key="t.name">{{ t.name }}: {{ t.people }} in it, <template v-if="t.coming">{{ t.coming }} still to come, </template>{{ t.ready }} ready, {{ t.finds }} of {{ h.total }} found</li>
             </ul>
           </div>
           <div class="flex gap-2">

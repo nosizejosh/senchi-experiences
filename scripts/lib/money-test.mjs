@@ -235,6 +235,15 @@ export async function waitFor(read, ok, { ceilingMs = 30_000, everyMs = 250 } = 
 }
 
 /**
+ * Waits until an AI desk reads as off, for a check that starts by asking a desk that is off: deleting
+ * the switch's row isn't enough, since the server remembers a setting for some seconds (#1446).
+ */
+export async function deskOff(admin, id) {
+  const on = await waitFor(async () => (await admin('GET', '/api/admin/ai-desks')).json.desks.find(d => d.id === id).state.on, v => v === false)
+  if (on !== false) throw new Error(`the ${id} desk never read as off`)
+}
+
+/**
  * Runs one of the server's jobs now and waits until that run is over (#850), so a check that
  * nothing more was sent reads after the job looked, not after a guess at how long it takes.
  * `boss` is the check's own started PgBoss. Throws unless it ended as one of `ends`: a run that

@@ -5,7 +5,7 @@
  * guest files use the guest toast, not Nuxt UI's.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const root = resolve(__dirname, '../../..')
@@ -25,7 +25,7 @@ function files(dir: string): string[] {
 // What guest pages are built from: the themes and catalogue layers (not their admin pages), the album (#133), guest help (#334) and app/ (home, privacy, error)
 const layerFiles = [...files('layers/themes/app'), ...files('layers/catalogue/app'), ...files('layers/memories/app'), ...files('layers/manual/app/pages/help'), 'layers/manual/app/composables/useAskPerson.ts', 'app/pages/index.vue', 'app/pages/privacy.vue', 'app/error.vue']
 // Back-office components that live in these layers, known by their name
-const backOffice = (f: string) => /components\/(Catalogue|Admin|Host|Partner|Product|Schedule|Theme(Editor|Form|Preview))/.test(f) && !/ProductPhoto|ThemeScope/.test(f)
+const backOffice = (f: string) => /components\/(Catalogue|Fleet|Admin|Host|Partner|Product|Schedule|Theme(Editor|Form|Preview))/.test(f) && !/ProductPhoto|ThemeScope/.test(f)
 const guestFiles = layerFiles.filter(f => !backOffice(f))
 const componentName = (f: string) => f.split('/').pop()!.replace(/\.vue$/, '')
 
@@ -91,5 +91,36 @@ describe('guest pages without Nuxt UI', () => {
     const util = read('layers/catalogue/app/utils/datePicker.ts')
     expect(util).toMatch(/import\(['"]\.\.\/calendar\/laptopCalendar['"]\)/)
     expect(util).toMatch(/hover: hover\) and \(pointer: fine/)
+  })
+  it('no guest page reaches the tax settings or a form\'s checks by a written import, however far (#1445: one line of the partner portal\'s brought them to every stay)', () => {
+    const settings = (f: string) => /\/catalogue\/shared\/utils\/tax\.ts$|Check\.ts$/.test(f)
+    // Not seen: a name Nuxt imports by itself (#1464), and a settings group's words; guest-scripts.mjs looks for both in the browser
+    /** What a file fetches as it loads: not its types, and not what it imports when asked */
+    const imports = (f: string) => [...read(f).matchAll(/^\s*(?:import|export)\s(?!type\b)[^;'"]*?from\s+['"](\.[^'"]+|~~\/[^'"]+)['"]/gm)]
+      .filter(m => !/^\s*import\s*\{(?:\s*type\s[^,}]+,?)+\s*\}/.test(m[0]))
+      .map(m => m[1]!.startsWith('~~/') ? m[1]!.slice(3) : join(dirname(f), m[1]!))
+      .flatMap(p => [p, `${p}.ts`, `${p}/index.ts`].filter(x => existsSync(join(root, x)) && statSync(join(root, x)).isFile()).slice(0, 1))
+    const road = (from: string): string[] | null => {
+      const came = new Map([[from, '']])
+      for (const f of came.keys()) {
+        if (settings(f)) {
+          const way = [f]
+          while (came.get(way[0]!)) way.unshift(came.get(way[0]!)!)
+          return way
+        }
+        if (/\.(?:ts|vue)$/.test(f)) for (const i of imports(f)) if (!came.has(i)) came.set(i, f)
+      }
+      return null
+    }
+    // It finds one where there is one: the back office's own page of them
+    expect(road('layers/catalogue/app/pages/admin/[tenant_slug]/system/taxes.vue')).not.toBeNull()
+    const vue = readdirSync(join(root, 'layers')).filter(l => existsSync(join(root, 'layers', l, 'app'))).flatMap(l => files(join('layers', l, 'app'))).filter(f => f.endsWith('.vue'))
+    const byName = new Map(vue.filter(f => f.includes('/components/')).map(f => [componentName(f), f]))
+    const drawn = new Set([...[...vue, ...files('app/pages')].filter(f => f.includes('/pages/') && /layout: 'guest'/.test(read(f))), 'app/error.vue', 'layers/themes/app/layouts/guest.vue'])
+    // What they draw, `Lazy…` pieces too: some are fetched as the page loads
+    for (const f of drawn) for (const m of read(f).matchAll(/<(?:Lazy)?([A-Z][A-Za-z0-9]+)/g)) if (byName.has(m[1]!)) drawn.add(byName.get(m[1]!)!)
+    expect([...drawn]).toContain('app/pages/index.vue')
+    expect([...drawn]).toContain('layers/trails/app/components/HuntOnSale.vue')
+    expect([...drawn].flatMap(f => road(f)?.join(' → ') ?? [])).toEqual([])
   })
 })

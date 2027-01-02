@@ -8,6 +8,8 @@ import { ruleLimits } from '../../../rules/server/utils/rulebook'
 import { ATLAS_TEXT, atlasCoverage, atlasFacts, atlasNext, atlasOff, atlasStage, checkAtlas, countsAs, coverageParts, groupAtlas, nameKey, sameExperience, type AtlasCategory, type AtlasChange, type AtlasConsent, type AtlasFacts, type AtlasGroup, type AtlasPhotoRights, type AtlasRow, type AtlasSource, type AtlasStage, type AtlasTried } from '../../shared/utils/atlas'
 import { ATLAS_RULES } from '../../shared/utils/atlasRules'
 import type { ProspectStatus, ScoutArea } from '../../shared/utils/scouts'
+import { namesSomebody, townNear, townOfArea, type GuideFacts } from '../../shared/utils/guideFacts'
+import { TOWNS } from '../../../catalogue/app/lib/ghanaTowns'
 import { SCOUT_RULES } from '../../shared/utils/scoutRules'
 import { sameAnswer } from '../../shared/utils/packs'
 import { packView, type FieldTx } from './prospects'
@@ -148,6 +150,14 @@ export async function notToSell(tx: Db, orgId: string, prospectId: string): Prom
   if (f.product) return { why: `The atlas has it as ${f.product.name} already. Choose that under "It is in Catalogue already".`, productId: f.product.id }
   if (f.notForSale) return { why: 'The atlas says none of it is for sale.', productId: null }
   return f.consent === 'no' ? { why: 'The atlas says whoever may say yes said no.', productId: null } : null
+}
+
+/** What the atlas says of the photos we have of what this pack is about, and what must not be photographed there (#1266) */
+export async function photoRights(tx: Db, orgId: string, prospectId: string): Promise<Pick<AtlasFacts, 'photoRights' | 'notPhotographed'>> {
+  const group = groupAtlas(await readRows(orgId, tx)).find(g => g.some(r => r.prospect?.id === prospectId))
+  if (!group) return { photoRights: 'not_asked', notPhotographed: null }
+  const { photoRights, notPhotographed } = atlasFacts(group)
+  return { photoRights, notPhotographed }
 }
 
 /**
@@ -312,6 +322,44 @@ export async function addEntry(by: string | null, given: AtlasChange & { source:
     await within?.(tx, id)
     return { id, merged: id !== row!.id }
   }).catch(taken)
+}
+
+/* ---- what the guide may know (#1128, D515) ---- */
+
+export interface GuideAreaFacts { id: string, name: string, slug: string | null, near: string }
+/**
+ * Every experience as the guide may know it, and the open areas: a kind, a
+ * stage, the nearest town, the season, and whether it may be shown. **Never a
+ * contact, a rate, a pin, a name or a note:** they stop here, so no page can
+ * give them by mistake.
+ */
+export async function guideEntries(db: Db = getAdminDB()): Promise<{ orgId: string, entries: GuideFacts[], areas: GuideAreaFacts[] }> {
+  const org = await platformOrg()
+  const { edgeMetres } = await atlasSettings()
+  const [{ known, areas }, slugs] = await Promise.all([readAtlas(org.id, edgeMetres, db), db.select({ id: fieldArea.id, slug: fieldArea.guideSlug }).from(fieldArea).where(eq(fieldArea.organizationId, org.id))])
+  const open = new Set(areas.filter(a => a.open).map(a => a.id))
+  return {
+    orgId: org.id,
+    entries: known.map(({ group, id, facts: f, stage, off }) => {
+      const town = f.pin && townNear(f.pin, TOWNS)
+      return {
+        id, ids: group.map(r => r.id), prospectIds: group.flatMap(r => r.prospect ? [r.prospect.id] : []), kind: f.category, stage,
+        // The atlas counts what is on sale whatever else is written; the guide doesn't (D514)
+        off: off || f.notForSale,
+        areaId: f.areaId && open.has(f.areaId) ? f.areaId : null, town: town ? { name: town.name, lat: town.lat, lng: town.lng } : null,
+        consented: f.consent === 'yes' && !!f.consentOn, turnedDown: f.triedResult === 'no', months: f.months, days: f.days, triedOn: f.triedResult === 'good' ? f.triedOn : null,
+        photosAllowed: f.photoRights === 'ours' || f.photoRights === 'allowed', product: f.product ? { slug: f.product.slug, live: f.product.live } : null
+      }
+    }),
+    areas: areas.filter(a => a.open).map(a => ({ id: a.id, name: a.name, slug: slugs.find(x => x.id === a.id)?.slug ?? null, near: townOfArea(a, TOWNS)?.name ?? a.name }))
+  }
+}
+
+/** What words for guests give away of an entry: who to ask for, or their number, by what it has now. Only whether they do: never the name or the number */
+export async function guideGivesAway(id: string, text: string): Promise<boolean> {
+  const { k } = await oneKnown((await platformOrg()).id, id, getAdminDB(), await atlasSettings())
+  const phones = k.group.flatMap(r => [r.contactPhone, r.prospect?.contactPhone]).filter((p): p is string => !!p)
+  return namesSomebody(text, k.group.flatMap(r => [r.contactName, r.prospect?.contactName])) || phones.some(p => text.replace(/\D/g, '').includes(p.slice(-9)))
 }
 
 /* ---- a tip's entry (#1110, D507) ---- */

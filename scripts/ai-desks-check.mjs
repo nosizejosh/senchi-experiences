@@ -21,8 +21,9 @@
 import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
-import { checker, inDays, person, withTwoStep } from './lib/money-test.mjs'
+import { checker, deskOff, inDays, person, withTwoStep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { DESK_PROMPTS } from '../layers/concierge/server/prompts/index.ts'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -125,6 +126,7 @@ try {
   check(seen.length === 0, 'and no model was asked')
 
   console.log('== seven desks, five of them off')
+  for (const id of ['sales', 'supply', 'trip-days', 'growth', 'finance']) await deskOff(admin, id)
   r = await get()
   const desks = Object.fromEntries((r.json?.desks ?? []).map(d => [d.id, d]))
   check(r.status === 200 && Object.keys(desks).join() === 'guests,help,sales,supply,trip-days,growth,finance', `every desk is listed (got ${r.status} ${Object.keys(desks)})`)
@@ -142,7 +144,7 @@ try {
   let d = await sales()
   check(d?.waiting === 1 && d.tasks[0]?.why === 'switched_off' && d.tasks[0].times === 2 && d.tasks[0].title === 'Draft something for a company or an organiser', `one task for a person, asked twice (got ${JSON.stringify(d?.tasks)})`)
   let e = await events('ai.refused')
-  check(e.length === 2 && e[0].outcome === 'failure' && e[0].level === 'platform' && e[0].subject_id === 'sales' && e[0].facts.reason === 'switched_off' && e[0].facts.prompt === 'sales.desk' && e[0].facts.promptVersion === 1, `each refusal is traced with the desk, why, and its instructions' version (got ${JSON.stringify(e[0])})`)
+  check(e.length === 2 && e[0].outcome === 'failure' && e[0].level === 'platform' && e[0].subject_id === 'sales' && e[0].facts.reason === 'switched_off' && e[0].facts.prompt === 'sales.desk' && e[0].facts.promptVersion === DESK_PROMPTS['sales.desk'].version, `each refusal is traced with the desk, why, and its instructions' version (got ${JSON.stringify(e[0])})`)
   check(d?.refusals?.filter(x => new Date(x.at) >= started).map(x => x.why).join() === 'switched_off,switched_off', 'and shown on its card')
   check(!(await spend()), 'nothing is counted against its cap')
 
@@ -166,6 +168,13 @@ try {
     check(r.status === 422, `a cap over GH₵5,000: refused (got ${r.status})`)
     r = await save({})
     check(r.status === 200, `with both it is on (got ${r.status} ${r.text.slice(0, 120)})`)
+    // Photos (#1264, D488): off on the one desk that has the setting, and bounded; the others don't have it
+    const supply = (await admin('GET', '/api/admin/rules/ai-desk-supply', undefined, IP)).json?.settings
+    check(supply?.photos === 'off' && supply.mostPhotos === 2 && supply.photoMegabytes === 4, `the Supply desk may not look at photos until somebody says so (got ${JSON.stringify(supply)})`)
+    r = await admin('PUT', '/api/admin/rules/ai-desk-supply', { settings: { ...supply, photos: 'on', mostPhotos: 4 }, reason: 'desk check', basedOn: null }, IP)
+    check(r.status === 422, `more photos than one request may hold: refused (got ${r.status})`)
+    const others = (await admin('GET', '/api/admin/rules/ai-desk-sales', undefined, IP)).json?.settings
+    check(others?.switch === 'on' && !('photos' in others), `the Sales desk has no such setting (got ${JSON.stringify(others)})`)
   })
   d = await sales()
   check(d?.state.on === true && d.state.why === null, `the Sales desk is on (got ${JSON.stringify(d?.state)})`)
@@ -179,7 +188,7 @@ try {
   check(seen.length === 2 && !sent.includes('555 0171') && !sent.includes(EMAIL) && sent.includes('[number removed]') && sent.includes('[email removed]'), `no phone or email reached the model (${seen.length} calls)`)
   check(seen[0]?.body.tools.map(t => t.name).sort().join() === 'check_availability,get_experience,get_occasion,list_occasions,open_task,price_plan,search_experiences' && seen[0].body.system[0].text.includes('You are the sales desk'), 'it was given its own instructions and only its own tools')
   e = await events('ai.answered')
-  check(e.length === 1 && e[0].facts.desk === 'sales' && e[0].facts.promptVersion === 1 && e[0].facts.model === 'claude-haiku-5-5' && e[0].facts.calls === 2 && !/900|price|Ring/.test(JSON.stringify(e[0].facts).replace('price_plan', '')), `one line in the event log, with no words (got ${JSON.stringify(e[0]?.facts)})`)
+  check(e.length === 1 && e[0].facts.desk === 'sales' && e[0].facts.promptVersion === DESK_PROMPTS['sales.desk'].version && e[0].facts.model === 'claude-haiku-5-5' && e[0].facts.calls === 2 && !/900|price|Ring/.test(JSON.stringify(e[0].facts).replace('price_plan', '')), `one line in the event log, with no words (got ${JSON.stringify(e[0]?.facts)})`)
   let s = await spend()
   // Two calls, each 300 fresh, 5,900 cached and 40 out at the concierge's rates: 109 millionths each
   check(s?.jobs === 1 && s.model_calls === 2 && Number(s.cost_micro_usd) === 218 && s.failed === 0, `counted against the Sales desk (got ${JSON.stringify(s && { j: s.jobs, c: s.model_calls, m: s.cost_micro_usd })})`)
@@ -241,7 +250,7 @@ try {
   r = await guest('POST', '/api/concierge/chat', { theme: 'lake-day-out', device: randomUUID(), plan: { date: inDays(32), guests: 2, stops: [] }, message: 'Zebra hello there' }, '10.93.0.5')
   convo = r.json?.conversation?.id
   e = (await events('ai.answered')).filter(x => x.facts.desk === 'guests')
-  check(r.json?.reply === 'Happy to help.' && e.length === 1 && e[0].facts.prompt === 'guests.planner' && e[0].facts.promptVersion === 2 && e[0].actor_kind === 'guest', `answered as ever, and traced (got ${r.text.slice(0, 80)} ${JSON.stringify(e[0])})`)
+  check(r.json?.reply === 'Happy to help.' && e.length === 1 && e[0].facts.prompt === 'guests.planner' && e[0].facts.promptVersion === DESK_PROMPTS['guests.planner'].version && e[0].actor_kind === 'guest', `answered as ever, and traced (got ${r.text.slice(0, 80)} ${JSON.stringify(e[0])})`)
   check((await conciergeMonth()) !== guestsBefore && (await spend()).jobs === s.jobs, 'counted against the guests\' cap alone')
   const rows = (await db.query(`SELECT row_to_json(a)::text AS t FROM activity_event a WHERE at >= $1 AND action LIKE 'ai.%'`, [started])).rows.map(x => x.t).join('\n')
   check(!/Zebra|555 0171|5550171|example\.test|school|GH₵/.test(rows), 'nothing anyone said is in the event log')

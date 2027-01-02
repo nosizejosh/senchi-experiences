@@ -10,7 +10,7 @@ import { COME_BACK_KEYS, COME_BACK_RULES, COME_BACKS, COMES_ROUND, type ComeBack
 /**
  * Who a come-back rule may write to (#1099, D510, D511). **The only place that
  * picks them:** a guest is here only with a dated yes to offers from that very
- * number, in words that name WhatsApp, whatever the rule, its level or who
+ * number, on a "Tell me when" list or as they booked, in words that name WhatsApp, whatever the rule, its level or who
  * approved it. Looked at again as each message goes. docs/code/93-come-back-messages.md
  */
 export interface ComeBackDue { bookingId: string, phone: string, personHash: string, slug: string, onDate: string, dueOn: string }
@@ -43,12 +43,18 @@ export async function agreedAndDue(key: ComeBackKey, now: Date, bookingId?: stri
   const today = now.toISOString().slice(0, 10)
   const due = sql`(b.on_date + ${after(key, r)})::date`
   const rows = (await getAdminDB().execute(sql`
-    select b.id, b.contact_phone as phone, b.theme_slug as slug, b.on_date::text as "onDate", ${due}::text as "dueOn", yes.consent_wording as agreed
+    select b.id, b.contact_phone as phone, b.theme_slug as slug, b.on_date::text as "onDate", ${due}::text as "dueOn", yes.words as agreed
     from booking b join theme t on t.slug = b.theme_slug
-    -- What they last said about offers, when they signed up with this number: a later sign-up without the tick takes the yes back
-    join lateral (select s.consent_offers, s.consent_at, s.consent_wording from interest_signup s
-      where s.phone = b.contact_phone and s.forgotten_at is null and s.consent_at <= ${now.toISOString()}::timestamptz at time zone 'UTC'
-      order by s.consent_at desc, s.id desc limit 1) yes on yes.consent_offers and yes.consent_at is not null
+    -- What this number last said about offers, as it joined a list or as it booked (#1331): a later sign-up without the
+    -- tick, or a booking with the box left empty, takes the yes back. One that wasn't asked says nothing. A list's no counts
+    -- from when we had it: its own time is the phone's, and a slow clock would put it before the yes it takes back
+    join lateral (select a.agreed, a.words from (
+      select s.consent_offers as agreed, case when s.consent_offers then s.consent_at at time zone 'UTC' else coalesce(s.received_at, s.consent_at at time zone 'UTC') end as at, s.consent_wording as words, s.id from interest_signup s
+        where s.phone = b.contact_phone and s.forgotten_at is null and s.consent_at is not null
+      union all
+      select o.offers_agreed, o.offers_at, o.offers_wording, o.id from booking o
+        where o.contact_phone = b.contact_phone and o.forgotten_at is null and o.offers_agreed is not null) a
+      where a.at <= ${now.toISOString()}::timestamptz order by a.at desc, a.agreed, a.id desc limit 1) yes on yes.agreed
     where b.status in ${WENT} and b.contact_phone is not null and b.forgotten_at is null
       and b.theme_slug not in (${listOf(QUIET_OCCASIONS)})
       and ${bookingId ? sql`b.id = ${bookingId}::uuid` : sql`${due} between ${today}::date - ${r.windowDays}::int and ${today}::date`}

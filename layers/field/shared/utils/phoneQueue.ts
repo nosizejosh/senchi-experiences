@@ -22,7 +22,8 @@ export type Doing =
   | { kind: 'visit', send: Sent & { body: { id: string, outcome: VisitOutcome, note: string | null, visitedAt: string } } }
   | { kind: 'pack', send: Sent & { body: { change: Partial<PackFields>, was: Partial<PackFields> } } }
   /** The picture itself is beside it on the phone, under the photo's own id */
-  | { kind: 'photo', send: Sent & { photo: FieldPhotoView } }
+  /** `told`: what the privacy notice of the app that kept it says about papers: that an AI may read one (`true`, #1104, D489), and that the host keeps a copy too (`host`, #1346). Missing from one kept before both */
+  | { kind: 'photo', send: Sent & { photo: FieldPhotoView, told?: true | 'host' } }
   | { kind: 'photo-off', send: Sent & { photo: FieldPhotoView } }
   /** `seen`: the last time we sent it back that the scout had read, so a send that arrives late never hides a newer one (#1106). Missing from one kept before that */
   | { kind: 'send', send: Sent & { body?: { seen: string | null } } }
@@ -50,7 +51,7 @@ export const DO = {
   change: (id: string, change: Partial<ProspectInput>, was: Partial<ProspectInput>): Doing => ({ kind: 'change', send: { method: 'PATCH', path: P(id), body: { change, was } } }),
   visit: (id: string, body: { id: string, outcome: VisitOutcome, note: string | null, visitedAt: string }): Doing => ({ kind: 'visit', send: { method: 'POST', path: `${P(id)}/visits`, body } }),
   pack: (id: string, change: Partial<PackFields>, was: Partial<PackFields>): Doing => ({ kind: 'pack', send: { method: 'PATCH', path: `${P(id)}/pack`, body: { change, was } } }),
-  photo: (id: string, photo: FieldPhotoView): Doing => ({ kind: 'photo', send: { method: 'POST', path: `${P(id)}/photos`, photo } }),
+  photo: (id: string, photo: FieldPhotoView): Doing => ({ kind: 'photo', send: { method: 'POST', path: `${P(id)}/photos`, photo, told: 'host' } }),
   photoOff: (id: string, photo: FieldPhotoView): Doing => ({ kind: 'photo-off', send: { method: 'DELETE', path: `${P(id)}/photos/${photo.id}`, photo } }),
   send: (id: string, seen: string | null): Doing => ({ kind: 'send', send: { method: 'POST', path: `${P(id)}/pack/send`, body: { seen } } }),
   back: (id: string): Doing => ({ kind: 'back', send: { method: 'POST', path: `${P(id)}/pack/take-back` } }),

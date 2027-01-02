@@ -25,6 +25,9 @@
  *   (#1007, D462): the same, and a person is told to call in time to answer or
  *   before the order is due; one refused and then moved goes with the new time;
  *   the host's phones aren't taken as told when none could be;
+ * - an order moved or called off after its partner heard of it (#1155): the
+ *   server killed while telling them, or before it began, and an email refused:
+ *   they hear once, later, or a person is told to call before they set out;
  * - no number in the log.
  *
  * Usage: SERVER_LOG=server.log NODE_ENV=test node scripts/weather-whatsapp-check.mjs
@@ -109,6 +112,8 @@ const arkesel = createServer((req, res) => {
 await new Promise(ok => arkesel.listen(4011, '127.0.0.1', ok))
 /* Resend: a repeat of a key it took answers as the first did and sends nothing (https://resend.com/docs/dashboard/emails/idempotency-keys); a refusal is a 422 with a name and a message (https://resend.com/docs/api-reference/errors) */
 const mails = { tries: [], went: new Map(), refuse: false, killOn: null }
+/** The first email about this booking that says `about` kills the server. Set before the app can owe it: the server's own run each minute may send it (#1400) */
+const killOnEmail = about => (code) => { mails.killOn = { code, about } }
 const resend = createServer((req, res) => {
   let raw = ''
   req.on('data', (c) => { raw += c })
@@ -117,7 +122,7 @@ const resend = createServer((req, res) => {
     const key = req.headers['idempotency-key']
     mails.tries.push({ key, subject })
     // Killed before Resend had it: nothing went
-    if (mails.killOn && subject.includes(mails.killOn)) {
+    if (mails.killOn && subject.includes(mails.killOn.code) && subject.includes(mails.killOn.about)) {
       mails.killOn = null
       return server.kill('SIGKILL')
     }
@@ -155,9 +160,10 @@ let server = start()
 const up = async () => {
   if (!await waitFor(() => fetch(`${H}/api/health`).then(x => x.ok).catch(() => false), Boolean, { ceilingMs: 60_000 })) throw new Error('the server did not start')
 }
+const gone = () => server.exitCode !== null || server.signalCode !== null
 /** Waits for the kill, then starts the server again; the job it died in is put away, so it doesn't come back by itself */
 async function restart() {
-  if (server.exitCode === null && server.signalCode === null) await new Promise(resolve => server.once('exit', resolve))
+  if (!await waitFor(gone, Boolean, { ceilingMs: 60_000 })) throw new Error(`the server was never killed: the ${mails.killOn ? `email "${mails.killOn.about}"` : 'WhatsApp message'} it should die on didn't come`)
   await db.query(`UPDATE pgboss.job SET state = 'cancelled' WHERE state = 'active' AND name IN ('booking.weather', 'bookings.partner-timeouts')`)
   server = start()
   await up()
@@ -183,11 +189,13 @@ async function job(queue) {
   if (state !== 'completed') throw new Error(`${queue} ended as ${state}`)
 }
 const minute = () => job('bookings.partner-timeouts')
-async function trip(phone, email, slug = WX) {
+/** `booked` is told the code before the booking is paid, when nobody is owed a message about it yet */
+async function trip(phone, email, slug = WX, booked) {
   const r = await admin('POST', '/api/bookings', { theme: 'anniversary-or-birthday', date: DAY, guests: 2, stops: [slug], times: { [slug]: '14:00' }, idempotencyKey: randomUUID(), contact: { name: `Wxw Guest ${RUN}`, phone, ...(email ? { email } : {}) }, acceptTerms: true }, from())
   if (r.status !== 201) throw new Error(`booking returned ${r.status}: ${r.text.slice(0, 200)}`)
   const b = r.json
   codes.push(b.code)
+  booked?.(b.code)
   const c = (await admin('POST', `/api/bookings/${b.code}/pay`, { token: b.token }, from())).json
   const id = paystack.state.nextId++
   paystack.state.charges.set(c.reference, { amount: c.amountPesewas, status: 'success', id })
@@ -362,8 +370,8 @@ try {
     /** As if the last try of every email to staff was 11 minutes ago */
     const elevenLater = () => db.query(`UPDATE message_log SET updated_at = now() - interval '11 minutes' WHERE channel = 'email' AND audience = 'staff' AND booking_id IN (SELECT id FROM booking WHERE code = ANY($1))`, [codes])
 
+    killOnEmail('Weather change')(m.killed.code)
     await swap(m.killed)
-    mails.killOn = m.killed.code
     await boss.send('bookings.partner-timeouts', {})
     await restart()
     const leftBy = { row: await kept(m.killed), marked: !!(await changeOf(m.killed)).notified_at }
@@ -470,13 +478,13 @@ try {
     if (!await one(`SELECT id FROM member WHERE organization_id = $1 AND user_id = $2`, [dodi.id, adminId])) madeMembers.push((await one(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES (gen_random_uuid(), $1, $2, 'owner', now()) RETURNING id`, [dodi.id, adminId])).id)
     const number = phone => db.query('UPDATE partner_profile SET whatsapp_contact = $2 WHERE organization_id = $1', [dodi.id, phone])
     await number(null)
-    const KINDS = ['partner_ask', 'in_stay_partner', 'in_stay_late']
+    const KINDS = ['partner_ask', 'in_stay_partner', 'in_stay_late', 'in_stay_moved', 'in_stay_off']
     const tried = (x, about = '') => mails.tries.filter(t => t.subject.includes(x.code) && t.subject.includes(about) && !t.subject.includes('A message that matters')).length
     const sentTo = (x, about = '') => [...mails.went.values()].filter(t => t.subject.includes(x.code) && t.subject.includes(about) && !t.subject.includes('A message that matters'))
     const aged = (x, first, last) => db.query(`UPDATE message_log SET created_at = now() - $2::interval, updated_at = now() - $3::interval WHERE kind = ANY($4) AND booking_id = (SELECT id FROM booking WHERE code = $1)`, [x.code, first, last, KINDS])
     const raised = async x => (await db.query(`SELECT dedupe_key AS key, detail FROM money_attention WHERE booking_code = $1`, [x.code])).rows
     const row = async (x, kind) => (await db.query(`SELECT m.status FROM message_log m JOIN booking b ON b.id = m.booking_id WHERE b.code = $1 AND m.kind = $2 AND m.channel = 'email'`, [x.code, kind])).rows.map(t => t.status).join()
-    const ask = (phone = '+447700900620') => trip(phone, null, ASK)
+    const ask = (phone = '+447700900620', booked) => trip(phone, null, ASK, booked)
     // Nothing may ask while the bookings are being made
     mails.refuse = true
     const a = { refused: await ask(), hour: await ask('+447700900621'), soon: await ask('+447700900622') }
@@ -498,8 +506,7 @@ try {
     await minute()
     check(early[0] === 1 && early[1] === null && sentTo(a.refused, 'Please answer').length === 1 && tried(a.refused) === 2 && !!(await line(a.refused)).partner_notified_at, `an ask the email service refused: tried once in three runs, not marked as told, then it goes once (${early[0]}, ${early[1]}, ${sentTo(a.refused, 'Please answer').length}, ${tried(a.refused)} tries)`)
 
-    a.killed = await ask('+447700900623')
-    mails.killOn = a.killed.code
+    a.killed = await ask('+447700900623', killOnEmail('Please answer'))
     await boss.send('bookings.partner-timeouts', {})
     await restart()
     const leftBy = { row: await row(a.killed, 'partner_ask'), marked: !!(await line(a.killed)).partner_notified_at }
@@ -547,8 +554,8 @@ try {
     const unit = (await one('SELECT u.id, u.label FROM stay_unit u WHERE u.organization_id = $1 LIMIT 1', [host]))
     if (!unit) throw new Error('no flat with a card to order from')
     /** A paid order for one thing on a trip, as joinBooking() leaves it */
-    const order = async (phone, slug, supplier, time = '18:00') => {
-      const x = await trip(phone)
+    const order = async (phone, slug, supplier, time = '18:00', booked) => {
+      const x = await trip(phone, null, WX, booked)
       await paidOrder(db, x.code, 26300, paystack.state.nextId++)
       const o = await one('SELECT o.id, o.booking_id FROM stay_order o JOIN booking b ON b.id = o.booking_id WHERE b.code = $1', [x.code])
       const p = await one('SELECT id, name FROM product WHERE slug = $1', [slug])
@@ -578,8 +585,7 @@ try {
     check(once[0] === 1 && once[1] === null && sentTo(o.refused, 'Booked:').length === 1 && !!(await lineRow(o.refused)).partner_notified_at, `a partner's notice of an order, refused: once in two runs, then it goes once (${once[0]}, ${once[1]}, ${sentTo(o.refused, 'Booked:').length})`)
     check(sentTo(o.moved).length === 1 && / 19:30\./.test(sentTo(o.moved)[0].text), `moved before they had heard: one notice, with the new time (${sentTo(o.moved).map(t => t.text.split('\n')[0])})`)
     check(call.length === 1 && call[0].key.startsWith('untold:in_stay_partner:') && /couldn't be told/.test(call[0].detail), `refused for an hour: a person is told to call them (${call.map(x => x.detail)})`)
-    o.killed = await order('+447700900633', ASK, dodi.id)
-    mails.killOn = o.killed.code
+    o.killed = await order('+447700900633', ASK, dodi.id, '18:00', killOnEmail('Booked:'))
     await boss.send('bookings.partner-timeouts', {})
     await restart()
     const midway = [await row(o.killed, 'in_stay_partner'), (await lineRow(o.killed)).partner_notified_at]
@@ -601,6 +607,99 @@ try {
     await minute()
     const overCall = await raised(o.over)
     check(sentTo(o.justNow, 'Booked:').length === 1 && !sentTo(o.over).length && overCall.length === 1 && /was never told: its time had passed/.test(overCall[0].detail) && !!(await lineRow(o.over)).partner_notified_at, `an order whose time has just passed is still told; one three hours gone is a person's to call about (${sentTo(o.justNow, 'Booked:').length}, ${overCall.map(x => x.detail)})`)
+
+    // Moved or called off once they have heard of it (#1155)
+    const attention = async x => (await db.query(`SELECT split_part(dedupe_key, ':', 2) || ' ' || status AS s FROM money_attention WHERE booking_code = $1 AND dedupe_key LIKE 'untold:in_stay_%' ORDER BY 1`, [x.code])).rows.map(a => a.s)
+    const itemRow = x => one('SELECT * FROM stay_order_item WHERE id = $1', [x.item])
+    const callOff = x => admin('POST', `/api/host/senchi/in-stay/items/${x.item}/cant`, { reason: 'other', confirm: true }).catch(e => ({ status: `gone: ${e.cause?.code ?? e.message}` }))
+    /** As guestMove() leaves it, and the server stopped before a word was sent */
+    const movedTo = (x, time, from = '18:00') => db.query(`WITH l AS (UPDATE booking_line SET start_time = $2 WHERE id = $3) UPDATE stay_order_item SET start_time = $2, status = 'new', moved_at = date_trunc('milliseconds', now()), changed_at = date_trunc('milliseconds', now()), tell_partner = 'moved', tell_host = 'moved', told_for = (on_date + $4::time) AT TIME ZONE 'utc' WHERE id = $1`, [x.item, time, x.line, from])
+    const c = { off: await order('+447700900640', ASK, dodi.id), moved: await order('+447700900641', ASK, dodi.id), both: await order('+447700900642', ASK, dodi.id), refused: await order('+447700900643', ASK, dodi.id), phoned: await order('+447700900644', ASK, dodi.id) }
+    await minute()
+    const heardFirst = Object.values(c).map(x => sentTo(x, 'Booked:').length).join()
+    // The host's own no: the server dies with the email half sent
+    killOnEmail('Not needed')(c.off.code)
+    const lost = await callOff(c.off)
+    await restart()
+    const atStop = [(await itemRow(c.off)).status, (await itemRow(c.off)).tell_partner, await row(c.off, 'in_stay_off')]
+    await minute()
+    const tooSoon = sentTo(c.off, 'Not needed').length
+    await aged(c.off, '12 minutes', '11 minutes')
+    await minute()
+    await minute()
+    check(heardFirst === '1,1,1,1,1' && String(lost.status).startsWith('gone') && atStop.join() === 'cant,off,sending' && tooSoon === 0 && sentTo(c.off, 'Not needed').length === 1 && / has called off Wxw lunch .* 18:00\. Please don't go\./.test(sentTo(c.off, 'Not needed')[0].text) && (await itemRow(c.off)).tell_partner === null, `the server killed while telling a partner not to come: they hear once, later (${heardFirst}; ${lost.status}; ${atStop}; ${tooSoon}, ${sentTo(c.off, 'Not needed').length})`)
+    // Moved, and the server stopped before it began; told once over three runs
+    await movedTo(c.moved, '19:30')
+    await minute()
+    await minute()
+    await minute()
+    check(sentTo(c.moved, 'New time').length === 1 && tried(c.moved, 'New time') === 1 && / It is now Wxw lunch .* 19:30\./.test(sentTo(c.moved, 'New time')[0].text) && (await itemRow(c.moved)).tell_partner === null, `stopped before a new time was told at all: the next minute tells it, once (${tried(c.moved, 'New time')} tries)`)
+    // Moved again later: another message
+    await movedTo(c.moved, '20:00', '19:30')
+    await minute()
+    check(sentTo(c.moved, 'New time').length === 2 && / 20:00\./.test(sentTo(c.moved, 'New time')[1].text), `moved a second time: told again (${sentTo(c.moved, 'New time').length})`)
+    // Moved and called off before they heard of the move: one message, by the time they know
+    await movedTo(c.both, '21:00')
+    const both = await callOff(c.both)
+    await minute()
+    check(both.status === 200 && !sentTo(c.both, 'New time').length && sentTo(c.both, 'Not needed').length === 1 && / 18:00\. Please don't go/.test(sentTo(c.both, 'Not needed')[0].text), `a move they never heard of, then called off: not to come at 18:00, which is when they would have (${sentTo(c.both, 'Not needed').map(t => t.text.split('\n')[0])})`)
+    // Refused: tried again, and for an hour a person calls; their phone having it, nobody does
+    mails.refuse = true
+    const no = await callOff(c.refused)
+    await minute()
+    const onceOff = tried(c.refused, 'Not needed')
+    await aged(c.refused, '61 minutes', '5 minutes')
+    await minute()
+    await minute()
+    const callOffs = (await raised(c.refused)).filter(x => x.key.startsWith('untold:'))
+    await number(TEXTED)
+    const byPhone = await callOff(c.phoned)
+    await minute()
+    await aged(c.phoned, '61 minutes', '5 minutes')
+    await minute()
+    const rang = tries.filter(t => t.to === TEXTED && t.words.includes(c.phoned.code)).length + texts.filter(t => t.to === TEXTED && t.words.includes(c.phoned.code)).length
+    check(no.status === 200 && onceOff === 1 && callOffs.length === 1 && callOffs[0].key.startsWith('untold:in_stay_off:') && /has called off Wxw lunch .*couldn't be told: every message was refused\. Call them\./.test(callOffs[0].detail), `a call-off refused for an hour: a person is told to call them, once (${onceOff}, ${callOffs.map(x => x.detail)})`)
+    check(byPhone.status === 200 && rang === 1 && !(await raised(c.phoned)).some(x => x.key.startsWith('untold:')), `by phone at once, once, and nobody is told to call (${rang})`)
+    // A new time they had by text while the email was still refused, then called off: not to come at the time they have now
+    c.half = await order('+447700900646', ASK, dodi.id)
+    mails.refuse = false
+    await minute()
+    mails.refuse = true
+    await movedTo(c.half, '19:30')
+    await minute()
+    const halfTold = (await itemRow(c.half)).tell_partner
+    const halfOff = await callOff(c.half)
+    const offWords = [...tries, ...texts].filter(t => t.to === TEXTED && t.words.includes(c.half.code) && t.words.includes('Not needed')).map(t => t.words)
+    check(halfTold === 'moved' && halfOff.status === 200 && offWords.length === 1 && / 19:30\. /.test(offWords[0]), `a new time they had by text only, then called off: not to come at 19:30 (${halfTold}, ${offWords})`)
+    await number(null)
+    // A new time a person was asked to call about, then called off: that call isn't needed, and they still have 18:00
+    c.call = await order('+447700900647', ASK, dodi.id)
+    mails.refuse = false
+    await minute()
+    mails.refuse = true
+    await movedTo(c.call, '20:30')
+    await minute()
+    await aged(c.call, '61 minutes', '5 minutes')
+    await minute()
+    const askedToCall = await attention(c.call)
+    mails.refuse = false
+    await callOff(c.call)
+    await minute()
+    check(askedToCall.join() === 'in_stay_moved open' && (await attention(c.call)).join() === 'in_stay_moved resolved' && sentTo(c.call, 'Not needed').length === 1 && / 18:00\. Please don't go/.test(sentTo(c.call, 'Not needed')[0].text), `a move a person was asked to call about, then called off: no call needed, and not to come at 18:00 (${askedToCall}; ${await attention(c.call)}; ${sentTo(c.call, 'Not needed').map(t => t.text.split('\n')[0])})`)
+    mails.refuse = false
+    await aged(c.refused, '90 minutes', '30 minutes')
+    await minute()
+    await minute()
+    check(sentTo(c.refused, 'Not needed').length === 1 && (await itemRow(c.refused)).tell_partner === null, `and it still goes once the email service takes it (${sentTo(c.refused, 'Not needed').length})`)
+    // Over by the time anybody could be told
+    c.over = await order('+447700900645', ASK, dodi.id)
+    await minute()
+    await movedTo(c.over, '18:30')
+    await db.query(`UPDATE booking_line SET on_date = ((now() at time zone 'utc') - interval '3 hours')::date, start_time = to_char((now() at time zone 'utc') - interval '3 hours', 'HH24:MI') WHERE id = $1`, [c.over.line])
+    await minute()
+    await minute()
+    const overMoved = (await raised(c.over)).filter(x => x.key.startsWith('untold:in_stay_moved:'))
+    check(!sentTo(c.over, 'New time').length && overMoved.length === 1 && /was never told: its time had passed/.test(overMoved[0].detail) && (await itemRow(c.over)).tell_partner === null, `a new time three hours gone isn't sent: a person calls (${overMoved.map(x => x.detail)})`)
 
     // The host's own: a phone no push service takes, and an order nobody looks at
     await db.query(`INSERT INTO host_push (id, organization_id, user_id, endpoint, p256dh, auth) VALUES (gen_random_uuid(), $1, $2, $3, 'not-a-key', 'not-a-key')`, [host, adminId, `https://fcm.googleapis.com/fcm/send/wxw-${RUN}`])
@@ -632,6 +731,17 @@ try {
     check(late[0] === 1 && late[1] === null && sentTo(h.seen, 'Not seen yet').length === 1 && !!(await orderRow(h.seen)).late_told_at, `the email that nobody has seen an order, refused: once in two runs, then it goes once (${late}, ${sentTo(h.seen, 'Not seen yet').length})`)
     check(callHost.length === 1 && callHost[0].key.startsWith('untold:in_stay_late:') && /Nobody at .* has seen an order/.test(callHost[0].detail), `refused for an hour: a person is told to call the host (${callHost.map(x => x.detail)})`)
     check(!tried(h.off, 'Not seen yet') && !(await raised(h.off)).length && !(await orderRow(h.off)).notified_at, `the order of a stay that was called off: no phone, no email, nobody to call (${tried(h.off, 'Not seen yet')})`)
+    // A guest's cancelling no phone could be told of is tried each minute while an order may go unseen, and no longer (#1155)
+    mails.refuse = false
+    h.cancelled = await order('+447700900646', IN, host)
+    await db.query(`UPDATE stay_order SET notified_at = now() WHERE id = $1`, [h.cancelled.order])
+    await db.query(`UPDATE stay_order_item SET status = 'cant', cant_reason = 'other', guest_cancelled_at = now(), changed_at = date_trunc('milliseconds', now()), tell_host = 'cancelled', told_for = now() WHERE id = $1`, [h.cancelled.item])
+    await minute()
+    const unsaid = (await one('SELECT tell_host FROM stay_order_item WHERE id = $1', [h.cancelled.item])).tell_host
+    await db.query(`UPDATE stay_order_item SET changed_at = changed_at - interval '20 minutes' WHERE id = $1`, [h.cancelled.item])
+    await minute()
+    const givenUp = (await one('SELECT tell_host FROM stay_order_item WHERE id = $1', [h.cancelled.item])).tell_host
+    check(unsaid === 'cancelled' && givenUp === null, `a cancelled order no phone could be told of isn't taken as told until then (${unsaid}, ${givenUp})`)
     // A move makes that one new again, though the other is still unseen, and the owners hear of it too
     await db.query(`UPDATE stay_order_item SET moved_at = now() - interval '2 hours' WHERE id = $1`, [h.seen.item])
     await db.query(`UPDATE stay_order SET late_told_at = NULL WHERE id = $1`, [h.seen.order])
@@ -648,10 +758,8 @@ catch (err) {
   failures.push(String(err?.message ?? err))
 }
 finally {
-  if (server.exitCode === null && server.signalCode === null) {
-    server.kill()
-    await new Promise(resolve => server.once('exit', resolve))
-  }
+  server.kill()
+  if (!await waitFor(gone, Boolean, { ceilingMs: 15_000 })) server.kill('SIGKILL')
   closeSync(log)
   for (const x of steppedDown) await db.query('UPDATE member SET role = $2 WHERE id = $1', [x.id, x.was])
   if (madeMembers.length) await db.query('DELETE FROM member WHERE id = ANY($1)', [madeMembers])
@@ -661,7 +769,7 @@ finally {
   await db.query('DELETE FROM money_attention WHERE booking_code = ANY($1)', [codes])
   await db.query(`DELETE FROM whatsapp_stop WHERE contact_hash IN (SELECT to_hash FROM message_log m JOIN booking b ON b.id = m.booking_id WHERE b.code = ANY($1))`, [codes])
   const ids = (await db.query('SELECT id FROM booking WHERE code = ANY($1)', [codes])).rows.map(x => x.id)
-  for (const t of ['payment_refund', 'hold', 'weather_change', 'payment']) await db.query(`DELETE FROM ${t} WHERE booking_id = ANY($1)`, [ids])
+  for (const t of ['stay_tap', 'payment_refund', 'hold', 'weather_change', 'payment']) await db.query(`DELETE FROM ${t} WHERE booking_id = ANY($1)`, [ids])
   await db.query('DELETE FROM stay_order_item WHERE booking_id = ANY($1)', [ids])
   await db.query('UPDATE booking_line SET stay_order_id = NULL WHERE booking_id = ANY($1)', [ids])
   await db.query('DELETE FROM stay_order WHERE booking_id = ANY($1)', [ids])

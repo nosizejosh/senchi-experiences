@@ -145,7 +145,7 @@ async function read(id: string) {
 
       <section class="space-y-2" aria-labelledby="concierge-recent">
         <h2 id="concierge-recent" class="text-sm font-semibold text-highlighted">Conversations kept</h2>
-        <p class="text-sm text-muted">Kept {{ data.keepDays }} {{ data.keepDays === 1 ? 'day' : 'days' }} from the last message (System → Guests and data; ones begun before a change keep theirs), with phone numbers, emails and codes already taken out, then deleted. Reading one is recorded in the audit log.</p>
+        <p class="text-sm text-muted">Kept {{ data.keepDays }} {{ data.keepDays === 1 ? 'day' : 'days' }} from the last message (System → Guests and data; ones begun before a change keep theirs), with phone numbers, emails, codes and the names we can tell already taken out, then deleted. Reading one is recorded in the audit log.</p>
         <p v-if="!data.conversations.length" class="text-sm text-muted">No conversations yet.</p>
         <div v-else class="overflow-x-auto rounded-lg border border-default" tabindex="0" role="region" aria-label="Conversations kept">
           <table class="w-full text-sm">

@@ -21,18 +21,18 @@
  * Needs a running production build on localhost:3000 with the platform
  * organisation `82brands` and a host `senchi`, and Playwright with Chrome
  * (playwright-core, installed with the project; set CHROME to the browser path if not /usr/bin/google-chrome).
- * Add new dashboard pages to the list below.
+ * The pages are the back office's own list, scripts/lib/backoffice-pages.mjs,
+ * which a unit test keeps complete: a new page needs no edit here (#1378).
  */
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
-import { scanSheetTitle, scanSqueezedClipped } from './lib/sweep-scan.mjs'
+import { BACKOFFICE_PAGES } from './lib/backoffice-pages.mjs'
+import { requireFreshBuild } from './lib/fresh-build.mjs'
+import { scanBottom, scanSheetTitle, scanSqueezedClipped } from './lib/sweep-scan.mjs'
 const H = 'http://localhost:3000'
+requireFreshBuild(H)
 const [email, password] = process.argv.slice(2)
-const allPages = ['/admin/82brands', '/admin/82brands/system', '/admin/82brands/system/users', '/admin/82brands/system/organizations', '/admin/82brands/system/payments', '/admin/82brands/system/split-payment', '/admin/82brands/system/host-payouts', '/admin/82brands/system/weather', '/admin/82brands/system/reminders', '/admin/82brands/system/planner', '/admin/82brands/system/bookings', '/admin/82brands/system/control-room', '/admin/82brands/system/themes', '/admin/82brands/system/suggestions', '/admin/82brands/system/test-lab', '/admin/82brands/system/activity', '/admin/82brands/system/db-stats', '/admin/82brands/system/ai-traffic', '/admin/82brands/system/access-control',
-  '/admin/senchi', '/admin/senchi/inbox', '/admin/senchi/calendar', '/admin/senchi/guests', '/admin/senchi/catalogue', '/admin/senchi/in-stay', '/admin/senchi/files', '/admin/senchi/profile',
-  '/admin/senchi/settings', '/admin/senchi/settings/members', '/admin/senchi/settings/organizations', '/admin/senchi/settings/roles', '/admin/senchi/settings/security', '/admin/senchi/settings/booking-rules', '/admin/senchi/settings/activity', '/admin/senchi/settings/audit-log',
-  '/admin/82brands/system/approvals', '/admin/82brands/system/tips', '/admin/senchi/companies',
-  '/admin/82brands/help', '/admin/82brands/help/payments-console', '/admin/senchi/help/catalogue', '/admin/82brands/whats-new', '/admin/senchi/whats-new']
+const allPages = BACKOFFICE_PAGES
 /** The button that opens a sheet on a page: a slideover, then a modal */
 const SHEETS = { '/admin/82brands/system/approvals': 'Ask for a refund', '/admin/senchi/companies': 'Add a company' }
 const pages = process.env.PAGES ? process.env.PAGES.split(',').map(p => p.trim()).filter(Boolean) : allPages
@@ -53,25 +53,7 @@ for (const p of pages) {
     for (let i = 0; i < 25; i++) await page.mouse.wheel(0, 600)
   }
   await page.waitForTimeout(400)
-  const r = await page.evaluate(() => {
-    const main = document.querySelector('main') || document.body
-    let maxBottom = 0
-    const scrollableLeft = (el) => {
-      for (let a = el.parentElement; a; a = a.parentElement) {
-        const o = getComputedStyle(a).overflowY
-        if ((o === 'auto' || o === 'scroll') && a.scrollHeight > a.clientHeight + 1 && a.scrollTop + a.clientHeight < a.scrollHeight - 1) return true
-      }
-      return false
-    }
-    for (const el of main.querySelectorAll('*')) {
-      const b = el.getBoundingClientRect()
-      if (b.width > 0 && b.height > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('[role=dialog]')) {
-        if (b.bottom > innerHeight + 2 && scrollableLeft(el)) continue // still reachable by scrolling that container
-        maxBottom = Math.max(maxBottom, b.bottom)
-      }
-    }
-    return { maxBottom: Math.round(maxBottom), vh: innerHeight, title: document.title }
-  })
+  const r = await page.evaluate(scanBottom)
   Object.assign(r, await page.evaluate(scanSqueezedClipped))
   const ok = r.maxBottom <= r.vh + 2
   if (!ok) bad.push(p)

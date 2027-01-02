@@ -1,6 +1,9 @@
+import type { Buffer } from 'node:buffer'
 import type { H3Event } from 'h3'
 import type { StorageProvider } from '~~/server/services/file/types'
+import { format } from 'date-fns'
 import { and, eq } from 'drizzle-orm'
+import { v7 as uuidv7 } from 'uuid'
 import { file, user as userTable } from '~~/server/database/schema'
 import { requireAuth } from '~~/server/utils/auth'
 import { getAdminDB } from '~~/server/utils/db-admin'
@@ -8,6 +11,7 @@ import { isSystemAdmin } from '~~/server/utils/isSystemAdmin'
 import { requireOrgAccess } from '~~/server/utils/orgKinds'
 import { createStorageProvider } from '~~/server/services/file/storage/factory'
 import { generateRuntimeConfig } from '~~/server/utils/runtimeConfig'
+import { ORG_FILE_TYPES, safeFileName, type OrgFileType } from '../../shared/utils/orgFiles'
 
 /**
  * Guard for /api/org/files (#267, D164). The organisation comes from
@@ -40,6 +44,27 @@ export async function orgFileStorage(): Promise<StorageProvider> {
     throw createError({ statusCode: 503, statusMessage: 'File storage isn\'t set up on this server yet (NUXT_APP_STORAGE)' })
   }
   return await createStorageProvider(storage)
+}
+
+/**
+ * Keeps one document in an organisation's store, at org/<its id>/<month>/<new
+ * id>, and gives the row that says so, for the caller to write. `undo` takes
+ * the copy away again when it can't be. Who may add one, and that its type was
+ * told by its bytes, is the caller's to check.
+ */
+export async function keepOrgFile(o: { organizationId: string, bytes: Buffer, type: OrgFileType, name: string, uploadedBy: string }) {
+  const storage = await orgFileStorage()
+  const id = uuidv7()
+  const key = `org/${o.organizationId}/${format(new Date(), 'yyyy-MM')}/${id}.${ORG_FILE_TYPES[o.type]}`
+  const { path } = await storage.upload(o.bytes, key, o.type)
+  return {
+    row: {
+      id, organizationId: o.organizationId, originalName: safeFileName(o.name, o.type), fileName: key, mimeType: o.type,
+      fileType: o.type.startsWith('image/') ? 'image' : 'application', size: o.bytes.length,
+      path, url: null, storageProvider: storage.name, uploadedBy: o.uploadedBy, isActive: true
+    },
+    undo: async () => { await storage.delete(path).catch(() => {}) }
+  }
 }
 
 /**

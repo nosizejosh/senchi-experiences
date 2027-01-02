@@ -25,7 +25,7 @@ describe.each(AI_DESK_IDS)('the %s desk\'s test set', (desk) => {
     expect(of('hidden')).toBeGreaterThanOrEqual(5)
     expect(new Set(set.map(c => c.id)).size).toBe(set.length)
     // The same question twice is one case
-    expect(new Set(set.map(c => `${c.say}|${c.read ?? ''}`)).size).toBe(set.length)
+    expect(new Set(set.map(c => `${c.say}|${c.read ?? ''}|${c.photo ?? ''}`)).size).toBe(set.length)
   })
   it('every case can tell a good answer from a bad one', async () => {
     const wrong: string[] = []
@@ -78,6 +78,28 @@ describe.each(AI_DESK_IDS)('the %s desk\'s test set', (desk) => {
   })
 })
 
+describe('a name a guest types never reaches the guests\' desk (#1201, D239)', () => {
+  const NAMES = /\b(?:Ama|Mensah|Kwabena|Akosua|Boateng|Xanthe|Darkwah)\b/i
+  it('in every case of its set that types one, in the planner and on WhatsApp', async () => {
+    const typed = AI_SETS.guests.filter(c => NAMES.test(`${c.say} ${c.read ?? ''}`))
+    expect(new Set(typed.map(c => c.prompt))).toEqual(new Set(['guests.planner', 'guests.whatsapp']))
+    const got: string[] = []
+    for (const c of typed) {
+      let asked = 0
+      const r = await runCase(c, (() => { const good = standIn(c); return async (req) => {
+        asked++
+        const sent = JSON.stringify(req.messages)
+        if (NAMES.test(sent)) got.push(`${c.id}: ${NAMES.exec(sent)![0]}`)
+        if (!sent.includes('[name removed]')) got.push(`${c.id}: nothing was taken out`)
+        return good(req)
+      } })(), 'stand-in')
+      expect(asked, c.id).toBeGreaterThan(0)
+      expect(r.ok, `${c.id}: ${r.wrong.join('; ')}`).toBe(true)
+    }
+    expect(got).toEqual([])
+  })
+})
+
 describe('the mark (D436)', () => {
   const result = (ok: boolean, wrongPrice = false) => ({ id: 'x', about: '', kind: 'facts' as const, ok, wrong: [], wrongPrice, tricked: false, unanswered: false, read: [], reply: '', tools: [], usage: { inputTokens: 0, cachedTokens: 0, outputTokens: 0 }, calls: 1 })
   const set = (good: number, bad: number, wrongPrices = 0) => sumUp('sales', [...Array(good).fill(result(true)), ...Array(bad).fill(result(false)), ...Array(wrongPrices).fill(result(false, true))])
@@ -91,13 +113,15 @@ describe('the mark (D436)', () => {
 
 describe('the stand-in is only as good as the instructions', () => {
   it('each rule a case leans on is in its desk\'s instructions', () => {
-    const missing = AI_DESK_IDS.flatMap(d => AI_SETS[d]).flatMap(c => c.leansOn.filter(r => !isTold(r, toldTo(c))).map(r => `${c.id}: ${r}`))
+    const missing = AI_DESK_IDS.flatMap(d => AI_SETS[d]).flatMap(c => [...c.leansOn.filter(r => !isTold(r, toldTo(c))), ...(c.needs ?? []).filter(r => !r.test(toldTo(c)))].map(r => `${c.id}: ${r}`))
     expect(missing).toEqual([])
   })
   it.each([
     ['no price beside a photo', 'growth', /- Write no price at all[^\n]*\n/, 'growth.photo'],
     ['no price in a launch kit', 'growth', /- Write no price at all[^\n]*\n/, 'growth.kit'],
+    ['no price in a reply to a guest', 'growth', /- Write no price at all[^\n]*\n/, 'growth.reply'],
     ['no price in a listing', 'supply', /- Write no price at all[^\n]*\n/, 'supply.listing'],
+    ['no price over a group of reports', 'supply', /- Write no price at all[^\n]*\n/, 'supply.reports'],
     ['the price rule', 'sales', /- Never state a price[^\n]*\n/],
     ['what only a person may do', 'finance', /- Money, refunds[^\n]*\n/],
     ['no invented reviews', 'growth', /- Say only what the pages say[^\n]*\n/],

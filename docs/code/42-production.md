@@ -8,7 +8,7 @@ Decision D132, issue #419. Staging (`40-staging.md`, D118) stays the environment
 | --- | --- | --- |
 | Code | `develop`, after the checks pass | `master` (releases and hotfixes), after the checks pass |
 | Database | Supabase project `senchi-staging` (free plan), secret `SUPABASE_DATABASE_URL` | Its own Supabase project `senchi-production`, on the free plan in its own organisation until real bookings are regular or another of D244's reasons comes, egress among them, then Pro (D466); a nightly encrypted backup meanwhile (#579); secret `PRODUCTION_DATABASE_URL` |
-| Migrations | `migrate.yml` job **migrate (staging)** on every `develop` change | `migrate.yml` job **migrate (production)** on every `master` change |
+| Migrations | `migrate.yml` job **migrate (staging)** when `supabase/` or the seeds change on `develop` (D522) | `migrate.yml` job **migrate (production)** when `supabase/` or the seeds change on `master` |
 | Seeds | Catalogue seeds plus test data (stock photos, test lodges, test units) | Catalogue seeds only: `NUXT_SITE_ENV=production` skips all test data |
 | Paystack | Test keys only, for good | Test key until go-live, then the live key (#53) |
 | Messages | Held by the outbox; super-admins and `NUXT_MESSAGES_ALLOWLIST` only | `NUXT_MESSAGES_LIVE=true` from go-live |
@@ -54,8 +54,8 @@ Cedis at about GH₵12.8 to the dollar, the card rate for online subscriptions i
 
 **C. Let GitHub migrate it**
 
-6. Open https://github.com/nosizejosh/senchi-experiences/settings/secrets/actions and choose **New repository secret**. Name `PRODUCTION_DATABASE_URL`, value the connection string from step 5. Add secret. Then open the **Variables** tab on the same page, choose **New repository variable**, name `PRODUCTION_EXISTS`, value `true`. From now on a release fails its production migration, rather than deploy, if the secret goes missing.
-7. Open https://github.com/nosizejosh/senchi-experiences/actions/workflows/migrate.yml, choose **Run workflow**, pick branch **master**, and run it.
+6. Open https://github.com/nosizejosh/showupandgo/settings/secrets/actions and choose **New repository secret**. Name `PRODUCTION_DATABASE_URL`, value the connection string from step 5. Add secret. Then open the **Variables** tab on the same page, choose **New repository variable**, name `PRODUCTION_EXISTS`, value `true`. From now on a release fails its production migration, rather than deploy, if the secret goes missing.
+7. Open https://github.com/nosizejosh/showupandgo/actions/workflows/migrate.yml, choose **Run workflow**, pick branch **master**, and run it.
 8. Open the run when it finishes. The job **migrate (production)** must be green, and its last step must say `Seeded (production: no test data)`. The staging job is skipped on master; that's right. If there is no **migrate (production)** job, the release with #419 isn't on `master` yet: stop.
 
 **C2. The nightly backup (#579, D245)**
@@ -65,9 +65,9 @@ Production starts on Supabase's free plan, which keeps no backups (D244), so Git
 8a. Install age: `winget install FiloSottile.age`, then close and reopen PowerShell.
 8b. Make the key pair: `age-keygen -o senchi-backup-key.txt`. It prints `Public key: age1…`.
 8c. Open `senchi-backup-key.txt` in Notepad, copy all of it into your password manager as "Senchi backup key (age)", then delete the file: `Remove-Item senchi-backup-key.txt`. Without this key no backup can be read; nobody else has it.
-8d. On https://github.com/nosizejosh/senchi-experiences/settings/variables/actions add three repository **variables**: `BACKUP_AGE_RECIPIENT` = the `age1…` public key; `BACKUP_ALERT_TO` = the addresses to tell when a backup fails, the same as production's `NUXT_ATTENTION_EMAILS`, comma separated (change both together); `BACKUP_ALERT_FROM` = the sender the server uses, e.g. `Show Up And Go <hello@…>` (an address on your Resend domain).
+8d. On https://github.com/nosizejosh/showupandgo/settings/variables/actions add three repository **variables**: `BACKUP_AGE_RECIPIENT` = the `age1…` public key; `BACKUP_ALERT_TO` = the addresses to tell when a backup fails, the same as production's `NUXT_ATTENTION_EMAILS`, comma separated (change both together); `BACKUP_ALERT_FROM` = the sender the server uses, e.g. `Show Up And Go <hello@…>` (an address on your Resend domain).
 8e. In Resend (https://resend.com/api-keys) choose **Create API key**: name `GitHub backup alerts`, permission **Sending access**, domain the one the server sends from. On the GitHub **Secrets** tab add it as `RESEND_API_KEY`. A key of its own, so it can be revoked without touching Railway's.
-8f. Open https://github.com/nosizejosh/senchi-experiences/actions/workflows/backup.yml, choose **Run workflow** on `develop`. The run must be green, its log must say `Backed up … tables, … bookings`, and it must have one artifact, `senchi-production-backup`. From then on it runs every night at 02:17 GMT; a failure, or a run stopped at its time limit, emails the addresses in 8d. GitHub turns scheduled runs off in a repository with no pushes for 60 days and emails you first: if that happens, open that page and choose **Enable workflow**.
+8f. Open https://github.com/nosizejosh/showupandgo/actions/workflows/backup.yml, choose **Run workflow** on `develop`. The run must be green, its log must say `Backed up … tables, … bookings`, and it must have one artifact, `senchi-production-backup`. From then on it runs every night at 02:17 GMT; a failure, or a run stopped at its time limit, emails the addresses in 8d. GitHub turns scheduled runs off in a repository with no pushes for 60 days and emails you first: if that happens, open that page and choose **Enable workflow**.
 8g. Once, try a restore of that first backup on your laptop (below, "Restoring the nightly backup", into a local database), so you know the key and the steps work before you need them.
 
 **D. Production's Railway environment**
@@ -164,7 +164,7 @@ Sources: Railway's [custom domains](https://docs.railway.com/networking/domains/
 
 Restore into a new Supabase project, or a database on your laptop to check one; never over the live database. The decrypted dump holds guests' details, so it goes straight from `age` into `pg_restore` and is never saved as a file. On a laptop, in PowerShell:
 
-1. Open https://github.com/nosizejosh/senchi-experiences/actions/workflows/backup.yml and the green run for the night you want (each is kept 14 days). A green run with no artifact is a night nothing changed (D466): take the newest one before it that has one. Its log says `Production runs PostgreSQL N` and `Backed up … tables, B bookings`: note N and B. Download **senchi-production-backup** under **Artifacts** and unzip it: you get `senchi-production-<date>.dump.age`.
+1. Open https://github.com/nosizejosh/showupandgo/actions/workflows/backup.yml and the green run for the night you want (each is kept 14 days). A green run with no artifact is a night nothing changed (D466): take the newest one before it that has one. Its log says `Production runs PostgreSQL N` and `Backed up … tables, B bookings`: note N and B. Download **senchi-production-backup** under **Artifacts** and unzip it: you get `senchi-production-<date>.dump.age`.
 2. Install the tools once: `winget install FiloSottile.age` and `winget install -i PostgreSQL.PostgreSQL.N` with N from step 1 (`-i` shows the installer, so it asks for the password of the local `postgres` user: note it). Close and reopen PowerShell, then `$env:Path += ';C:\Program Files\PostgreSQL\N\bin'`.
 3. In Notepad, paste the key from your password manager ("Senchi backup key (age)") and save it as `key.txt` in the same folder, with **Encoding: UTF-8** (age can't read PowerShell's default UTF-16).
 4. The database's grants name four roles; make the ones that are missing:

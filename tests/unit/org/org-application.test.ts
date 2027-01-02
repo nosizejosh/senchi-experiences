@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ABOUT_MIN, applicationProblems, APPLICATION_WORDS, canEditApplication, type ApplicationFields, type ApplicationStatus } from '../../../layers/shared/shared/utils/orgApplication'
+import { ABOUT_MIN, applicationProblems, applicationWords, APPLICATION_WORDS, canEditApplication, KIND_WORDS, type ApplicationFields, type ApplicationStatus } from '../../../layers/shared/shared/utils/orgApplication'
 import { RESERVED_SLUGS } from '../../../server/utils/orgSlug'
 
 vi.mock('../../../server/utils/db-admin', () => ({ getAdminDB: () => ({}) }))
 
 // #68, D291: a business that signs itself up
-const full: ApplicationFields = { businessType: 'registered', registrationNumber: 'BN1', about: 'x'.repeat(ABOUT_MIN), area: 'Atimpoku', contactName: 'Ama', contactPhone: '+233 24 000 0068', licence: 'have', licenceFileId: 'f1' }
+const full: ApplicationFields = { kind: 'host', homeArea: null, reach: null, businessType: 'registered', registrationNumber: 'BN1', about: 'x'.repeat(ABOUT_MIN), area: 'Atimpoku', contactName: 'Ama', contactPhone: '+233 24 000 0068', licence: 'have', licenceFileId: 'f1' }
 const missing = (o: Partial<ApplicationFields>) => applicationProblems({ ...full, ...o }).map(p => p.field)
 
 describe('applicationProblems', () => {
@@ -28,6 +28,21 @@ describe('applicationProblems', () => {
     for (const p of ['12345', 'ask Ama', '+233 24 000 0068 ext 4']) expect(missing({ contactPhone: p }), p).toEqual(['contactPhone'])
     for (const p of ['0240000068', '(024) 000-0068', '+44 20 7946 0000']) expect(missing({ contactPhone: p }), p).toEqual([])
   })
+})
+
+describe('a car owner\'s application (#1120, D530)', () => {
+  const owner: ApplicationFields = { ...full, kind: 'rides', about: null, licence: null, licenceFileId: null, businessType: 'person', registrationNumber: null, area: 'Tema, Community 9', homeArea: 'Greater Accra', reach: 'anywhere' }
+  const left = (o: Partial<ApplicationFields>, cars = { count: 5, unpriced: 0 }) => applicationProblems({ ...owner, ...o }, cars).map(p => p.field)
+  it('asks only what a car owner needs, and for no tourism licence', () => expect(left({})).toEqual([]))
+  it('names each thing that is missing, the cars last', () => {
+    expect(left({ contactName: null, contactPhone: null, area: null, homeArea: null, reach: null, businessType: null }, { count: 0, unpriced: 0 })).toEqual(['contactName', 'contactPhone', 'area', 'homeArea', 'reach', 'businessType', 'cars'])
+    expect(applicationProblems(owner, { count: 5, unpriced: 2 })).toEqual([{ field: 'cars', message: '2 of your cars need a price.' }])
+  })
+  it('never says host to them (Josh, 1 January 2027)', () => {
+    for (const s of Object.keys(APPLICATION_WORDS) as ApplicationStatus[]) expect(Object.values(applicationWords('rides', s)).join(' '), s).not.toMatch(/\bhosts?\b/i)
+    expect(Object.values(KIND_WORDS.rides).join(' ')).not.toMatch(/\bhosts?\b/i)
+  })
+  it('an application of the other kinds is asked nothing about cars', () => expect(applicationProblems(full).map(p => p.field)).toEqual([]))
 })
 
 it('can be changed only before it is sent, or once it is sent back', () => {

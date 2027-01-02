@@ -7,7 +7,8 @@
  * (D80). docs/manual/23-partners.md
  */
 import { formatCedis } from '../../../catalogue/shared/utils/money'
-import { PARTNER_REASONS, SURPRISE_PARTNER_NOTE, answerBy, shortDay, unitsText, type PartnerReason } from '../../shared/utils/partnerPortal'
+import { PARTNER_REASONS, SURPRISE_PARTNER_NOTE, answerBy, unitsText, type PartnerReason } from '../../shared/utils/partnerPortal'
+import { shortDay } from '../../shared/utils/shortDay'
 import { fetchProblem } from '../../shared/utils/staff'
 import type { TodayStop } from './PartnerToday.vue'
 
@@ -260,6 +261,9 @@ async function no() {
         <span class="flex flex-col"><span class="text-sm text-muted">Owed to you, not paid yet</span><span class="text-lg font-extrabold">{{ formatCedis(data.owedPesewas + (data.affiliateOwedPesewas ?? 0)) }}</span><span v-if="data.affiliateOwedPesewas" class="text-sm text-muted">{{ data.owedPesewas ? `${formatCedis(data.owedPesewas)} for your stops, ${formatCedis(data.affiliateOwedPesewas)} as an affiliate` : 'All as an affiliate' }}</span></span>
         <ULink :to="`/admin/${slug}/partner/money`" class="shrink-0 font-bold text-primary">Your money</ULink>
       </section>
+
+      <!-- Their launch kit, while there is one (#1364) -->
+      <PartnerLaunchKit v-if="data.canAnswer" :slug="slug" />
     </template>
 
     <UModal :open="!!saying" :title="saying ? `Say no to ${saying.label} on ${shortDay(saying.onDate)}?` : ''" @update:open="v => { if (!v) saying = null }">

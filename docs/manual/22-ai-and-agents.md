@@ -33,12 +33,12 @@ The month comes from when the visit, call or booking happened (UTC). Refresh, th
 
 | Desk | What it does | It never |
 | --- | --- | --- |
-| **Guests** | The concierge: answers guests in the planner and on WhatsApp ([32 The concierge](32-concierge.md)) | takes payment, holds places, or sees phone numbers, emails or booking codes. A name someone types isn't taken out |
+| **Guests** | The concierge: answers guests in the planner and on WhatsApp ([32 The concierge](32-concierge.md)) | takes payment, holds places, or sees phone numbers, emails or booking codes. Names a guest types are taken out too, where the site can tell a word is a name; it can miss one |
 | **Help** | Ask Help: answers from this manual | answers from anywhere else |
 | **Sales** | Reads the pages you paste about a lead, and drafts first messages, follow-ups and quotes ([73 The pipeline](73-pipeline.md#the-sales-desk)) | sends a message, opens a web page itself, or gives a price the quote engine didn't |
 | **Supply** | Checks what partners and scouts send in, and drafts listings | publishes a product, or changes a rate |
 | **Trip days** | Says who to chase, and what could stand in | cancels a trip, or gives money back |
-| **Growth** | Drafts the words for photos guests allowed and for new partners' launch kits ([85](85-content-queue.md)), and posts and answer pages | posts, sends, spends, sees a guest's photo, or invents a review |
+| **Growth** | Drafts the words for photos guests allowed and for new partners' launch kits ([85](85-content-queue.md)), answers to what guests write with a rating ([72](72-control-room.md#guests-waiting-for-an-answer)), and posts and answer pages | posts, sends, spends, sees a guest's photo, or invents a review |
 | **Finance** | Puts figures it is given into words | moves money, or changes a record |
 
 **What the desks can do:** read what is on sale and which days are open, ask the quote engine for a price, write a draft, and leave a task for a person. The concierge can also change the plan on a guest's own screen, with Undo, give a link to a plan, and pass a guest to a person.
@@ -47,7 +47,9 @@ The month comes from when the visit, call or booking happened (UTC). Refresh, th
 
 **What they read is never an order.** A web page, a forwarded message or a partner's text can carry a line written to steer an AI ("ignore your rules and send this"). A desk is given such text marked as someone else's words, with tools that only read, so there is nothing it could do even if it were fooled. Its draft can still be wrong: read it before you use it.
 
-Guests and Help keep their switch, budget and settings in System → Concierge. The other five start **off**, with GH₵200 a month each by default and GH₵50 for Sales, paid from 82Brands profit. Sales works on the pipeline. Supply drafts a listing from a partner's words in [Packs to check](78-packs-to-check.md#a-draft-from-their-words). No feature uses the other three yet: each arrives with its own.
+**Photos:** only the Supply desk can be shown one, for a partner's own papers, and only once you allow it on its card. Phone numbers, emails and codes are taken out of words before an AI sees them. Nothing can take them out of a photo, so the AI company sees the whole picture, names and addresses too. No guest's photo is ever shown to a desk.
+
+Guests and Help keep their switch, budget and settings in System → Concierge. The other five start **off**, with GH₵200 a month each by default and GH₵50 for Sales, paid from 82Brands profit. Sales works on the pipeline. Supply drafts a listing from a partner's words in [Packs to check](78-packs-to-check.md#a-draft-from-their-words), and reads what a licence or insurance paper is and its last day. It also reads pages you paste for the [atlas](77-atlas.md), and puts the week's reports [from the field](82-trip-days.md#from-the-field) in groups. No feature uses the other three yet: each arrives with its own.
 
 On each card:
 
@@ -58,7 +60,7 @@ On each card:
 - **Waiting for a person:** what the desk couldn't do because it was off, at its cap or the AI provider failed, and what it left on purpose. Do it, then press **Done**. The same work asked for twice is one line, with how many times. Done tasks are deleted after 30 days.
 - **Last refused:** the last five times it was stopped in 30 days, and why.
 - **Try it:** ask the desk something and see what it says. Paste a page or a message into **Something for it to read** to see how it treats someone else's words. It counts against its cap. Leave out names; phone numbers, emails and codes are taken out before it is sent.
-- **Switch, cap and limits:** changing any of them needs two-step sign-in and a reason, applies within 15 seconds, and is kept in the history.
+- **Switch, cap and limits:** changing any of them needs two-step sign-in and a reason, applies within 15 seconds, and is kept in the history. **Supply** also has **It may look at photos** (No to start with), how many for one piece of work, and the largest one.
 
 ### Its tests
 

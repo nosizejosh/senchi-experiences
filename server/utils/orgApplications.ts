@@ -7,6 +7,11 @@ import { PERCENT_RULES, startScale } from '../../layers/catalogue/shared/utils/p
 import { rulesNow } from './ruleSettings'
 import { applicationProblems, APPLICATION_WORDS, applicationWords, APPROVAL_CHECKS, canEditApplication, type ApplicationFields, type ApplicationKind, type ApplicationStatus, type ApprovalCheck } from '../../layers/shared/shared/utils/orgApplication'
 import { normalisePhone } from '../../layers/themes/shared/utils/contact'
+import { areaNames, FLEET_HOME } from '../../layers/catalogue/shared/utils/fleet'
+import { FLEET_RULES } from '../../layers/catalogue/shared/utils/fleetRules'
+import { NOT_TAKING_CARS } from '../../layers/catalogue/server/utils/fleetApplicant'
+import { fleetList } from '../../layers/catalogue/server/utils/fleetLists'
+import { applicantCars, applicantFleet, clearApplicantCars } from '../../layers/catalogue/server/utils/fleetStore'
 import { attentionRecipients } from '../../layers/booking/server/utils/attention'
 import { trace } from '../../layers/activity/server/utils/trace'
 import { getAdminDB } from './db-admin'
@@ -28,6 +33,9 @@ import { businessNameProblem } from './plainText'
 type Db = ReturnType<typeof getAdminDB>
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 export type ApplicationRow = typeof orgApplication.$inferSelect
+
+/** People with cars become 82Brands' own partners (#1120, D530): nobody else stands between */
+const asPartner = (kind: string) => kind === 'creator' || kind === 'rides'
 
 const fail = (statusCode: number, statusMessage: string, data?: unknown) => createError({ statusCode, statusMessage, data })
 
@@ -93,7 +101,8 @@ export async function refuseWhileApplying(orgId: string) {
 }
 
 /** As its own members read it */
-export function applicationView(a: ApplicationRow) {
+export async function applicationView(a: ApplicationRow) {
+  const cars = a.kind === 'rides' ? await applicantCars(a.organizationId) : null
   return {
     kind: a.kind as ApplicationKind,
     status: a.status as ApplicationStatus,
@@ -108,12 +117,22 @@ export function applicationView(a: ApplicationRow) {
     submittedAt: a.submittedAt?.toISOString() ?? null,
     decisionNote: a.decisionNote,
     decidedAt: a.decidedAt?.toISOString() ?? null,
-    problems: applicationProblems(a as ApplicationFields)
+    homeArea: a.homeArea,
+    reach: a.reach as ApplicationFields['reach'],
+    /** A car owner's list so far (#1120) */
+    cars,
+    problems: applicationProblems(a as ApplicationFields, cars ?? undefined)
   }
 }
 
-export async function saveApplication(orgId: string, fields: ApplicationFields) {
+export async function saveApplication(orgId: string, fields: Partial<ApplicationFields> & Pick<ApplicationFields, 'kind'>) {
   const db = getAdminDB()
+  if (fields.kind === 'rides') {
+    // A switch, so a page left open from before says so too
+    if ((await rulesNow(FLEET_RULES)).ownersApply !== 'yes') throw fail(409, NOT_TAKING_CARS)
+    const areas = (await fleetList('areas')).value
+    if (fields.homeArea && !areaNames(areas[FLEET_HOME]).includes(fields.homeArea)) throw fail(400, 'Choose your area from the list.')
+  }
   // Only the organisation's own live file (the database refuses another organisation's too)
   if (fields.licenceFileId) {
     const [f] = await db.select({ id: file.id }).from(file).where(and(eq(file.id, fields.licenceFileId), eq(file.organizationId, orgId), eq(file.isActive, true))).limit(1)
@@ -121,13 +140,14 @@ export async function saveApplication(orgId: string, fields: ApplicationFields) 
   }
   // The status is checked again in the write: it may have been sent from another tab
   const saved = await db.transaction(async (tx) => {
+    // What another kind was asked stays until this one is sent: somebody may only be looking
     const [a] = await tx.update(orgApplication).set({
       ...fields,
-      registrationNumber: fields.businessType === 'registered' ? fields.registrationNumber : null,
-      licenceFileId: fields.licence === 'have' ? fields.licenceFileId : null
+      ...(fields.businessType !== undefined && fields.businessType !== 'registered' ? { registrationNumber: null } : {}),
+      ...(fields.licence !== undefined && fields.licence !== 'have' ? { licenceFileId: null } : {})
     }).where(and(eq(orgApplication.organizationId, orgId), ne(orgApplication.kind, 'organiser'), inArray(orgApplication.status, ['draft', 'changes']))).returning()
     // It hasn't joined as anything yet: what it joins as follows the application until 82Brands approves it, then never changes (D25)
-    if (a) await tx.update(organization).set({ joinedAs: a.kind === 'creator' ? 'partner' : 'host' }).where(eq(organization.id, orgId))
+    if (a) await tx.update(organization).set({ joinedAs: asPartner(a.kind) ? 'partner' : 'host' }).where(eq(organization.id, orgId))
     return a
   })
   if (!saved) throw await notEditable(orgId)
@@ -142,32 +162,36 @@ async function notEditable(orgId: string) {
 }
 
 export async function submitApplication(org: { id: string, name: string, slug: string | null }, userId: string) {
-  const row = await getAdminDB().transaction(async (tx) => {
+  const sent = await getAdminDB().transaction(async (tx) => {
     const [a] = await tx.select().from(orgApplication).where(eq(orgApplication.organizationId, org.id)).for('update').limit(1)
     if (!a || a.kind === 'organiser' || !canEditApplication(a.status as ApplicationStatus)) return null
-    const problems = applicationProblems(a as ApplicationFields)
+    // Counted under the application's lock, which every change to its cars takes first
+    const cars = a.kind === 'rides' ? await applicantCars(org.id, tx) : null
+    if (cars && !cars.open) throw fail(409, NOT_TAKING_CARS)
+    const problems = applicationProblems(a as ApplicationFields, cars ?? undefined)
     if (problems.length) throw fail(422, 'Your application isn\'t finished', { problems })
-    const [done] = await tx.update(orgApplication).set({ status: 'submitted', submittedAt: new Date(), submittedBy: userId }).where(eq(orgApplication.id, a.id)).returning()
-    return done!
+    const [done] = await tx.update(orgApplication).set({ status: 'submitted', submittedAt: new Date(), submittedBy: userId, ...(a.kind === 'rides' ? { about: null, licence: null, licenceFileId: null } : { homeArea: null, reach: null }) }).where(eq(orgApplication.id, a.id)).returning()
+    return { row: done!, cars }
   })
-  if (!row) throw await notEditable(org.id)
+  if (!sent) throw await notEditable(org.id)
+  const { row, cars } = sent
   await trace({ action: 'application.submitted', userId, subject: { type: 'organization', id: org.id }, facts: { kind: row.kind } })
-  await emailAboutOrg(attentionRecipients(), `${org.name} applied to sell on the site`, [`${org.name} has sent its application to become a ${row.kind === 'creator' ? 'partner' : 'host'}.`, '', 'Read it in System, Organisations:', '{base}/admin/82brands/system/organizations'], { orgId: org.id, action: 'application.platform_told' })
+  await emailAboutOrg(attentionRecipients(), `${org.name} applied to sell on the site`, [row.kind === 'rides' ? `${org.name} has sent its application to hire out ${cars?.count === 1 ? 'a car' : `${cars?.count} cars`}.` : `${org.name} has sent its application to become a ${row.kind === 'creator' ? 'partner' : 'host'}.`, '', 'Read it in System, Organisations:', '{base}/admin/82brands/system/organizations'], { orgId: org.id, action: 'application.platform_told' })
   return applicationView(row)
 }
 
 /** Applications to read, the longest-waiting first, then the ones sent back or still being written; with who to talk to */
 export async function applicationsToReview() {
-  const rows = await getAdminDB().select({ a: orgApplication, name: organization.name, slug: organization.slug, createdAt: organization.createdAt, licenceFile: file.originalName, photoId: organiserProfile.photoId, takes: organiserProfile.takes })
+  const rows = await getAdminDB().select({ a: orgApplication, name: organization.name, slug: organization.slug, placeCountry: organization.placeCountry, createdAt: organization.createdAt, licenceFile: file.originalName, photoId: organiserProfile.photoId, takes: organiserProfile.takes })
     .from(orgApplication).innerJoin(organization, eq(organization.id, orgApplication.organizationId))
     .leftJoin(file, eq(file.id, orgApplication.licenceFileId))
     .leftJoin(organiserProfile, eq(organiserProfile.organizationId, orgApplication.organizationId))
     .where(inArray(orgApplication.status, ['submitted', 'changes', 'draft', 'declined']))
     .orderBy(sql`case ${orgApplication.status} when 'submitted' then 0 when 'changes' then 1 when 'draft' then 2 else 3 end`, orgApplication.submittedAt, desc(organization.createdAt)).limit(200)
-  return rows.map(r => ({ id: r.a.organizationId, name: r.name, slug: r.slug, signedUpAt: r.createdAt.toISOString(), licenceFile: r.licenceFile, /** An organiser's photo and who they take out (#892) */ photo: r.photoId ? `/api/organiser-photo/${r.a.organizationId}/${r.photoId}` : null, takes: r.takes ?? [], ...applicationView(r.a) }))
+  return await Promise.all(rows.map(async r => ({ id: r.a.organizationId, name: r.name, slug: r.slug, signedUpAt: r.createdAt.toISOString(), licenceFile: r.licenceFile, /** An organiser's photo and who they take out (#892) */ photo: r.photoId ? `/api/organiser-photo/${r.a.organizationId}/${r.photoId}` : null, takes: r.takes ?? [], /** A car owner's cars and papers, read on the same screen (#1120) */ fleet: r.a.kind === 'rides' && r.a.status === 'submitted' ? await applicantFleet({ id: r.a.organizationId, placeCountry: r.placeCountry }) : null, ...await applicationView(r.a) })))
 }
 
-export type Decision = { action: 'approve', checks: Record<ApprovalCheck, true>, note?: string, hostId?: string, partnerType?: string } | { action: 'changes' | 'decline', note: string }
+export type Decision = { action: 'approve', checks: Record<ApprovalCheck, true>, note?: string, hostId?: string, partnerType?: string, /** A car owner's cars as they were read (#1120) */ cars?: { id: string, seenAt: string }[] } | { action: 'changes' | 'decline', note: string }
 
 /** 82Brands' decision on the application it read (`readAt`: when that one was sent); an approval makes it a host, a partner of the host chosen, or an organiser, who is neither (D415) */
 export async function decideApplication(orgId: string, d: Decision, readAt: string | null, by: string) {
@@ -176,10 +200,15 @@ export async function decideApplication(orgId: string, d: Decision, readAt: stri
   const [org] = await db.select({ id: organization.id, name: organization.name, slug: organization.slug }).from(organization).where(eq(organization.id, orgId)).limit(1)
   // A guide, cook or maker sells through a host: 82Brands says which (#138, D292)
   const kind = ((await applicationOf(orgId))?.kind ?? 'host') as ApplicationKind
-  const [through] = d.action === 'approve' && kind === 'creator' && d.hostId
+  // Off, they couldn't change what we ask for either
+  if (d.action !== 'decline' && kind === 'rides' && (await rulesNow(FLEET_RULES)).ownersApply !== 'yes') throw fail(409, 'Car owners are off. Switch them on in System → Cars for hire first, once the lawyer and the insurer have answered.')
+  // A car owner's agreement is with 82Brands itself (Josh, 1 January 2027; D530)
+  const [through] = d.action === 'approve' && kind === 'rides'
+    ? await db.select({ id: organization.id }).from(organization).where(eq(organization.isPlatform, true)).limit(1)
+    : d.action === 'approve' && kind === 'creator' && d.hostId
     ? await db.select({ id: organization.id }).from(organization).where(and(eq(organization.id, d.hostId), eq(organization.isHost, true))).limit(1)
     : []
-  if (d.action === 'approve' && kind === 'creator' && !through) throw fail(400, 'Choose the host they\'ll work with')
+  if (d.action === 'approve' && asPartner(kind) && !through) throw fail(400, 'Choose the host they\'ll work with')
   // All or nothing: never approved without being a host or partner, nor a partner of a host while still waiting
   const row = await db.transaction(async (tx) => {
     const [r] = await tx.update(orgApplication).set({ status, decisionNote: d.note?.trim() || null, decidedBy: by, decidedAt: new Date() })
@@ -191,9 +220,10 @@ export async function decideApplication(orgId: string, d: Decision, readAt: stri
       // The same agreement terms as a partner 82Brands adds by hand (partners/index.post.ts); each rate is the one they send in writing.
       // The number they gave is where bookings to answer are texted: with no answer in time the guest is refunded (D80)
       const whatsappContact = normalisePhone(r.contactPhone)
-      await tx.insert(partnerProfile).values({ organizationId: orgId, partnerType: d.partnerType ?? 'other', status: 'active', whatsappContact }).onConflictDoNothing({ target: partnerProfile.organizationId })
+      await tx.insert(partnerProfile).values({ organizationId: orgId, partnerType: kind === 'rides' ? 'driver' : d.partnerType ?? 'other', status: 'active', whatsappContact }).onConflictDoNothing({ target: partnerProfile.organizationId })
       await tx.insert(partnership).values({ id: uuidv7(), hostOrganizationId: through.id, partnerOrganizationId: orgId, cancellationScale: startScale(D9_SCALE, await rulesNow(PERCENT_RULES)), ratesAreEstimates: false }).onConflictDoNothing({ target: [partnership.hostOrganizationId, partnership.partnerOrganizationId] })
     }
+    if (kind === 'rides') await clearApplicantCars(tx, orgId, d.cars ?? [], by)
     // An organiser stays neither: being approved is what opens their page, and no host route answers them
     if (kind === 'organiser') {
       // What they earn is kept from their first booking (#992, D429)
@@ -210,6 +240,6 @@ export async function decideApplication(orgId: string, d: Decision, readAt: stri
   }
   await trace({ action: `application.${status}`, userId: by, subject: { type: 'organization', id: orgId }, facts: { kind: row.kind, ...(d.action === 'approve' ? { ...(through ? { host: through.id } : {}) } : {}) }, words: { about: d.action === 'approve' ? `checked: ${APPROVAL_CHECKS.map(c => c.key).join(', ')}` : null } })
   const w = applicationWords(kind, status)
-  await emailAboutOrg(await ownersAndAdmins(orgId), `${org.name}: ${w.title}`, [w.text, ...(row.decisionNote ? ['', 'Our note:', row.decisionNote] : []), '', kind === 'organiser' ? '{base}/organise' : `{base}/admin/${org.slug}`], { orgId, action: 'application.owner_told' })
+  await emailAboutOrg(await ownersAndAdmins(orgId), `${org.name}: ${w.title}`, [w.text, ...(row.decisionNote ? ['', 'Our note:', row.decisionNote] : []), '', kind === 'organiser' ? '{base}/organise' : `{base}/admin/${org.slug}${kind === 'rides' && status === 'approved' ? '/cars' : ''}`], { orgId, action: 'application.owner_told' })
   return { status }
 }

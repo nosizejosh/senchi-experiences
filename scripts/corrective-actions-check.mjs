@@ -55,7 +55,7 @@ const API = '/api/admin/corrective-actions'
 const TABLES = ['corrective_action_event', 'corrective_action', 'corrective_review', 'corrective_rule_day', 'corrective_look']
 const SETTINGS = `key IN ('rules.corrective-actions', 'rules.corrective-owners', 'rules.r37', 'rules.r12')`
 const DAY = 86_400_000
-const OURS = 'https://github.com/nosizejosh/senchi-experiences/pull/1224'
+const OURS = 'https://github.com/nosizejosh/showupandgo/pull/1224'
 const day = n => new Date(Date.now() + n * DAY).toISOString().slice(0, 10)
 const org = (await one('SELECT id FROM organization WHERE is_platform')).id
 const deal = await one(`SELECT s.id, s.host_organization_id AS host, s.partner_organization_id AS partner FROM partnership s JOIN organization o ON o.id = s.partner_organization_id JOIN organization h ON h.id = s.host_organization_id WHERE o.slug = 'dodi-world' AND h.slug = 'senchi'`)
@@ -502,11 +502,90 @@ async function work() {
   const all = [await list(), (await admin('GET', '/api/admin/control-room')).json, ...await Promise.all((await q('SELECT id FROM corrective_action')).map(async x => (await admin('GET', `${API}/${x.id}`)).json))]
   const text = JSON.stringify(all) + JSON.stringify(await q('SELECT * FROM corrective_action')) + JSON.stringify(await q('SELECT * FROM corrective_action_event')) + JSON.stringify(await q(`SELECT * FROM activity_event WHERE action LIKE 'corrective.%' AND at >= $1`, [startedAt]))
   for (const [what, x] of [['name', 'Fixcheck'], ['phone', GUEST.phone.slice(4)], ['email', GUEST.email]]) check(!text.includes(x), `their ${what} is in no answer, row or event`)
+  await packTests()
   const typed = Number((await one(`SELECT count(*) AS n FROM activity_words w JOIN activity_event e ON e.id = w.event_id WHERE e.action LIKE 'corrective.%' AND e.at >= $1`, [startedAt])).n)
   same(typed, 0, 'words typed here that went to the event log')
   if (log && existsSync(log)) check(!readFileSync(log, 'utf8').includes(GUEST.phone.slice(4)) && !readFileSync(log, 'utf8').includes(GUEST.email), 'nor in the server\'s log')
   const html = await admin('GET', `/admin/82brands/system/corrective-actions?open=${waiting.number}`)
   check(html.status === 200 && html.text.includes('Corrective actions') && html.text.includes(waiting.title.replaceAll('\'', '&#39;')), 'the page shows them')
+}
+
+/** A scout's pack that fails its test in person (#1268, D490): sent, rung and tried through the same routes as people use */
+async function packTests() {
+  console.log('== a scout\'s pack that fails its test')
+  const S = '/api/scout/82brands/prospects', V = '/api/admin/verify'
+  const scout = { who: person(H), email: `fixes-scout-${s}@example.com`, password: `Fx-${s}-Passw0rd!` }
+  let r = await admin('POST', '/api/auth/admin/create-user', { email: scout.email, password: scout.password, name: 'Fixes scout', role: 'user' })
+  made.scout = r.json?.user?.id
+  await q('UPDATE "user" SET email_verified = true WHERE id = $1', [made.scout])
+  await q(`INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES ($1, $2, $3, 'scout', now())`, [randomUUID(), org, made.scout])
+  r = await scout.who('POST', '/api/auth/sign-in/email', { email: scout.email, password: scout.password }, from())
+  if (r.status !== 200) throw new Error(`the scout's sign-in returned ${r.status}`)
+  const at = { lat: 6.61, lng: 0.27 }
+  made.area = (await admin('POST', '/api/admin/scouts/areas', { name: `Fixes area ${s}`, ...at, radiusMetres: 20_000 })).json.id
+  await admin('PUT', `/api/admin/scouts/areas/${made.area}/scouts`, { scouts: [made.scout] })
+  const adminId = (await one('SELECT id FROM "user" WHERE email = $1', [adminEmail])).id
+  const setting = async (failedOpens) => {
+    const now = (await admin('GET', '/api/admin/rules/pack-checks')).json
+    const put = await admin('PUT', '/api/admin/rules/pack-checks', { settings: { ...now.settings, failedOpens }, reason: 'corrective-actions-check', basedOn: now.updatedAt })
+    if (put.status !== 200) throw new Error(`the setting returned ${said(put)}`)
+  }
+  const prospects = {}
+  const send = async (name) => {
+    let id = prospects[name]
+    if (!id) {
+      id = prospects[name] = randomUUID()
+      const lat = at.lat + Object.keys(prospects).length * 0.004
+      await scout.who('POST', S, { id, name: `${name} ${s}`, category: 'craft', lat, lng: at.lng, contactName: GUEST.name ?? null, contactPhone: null })
+      await scout.who('PATCH', `${S}/${id}/pack`, { change: { kind: 'experience', bookingMode: 'on_request', outing: 'neither', rates: [{ label: 'Adult', pesewas: 5000, basis: 'per_person' }], included: ['A guide'], days: [1], places: 6, noticeHours: 24, meeting: { lat, lng: at.lng }, meetingNote: 'The gate' }, was: { outing: null, rates: [], included: [], days: [] } })
+      await q(`INSERT INTO field_photo (id, organization_id, prospect_id, kind) SELECT gen_random_uuid(), organization_id, id, 'photo' FROM field_prospect, generate_series(1, 3) WHERE id = $1`, [id])
+    }
+    const sent = await scout.who('POST', `${S}/${id}/pack/send`)
+    if (sent.status !== 200) throw new Error(`sending ${name} returned ${said(sent)}`)
+    return (await one('SELECT id FROM field_verify WHERE prospect_id = $1 ORDER BY sent_at DESC LIMIT 1', [id])).id
+  }
+  const tried = async (name, price) => {
+    const id = await send(name)
+    await admin('POST', `${V}/${id}/call`, { answered: true, points: { rates: true, days: true, agreed: true } })
+    const asked = (await admin('GET', `${V}/${id}`)).json.asked
+    const t = await admin('POST', `${V}/${id}/test`, { on: day(0), tester: adminId, answers: { ...Object.fromEntries(asked.map(i => [i.key, i.na ? 'na' : 'yes'])), price }, note: `Ring ${GUEST.phone}`, back: 'They asked for more at the gate.' })
+    if (t.status !== 200) throw new Error(`the test of ${name} returned ${said(t)}`)
+    return id
+  }
+  const TITLE = 'What a scout\'s pack offers didn\'t pass when it was tried in person'
+  const tests = async () => (await q(`SELECT * FROM corrective_action WHERE kind = 'test' AND title = $1 ORDER BY number`, [TITLE]))
+  const manyBefore = await many('test')
+  await tried('Fixes loom', 'no')
+  await look()
+  same((await tests()).length, 0, 'with the setting off, as it starts, one that fails opens none')
+  await setting('on')
+  await look()
+  same((await tests()).length, 0, 'nor does it once the setting is on: it failed before')
+  const kiln = await tried('Fixes kiln', 'no')
+  await tried('Fixes oven', 'yes')
+  await look()
+  await look()
+  const [opened, ...rest] = await tests()
+  const entry = (await one('SELECT id FROM atlas_entry WHERE prospect_id = $1', [prospects['Fixes kiln']])).id
+  same(`${rest.length} ${opened?.title} ${opened?.step} ${opened?.subjects.join()}`, `0 ${TITLE} contain entry:${entry}`, 'one that fails opens one record, about its atlas entry and naming no business; one that passes opens none')
+  same((await one('SELECT count(*)::int AS n FROM corrective_action_event WHERE trigger_key = $1', [`pack-test:${kiln}`])).n, 1, 'counted once, however often the app looks')
+  // Merged into another entry meanwhile: the record is still about it
+  const into = (await one('SELECT id FROM atlas_entry WHERE prospect_id = $1', [prospects['Fixes oven']])).id
+  await q('UPDATE atlas_entry SET merged_into = $2 WHERE id = $1', [entry, into])
+  await tried('Fixes kiln', 'no')
+  await look()
+  same(`${(await tests()).length} ${await events(opened.id)}`, '1 opened again', 'failed again while it is open, and merged into another entry since: it is the same record')
+  await close(opened.id)
+  await closedAgo(opened.id, 31)
+  await look()
+  same(`${(await row(opened.id)).step} ${!!(await row(opened.id)).asked_at}`, 'check true', 'closed, and not tried since: its owner is asked')
+  await tried('Fixes kiln', 'yes')
+  await look()
+  same(`${(await row(opened.id)).step} ${await many('test') - manyBefore}`, 'held 1', 'tried again and passed: that shows it held')
+  await tried('Fixes oven 2', 'no')
+  await setting('off')
+  await look()
+  same((await tests()).length, 2, 'switched off since, one that failed while it was on still opens its record')
 }
 const SLUGS = [`fixes-cruise-${s}`, `fixes-walk-${s}`]
 try {
@@ -556,6 +635,11 @@ finally {
       for (const t of ['slot', 'schedule_rule']) await q(`DELETE FROM ${t} WHERE product_id = $1`, [id])
       await q('DELETE FROM product WHERE id = $1', [id])
     }
+  })
+  await undo('the scout\'s packs', async () => {
+    if (made.area) { await q('DELETE FROM field_prospect WHERE area_id = $1', [made.area]); await q('DELETE FROM field_area WHERE id = $1', [made.area]) }
+    if (made.scout) await q('DELETE FROM "user" WHERE id = $1', [made.scout])
+    for (const t of ['platform_setting', 'setting_change']) await q(`DELETE FROM ${t} WHERE key = 'rules.pack-checks'`)
   })
   await undo('the atlas and the chat', async () => { await q('DELETE FROM atlas_entry WHERE id = ANY($1)', [made.entries]); await q('DELETE FROM concierge_conversation WHERE id = ANY($1)', [made.chats]) })
   await undo('people', () => q('DELETE FROM "user" WHERE id = ANY($1)', [people.map(p => p.id).filter(Boolean)]))

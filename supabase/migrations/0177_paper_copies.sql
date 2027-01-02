@@ -1,0 +1,2 @@
+ALTER TABLE "partnership" ADD COLUMN "paper_copy" text;--> statement-breakpoint
+ALTER TABLE "partnership" ADD CONSTRAINT "partnership_paper_copy_check" CHECK ("partnership"."paper_copy" in ('needed', 'not_needed'));

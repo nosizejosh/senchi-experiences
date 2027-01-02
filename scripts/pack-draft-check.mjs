@@ -27,7 +27,7 @@ import AxeBuilder from '@axe-core/playwright'
 import pg from 'pg'
 import { chromium } from 'playwright-core'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
-import { checker, person, withTwoStep } from './lib/money-test.mjs'
+import { checker, deskOff, person, withTwoStep } from './lib/money-test.mjs'
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run with NODE_ENV=production')
@@ -160,6 +160,7 @@ try {
   check((await admin('GET', '/api/admin/scouts')).status === 200 && (await page(id)).pack.words === WORDS, 'whoever rings reads them on the pack\'s page')
 
   console.log('== who may draft, and when')
+  await deskOff(admin, 'supply')
   next = FIVE
   r = await draft(id); check(r.status === 409, `not before it has passed → 409 (got ${r.status})`)
   await pass(id, staff.id)
@@ -172,7 +173,7 @@ try {
 
   console.log('== the desk on, with a stand-in model')
   await withTwoStep(db, adminEmail, async () => {
-    r = await admin('PUT', '/api/admin/rules/ai-desk-supply', { settings: { switch: 'on', capCedis: 200, alertPercent: 80, modelCalls: 6, maxOutputTokens: 800, timeoutSeconds: 45 }, reason: 'pack draft check', basedOn: null })
+    r = await admin('PUT', '/api/admin/rules/ai-desk-supply', { settings: { switch: 'on', capCedis: 200, alertPercent: 80, modelCalls: 6, maxOutputTokens: 800, timeoutSeconds: 45, photos: 'off', mostPhotos: 2, photoMegabytes: 4 }, reason: 'pack draft check', basedOn: null })
   })
   if (r.status !== 200) throw new Error(`switching the desk on returned ${r.status} ${r.text}`)
   const state = async () => JSON.stringify([await one('SELECT * FROM field_pack WHERE prospect_id = $1', [kiln]), await one('SELECT stage, wording, product_id FROM field_verify WHERE id = $1', [id]), await one('SELECT count(*)::int AS n FROM product')])

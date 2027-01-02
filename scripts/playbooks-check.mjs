@@ -8,7 +8,8 @@
  *   starts nothing;
  * - level 1: one task a breach however many looks, traced with the measure's
  *   value; doing it pauses the partner's instant booking in the quote, on the
- *   pages, in the API and in a booking, an occasion's own "instant" included;
+ *   pages, in the API and in a booking, an occasion's own "instant" included,
+ *   and takes its things off the menu in the flats (#1232);
  *   undoing it puts back exactly what was there; one that changed since it was
  *   written is refused and written again;
  * - back inside the limit and over it again is a new breach;
@@ -60,7 +61,7 @@ const startedAt = (await one('SELECT now() AS t')).t
 const MINE = `key ~ '^rules\\.(r5|r6|r18|r31|rulebook|playbooks)$'`
 const MEASURED = `measure IN ('refund_share_60d', 'partner_answers', 'company_overdue', 'fixed_cost_share_quarter', 'cash_reserve', 'stop_rules')`
 const before = { settings: await q(`SELECT key, value, updated_by, updated_at FROM platform_setting WHERE ${MINE}`), measures: await q(`SELECT * FROM rule_measure WHERE ${MEASURED}`), companies: await one(`SELECT * FROM platform_setting WHERE key = 'rules.companies'`), bundle: null }
-const made = { user: null, company: null, booking: null, products: [] }
+const made = { user: null, company: null, booking: null, stay: null, products: [] }
 
 const org = (await one('SELECT id FROM organization WHERE is_platform'))?.id
 const deal = await one(`SELECT s.id, s.host_organization_id AS host, s.partner_organization_id AS partner, o.name FROM partnership s JOIN organization o ON o.id = s.partner_organization_id JOIN organization h ON h.id = s.host_organization_id WHERE o.slug = 'dodi-world' AND h.slug = 'senchi'`)
@@ -102,6 +103,28 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const INSTANT = { quote: 'open,open', page: 'instant', partner: 'instant', v1: 'instant', theme: 'instant' }
 const PAUSED = { quote: 'on_request,on_request', page: 'on_request', partner: 'on_request', v1: 'on_request', theme: 'on_request' }
 
+/** A guest in a flat of this check's own today, and whether the menu there has the partner's cruise; an order for it, at its price */
+async function flat() {
+  const slug = `pb-check-flat-${s}`
+  const { id } = await one(`INSERT INTO product (id, organization_id, supplier_organization_id, slug, kind, name, price_basis, guest_price_pesewas, booking_mode, max_guests, status, rate_in_writing, terms_on_file, tested_on)
+    VALUES (gen_random_uuid(), $1, $1, $2, 'stay_night', 'Check flat', 'night', 10000, 'instant', 2, 'published', true, true, current_date) RETURNING id`, [deal.host, slug])
+  made.products.push(id)
+  await q(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{14:00}', 1, current_date)`, [deal.host, id])
+  const code = Array.from(randomUUID().replaceAll('-', '').slice(0, 12), c => 'ABCDEFGHJKLMNPQR'[parseInt(c, 16)]).join('')
+  await q(`INSERT INTO stay_unit (id, organization_id, product_id, label, code) VALUES (gen_random_uuid(), $1, $2, $3, $4)`, [deal.host, id, `P${s}`, code])
+  const b = (await admin('POST', '/api/bookings', { theme: 'romantic-weekend', date: today, nights: 2, guests: 2, stops: [slug], idempotencyKey: randomUUID(), contact: { name: 'Playbooks check guest', phone: '024 000 0000' }, acceptTerms: true })).json
+  made.stay = b?.code
+  // As paid: what an order needs of it is that it stands, and that they are in the flat
+  await q(`UPDATE booking SET status = 'paid' WHERE code = $1`, [b.code])
+  await q(`UPDATE booking_line SET status = 'accepted' WHERE booking_id = (SELECT id FROM booking WHERE code = $1)`, [b.code])
+  const call = async (method, path, body, pass) => { const x = await fetch(`${H}/api/in-stay/${code}${path}`, { method, headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(pass ? { 'x-stay-pass': pass } : {}) }, body: body && JSON.stringify(body) }); return { status: x.status, json: await x.json().catch(() => null) } }
+  const { pass } = (await call('POST', '/open', { booking: b.code, token: b.token })).json
+  return {
+    sells: async () => (await call('GET', '/menu', undefined, pass)).json?.items?.some(i => i.product === SLUGS[0]),
+    order: () => call('POST', '/orders', { items: [{ product: SLUGS[0], date: inDays(2), time: '10:00', people: 2 }], idempotencyKey: randomUUID(), expectedTotalPesewas: 40000, hold: true }, pass)
+  }
+}
+
 async function work() {
   await q(`DELETE FROM platform_setting WHERE ${MINE}`)
   for (const m of ['refund_share_60d', 'partner_answers', 'company_overdue', 'fixed_cost_share_quarter', 'cash_reserve', 'stop_rules']) await measured(m, [])
@@ -114,6 +137,14 @@ async function work() {
     await q(`INSERT INTO schedule_rule (id, organization_id, product_id, days_of_week, start_times, capacity_per_slot, valid_from) VALUES (gen_random_uuid(), $1, $2, '{0,1,2,3,4,5,6}', '{10:00}', 20, current_date)`, [deal.host, id])
   }
   await q(`UPDATE theme SET default_bundle = default_bundle || $1::jsonb WHERE slug = 'lake-day-out'`, [JSON.stringify([{ product: SLUGS[1], partner: 'dodi-world', label: 'Check bundled cruise', booking: 'instant' }])])
+
+  await q(`UPDATE product SET in_stay = 'also' WHERE id = $1`, [made.products[0]])
+  // …and one sold in the flats alone
+  const wine = (await one(`INSERT INTO product (id, organization_id, supplier_organization_id, partnership_id, slug, kind, name, price_basis, guest_price_pesewas, net_rate_pesewas, booking_mode, in_stay, status, rate_in_writing, terms_on_file, tested_on)
+    VALUES (gen_random_uuid(), $1, $2, $3, $4, 'add_on', 'Check wine', 'per_person', 5000, 4000, 'instant', 'only', 'published', true, true, current_date) RETURNING id`, [deal.host, deal.partner, deal.id, `pb-check-wine-${s}`])).id
+  made.products.push(wine)
+  const room = await flat()
+  check(await room.sells() === true, 'a guest in a flat has the cruise on the menu')
 
   console.log('== who may')
   const nobody = randomUUID()
@@ -146,7 +177,7 @@ async function work() {
   let run = await last('refunds-pause', P)
   check(run?.status === 'open' && run.level === 1 && run.title === `Pause ${deal.name}'s instant booking`, `a task: ${run?.title}`)
   check(run.crossed[0].value === 725 && run.crossed[0].limit === 500 && /got back 7\.3% .*The most is 5\.0%/.test(run.crossed[0].says) && run.crossed[0].says.includes(deal.name), `it says why: ${run.crossed[0].says}`)
-  check(/Check bundled cruise and Check cruise|Check cruise/.test(run.will) && /on request/.test(run.will), `and what doing it does: ${run.will}`)
+  check(/Check cruise.* sold on request/.test(run.will) && !/Check wine[^.]*on request/.test(run.will) && /Check cruise and Check wine come off the menu in the flats/.test(run.will), `and what doing it does: ${run.will}`)
   const [e] = await events('task', run)
   check((await events('task', run)).length === 1 && e?.facts?.measure === 'refund_share_60d' && e.facts.value === 725 && e.facts.limit === 500 && e.facts.rule === 'r5' && e.level === 'platform' && e.actor_kind === 'job', `traced with the measure's value (${JSON.stringify(e?.facts)}, by a ${e?.actor_kind})`)
   const nothing = await last('refunds-pause', `partner:${quiet.id}`)
@@ -182,6 +213,8 @@ async function work() {
   made.booking = r.json?.code
   const lines = await q('SELECT status, asked, booking_mode FROM booking_line WHERE booking_id = (SELECT id FROM booking WHERE code = $1)', [made.booking])
   check(r.status === 201 && lines.length === 2 && lines.every(l => l.status === 'requested' && l.asked && l.booking_mode === 'on_request'), `a booking made now asks the partner for both stops (${r.status}, ${lines.map(l => l.status)})`)
+  r = await room.order()
+  check(await room.sells() === false && r.status === 409, `in the flat it is off the menu, and an order for it is refused: ${said(r)}`)
   const [did] = await events('done', run)
   check(did?.actor_kind === 'user' && did.facts.value === 725, `traced, by the person (${did?.actor_kind})`)
 
@@ -189,6 +222,8 @@ async function work() {
   r = await ask(run, 'undo')
   now = await seen()
   check(r.status === 200 && same(now, INSTANT), `as it was: ${r.json?.result} (${JSON.stringify(now)})`)
+  r = await room.order()
+  check(await room.sells() === true && r.status === 200, `and on the menu in the flat again, where it can be ordered (${said(r)})`)
   check(same(await q('SELECT id, booking_mode, updated_at FROM product WHERE id = ANY($1) ORDER BY id', [made.products]), rows), 'and no product was ever changed')
   r = await ask(run, 'undo')
   check(r.status === 409, `once: ${said(r)}`)
@@ -408,13 +443,13 @@ finally {
   await q('DELETE FROM rule_run WHERE created_at >= $1 OR id IN (SELECT id FROM rule_run WHERE subject = ANY($2))', [startedAt, [`partner:${deal.partner}`, `company:${made.company}`]])
   await q('UPDATE partnership SET instant_paused_at = NULL WHERE id = $1', [deal.id])
   if (before.bundle) await q(`UPDATE theme SET default_bundle = $1 WHERE slug = 'lake-day-out'`, [JSON.stringify(before.bundle)])
-  if (made.booking) {
+  for (const code of [made.booking, made.stay].filter(Boolean)) {
     const b = '(SELECT id FROM booking WHERE code = $1)'
-    for (const t of ['hold', 'booking_line', 'booking_payer', 'booking_note']) await q(`DELETE FROM ${t} WHERE booking_id = ${b}`, [made.booking])
-    await q('DELETE FROM booking WHERE code = $1', [made.booking])
+    for (const t of ['hold', 'stay_order_item', 'stay_order', 'booking_line', 'booking_payer', 'booking_note']) await q(`DELETE FROM ${t} WHERE booking_id = ${b}`, [code])
+    await q('DELETE FROM booking WHERE code = $1', [code])
   }
   for (const id of made.products) {
-    for (const t of ['slot', 'schedule_rule']) await q(`DELETE FROM ${t} WHERE product_id = $1`, [id])
+    for (const t of ['stay_unit', 'slot', 'schedule_rule']) await q(`DELETE FROM ${t} WHERE product_id = $1`, [id])
     await q('DELETE FROM product WHERE id = $1', [id])
   }
   if (made.company) await q('DELETE FROM corporate_account WHERE id = $1', [made.company])

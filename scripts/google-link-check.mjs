@@ -30,6 +30,8 @@ const PLAIN = process.argv[2] ?? 'http://localhost:3000'
 const PORT = process.env.GOOGLE_CHECK_PORT ?? '3018'
 const H = `http://localhost:${PORT}`
 requireFreshBuild(PLAIN)
+// A server left on this port would answer in the new one's place (#1362)
+requireFreshBuild(H)
 const { NUXT_SUPER_ADMIN_EMAILS: adminEmails, NUXT_SUPER_ADMIN_INITIAL_PASSWORD: password, NUXT_DATABASE_URL: dbUrl } = process.env
 if (!adminEmails || !password || !dbUrl) {
   console.error('NUXT_SUPER_ADMIN_EMAILS, NUXT_SUPER_ADMIN_INITIAL_PASSWORD and NUXT_DATABASE_URL must be set')

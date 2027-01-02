@@ -144,6 +144,7 @@ async function request(db, e) {
     if (e.kind === 'photo') {
       body.set('kind', e.send.photo.kind)
       if (e.send.photo.takenBy) body.set('takenBy', e.send.photo.takenBy)
+    if (e.send.told) body.set('told', e.send.told === 'host' ? '2' : '1')
     }
     body.set('photo', kept.blob, 'photo.jpg')
   }

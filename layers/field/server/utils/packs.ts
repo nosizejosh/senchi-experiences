@@ -84,7 +84,7 @@ export async function takePackBack(me: ScoutMe, id: string): Promise<ProspectVie
   })
 }
 
-export interface PhotoInput { id: string, kind: FieldPhotoKind, takenBy: string | null }
+export interface PhotoInput { id: string, kind: FieldPhotoKind, takenBy: string | null, /** What its phone's notice said of a paper: that an AI may read it (1, D489), and that the host keeps a copy too (2, #1346) */ told: number }
 
 /** Room for one more, not sent yet, and not there already (true: it is, and nothing is left to do) */
 async function roomFor(tx: FieldTx, me: ScoutMe, id: string, photo: PhotoInput, rules: PackRules): Promise<boolean> {
@@ -109,6 +109,7 @@ export async function addFieldPhoto(me: ScoutMe, id: string, photo: PhotoInput, 
   const rules = await rulesNow(PACK_RULES)
   const db = getAdminDB()
   if (await db.transaction(tx => roomFor(tx, me, id, photo, rules))) return await oneProspect(me, id)
+  const isPaper = photo.kind === 'licence' || photo.kind === 'insurance'
   const drawn = await drawFieldPhoto(await read())
   // As the database writes them: the copy's place is made of all three
   const at = { organizationId: me.orgId, prospectId: id.toLowerCase(), id: photo.id.toLowerCase() }
@@ -117,7 +118,7 @@ export async function addFieldPhoto(me: ScoutMe, id: string, photo: PhotoInput, 
   await storeFieldPhoto(at, drawn)
   await db.transaction(async (tx) => {
     if (await roomFor(tx, me, id, photo, rules)) return
-    await tx.insert(fieldPhoto).values({ ...at, kind: photo.kind === 'gate' ? 'photo' : photo.kind, isGate: photo.kind === 'gate', takenBy })
+    await tx.insert(fieldPhoto).values({ ...at, kind: photo.kind === 'gate' ? 'photo' : photo.kind, isGate: photo.kind === 'gate', takenBy, deskMayRead: photo.told >= 1 && isPaper, hostMayKeep: photo.told >= 2 && isPaper })
     await trace({ action: 'prospect.photo_added', subject: { type: 'field_prospect', id }, userId: me.userId, facts: { kind: photo.kind } }, tx)
   })
   return await oneProspect(me, id)

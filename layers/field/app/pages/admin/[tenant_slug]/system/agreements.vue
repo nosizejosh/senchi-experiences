@@ -13,6 +13,7 @@ useHead({ title: 'Agreements' })
 const toast = useToast()
 const { data, error, refresh } = await useFetch<AgreementOffice>('/api/admin/agreements', { key: 'admin-agreements' })
 const when = (iso: string) => formatDate(new Date(iso), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })
+const day = (iso: string) => formatDate(new Date(`${iso}T00:00:00Z`), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 type Row = AgreementOffice['agreements'][number]
 const STATUS: Record<AgreementStatus, { label: string, color: 'warning' | 'neutral' | 'success' }> = { signed: { label: 'Waits for us', color: 'warning' }, open: { label: 'Waits for them', color: 'neutral' }, countersigned: { label: 'Signed by both', color: 'success' }, void: { label: 'Ended', color: 'neutral' } }
 const COPY: Record<NonNullable<Row['copy']>, string> = { sending: 'Their copy is on its way', sent: 'Their copy went by text', held: 'Their copy was held: messages are off here', failed: 'Their copy didn\'t go', not_sent: 'Their copy didn\'t go' }
@@ -146,6 +147,17 @@ async function savePhone() {
         </ul>
       </UCard>
 
+      <UCard v-if="data.copies.length">
+        <template #header>
+          <h2 class="font-semibold text-highlighted">Paper agreements with no copy</h2>
+          <p class="text-sm text-muted">Each has its day written down, and needs a photo or scan. What is on sale stays; while partners sign on a phone, nothing new of theirs goes on without it.</p>
+        </template>
+        <ul class="divide-y divide-default" aria-label="Paper agreements with no copy">
+          <li v-for="c in data.copies" :key="c.id" class="py-3 first:pt-0 last:pb-0"><ULink :to="`/admin/${c.hostSlug}/catalogue/partners/${c.id}`" class="break-words text-highlighted underline">{{ c.partner }}</ULink><span class="block text-sm text-muted">For {{ c.host }}, signed on {{ day(c.signedOn!) }}</span></li>
+        </ul>
+      </UCard>
+
+      <AdminRuleSettings group="paper-agreements" @saved="refresh" />
       <AdminRuleSettings group="agreements" @saved="refresh" />
     </template>
 

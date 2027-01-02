@@ -4,13 +4,13 @@ import { describe, expect, it } from 'vitest'
 import { numbered, TEMPLATE_NAMES, template, templateDefinition, templateForMeta, templatePreview, WHATSAPP_TEMPLATES } from '../../../layers/messaging/shared/utils/templates'
 import { bookingSuffix, guestNotice, meetWords, receiptWhatsApp, weatherWhatsApp, type GuestNotice } from '../../../layers/messaging/shared/utils/guestMessages'
 import { askReason, askTemplate, changedWords, changeTemplate, confirmNo, moveTemplate, partnerNotice, readTap, readWeatherTap, tapPayload } from '../../../layers/messaging/shared/utils/partnerMessages'
-import { canReply, readNotices, stopWord, wantsPerson } from '../../../layers/messaging/shared/utils/webhookNotice'
+import { CHAT_KEEP_DAYS, canReply, readIdPairs, readNotices, stopWord, wantsPerson } from '../../../layers/messaging/shared/utils/webhookNotice'
 import { inDaylight, morningDue, reminderDue } from '../../../layers/messaging/shared/utils/noticeTimes'
 import { siteBrand } from '../../../layers/themes/shared/utils/siteBrand'
 import { gsmText } from '../../../server/utils/sms'
 import { whatsappBody } from '../../../server/utils/whatsapp'
 import { attentionPhones } from '../../../server/utils/attentionPhones'
-import { agreedToTexts, openingMessage } from '../../../layers/messaging/shared/utils/openingMessage'
+import { agreedToTexts, guideOpeningMessage, openingMessage } from '../../../layers/messaging/shared/utils/openingMessage'
 import { interestConsentSentence } from '../../../layers/themes/shared/utils/wording'
 import { keepCode, settleCode } from '../../../server/utils/codeCover'
 import type { ReceiptInput } from '../../../layers/booking/shared/utils/receipt'
@@ -135,6 +135,12 @@ describe('guests\' messages', () => {
     for (const kind of ['booking_received', 'booking_cancelled', 'balance_due'] as const) expect(last(kind, 'lake-day-out'), kind).toBe('Site')
     const opens = (slug: string) => openingMessage({ occasion: 'A day', slug, base: 'https://site.test', brand }).text.split('\n').at(-1)
     expect([opens('lake-day-out'), opens('funeral-weekend')]).toEqual(['Site: Have fun', 'Site: Be there'])
+  })
+  it('a place on the guide opening says so in the occasion\'s approved words, and opens what they book (#1128, D516)', () => {
+    const m = guideOpeningMessage({ place: 'Night fishing', product: 'volta-night-fishing', base: 'https://site.test', brand: { name: 'Site', short: 'Site', tagline: 'Have fun' } })
+    expect(m.template).toMatchObject({ name: 'occasion_open', link: 'experiences/volta-night-fishing' })
+    expect(m.sms).toBe('Site: you asked us to tell you. Night fishing is open to book: https://site.test/experiences/volta-night-fishing')
+    expect(m.text).toContain('This is the only message we\'ll send you about it.')
   })
   it('How was it? asks for stars on the booking\'s own page or a reply, by WhatsApp alone (#773, D372)', () => {
     const m = guestNotice(n({ kind: 'review_request' }))
@@ -287,6 +293,20 @@ describe('Meta\'s notices', () => {
     expect((out[2] as { cardPhone: string }).cardPhone.replace(/\D/g, '')).toBe('233240000616')
     expect((out[3] as { pin?: unknown }).pin ?? null).toBeNull()
     expect(JSON.stringify(out)).not.toMatch(/Esi|House 12/)
+  })
+  it('keeps a chat as long as the privacy notice says (#1392)', () => {
+    const notice = readFileSync('app/pages/privacy.vue', 'utf8')
+    expect(CHAT_KEEP_DAYS).toBeGreaterThan(0)
+    expect(notice).toContain(`for ${CHAT_KEEP_DAYS} days after your last message; then we delete it`)
+  })
+  it('joins a number to Meta\'s id wherever a notice carries both (#1350)', () => {
+    const delivered = wrap({ contacts: [{ wa_id: '233240000099', user_id: 'GH.111111' }], statuses: [{ id: 'w', status: 'delivered' }] })
+    const written = wrap({ messages: [{ id: 'a', from: '233240000098', from_user_id: 'GH.222222', type: 'text', text: { body: 'STOP' } }] })
+    expect(readIdPairs(delivered, '123')).toEqual([{ number: '+233240000099', userId: 'GH.111111' }])
+    expect(readIdPairs(written, '123')).toEqual([{ number: '+233240000098', userId: 'GH.222222' }])
+    expect(readNotices(written, '123')[0]).toMatchObject({ from: '+233240000098', userId: 'GH.222222' })
+    // A hidden number, another number's notice and an id that isn't Meta's shape join nothing
+    for (const none of [wrap({ contacts: [{ user_id: 'GH.111111' }], messages: [{ id: 'b', from_user_id: 'GH.111111', type: 'text' }] }), wrap({ contacts: [{ wa_id: '233240000099', user_id: 'GH.111111' }] }, '999'), wrap({ contacts: [{ wa_id: '233240000099', user_id: 'someone' }] }), null]) expect(readIdPairs(none, '123')).toEqual([])
   })
   it('ignores another number\'s notices and anything malformed', () => {
     expect(readNotices(wrap({ messages: [{ id: 'a', from: '233240000099', type: 'text', text: { body: 'hi' } }] }, '999'), '123')).toEqual([])

@@ -22,8 +22,9 @@ if (r.refused) return waitingForAPerson(r.task)
 return r.reply
 ```
 
-- **Scrub first.** Whatever a person typed goes through `scrubContact()` before `history` (D239). The gateway can't tell a name from a word.
+- **Scrub first.** Whatever a person typed goes through `scrubContact()` before `history` (D239). What a guest types to the concierge goes through `scrubGuest()` (`server/lib/guestWords.ts`), which takes out names as well (#1201, D523). Never use it on a page, a listing or a colleague's note, which keep theirs. The gateway itself can't tell a name from a word.
 - **A refusal is an answer** (`refused`, a code from `AI_REFUSALS`, and the task left). A provider that fails throws `TurnError`, after it is counted, traced and left as a task.
+- **`otherwise: true`** when your feature has its own way on, so a refusal or a failure leaves nobody a task (#1361).
 - **`limits`** only for the guests' desk and Help. A staff desk's come from System → AI desks.
 
 ## Someone else's words (#1116, D437)
@@ -51,10 +52,39 @@ const r = await askDesk({
 
 The gateway can't tell that text in `history` came from a page. The fresh review looks for it.
 
+## A photo (#1264, D488)
+
+A photo goes in `outside` too, and only there:
+
+```ts
+import { photoToShow } from '../../../concierge/server/utils/deskCall'
+
+const photo = photoToShow(bytes)            // null when the bytes aren't a JPEG, PNG or WebP
+const r = await askDesk({
+  desk: 'supply',                           // the one desk that may be shown any: `photos` in AI_DESKS
+  prompt: 'supply.paper',
+  context,
+  history: [{ role: 'user', text: 'Write the four lines for this paper.' }],
+  outside: [{ what: 'a paper a scout photographed, added as a licence', photo }],
+  tools: [],                                // or staffReadingTools('supply')
+  exec
+})
+```
+
+- **Give it a photo we drew ourselves** (`layers/files`): one straight from a phone can hold where it was taken.
+- Nothing can be scrubbed out of it, so the desk's instructions say what may be written down, and your code keeps only what it knows how to read.
+- It goes between marks of its own, before the words, and `outside-photo.v1.ts` is added after `outside-content.v1.ts`.
+- **Refused before the model is asked:** `no_photos` (not that desk), `photos_off`, `photo_limits` (more, or larger, than System → AI desks allows), `not_a_photo`, `photo_in_question`. R34 counts the first and the last: the rest are settings and bad files, not a desk reaching past its list (#1330).
+- `messages` comes back without it. On a call that follows, pass it again.
+- `deskSees(desk)` says why it can't be shown one now, for a page that offers it.
+- Its tokens are in the provider's own count, so they are under the desk's cap like the rest.
+
+**Another provider:** its adapter turns `shown` into its own form with `turnParts()`, which refuses by name a type the provider doesn't take. `tests/ai/photos.test.ts` fails a provider with no line there.
+
 ## What happens, in order
 
-1. `deskProblem()`: the instructions are the desk's own, every tool is on its list, none is level 3, and none does more than read when the call carries outside content.
-2. `deskState()`: switched on, a key, its tests passed with this model, under the cap. The month is read fresh every time; settings are at most 15 seconds old.
+1. `deskProblem()`: the instructions are the desk's own, every tool is on its list, none is level 3, none does more than read when the call carries outside content, and a photo is outside the question, for a desk that may look at one.
+2. `deskState()`: switched on, a key, its tests passed with this model, under the cap. The month is read fresh every time; settings are at most 15 seconds old. Then `photoProblem()`, when there is a photo.
 3. `runDeskWork()` (`deskCall.ts`): the turn loop (`runTurn()`). A tool the model asks for that this call didn't give it never runs: the model is told there is no such tool, and it is traced.
 4. The cost is added to `ai_desk_spend` at System → Concierge's prices, with one email at the alert percent and one at the cap.
 5. `trace()`: `ai.answered`, `ai.refused` or `ai.failed`, about the desk (`ai_desk`), with `prompt`, `promptVersion`, `model`, `calls`, `reason`, `tool`. A task left for a person is `ai.task_left` once, and `ai.task_done` when someone has seen to it, by its id (`item`). A tool's name is kept only when it is one of ours: a model can write a person's.
@@ -68,7 +98,7 @@ Calls at the same moment can each pass the cap check before either is counted, a
 | File | What it does |
 | --- | --- |
 | `layers/concierge/shared/utils/aiDesks.ts` | The registry: `AI_TOOLS` (what each touches: `reads`, `own`, `writes`), `AI_DESKS` (its words, its tools with their levels, whether it runs itself), `AI_REFUSALS`, `aiCallProblem()` |
-| `layers/concierge/shared/utils/aiDeskRules.ts` | `rules.ai-desk-<desk>`: switch, cap, alert percent, model calls, tokens, seconds. `AI_DESK_CAPS`: a desk that starts with another cap (Sales, D471) |
+| `layers/concierge/shared/utils/aiDeskRules.ts` | `rules.ai-desk-<desk>`: switch, cap, alert percent, model calls, tokens, seconds, and photos where the desk may look at any. `AI_DESK_CAPS`: a desk that starts with another cap (Sales, D471) |
 | `layers/concierge/server/prompts/` | One file a version; `index.ts` names the ones in force |
 | `layers/concierge/server/utils/aiGateway.ts` | `askDesk()`, `deskState()`, `deskMonth()`, `deskRunsItself()` |
 | `layers/concierge/server/utils/deskCall.ts` | The part with no database: what the test sets run |
@@ -83,7 +113,9 @@ Calls at the same moment can each pass the cap check before either is counted, a
 ## The desks at work
 
 - **Sales** (#1096): `sales.read`, `sales.write` and `sales.quote`, on a lead's page, none with a tool. [81](81-sales-desk.md). Its Try it still uses `sales.desk`.
-- **Growth** (#1101): `growth.photo` and `growth.kit`, on System → Content queue, with its reading tools. [94](94-content-queue.md). Its Try it still uses `growth.desk`.
+- **Growth** (#1101): `growth.photo` and `growth.kit`, on System → Content queue, with its reading tools. [94](94-content-queue.md). `growth.reply` drafts the answer to what a guest wrote, with no tool (#1361, D541). [87](87-review-replies.md#the-desks-draft-1361). Its Try it still uses `growth.desk`.
+
+- **Supply:** `supply.listing` drafts a listing from a partner's words (#1104, D457), and `supply.paper` reads what a paper is and its last day off its photo (D489), both with no tool. [78](78-verify-and-test.md). `supply.reports` sorts the week's field reports, with no tool and never a guest's or a safety report (#1328, D540). [88](88-field-reports.md#the-week-in-groups-1328).
 
 ## Desks that run themselves
 
@@ -118,6 +150,8 @@ All desks on Claude Haiku 5.5 cost under US$0.20.
 
 A run counts for one desk, one model, and the exact instructions, tools and levels (`deskFingerprint()`). `deskSwitchProblem()` refuses to switch a staff desk on without one, and `askDesk()` refuses it with `not_tested`. A stand-in model (localhost, never production) needs none.
 
+**A case with a photo** (`photo`, in `tests/ai/photos/<desk>/`): draw it in `tests/ai/photos/draw.mjs`, with nothing real in it. The stand-in answers well only when that very photo reached it, and another picture asks for a new run. `photoIs` is what the site calls it; `needs` holds a rule only its feature's instructions have.
+
 **A new case** goes at the end of its set. If it leans on a rule no other case does, add the rule to `Rule` and `TOLD`. When a real answer was wrong, that is the case to add.
 
 ## To change something
@@ -130,6 +164,6 @@ A run counts for one desk, one model, and the exact instructions, tools and leve
 
 ## Checks
 
-- `tests/ai/one-door.test.ts`, `prompt-versions.test.ts`, `desks.test.ts`, `sets.test.ts`, `proof.test.ts`.
+- `tests/ai/one-door.test.ts`, `prompt-versions.test.ts`, `desks.test.ts`, `photos.test.ts`, `ask-photo.test.ts`, `sets.test.ts`, `proof.test.ts`.
 - `scripts/ai-desks-check.mjs` (smoke, browser group): the real server with a stand-in model: off, over the cap and a tool that isn't its own are each refused, traced and left for a person; the price is the engine's; no number or email reaches the model; nothing said is in the log; a guest's message takes the same door.
 - `scripts/concierge-check.mjs` and `ask-help-check.mjs`, unchanged, prove the two desks that were there before.

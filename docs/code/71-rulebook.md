@@ -66,7 +66,7 @@ Limits as the plan has them, with what each may be set to; System → Rules has 
 | R21 | Work for every partner | `bookings_per_partner` | A month, at least: 2 (1 to 50) | Every month | 1 | Measured |
 | R22 | What it costs to try one | `cost_per_tested_experience` | Each, at most: GH₵400 (GH₵50 to GH₵10,000); Packs right first time, at least: 90% (10% to 100%) | Every month | 1 | Measured |
 | R23 | Something to do in every open area | `atlas_coverage` | Found, at least: 3 (1 to 50); Bookable, at least: 1 (1 to 50) | Every week | 2 | Measured |
-| R24 | Tips get an answer | `tip_verdict_days` | At most: 7 days (1 day to 60 days) | Every day | 2 | Measured |
+| R24 | Tips get an answer | `tip_verdict_days` | At most: 7 days (1 day to 60 days) | Every day | 2 | Partly built |
 | R25 | Tips worth paying for | `tip_bad_share` | Wrong or made up, at most: 15% (1% to 100%); Rewards for one spotter a month, at most: Not set (Not set to GH₵20,000) | Each time, when a tip is judged | 2 | Built |
 | R26 | Every stop confirmed the day before | `stops_confirmed_by` | All confirmed by: 18:00 (12:00 to 22:00); Call the owner at: 20:00 (12:00 to 23:00) | Every day, at the time to confirm by | 2 | Partly built |
 | R27 | Drivers' details on the morning | `driver_details_by` | With the guest by: 08:00 (05:00 to 12:00); Checked at: 07:30 (05:00 to 12:00); For a start before then, checked the evening before at: 18:00 (12:00 to 22:00); …and whoever is on duty called at: 20:00 (12:00 to 23:00) | Every day, at the time set | 2 | Partly built |
@@ -85,7 +85,7 @@ Limits as the plan has them, with what each may be set to; System → Rules has 
 
 ## The measures (D431)
 
-One function for each measure in `layers/rules/server/measures/work.ts`, listed in `MEASURES`. Each answers for a day with its parts, and its comment says exactly what it counts. The jobs keep the answers in `rule_measure`: one row for each organisation, measure, day and part.
+One function for each measure in `layers/rules/server/measures/work.ts`, listed in `MEASURES`. One is only watched, with no rule and no limit: `guide_interest`, how many people asked the guide to tell them (D516). Each answers for a day with its parts, and its comment says exactly what it counts. The jobs keep the answers in `rule_measure`: one row for each organisation, measure, day and part.
 
 | What | How |
 | --- | --- |
@@ -108,7 +108,7 @@ One function for each measure in `layers/rules/server/measures/work.ts`, listed 
 - **To read it:** `GET /api/admin/measures` (the latest of each), `GET /api/admin/measures/:measure?from&to&host` (its days). `POST /api/admin/measures {from, to}` asks the night's job to work days out again (202), for a correction older than the night looks back. Sys-admins only; RLS is on with no policy.
 - **Short names stay out of `shared/utils`.** `sums.ts` and `measures/` are imported by path, since Nuxt would give `share` and `is` to every file.
 
-**What some of them don't see.** R19 counts only products on sale (#1223), so taking one off sale clears it from the next morning. A rating left out later doesn't change a day already answered. R11 knows a guest by phone, else by email, so one who used each once is two people. R12 counts only plans whose people are still kept (60 days after the trip by default), so it is really the last two months. Its part `people` is of those who had never planned a trip, the share who did once theirs was paid (#1100, D494), watched with no limit. R14's time to send is to the latest quote sent, unless the quote is linked to a lead (D440). **Partners' money counts once a stop is on a payout,** the Monday after, as in Reports: R1's newest days look better than they are, so test R1 on `once_listed`, which takes off the stops still to be listed. R16, R20 and R4's margin have the same lag. R36 counts a night Booking.com doesn't explain as its booking. Until a host is paid from the payout list (D328), all of its own stays' money is in Kept, as in Reports, so R1 reads high for as long as that is so.
+**What some of them don't see.** R19 counts only products on sale (#1223), so taking one off sale clears it from the next morning. A rating left out later doesn't change a day already answered. R11 knows a guest by phone, else by email, so one who used each once is two people. R12 counts only plans whose people are still kept (60 days after the trip by default), so it is really the last two months. Its part `people` is of those who had never planned a trip, the share who did once theirs was paid (#1100, D494), watched with no limit. R14's time to send is to the latest quote sent, unless the quote is linked to a lead (D440). **Partners' money counts once a stop is on a payout,** the Monday after, as in Reports: R1's newest days look better than they are, so test R1 on `once_listed`, which takes off the stops still to be listed. R16, R20 and R4's margin have the same lag. R36 counts a night Booking.com doesn't explain as its booking. Until a host is paid from the payout list (D328), all of its own stays' money is in Kept, as in Reports, so R1 reads high for as long as that is so. R34 counts only what a desk tried past its own list, a photo it may not be shown or one put in the question among them (#1330): not a desk, or its photos, switched off or over a limit, and not a bad file.
 
 ## Costs, cash and ad spend (D432)
 

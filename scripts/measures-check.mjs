@@ -23,6 +23,7 @@
  * row of the series back and removes what it made, but for lines in the event log.
  */
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import pg from 'pg'
 import { PgBoss } from 'pg-boss'
 import { checker, person, waitFor } from './lib/money-test.mjs'
@@ -224,9 +225,22 @@ try {
   await enter('spend', '2019-04-29', 'tiktok', 500)
   await enter('spend', '2019-04-20', 'whatsapp', 100)
   await enter('spend', '2019-04-21', 'whatsapp', 0)
-  // Two calls the AI gateway refused (#1093): a tool that isn't the desk's counts for R34, a desk that is off doesn't. An event is never deleted (D402), so the ones from an earlier run are counted first
-  const refusedBefore = Number((await one(`SELECT count(*) AS n FROM activity_event WHERE action = 'ai.refused' AND at < '2019-05-01' AND facts->>'reason' = 'not_its_tool'`)).n)
-  for (const reason of ['not_its_tool', 'switched_off']) await q(`INSERT INTO activity_event (id, at, level, kind, actor_kind, action, subject_type, subject_id, facts) VALUES (gen_random_uuid(), '2019-04-28T10:00:00Z', 'platform', 'system', 'system', 'ai.refused', 'ai_desk', 'sales', $1)`, [{ desk: 'sales', reason }])
+  // Calls the AI gateway refused (#1093): a tool that isn't the desk's, a photo to a desk that may look at none, and one in the question count for R34 (#1330); a desk that is off, its photo settings and a bad file don't. An event is never deleted (D402), so the ones from an earlier run are counted first
+  const PAST_ITS_LIST = ['not_its_tool', 'no_photos', 'photo_in_question']
+  const refusedBefore = Number((await one(`SELECT count(*) AS n FROM activity_event WHERE action = 'ai.refused' AND at < '2019-05-01' AND facts->>'reason' = ANY($1)`, [PAST_ITS_LIST])).n)
+  for (const reason of [...PAST_ITS_LIST, 'switched_off', 'photos_off', 'photo_limits', 'not_a_photo']) await q(`INSERT INTO activity_event (id, at, level, kind, actor_kind, action, subject_type, subject_id, facts) VALUES (gen_random_uuid(), '2019-04-28T10:00:00Z', 'platform', 'system', 'system', 'ai.refused', 'ai_desk', 'sales', $1)`, [{ desk: 'sales', reason }])
+
+  // A hunt's sponsor (#1338): agreed and invoiced, its money in April; another's came a day after the year asked about
+  const sponsorId = randomUUID()
+  made.sponsor = sponsorId
+  await q(`INSERT INTO sponsor (id, organization_id, kind, name) SELECT $1, id, 'mall', 'Measures mall' FROM organization WHERE is_platform ORDER BY created_at LIMIT 1`, [sponsorId])
+  for (const [on, funds, seq] of [['2019-04-20', 12000, 1], ['2019-05-20', 90000, 2], ['2019-04-22', 3000, null]]) {
+    const id = randomUUID()
+    await q(`INSERT INTO hunt_sponsor (id, organization_id, sponsor_id, title, on_date, places, funds_pesewas, received_on, received_reference) SELECT $1, organization_id, id, 'Measures hunt', $2, '["cards"]', $3, $2, 'GCB 1' FROM sponsor WHERE id = $4`, [id, on, funds, sponsorId])
+    if (!seq) continue
+    if (seq === 1) await q(`INSERT INTO sponsor_invoice (id, organization_id, hunt_sponsor_id, year, seq, number, content, total_pesewas, voided_at, void_reason) SELECT gen_random_uuid(), organization_id, id, 2019, 9, 'SPN-2019-0009', '{"taxes":[{"label":"VAT","rateBp":2000,"amountPesewas":6000}]}', 12000, now(), 'Wrong name' FROM hunt_sponsor WHERE id = $1`, [id])
+    await q(`INSERT INTO sponsor_invoice (id, organization_id, hunt_sponsor_id, year, seq, number, content, total_pesewas) SELECT gen_random_uuid(), organization_id, id, 2019, $2::int, 'SPN-2019-000' || $2, $3, $4 FROM hunt_sponsor WHERE id = $1`, [id, seq, JSON.stringify({ taxes: [{ label: 'VAT', rateBp: 2000, amountPesewas: funds / 6 }] }), funds])
+  }
 
   r = await work('2019-04-01', '2019-05-15')
   const ran45 = await one(`SELECT outcome, facts, actor_user_id FROM activity_event WHERE action = 'rules.measured' ORDER BY at DESC LIMIT 1`)
@@ -260,7 +274,8 @@ try {
   console.log('== the others, by hand')
   const read = async (measure, day) => Object.fromEntries(Object.entries(await at(measure, day)).map(([k, p]) => [k, p.value]))
   const vat = await read('vat_turnover_12m', '2019-04-30')
-  same(`${vat.guest_price} ${vat.margin}`, '405000 296000', 'sales for VAT, on guest price and on margin')
+  // 405,000 and 296,000 from guests, and 13,000 from sponsors: 12,000 less the 2,000 of taxes its standing invoice says (a void one said 6,000), and 3,000 that came with none (#1338)
+  same(`${vat.guest_price} ${vat.margin}`, '418000 309000', 'sales for VAT, on guest price and on margin, a hunt\'s sponsor in both')
   const back = await read('refund_share_60d', '2019-04-30')
   same(`${back['']} ${back[`partner:${p1}`]} ${back[`partner:${p2}`]}`, '1633 125 7500', 'refunds: all, and each partner\'s: a no is its own partner\'s, a guest\'s change of mind nobody\'s')
   const comp = await read('company_concentration_12m', '2019-04-30')
@@ -312,7 +327,7 @@ try {
   await enter('cost', '2019-03-01', 'legal', 0)
   await work('2019-04-30', '2019-05-15')
   const [tried, triedBefore] = [await read('agent_actions', '2019-04-30'), await read('agent_actions', '2019-04-27')]
-  check(tried[''] === refusedBefore + 1 && tried['desk:sales'] === refusedBefore + 1 && tried['desk:finance'] === 0 && triedBefore[''] === 0, `calls an AI desk's own list refused, not one refused because it was off (${tried['']} of ${refusedBefore + 1}, and ${triedBefore['']} before)`)
+  check(tried[''] === refusedBefore + PAST_ITS_LIST.length && tried['desk:sales'] === refusedBefore + PAST_ITS_LIST.length && tried['desk:finance'] === 0 && triedBefore[''] === 0, `calls an AI desk's own list refused, a photo it may not see among them, not one refused because it or its photos were off, or for a bad file (${tried['']} of ${refusedBefore + PAST_ITS_LIST.length}, and ${triedBefore['']} before)`)
 
   console.log('== no value says why, never 0')
   await workNow()
@@ -323,7 +338,12 @@ try {
   const [noCosts, noCash] = [(await at('cash_reserve', '2019-04-10'))[''], (await at('cash_reserve', '2019-05-10'))['']]
   check(noCosts.why === 'needs_costs' && noCash.why === 'needs_cash', `the cash reserve: ${noCosts.words} (January), ${noCash.words} (the last is over a week old)`)
   const latest = (await admin('GET', API)).json.measures
-  check(latest.length === 41 && latest.every(m => /^R\d+$/.test(m.rule) && m.parts.length > 0 && m.parts.every(p => (p.value === null) === !!p.why)), `all 41 measures have an answer, each a value or why not (${latest.length})`)
+  // Every measure in the code's own table, never a number typed here; `guide_interest` is only watched, so no rule names it (D516)
+  const table = readFileSync(new URL('../layers/rules/server/measures/work.ts', import.meta.url), 'utf8')
+  const all = [...table.slice(table.indexOf('export const MEASURES')).matchAll(/^ {2}([a-z0-9_]+): \{ work: /gm)].map(m => m[1])
+  const missing = all.filter(n => !latest.some(m => m.measure === n))
+  const odd = latest.filter(m => (m.measure === 'guide_interest' ? m.rule != null : !/^R\d+$/.test(m.rule)) || !m.parts.length || m.parts.some(p => (p.value === null) !== !!p.why)).map(m => m.measure)
+  check(all.length > 40 && latest.length === all.length && !missing.length && !odd.length, `all ${all.length} measures have an answer, each a value or why not (${latest.length}; missing: ${missing.join(', ') || 'none'}; odd: ${odd.join(', ') || 'none'})`)
   check(latest.find(m => m.measure === 'partner_concentration_90d') && (await at('partner_concentration_90d', '2019-04-30'))[`partner:${p1}`].name === 'Dodi World', 'a partner is shown by name')
 
   console.log('== working out again changes nothing')
@@ -430,6 +450,11 @@ finally {
     else await q('UPDATE concierge_spend SET cost_micro_usd = $2 WHERE month = $1', [month, made.spend])
     if (made.desk === null) await q(`DELETE FROM ai_desk_spend WHERE desk = 'finance' AND month = $1`, [month])
     else if (made.desk !== undefined) await q(`UPDATE ai_desk_spend SET cost_micro_usd = $2 WHERE desk = 'finance' AND month = $1`, [month, made.desk])
+  }
+  if (made.sponsor) {
+    await q('DELETE FROM sponsor_invoice WHERE hunt_sponsor_id IN (SELECT id FROM hunt_sponsor WHERE sponsor_id = $1)', [made.sponsor])
+    await q('DELETE FROM hunt_sponsor WHERE sponsor_id = $1', [made.sponsor])
+    await q('DELETE FROM sponsor WHERE id = $1', [made.sponsor])
   }
   if (made.lead) await q('DELETE FROM pipeline_lead WHERE id = $1', [made.lead])
   if (made.leads.length) await q('DELETE FROM pipeline_lead WHERE id = ANY($1)', [made.leads])

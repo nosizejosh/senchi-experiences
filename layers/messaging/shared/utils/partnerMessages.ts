@@ -4,7 +4,8 @@
  * the booking code: never the guest's name or number (D169).
  */
 import { cedis, ghs } from '../../../booking/shared/utils/receipt'
-import { PARTNER_REASONS, SURPRISE_PARTNER_NOTE, answerBy, isPartnerReason, shortDay, unitsText, type PartnerReason } from '../../../booking/shared/utils/partnerPortal'
+import { PARTNER_REASONS, SURPRISE_PARTNER_NOTE, answerBy, isPartnerReason, unitsText, type PartnerReason } from '../../../booking/shared/utils/partnerPortal'
+import { shortDay } from '../../../booking/shared/utils/shortDay'
 import type { WhatsAppReply, WhatsAppTemplate } from '../../../../server/utils/whatsapp'
 import { template } from './templates'
 import type { BrandNames } from '../../../themes/shared/utils/siteBrand'

@@ -7,7 +7,8 @@ import { requireOrgAccess } from '~~/server/utils/orgKinds'
 import { trace } from '../../../activity/server/utils/trace'
 import { receiptSettings } from '../../shared/utils/receipt'
 import { openShares } from './splitCheckout'
-import { answerBy, askNotice, partnerTripState, shortDay, toPartnerPesewas, type PartnerReason, type PartnerTripState } from '../../shared/utils/partnerPortal'
+import { answerBy, askNotice, partnerTripState, toPartnerPesewas, type PartnerReason, type PartnerTripState } from '../../shared/utils/partnerPortal'
+import { shortDay } from '../../shared/utils/shortDay'
 import { sendToPhone } from '~~/server/utils/messageLog'
 import { askTemplate } from '../../../messaging/shared/utils/partnerMessages'
 import { answerLine } from './partnerAnswers'
@@ -216,7 +217,7 @@ export async function partnerMoney(partnerId: string) {
  * The partner's own affiliate side (#610, D228): payouts to an affiliate that
  * is this organisation, apart from its partner payouts, the earnings not yet
  * on a payout, and the months with a statement per host (the host's
- * affiliate statement, `affiliateStatement()`). Null when it isn't one.
+ * affiliate statement, `affiliateStatement()`), tips' rewards with them (#1374). Null when it isn't one.
  * Earnings marked paid by hand in System (this month's, D228) are on no
  * payout: they come as they were paid, one row per payment (#648).
  */
@@ -236,7 +237,9 @@ async function affiliateMoney(partnerId: string) {
     reference: payout.reference,
     paidAt: payout.paidAt,
     createdAt: payout.createdAt,
-    stops: sql<number>`(select count(*)::int from affiliate_earning e where e.payout_id = ${payout.id})`
+    stops: sql<number>`(select count(*)::int from affiliate_earning e where e.payout_id = ${payout.id})`,
+    /** Rewards for tips on it (#1374) */
+    tips: sql<number>`(select count(*)::int from tip_reward r where r.payout_id = ${payout.id})`
   }).from(payout).innerJoin(organization, eq(organization.id, payout.organizationId))
     .where(inArray(payout.affiliateId, ids)).orderBy(desc(payout.createdAt)).limit(60)
   const waiting = (await db.execute(sql`
@@ -250,9 +253,12 @@ async function affiliateMoney(partnerId: string) {
     group by e.reference, e.paid_at order by e.paid_at desc nulls last limit 60
   `)).rows as Array<{ paid_at: Date | string | null, reference: string | null, bookings: number, amount: number, withheld: number, host: string }>
   const months = (await db.execute(sql`
-    select distinct b.organization_id as host_id, o.name as host, e.affiliate_id, to_char(e.on_date, 'YYYY-MM') as month
+    select b.organization_id as host_id, o.name as host, e.affiliate_id, to_char(e.on_date, 'YYYY-MM') as month
     from affiliate_earning e join booking b on b.id = e.booking_id join organization o on o.id = b.organization_id
     where e.affiliate_id in (select id from affiliate where partner_organization_id = ${partnerId}::uuid)
+    union select p.organization_id, o.name, p.affiliate_id, to_char(r.given_on, 'YYYY-MM')
+    from tip_reward r join payout p on p.id = r.payout_id join organization o on o.id = p.organization_id
+    where p.affiliate_id in (select id from affiliate where partner_organization_id = ${partnerId}::uuid)
     order by month desc, host limit 60
   `)).rows as Array<{ host_id: string, host: string, affiliate_id: string, month: string }>
   return {

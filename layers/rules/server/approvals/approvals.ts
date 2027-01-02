@@ -282,7 +282,7 @@ export async function lookAtApprovals() {
   if (news.length) {
     const waiting = news.filter(a => a.status === 'waiting').length
     const title = waiting ? `${waiting} ${waiting === 1 ? 'thing waits' : 'things wait'} for a yes` : 'Something in the approvals needs a look'
-    const words = (rows: Approval[]) => rows.map(a => `${a.title}\n${a.why.join('\n')}\n${a.status === 'waiting' ? `${a.will}\nIt runs out ${a.expiresAt.toISOString().slice(0, 16).replace('T', ' ')} (Ghana time).` : a.result}`).join('\n\n')
+    const words = (rows: Approval[]) => rows.map(a => `${a.title}\n${a.why.join('\n')}\n${a.status === 'waiting' ? `${kindOf(a.kind).mail ?? a.will}\nIt runs out ${a.expiresAt.toISOString().slice(0, 16).replace('T', ' ')} (Ghana time).` : a.result}`).join('\n\n')
     // The rule's owner hears of what their rule asks for, as at levels 1 and 2 (D449)
     const owners = new Map<string, Approval[]>()
     for (const r of await db.select({ id: ruleRun.id, rule: ruleRun.ruleId }).from(ruleRun).where(inArray(ruleRun.id, news.flatMap(a => a.runId ?? [])))) {

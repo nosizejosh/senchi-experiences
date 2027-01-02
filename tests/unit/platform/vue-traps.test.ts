@@ -100,6 +100,7 @@ const WHOLE: Record<string, [number, string]> = {
   'layers/booking/app/pages/admin/[tenant_slug]/system/gift-cards.vue': [11, 'months, days, weeks and how many times'],
   'layers/booking/app/pages/admin/[tenant_slug]/system/split-payment.vue': [1, 'hours and minutes; the smallest share has its own box'],
   'layers/catalogue/app/components/PartnerAnswerHours.vue': [1, 'hours'],
+  'layers/catalogue/app/pages/admin/[tenant_slug]/cars/[id].vue': [3, 'seats, bags and children\'s seats'],
   'layers/catalogue/app/pages/admin/[tenant_slug]/catalogue/partners/[id].vue': [2, 'days'],
   'layers/catalogue/app/pages/admin/[tenant_slug]/catalogue/products/[id].vue': [17, 'nights, days, hours, minutes, km/h, guests, places, bags and seats'],
   'layers/catalogue/app/pages/admin/[tenant_slug]/partner/experiences/[id].vue': [4, 'hours, guests, places'],

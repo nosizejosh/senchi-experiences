@@ -164,6 +164,8 @@ export const interestSignup = pgTable('interest_signup', {
   /** The exact sentence they ticked, and the privacy notice's version (#439, D133); null before #439 */
   consentWording: text('consent_wording'),
   consentVersion: text('consent_version'),
+  /** When it reached us, by our own clock; `consent_at` is the phone's (D150). Null before #1331 */
+  receivedAt: timestamp('received_at', { withTimezone: true }),
   source: text('source'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   /** The person asked to be forgotten (#47, #348, D125): name, phone and email were cleared; the count by theme stays */
@@ -177,6 +179,8 @@ export const interestSignup = pgTable('interest_signup', {
  * e.g. `stay_suggest.weights` (the points the stay suggestions give).
  * Platform-wide; only sys-admins change it, through /api/admin routes that
  * audit every change. RLS on with no policies, like interest_signup.
+ * One kind of row isn't a setting: `whatsapp.id:<hash>` joins a guest's number
+ * to Meta's id for them, both as keyed hashes, written by the webhook (D520).
  */
 export const platformSetting = pgTable('platform_setting', {
   key: text('key').primaryKey(),
@@ -324,6 +328,11 @@ export const product = pgTable('product', {
    */
   vehicle: text('vehicle'),
   ride: text('ride'),
+  /**
+   * Its places follow the supplier's own list of cars (#1118, D527): as many as can go of that vehicle, taking
+   * that many. The server writes them into the product's days; with none to send it comes off sale
+   */
+  fromFleet: boolean('from_fleet').notNull().default(false),
   /** Show guests how many places each departure has (off by default; some partners prefer not to) (#179) */
   showPlaces: boolean('show_places').notNull().default(false),
   /**
@@ -401,6 +410,7 @@ export const product = pgTable('product', {
   }).onDelete('restrict'),
   index('product_part_of_idx').on(t.partOfProductId).where(sql`${t.partOfProductId} is not null`),
   check('product_part_of_check', sql`${t.partOfProductId} is null or (${t.partOfProductId} <> ${t.id} and ${t.kind} = 'stay_night' and ${t.priceBasis} = 'night')`),
+  check('product_from_fleet_check', sql`not ${t.fromFleet} or (${t.kind} = 'transfer' and ${t.priceBasis} = 'car' and ${t.maxGuests} is not null)`),
   check('product_kind_check', sql`${t.kind} in ('experience', 'meal', 'day_pass', 'stay_night', 'transfer', 'add_on')`),
   check('product_place_check', sql`(${t.lat} is null) = (${t.lng} is null) and (${t.lat} is null or (${t.lat} between -90 and 90 and ${t.lng} between -180 and 180))`),
   check('product_place_words_check', sql`char_length(${t.placeTown}) between 1 and 80 and char_length(${t.placeRegion}) between 1 and 80 and char_length(${t.placeLabel}) between 1 and 120 and ${t.placeCountry} ~ '^[A-Z]{2}$'`),

@@ -43,7 +43,7 @@ const handoffs = [
   { what: 'the trips of People around (.around-page, .around-keep, #935)', writes: /KEEP_AROUND=1/, reads: /\.around-page|around-flow-check\.mjs/ },
   { what: 'the admin cookie jar (/tmp/cj)', writes: /-c \/tmp\/cj\s/, reads: /-b \/tmp\/cj\s/ },
   // Through the database, so no file names it: the gate opens one booking and the partner with trips (#471, #977)
-  { what: 'a booking and a partner\'s trip for the back office gate', writes: /KEEP_LIVE=1/, reads: /AXE_BACKOFFICE=1/ }
+  { what: 'a booking and a partner\'s trip for the back office gate', writes: /KEEP_LIVE=1/, reads: /AXE_BACKOFFICE=/ }
 ]
 
 describe('smoke groups (#572)', () => {
@@ -94,6 +94,22 @@ describe('smoke groups (#572)', () => {
       expect(s, name).toBeTruthy()
       expect(groupsOf(s!, groups)).toEqual(groups)
       expect(s!.if, name).toMatch(/!cancelled\(\)/)
+    }
+  })
+
+  it('the back office\'s accessibility gate runs in two halves, and both are there (#1446)', () => {
+    const gate = job.steps.filter(s => /AXE_BACKOFFICE=/.test(s.run ?? ''))
+    expect(gate).toHaveLength(1)
+    expect(groupsOf(gate[0]!, groups).sort()).toEqual(['backoffice', 'backoffice-dark'])
+    // Which half by the group's name; a third group, or one renamed, would run light twice and dark never
+    expect(gate[0]!.run).toContain("AXE_BACKOFFICE=${{ matrix.group == 'backoffice-dark' && 'dark' || 'light' }} ")
+  })
+
+  it('a build on GitHub has the memory it needs on a private repository\'s machine (#1446)', () => {
+    for (const f of ['ci.yml', 'smoke.yml']) {
+      const jobs = Object.values(parse(readFileSync(join(__dirname, '../../../.github/workflows', f), 'utf8')).jobs) as { steps: Step[] }[]
+      const builds = jobs.flatMap(j => j.steps).filter(s => /npm run build/.test(s.run ?? ''))
+      expect(builds.map(s => s.run), f).toEqual(['NODE_OPTIONS=--max-old-space-size=6144 npm run build'])
     }
   })
 
