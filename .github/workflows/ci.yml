@@ -76,7 +76,8 @@ jobs:
 
       - name: Build
         if: steps.start.outputs.docs != 'true'
-        run: npm run build
+        # As in smoke.yml: Node's own limit is too low on a private repository's machine (#1446)
+        run: NODE_OPTIONS=--max-old-space-size=6144 npm run build
         env:
           # Provide stubs so runtimeConfig doesn't warn about missing vars
           NUXT_DATABASE_URL: postgresql://stub:stub@localhost/stub
