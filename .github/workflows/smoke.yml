@@ -8,7 +8,7 @@ name: Smoke test
 # restart (D22), that sign-up is by invitation only (D24), and the security
 # baseline: no data signed out, no secrets ever, System 404 for non-admins (D27).
 
-# A full run bills about 155 of the month's 2,000 minutes, so it runs only (D522, #1395):
+# A full run bills about 200 of the month's 2,000 minutes, so it runs only (D522, #1395):
 # - on every ready release/* and hotfix/* pull request;
 # - on a ready pull request with the label `smoke`, when Josh asks for it.
 # Never at night, and never for docs alone (D68). Whether it runs is each job's own `if`: a skipped job bills
