@@ -84,7 +84,7 @@ async function signIn(who, email, pass) {
 /** A route file as a request: its method, and ids that are the right shape */
 const asRequest = (file) => {
   const [, path, method] = /^(.*?)(?:\/index)?\.(get|post|put|patch|delete)\.ts$/.exec(file)
-  return { method: method.toUpperCase(), path: `/api/${path.replace(/^host\/\[slug\]/, 'host/senchi').replace(/^partner\/\[slug\]/, 'partner/dodi-world').replace(/\[code\]/g, 'SNCH-222222').replace(/\[number\]/g, 'INV-2026-0001').replace(/\[group\]/g, 'host-bookings').replace(/\[[^\]]+\]/g, randomUUID())}${file === 'org/profile.get.ts' || /^org\/(files|activity|application)/.test(file) ? '?slug=senchi' : ''}` }
+  return { method: method.toUpperCase(), path: `/api/${path.replace(/^host\/\[slug\]/, 'host/senchi').replace(/^partner\/\[slug\]/, 'partner/dodi-world').replace(/\[code\]/g, 'SNCH-222222').replace(/\[number\]/g, 'INV-2026-0001').replace(/\[group\]/g, 'host-bookings').replace(/\[[^\]]+\]/g, randomUUID())}${file === 'org/profile.get.ts' || /^org\/(files|activity|application|vehicles)/.test(file) ? '?slug=senchi' : ''}` }
 }
 /** No organisation's data behind them, or for anyone holding an id: a scout may ask (EXEMPT says why each is) */
 const OPEN = new Set(['org/check-slug.get.ts', 'org/check-email.get.ts', 'org/roles.get.ts', 'org/invitations/[id].get.ts', 'org/invitations/[id]/decline.post.ts', 'org/invitations/[id]/accept.post.ts'])

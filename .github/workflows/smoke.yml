@@ -8,7 +8,7 @@ name: Smoke test
 # restart (D22), that sign-up is by invitation only (D24), and the security
 # baseline: no data signed out, no secrets ever, System 404 for non-admins (D27).
 
-# A full run bills about 155 of the month's 2,000 minutes, so it runs only (D522, #1395):
+# A full run bills about 200 of the month's 2,000 minutes, so it runs only (D522, #1395):
 # - on every ready release/* and hotfix/* pull request;
 # - on a ready pull request with the label `smoke`, when Josh asks for it.
 # Never at night, and never for docs alone (D68). Whether it runs is each job's own `if`: a skipped job bills
@@ -16,7 +16,7 @@ name: Smoke test
 # A newer push cancels the run it replaces. A run that will only be skipped (a draft's, another label's) has a
 # group of its own, or it would cancel the full test that is going (#434).
 
-# One build job, then ten groups in parallel (#572, D233, D286, D344, D400, D424), each with its own
+# One build job, then thirteen groups in parallel (#572, D233, D286, D344, D400, D424, #1446), each with its own
 # database and server from that build: about 40 minutes as one job became about
 # 15 to wait for (build included), and a failure in one group no longer hides the others.
 # Steps that leave something for a later step (.group-page, .live-page, the
@@ -68,7 +68,8 @@ jobs:
         run: npm ci --legacy-peer-deps
 
       - name: Build
-        run: npm run build
+        # Node stops itself at about 2 GB on a private repository's 8 GB machine, and packing the server takes some 4 (#1446)
+        run: NODE_OPTIONS=--max-old-space-size=6144 npm run build
 
       - name: Pack the build
         # With the commit it was made from, checked after unpacking: the reason the stale-build guard can be off
@@ -92,16 +93,18 @@ jobs:
       fail-fast: false
       matrix:
         # admin: smoke lines, security, sign-in, the back office's lists and alerts, and the restart (partner logins are in company)
-        # people: guests' data and retention, businesses and makers that sign up, partners' photos and checks, files and photos, WhatsApp (#977, D400)
+        # people: guests' data and retention, businesses and makers that sign up, partners' photos and checks, files and photos (#977, D400)
+        # messages: WhatsApp, and what starts its own server to send: trip days, gates, incidents, tips, the guide, field reports (out of people, #1446)
         # money: bookings, holds, rates, channels, quotes, partner answers and the settings that govern them; and Go hunts (#934) and People around (#935)
         # payments: weather changes paid and refunded, the daily check, receipts, payouts, gift cards, split payment (out of money when it ran past 25 minutes, #796, D344)
         # company: taxes, companies, their invoices, credit and links (out of money when it passed 25 minutes, #633), and partner logins (#854)
-        # rules: the rulebook, its measures, playbooks, approvals, the control room and the risks, and refunds with no clear answer (out of company when it passed 25 minutes, #1257)
+        # rules: the rulebook, its measures, playbooks, approvals, the control room and the risks, and refunds with no clear answer (out of company when it passed 25 minutes, #1257); the pipeline, the Sales and Supply desks, atlas leads and the content queue (the same, #1446)
         # guest: public API and agents, axe on the guest pages, offline, the guest flows and the treasure trail
-        # browser: the back office's accessibility gate, and the real-browser checks of the back office, sign-in and the concierge (#977, D400)
+        # browser: the real-browser checks of the back office, sign-in and the concierge (#977, D400)
+        # backoffice, backoffice-dark: the back office's accessibility gate, light at both widths, then dark and partner mode (14 of browser's 23 minutes, #1446)
         # lighthouse: the phone-profile gate on the pages anyone can open (27 pages, about 11 minutes)
         # lighthouse-trips: the same gate on the pages of a trip (19, about 8 minutes), after the checks that leave them, and the app on the phone (#980, #1188)
-        group: [admin, people, money, payments, company, rules, guest, browser, lighthouse, lighthouse-trips]
+        group: [admin, people, messages, money, payments, company, rules, guest, browser, backoffice, backoffice-dark, lighthouse, lighthouse-trips]
     runs-on: ubuntu-latest
     timeout-minutes: 25  # a group past about 20 minutes is split, not given longer (#796, #977)
     services:
@@ -263,7 +266,7 @@ jobs:
         # Back-office pages and host routes in these groups need membership, sys-admins included. In one job
         # the security step did this first and every later check relied on it (#572). Not in admin: its smoke
         # lines prove the sys-admin bypass (D24) before the security step adds the membership, as before
-        if: contains(fromJSON('["people", "money", "payments", "company", "rules", "guest", "browser", "lighthouse", "lighthouse-trips"]'), matrix.group)
+        if: contains(fromJSON('["people", "messages", "money", "payments", "company", "rules", "guest", "browser", "backoffice", "backoffice-dark", "lighthouse", "lighthouse-trips"]'), matrix.group)
         run: |
           q() { psql -tAc "$1"; }
           # The bootstrap creates the admin as the server starts and health can answer first: wait for it
@@ -1229,7 +1232,7 @@ jobs:
       - name: Ratings only from guests who went, shown once enough have rated, words read first (#742, D334)
         # Before the accessibility and Lighthouse gates, which check the pages it keeps. In lighthouse too, so the lists
         # there are measured with a rating in them (D464)
-        if: contains(fromJSON('["guest", "browser", "lighthouse", "lighthouse-trips"]'), matrix.group)
+        if: contains(fromJSON('["guest", "backoffice", "backoffice-dark", "lighthouse", "lighthouse-trips"]'), matrix.group)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           KEEP_RATINGS=1 NODE_ENV=test node scripts/ratings-check.mjs http://localhost:3000
@@ -1273,7 +1276,7 @@ jobs:
           NODE_ENV=test node scripts/partner-portal-check.mjs http://localhost:3000
 
       - name: The trip on the day, partner taps, check-in, share my trip (#132)
-        if: contains(fromJSON('["guest", "browser", "lighthouse-trips"]'), matrix.group)
+        if: contains(fromJSON('["guest", "backoffice", "backoffice-dark", "lighthouse-trips"]'), matrix.group)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           echo "== the trip on the day: Now, taps, check-in, the family link"
@@ -1282,7 +1285,7 @@ jobs:
 
       # With the companies' checks: the money group is at its time limit (#796), and a company's credit pays for orders here (#723)
       - name: In-stay ordering, its money, the host's taps and refunds (#66)
-        if: contains(fromJSON('["company", "guest", "browser", "lighthouse-trips"]'), matrix.group)
+        if: contains(fromJSON('["company", "guest", "backoffice", "backoffice-dark", "lighthouse-trips"]'), matrix.group)
         run: |
           sleep 11  # let the sign-in rate-limit window pass (#126)
           echo "== in-stay ordering: the card, the menu, orders, the host"
@@ -1611,7 +1614,7 @@ jobs:
           SERVER_LOG=server.log NODE_ENV=test node scripts/company-link-check.mjs http://localhost:3000
 
       - name: The pipeline, leads and their quotes, won as Companies, 82Brands' alone (#1095, D439, D440)
-        if: matrix.group == 'company'
+        if: matrix.group == 'rules'
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
@@ -1620,7 +1623,7 @@ jobs:
           SERVER_LOG=server.log NODE_ENV=test node scripts/pipeline-check.mjs http://localhost:3000
 
       - name: The Sales desk drafts and never sends, at the engine's price, after a yes (#1096, D471 to D473)
-        if: matrix.group == 'company'
+        if: matrix.group == 'rules'
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
@@ -1629,7 +1632,7 @@ jobs:
           SERVER_LOG=server.log NODE_ENV=test node scripts/sales-desk-check.mjs http://localhost:3000
 
       - name: Leads for the atlas, from pasted pages and what guests looked for (#1111, D499, D500)
-        if: matrix.group == 'company'
+        if: matrix.group == 'rules'
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
@@ -1638,7 +1641,7 @@ jobs:
           SERVER_LOG=server.log NODE_ENV=test node scripts/atlas-leads-check.mjs http://localhost:3000
 
       - name: The week's field reports sorted by the Supply desk, for a person to read (#1328, D540)
-        if: matrix.group == 'company'
+        if: matrix.group == 'rules'
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
@@ -1647,7 +1650,7 @@ jobs:
           SERVER_LOG=server.log NODE_ENV=test node scripts/field-week-check.mjs http://localhost:3000
 
       - name: The content queue uses only photos a guest allowed, says AI, and posts nothing (#1101, D512, D513)
-        if: matrix.group == 'company'
+        if: matrix.group == 'rules'
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
@@ -1722,7 +1725,7 @@ jobs:
           SERVER_LOG=server.log NODE_ENV=test node scripts/memories-partner-check.mjs http://localhost:3000
 
       - name: A paid booking's own page, kept for the gates (#488)
-        if: contains(fromJSON('["guest", "browser", "lighthouse-trips"]'), matrix.group)
+        if: contains(fromJSON('["guest", "backoffice", "backoffice-dark", "lighthouse-trips"]'), matrix.group)
         run: |
           echo "== a paid booking's own page, kept for axe and Lighthouse"
           sleep 11  # one sign-in; let the rate-limit window pass (#126)
@@ -1853,13 +1856,14 @@ jobs:
       - name: Accessibility gate, the back office signed in (#471)
         # Every host and System page as the sys-admin, at 390 and 1280 px, then partner mode as a partner's owner (#592),
         # on the partner the trip-companion step kept; like the guest gate, never hidden by another check.
-        # In `browser`, with the steps before it that leave it bookings, orders and ratings to show (#977)
-        if: ${{ !cancelled() && matrix.group == 'browser' }}
+        # In two groups of its own, light and dark (#1446), each with the steps before it that leave it bookings, orders and
+        # ratings to show (#977). Partner mode goes with dark
+        if: ${{ !cancelled() && contains(fromJSON('["backoffice", "backoffice-dark"]'), matrix.group) }}
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
           sleep 11  # one sign-in per width; let the rate-limit window pass (#126)
-          AXE_BACKOFFICE=1 node scripts/axe-check.mjs http://localhost:3000
+          AXE_BACKOFFICE=${{ matrix.group == 'backoffice-dark' && 'dark' || 'light' }} node scripts/axe-check.mjs http://localhost:3000
 
       - name: ui-sweep skips screen-reader-only text but still reports a squeezed section (#505)
         if: matrix.group == 'browser'
@@ -2128,7 +2132,7 @@ jobs:
           echo "organisations: $n, members: $m"; [ "$n" = 1 ] && [ "$m" = 1 ]
 
       - name: "WhatsApp, end to end with a stand-in Meta (#43, #507, #61, D299 to D302)"
-        if: matrix.group == 'people'
+        if: matrix.group == 'messages'
         # Last in its group with the one after it: each starts its own server with WhatsApp on. Every check before this one ran with it off,
         # as it ships, and a server left running would send these messages by SMS
         run: |
@@ -2138,44 +2142,44 @@ jobs:
           SERVER_LOG=server.log NODE_ENV=test node scripts/whatsapp-check.mjs
 
       - name: Weather news WhatsApp still owes a guest abroad (#831, D362)
-        if: matrix.group == 'people'
+        if: matrix.group == 'messages'
         # After the one above, which stops its own server: this starts one too, with WhatsApp on and Meta saying to wait
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/weather-whatsapp-check.mjs
 
       - name: Come-back messages, only to guests who agreed to offers (#1099, D510, D511)
-        if: matrix.group == 'people'
+        if: matrix.group == 'messages'
         # After the two above, which stop their own servers: this starts one too, with WhatsApp on and its own Meta
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/come-back-check.mjs
 
       - name: Trip days, chasers, the duty roster and drivers (#1112, D474, D475)
-        if: matrix.group == 'people'
+        if: matrix.group == 'messages'
         # After the two above, which stop their own servers: this starts one with WhatsApp off, then one with it on
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/trip-days-check.mjs
 
       - name: Pin the gate, its link, a guest's own, and the way there in the morning message (#1307, D484, D485)
-        if: matrix.group == 'people'
+        if: matrix.group == 'messages'
         # The same: it starts its own server, with WhatsApp on, and opens the pages in a phone's browser
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/gate-check.mjs
 
       - name: When a trip goes wrong, runbooks, remedies and the emergency screen (#1113, D476, D477)
-        if: matrix.group == 'people'
+        if: matrix.group == 'messages'
         # The same: it starts its own server, with WhatsApp off
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/incident-check.mjs
 
       - name: Spotters' tips by WhatsApp, what they earn, cash and forgetting (#1110, D507, D508, D509)
-        if: matrix.group == 'people'
+        if: matrix.group == 'messages'
         # The same: it starts its own server, with WhatsApp on and stand-ins for Meta and Arkesel
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/tips-check.mjs
 
       - name: The guide, what an unbookable place never says, Tell me when and who it tells (#1128, D514, D515, D516)
-        if: matrix.group == 'people'
+        if: matrix.group == 'messages'
         # The same: it starts its own server, with WhatsApp on and bookings open
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/guide-check.mjs
 
       - name: Problems reported from the field, and scouts who don't come back (#1108, D495, D496)
-        if: matrix.group == 'people'
+        if: matrix.group == 'messages'
         # The same again: its jobs call whoever is on duty
         run: SERVER_LOG=server.log NODE_ENV=test node scripts/field-report-check.mjs
 

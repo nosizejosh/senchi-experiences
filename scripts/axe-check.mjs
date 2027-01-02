@@ -54,7 +54,15 @@ const extra = (process.env.AXE_EXTRA || '').split(' ').filter(Boolean)
  */
 const albumKey = (process.env.ALBUM_KEY || '').trim()
 
-const backoffice = process.env.AXE_BACKOFFICE === '1'
+/** `1`: the whole back office. `light` or `dark`: one half, as the smoke test's two groups run it side by side (#1446); partner mode goes with dark */
+const which = process.env.AXE_BACKOFFICE || ''
+if (which && !['1', 'light', 'dark'].includes(which)) {
+  console.error(`FAIL AXE_BACKOFFICE is "${which}": 1, light or dark`)
+  process.exit(1)
+}
+const backoffice = Boolean(which)
+const light = which !== 'dark'
+const dark = which !== 'light'
 /** One booking, product (one from a partner, so its partner checks show) and partner page; all three or the gate fails */
 async function backofficeRecords(request) {
   const json = async path => (await request.get(base + path)).json().catch(() => null)
@@ -202,7 +210,8 @@ async function checkPage(ctx, path, width, mode, dark = false) {
   await page.close()
 }
 
-for (const width of [390, 1280]) {
+// Dark is looked at only at laptop width
+for (const width of light ? [390, 1280] : [1280]) {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block' })
   await ctx.route(/images\.unsplash\.com/, r => r.abort())
   if (albumKey) {
@@ -220,14 +229,14 @@ for (const width of [390, 1280]) {
     }
     pages = [...BACKOFFICE_PAGES, ...extra, ...await backofficeRecords(ctx.request)]
   }
-  for (const path of pages) await checkPage(ctx, path, width, backoffice ? 'backoffice' : null)
-  if (backoffice && width === 1280) {
+  if (light) for (const path of pages) await checkPage(ctx, path, width, backoffice ? 'backoffice' : null)
+  if (backoffice && dark && width === 1280) {
     await ctx.addCookies([{ name: 'bo-appearance', value: 'dark', url: base }])
     for (const path of pages) await checkPage(ctx, path, width, 'backoffice', true)
     await ctx.addCookies([{ name: 'bo-appearance', value: 'light', url: base }])
   }
   // Partner mode (#592), once, with the sys-admin's session to make its owner
-  if (backoffice && width === 1280) await partnerPass(ctx.request)
+  if (backoffice && dark && width === 1280) await partnerPass(ctx.request)
   await ctx.close()
   if (!backoffice) await landingAtKotoka(width)
 }
@@ -257,7 +266,7 @@ async function partnerPass(admin) {
   let userId = null
   const ctx = await browser.newContext({ serviceWorkers: 'block' })
   try {
-    // A partner-only organisation with trips, so the pages show rows (the trip-companion check keeps one in the smoke test's `browser` group), else the seeded one
+    // A partner-only organisation with trips, so the pages show rows (the trip-companion check keeps one in the smoke test's two gate groups), else the seeded one
     const org = (await db.query(`SELECT o.id, o.slug FROM organization o WHERE o.is_partner AND NOT o.is_host AND NOT o.is_platform
       AND (EXISTS (SELECT 1 FROM booking_line bl WHERE bl.supplier_organization_id = o.id) OR o.slug = $1)
       ORDER BY (o.slug = $1), o.created_at DESC LIMIT 1`, [PARTNER_ORG])).rows[0]

@@ -1,0 +1,6 @@
+## 2027-01-02 — The first release after going private had half a machine, and three checks had old numbers (#1446)
+
+| What happened | Why | Fix | Check |
+|---|---|---|---|
+| Release 0.10.0's build stopped with exit 134 on 1 January, the day the repository went private. Nothing was tested | GitHub gives a private repository 2 processors and 8 GB, and a public one 4 and 16. Node takes its own memory limit from the machine: about 2 GB, and packing the server needs about 4 | The build's limit is set in both workflows, and the back office's accessibility gate has two groups of its own | `smoke-groups.test.ts` fails a workflow that builds without the limit. To try a smaller machine free: a `push` workflow on a throwaway branch whose first step turns processors off and sets memory aside |
+| Back on a public machine, three groups failed on a site that worked | The checks had typed in 41 measures, version 2 of the planner's instructions, and a cars' address with no `?slug=`. Each feature that changed one merged without running that check: the full test runs only on releases now (D522) | Each check reads the code's own list | `check-lists.test.ts` fails a number typed back in, and a new route that wants `?slug=` |
