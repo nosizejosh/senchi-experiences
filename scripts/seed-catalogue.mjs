@@ -27,6 +27,10 @@
  * With NUXT_SITE_ENV=production (production's migration job, D132) it loads
  * no test data: no stock photos, test lodges, test units, test pick-ups or test walk.
  *
+ * A database made for the checks is seeded with NODE_ENV=test: the test data is
+ * then loaded whatever the day, 90 days from today in place of those dates
+ * (#1014, D543, lib/test-stock.mjs). migrate.yml never sets it, so staging's ends.
+ *
  * Safe to run again and again; runs after every migration in migrate.yml and
  * twice in the smoke test. One transaction: all or nothing.
  *
@@ -38,6 +42,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import pg from 'pg'
+import { stockOn } from './lib/test-stock.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = name => JSON.parse(readFileSync(join(root, 'seeds', name), 'utf8'))
@@ -70,7 +75,7 @@ try {
 
   // Platform content: the repository wins, except for a theme published from
   // System → Themes (#124, D120): once it has a version there, the back office owns it
-  const stockLive = stock && new Date().toISOString().slice(0, 10) < stock.stockUntil
+  const stockLive = stock && stockOn(stock.stockUntil)
   for (const t of themes) {
     const { slug, name, status, order, booking, startDay, groupSize, policyPreset, defaultBundle, addOns, upsell, tokens, photoSet, ...own } = t
     // A stock hero photo for testing (#113), only where the theme names none of its own and only until
@@ -206,7 +211,7 @@ try {
   }
 
   // Test lodges (#203): each added once, published, only until stockUntil; never touched again
-  if (testStays && new Date().toISOString().slice(0, 10) < testStays.stockUntil) {
+  if (testStays && stockOn(testStays.stockUntil)) {
     const a = catalogue.agreement
     for (const lodge of testStays.lodges) {
       if (await orgBySlug(lodge.slug)) continue
@@ -249,7 +254,7 @@ try {
 
   // A test driver with a published airport pick-up (#540, D262): added once, like the test lodges,
   // until stockUntil; the drive back for the flight home (#644) also where the driver is already there
-  if (testStays?.pickups && new Date().toISOString().slice(0, 10) < testStays.stockUntil) {
+  if (testStays?.pickups && stockOn(testStays.stockUntil)) {
     const a = catalogue.agreement
     for (const driver of testStays.pickups) {
       const had = await orgBySlug(driver.slug)
@@ -296,7 +301,7 @@ try {
   }
 
   // A test guide with a published walk and its treasure trail (#128, D306): added once, like the test lodges, until stockUntil
-  if (testStays?.walks && new Date().toISOString().slice(0, 10) < testStays.stockUntil) {
+  if (testStays?.walks && stockOn(testStays.stockUntil)) {
     const a = catalogue.agreement
     for (const guide of testStays.walks) {
       if (await orgBySlug(guide.slug)) continue
@@ -336,7 +341,7 @@ try {
   }
 
   // Senchi's own units as test stays (#207): the host supplies them, so no partnership; each added once, until hostUnitsUntil (#209: the flats stay test listings until 2028)
-  if (testStays?.hostUnits && new Date().toISOString().slice(0, 10) < testStays.hostUnitsUntil) {
+  if (testStays?.hostUnits && stockOn(testStays.hostUnitsUntil)) {
     const addedUnits = []
     for (const p of testStays.hostUnits) {
       const exists = await client.query('SELECT 1 FROM product WHERE organization_id = $1 AND slug = $2', [host.id, p.slug])
@@ -383,7 +388,7 @@ try {
   }
 
   // Weekend and peak rates on test stays (#209, D313): only where the weekday rate is still the file's and nobody has saved the stay's rates in the back office, which wins from then on, even to take them off
-  if (testStays?.hostUnits && new Date().toISOString().slice(0, 10) < testStays.hostUnitsUntil) {
+  if (testStays?.hostUnits && stockOn(testStays.hostUnitsUntil)) {
     for (const p of testStays.hostUnits) {
       if (!p.rates) continue
       const r = p.rates
@@ -400,7 +405,7 @@ try {
   }
 
   // The in-stay menu and the flats' cards for testing (#66, D309): each made once, only on the menu, until stockUntil
-  if (testStays?.inStay && new Date().toISOString().slice(0, 10) < testStays.stockUntil) {
+  if (testStays?.inStay && stockOn(testStays.stockUntil)) {
     for (const p of testStays.inStay.menu) {
       const exists = await client.query('SELECT 1 FROM product WHERE organization_id = $1 AND slug = $2', [host.id, p.slug])
       if (exists.rowCount) {
@@ -453,7 +458,7 @@ try {
     }
   }
   // More photos for the test stays seeded with one or two (#228), same rule
-  if (testStays && new Date().toISOString().slice(0, 10) < testStays.stockUntil) {
+  if (testStays && stockOn(testStays.stockUntil)) {
     for (const p of [...testStays.lodges.map(l => l.product), ...(testStays.hostUnits ?? [])]) count.morePhotos += await growPhotos(p.slug, p.photos)
   }
 

@@ -20,7 +20,7 @@ for r in anon authenticated service_role; do PGPASSWORD=postgres psql -h localho
 The smoke test's settings, as `export` lines to source in each shell: `node scripts/smoke-step.mjs --env > /tmp/smoke.env`. Both `env:` blocks of `.github/workflows/smoke.yml` are in it, the workflow's and the `smoke` job's: without the brand's name no text can be sent, and `group-check.mjs` fails ten lines for no reason (#1149). They are test values only; never use or print a real `.env`. Then:
 
 ```bash
-npm run db:migrate && node scripts/seed-catalogue.mjs
+npm run db:migrate && NODE_ENV=test node scripts/seed-catalogue.mjs
 npm run build
 NODE_ENV=production nohup node .output/server/index.mjs > server.log 2>&1 &
 echo $! > server.pid

@@ -62,7 +62,7 @@ jobs:
         run: |
           for r in anon authenticated service_role; do PGPASSWORD=postgres psql -h localhost -U postgres -d senchi -c "create role $r" || true; done
           npm run db:migrate
-          node scripts/seed-catalogue.mjs
+          NODE_ENV=test node scripts/seed-catalogue.mjs
           NODE_ENV=test node --experimental-strip-types scripts/concierge-model-test.mjs --site http://localhost:3000 --test-catalogue --prepare-only
       - name: Build and start the site
         run: |
