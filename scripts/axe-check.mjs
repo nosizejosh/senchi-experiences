@@ -266,7 +266,7 @@ async function partnerPass(admin) {
   let userId = null
   const ctx = await browser.newContext({ serviceWorkers: 'block' })
   try {
-    // A partner-only organisation with trips, so the pages show rows (the trip-companion check keeps one in the smoke test's `browser` group), else the seeded one
+    // A partner-only organisation with trips, so the pages show rows (the trip-companion check keeps one in the smoke test's two gate groups), else the seeded one
     const org = (await db.query(`SELECT o.id, o.slug FROM organization o WHERE o.is_partner AND NOT o.is_host AND NOT o.is_platform
       AND (EXISTS (SELECT 1 FROM booking_line bl WHERE bl.supplier_organization_id = o.id) OR o.slug = $1)
       ORDER BY (o.slug = $1), o.created_at DESC LIMIT 1`, [PARTNER_ORG])).rows[0]
