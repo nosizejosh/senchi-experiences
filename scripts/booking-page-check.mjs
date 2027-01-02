@@ -9,7 +9,7 @@
  *
  * With KEEP_BOOKING=1 it leaves the booking and writes its page to
  * .booking-page for the axe and Lighthouse steps (CI is thrown away after),
- * so the D52 bars hold for /booking/[code] on every pull request.
+ * so the D52 bars hold for /booking/[code] on every release (D522).
  *
  * Usage: node scripts/booking-page-check.mjs http://localhost:3000
  * Needs NUXT_DATABASE_URL, NUXT_SUPER_ADMIN_EMAILS and

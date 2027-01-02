@@ -1,6 +1,7 @@
 // Lint (#85): Nuxt's recommended rules for TypeScript and Vue, without the
 // stylistic (formatting) rules, plus the layer boundaries. Run `npm run lint`;
-// CI runs it on every pull request (docs/code/30-quality-gates.md).
+// `scripts/ready.mjs` runs it before a pull request is ready, and CI at a chain's
+// tip and on releases (D522, docs/code/30-quality-gates.md).
 import { createConfigForNuxt } from '@nuxt/eslint-config/flat'
 import * as nuxtLayers from 'eslint-plugin-nuxt-layers'
 
