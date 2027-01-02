@@ -1,4 +1,4 @@
-name: Smoke test
+name: Smoke test TRIAL
 
 # Runs the production build against a real Postgres, the way Railway runs it,
 # and fails if the site can't serve pages, check sessions or sign in, or falls
@@ -22,14 +22,8 @@ name: Smoke test
 # Steps that leave something for a later step (.group-page, .live-page, the
 # admin's cookie jar) run in the same group as the steps that read it.
 on:
-  pull_request:
-    branches: [master, develop]
-    types: [opened, synchronize, reopened, ready_for_review, labeled]
-    paths-ignore: ['docs/**', '**/*.md']
-
-concurrency:
-  group: smoke-${{ github.event.pull_request.number }}${{ (github.event.pull_request.draft || (github.event.action == 'labeled' && github.event.label.name != 'smoke')) && format('-skipped-{0}', github.run_id) || '' }}
-  cancel-in-progress: true
+  push:
+    branches: ['trial/1446-three']
 
 # Every job reads the code and nothing else, unless it says so itself
 permissions:
@@ -46,17 +40,17 @@ env:
 jobs:
   # One production build for every group, packed so its files arrive as they were made
   build:
-    if: >-
-      !github.event.pull_request.draft &&
-      (contains(github.event.pull_request.labels.*.name, 'smoke') ||
-      startsWith(github.head_ref, 'release/') || startsWith(github.head_ref, 'hotfix/')) &&
-      (github.event.action != 'labeled' || github.event.label.name == 'smoke')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     # The build reads this and the name above; the rest is read when the server starts
     env:
       NUXT_NITRO_PRESET: node-server
     steps:
+      - name: TRIAL, as small as a private repository's machine
+        run: |
+          for c in 2 3; do echo 0 | sudo tee /sys/devices/system/cpu/cpu$c/online || true; done
+          echo 4096 | sudo tee /proc/sys/vm/nr_hugepages
+          nproc; free -m
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -104,9 +98,9 @@ jobs:
         # backoffice, backoffice-dark: the back office's accessibility gate, light at both widths, then dark and partner mode (14 of browser's 23 minutes, #1446)
         # lighthouse: the phone-profile gate on the pages anyone can open (27 pages, about 11 minutes)
         # lighthouse-trips: the same gate on the pages of a trip (19, about 8 minutes), after the checks that leave them, and the app on the phone (#980, #1188)
-        group: [admin, people, messages, money, payments, company, rules, guest, browser, backoffice, backoffice-dark, lighthouse, lighthouse-trips]
+        group: [admin, rules, browser]
     runs-on: ubuntu-latest
-    timeout-minutes: 25  # a group past about 20 minutes is split, not given longer (#796, #977)
+    timeout-minutes: 60  # a group past about 20 minutes is split, not given longer (#796, #977)
     services:
       postgres:
         image: postgres:17
@@ -196,6 +190,11 @@ jobs:
       BASH_ENV: scripts/lib/smoke-env.sh
 
     steps:
+      - name: TRIAL, as small as a private repository's machine
+        run: |
+          for c in 2 3; do echo 0 | sudo tee /sys/devices/system/cpu/cpu$c/online || true; done
+          echo 4096 | sudo tee /proc/sys/vm/nr_hugepages
+          nproc; free -m
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -2216,24 +2215,3 @@ jobs:
         if: always()
         run: tail -100 server.log || echo 'no server log (server never started)'
 
-  # The answer. Runs whatever happened above, so a cancelled or failed group is said, not left yellow
-  verdict:
-    needs: [build, smoke]
-    if: always() && needs.build.result != 'skipped'
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    permissions:
-      contents: read
-      pull-requests: read
-      checks: read
-      statuses: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Smoke test, CI and the guards
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          SHA: ${{ github.event.pull_request.head.sha }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: node scripts/merge-gate.mjs finish
