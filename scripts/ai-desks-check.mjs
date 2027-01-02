@@ -21,7 +21,7 @@
 import { createServer } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
-import { checker, inDays, person, withTwoStep } from './lib/money-test.mjs'
+import { checker, deskOff, inDays, person, withTwoStep } from './lib/money-test.mjs'
 import { requireFreshBuild } from './lib/fresh-build.mjs'
 import { DESK_PROMPTS } from '../layers/concierge/server/prompts/index.ts'
 
@@ -126,6 +126,7 @@ try {
   check(seen.length === 0, 'and no model was asked')
 
   console.log('== seven desks, five of them off')
+  for (const id of ['sales', 'supply', 'trip-days', 'growth', 'finance']) await deskOff(admin, id)
   r = await get()
   const desks = Object.fromEntries((r.json?.desks ?? []).map(d => [d.id, d]))
   check(r.status === 200 && Object.keys(desks).join() === 'guests,help,sales,supply,trip-days,growth,finance', `every desk is listed (got ${r.status} ${Object.keys(desks)})`)

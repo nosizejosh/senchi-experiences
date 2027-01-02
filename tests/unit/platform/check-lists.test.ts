@@ -46,6 +46,13 @@ describe('lists the checks take from the code (#1378)', () => {
     expect(script('scout-check.mjs')).toContain('(files|activity|application|vehicles)')
   })
 
+  it('a check that starts with the Supply desk off waits until the server says so (#1446)', () => {
+    const expects = execFileSync('git', ['grep', '-lE', 'ai-desk-supply', '--', 'scripts/*-check.mjs'], { cwd: root, encoding: 'utf8' }).trim().split('\n')
+      .filter(f => /[Ii]t is switched off/.test(readFileSync(join(root, f), 'utf8')))
+    expect(expects.length).toBeGreaterThan(2)
+    expect(expects.filter(f => !/await deskOff\(admin, ('supply'|id)\)/.test(readFileSync(join(root, f), 'utf8')))).toEqual([])
+  })
+
   it('the dashboard sweep opens the back office\'s own list of pages', () => {
     const s = script('ui-sweep.mjs')
     expect(s).toContain('const allPages = BACKOFFICE_PAGES')
